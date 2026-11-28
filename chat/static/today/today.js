@@ -16,7 +16,7 @@ const REFRESH_MS = 60000;
 /** How long after a notice from the server the page reloads: several often come together. */
 const NOTICE_SETTLE_MS = 400;
 
-const state = { day: null, data: null, timer: null, sending: false, drafted: null, draftNote: '' };
+const state = { day: null, toNow: false, data: null, timer: null, sending: false, drafted: null, draftNote: '' };
 
 function storage(op, key, value) {
   try {
@@ -336,6 +336,8 @@ function render() {
 
   $('earlier').replaceChildren(...d.earlier.map(turnRow));
   $('earlier-empty').hidden = d.earlier.length > 0;
+  $('see-earlier').hidden = !d.today || !d.earlier.length;
+  $('see-earlier-text').textContent = tr('today.seeEarlier', { count: d.earlier.length });
   $('earlier-empty').textContent = tr(d.today ? 'today.earlierEmpty' : 'today.dayEmpty');
 
   // Now and the box to ask are today's.
@@ -363,13 +365,22 @@ async function load() {
   try {
     state.data = await api('GET', `/timeline?${query}`);
     render();
+    // Today opens on Now: what came earlier is a scroll up.
+    if (state.toNow) { state.toNow = false; if (state.data.today) scrollToNow(); }
   } catch (e) {
     $('earlier-empty').hidden = false;
     $('earlier-empty').textContent = e.message;
   }
 }
 
+/** Bring Now to the top, under the header, and put the cursor in the box to ask. */
+function scrollToNow() {
+  $('now').scrollIntoView({ block: 'start' });
+  focusAsk();
+}
+
 function go(day) {
+  state.toNow = true;
   const today = localDay(new Date());
   state.day = !day || day === today ? null : day;
   const hash = state.day ? `#${state.day}` : '';
@@ -1044,8 +1055,8 @@ function start() {
   listen();
   // A Cedar with no model yet is set up on the main page, which opens its setup by itself.
   api('GET', '/models').then((m) => { if (Array.isArray(m?.models) && !m.models.length) location.replace('/chat/'); }).catch(() => {});
+  $('see-earlier').addEventListener('click', () => $('earlier-h').scrollIntoView({ behavior: 'smooth', block: 'start' }));
   if (!route()) go(null);
-  focusAsk();
 }
 
 /** Follow the address: `#/t/<turn>` is an outcome, a date is that day's river, `#/agents/…` (from a

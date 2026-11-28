@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Today opens on Now.** *Now*, with the box to ask, is at the top of the river and the cursor starts in it (not on phones, where the keyboard would cover the page); what Cedar did and will do follow below. *Standing asks* and *Off the record* stay beside it.
+- **Today opens on Now.** The river keeps its order (earlier, now, ahead), but Today opens scrolled to *Now* with the cursor in the box to ask (not on phones, where the keyboard would cover the page). A note above *Now* says how many asks came earlier today; scroll up, or click it, to see them. On wide screens *Standing asks* and *Off the record* stay in view beside the river.
 
 ## 0.13.2
 
