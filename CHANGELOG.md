@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.0
 
 - **Agents can ask.** An agent's run used to be told nobody could answer, so it guessed instead of asking. It now assumes what it can and asks only what it can't do without: the question ends the run, you get the usual "needs your answer" notification, it waits under *Now* on Today, and your answer continues that run in its conversation. Approvals still can't wait for an agent's run; what it would send or change still goes to the outbox.
 - **The conversations are at `/chat/`.** The conversation page's address was `/v3/`, left from when there were several interfaces to pick from. It is now `/chat/`; `/v3/` and the older retired addresses open it, so bookmarks and the links in older notifications keep working.
