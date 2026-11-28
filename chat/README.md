@@ -191,7 +191,9 @@ Every interface has all of these, except where noted:
   agent knows which answer is which; you can also just reply in the message box. Once a later
   message is in, the form is closed. It goes in the
   conversation column (`clarify-view.js` and `clarify-view.css`). An [agent](#agents)'s run is
-  told nobody is there to answer, so it assumes instead of asking
+  told nobody is watching: it assumes what it can, and asks only what it can't do without. A
+  question ends the run; you are told it needs your answer, it waits under Now on Today, and your
+  answer continues the run in its conversation
 - Markdown rendering: headings, lists, tables, quotes, links, and code blocks with a copy button
 - Light and dark themes (follows the system), plus a mobile layout
 - The send button names the model and reasoning level the message goes with, and opens a menu
