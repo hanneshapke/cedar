@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Today is about asking; standing asks have their own view.** Today is one column that opens on *Now*, with the cursor in the box to ask, and what Cedar did and will do below it. *Standing asks* and *Off the record* moved out of the side column to a view of their own (*Standing asks* in the header, `#/standing`); *Ask off the record* there brings you back to the box with it ticked.
+
 ## 0.13.2
 
 - **Moving between Today and the conversations is quicker.** Every page file was downloaded again on each move, 1.6 MB for the conversations page; the browser and the desktop app now keep them and only ask whether they changed.
