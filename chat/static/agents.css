@@ -21,8 +21,8 @@
 .cedar-ag-tab:hover { color: var(--ink); }
 .cedar-ag-tab[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
 .cedar-ag-note { color: var(--muted); font-size: 13.5px; }
-.cedar-ag-error { padding: 8px 10px; border-radius: 8px; background: rgba(200, 60, 40, .1); color: #b63d2b; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (prefers-color-scheme: dark) { .cedar-ag-error { color: #f09080; } }
+.cedar-ag-error { padding: 8px 10px; border-radius: 8px; background: rgba(200, 60, 40, .1); color: #c4264b; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (prefers-color-scheme: dark) { .cedar-ag-error { color: #ff8fa6; } }
 
 /* -- the list of agents ------------------------------------------------------------------------ */
 
@@ -38,8 +38,8 @@
 .cedar-ag-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--accent); }
 .cedar-ag-sub { min-width: 0; color: var(--ink-2); font-size: 13px; overflow-wrap: anywhere; }
 .cedar-ag-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 3px; color: var(--muted); font-size: 12.5px; }
-.cedar-ag-status.err { color: #b63d2b; }
-@media (prefers-color-scheme: dark) { .cedar-ag-status.err { color: #f09080; } }
+.cedar-ag-status.err { color: #c4264b; }
+@media (prefers-color-scheme: dark) { .cedar-ag-status.err { color: #ff8fa6; } }
 .cedar-ag-status.live, .cedar-ag-status.ok { color: var(--accent); }
 .cedar-ag-snippet { grid-column: 2; margin-top: 4px; color: var(--muted); font-size: 12.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cedar-ag-card .cedar-ag-last:hover { color: var(--ink); text-decoration: underline; }
@@ -51,8 +51,8 @@
 .cedar-ag-chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; border: 1px solid rgba(128, 128, 128, .35); font-size: 11.5px; line-height: 1.5; color: var(--muted); white-space: nowrap; }
 .cedar-ag-chip.ok { color: var(--accent); border-color: var(--accent); }
 .cedar-ag-chip.live { color: var(--accent); }
-.cedar-ag-chip.err { color: #b63d2b; border-color: rgba(182, 61, 43, .5); }
-@media (prefers-color-scheme: dark) { .cedar-ag-chip.err { color: #f09080; } }
+.cedar-ag-chip.err { color: #c4264b; border-color: rgba(182, 61, 43, .5); }
+@media (prefers-color-scheme: dark) { .cedar-ag-chip.err { color: #ff8fa6; } }
 .cedar-ag-chip .spinner { width: 10px; height: 10px; border-width: 1.5px; }
 .cedar-ag-runs { display: flex; flex-direction: column; gap: 8px; }
 .cedar-ag-runs-label { margin: 22px 0 8px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }

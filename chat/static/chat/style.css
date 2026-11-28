@@ -13,7 +13,7 @@ a { color: var(--accent); }
 /* What only means something to whoever reads traces (timings, token counts, tool and model ids,
    turn numbers) is marked .dbg and shows in expert mode alone (Settings, Advanced settings). */
 :root:not([data-expert]) .dbg, :root:not([data-expert]) .note.usage { display: none !important; }
-.label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.label { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 
 /* -- layout --------------------------------------------------------------------------------- */
 
@@ -27,10 +27,10 @@ a { color: var(--accent); }
 .top .cedar-ag-badge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .when { white-space: nowrap; }
 .status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
-.status.live { color: var(--accent); }
-.status.live .dot { background: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
+.status.live { color: var(--warn); }
+.status.live .dot { background: var(--signal); box-shadow: 0 0 0 3px var(--warn-wash); animation: pulse 1.4s ease-in-out infinite; }
 .status.error { color: var(--error); } .status.error .dot { background: var(--error); }
-.ghost { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--sheet); font-weight: 500; font-size: 12.5px; color: var(--ink); white-space: nowrap; }
+.ghost { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); font-weight: 600; font-size: 12.5px; color: var(--ink); white-space: nowrap; }
 .ghost.icon { justify-content: center; width: 30px; padding: 0; }
 .ghost svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 .ghost:hover { background: var(--wash); }
@@ -63,7 +63,7 @@ a { color: var(--accent); }
 .step:hover { background: var(--wash); color: var(--ink); }
 .step .what { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .step .ms { font-family: var(--mono); font-size: 11px; color: var(--faint); }
-.step.running .ms { color: var(--accent); }
+.step.running .ms { color: var(--warn); }
 
 .note.clarify .cedar-clarify { margin: 2px 0 0; font-size: 13px; }
 .note.clarify .cedar-clarify-question { font-size: 14px; }
@@ -72,7 +72,7 @@ a { color: var(--accent); }
 
 /* -- the composer --------------------------------------------------------------------------- */
 
-.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
+.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-wash); }
 .composer .cedar-attach-row { margin: 0 0 2px; }
 .composer textarea { width: 100%; min-height: 24px; max-height: 40vh; padding: 2px 0; border: 0; outline: none; resize: none; background: none; font-size: 15px; line-height: 1.5; }
 .composer textarea::placeholder { color: var(--faint); }
@@ -82,9 +82,9 @@ a { color: var(--accent); }
 .composer-row .copy-btn:hover { background: var(--wash); }
 
 /* cards */
-.card { scroll-margin-top: 44px; background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-card); overflow: hidden; animation: landing .25s ease-out; }
+.card { scroll-margin-top: 44px; background: var(--sheet); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-card); overflow: hidden; animation: landing .25s ease-out; }
 .card-head { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 10px 8px 14px; font-size: 13px; }
-.card-head .ico { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--wash); color: var(--muted); flex: none; }
+.card-head .ico { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--wash); color: var(--muted); flex: none; }
 .card-head .ico svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .card-head .ttl { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; color: var(--ink); }
 .card-head .ttl code { font-family: var(--mono); font-size: 12.5px; font-weight: 400; }
@@ -95,8 +95,8 @@ a { color: var(--accent); }
 .card-head .acts .copy-btn:hover { background: var(--wash); }
 .card-head .acts .copy-btn.primary { background: var(--primary-bg, var(--ink)); border-color: var(--primary-bg, var(--ink)); color: var(--primary-ink, var(--on-ink, #fff)); }
 .card-body { border-top: 1px solid var(--line-soft); }
-.card.running .card-head .ico { color: var(--accent); background: var(--accent-wash); }
-.card.running .meta { color: var(--accent); }
+.card.running .card-head .ico { color: var(--warn); background: var(--warn-wash); }
+.card.running .meta { color: var(--warn); }
 .card.err { border-color: var(--error-line); }
 .card.err .card-head .ico { color: var(--error); background: var(--error-wash); }
 .card.err .card-head .meta { color: var(--error); }

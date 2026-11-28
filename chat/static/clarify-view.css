@@ -5,8 +5,8 @@
 .cedar-clarify {
   --cq-line: rgba(128, 128, 128, .28);
   --cq-soft: rgba(128, 128, 128, .07);
-  --cq-accent: var(--accent, #1f5a40);
-  --cq-muted: var(--muted, #6f6d66);
+  --cq-accent: var(--accent, #2f4bff);
+  --cq-muted: var(--muted, #5c6380);
   margin: 12px 0;
   border: 1px solid var(--cq-line);
   border-left: 3px solid var(--cq-accent);

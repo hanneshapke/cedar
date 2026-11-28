@@ -41,12 +41,12 @@
 }
 
 .cedar-image-img:focus-visible {
-  outline: 2px solid var(--accent, #1f5a40);
+  outline: 2px solid var(--accent, #2f4bff);
   outline-offset: -2px;
 }
 
 .cedar-image-note {
-  color: var(--muted, #6f6d66);
+  color: var(--muted, #5c6380);
   overflow-wrap: anywhere;
 }
 
@@ -55,7 +55,7 @@
   align-items: center;
   gap: 8px;
   padding: 4px 6px 4px 12px;
-  color: var(--muted, #6f6d66);
+  color: var(--muted, #5c6380);
   border-top: 1px solid rgba(128, 128, 128, .2);
 }
 
@@ -80,11 +80,11 @@
 .cedar-image-more {
   margin: 4px 0 12px;
   font-size: 12px;
-  color: var(--muted, #6f6d66);
+  color: var(--muted, #5c6380);
 }
 
 /* A placeholder that was not turned into a picture reads as its caption. */
 .cedar-image-ref {
   font-style: italic;
-  color: var(--muted, #6f6d66);
+  color: var(--muted, #5c6380);
 }
