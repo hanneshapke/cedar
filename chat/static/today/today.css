@@ -1,6 +1,5 @@
-/* The Today page. Dark: a green-black river. Light ("Now in the dark"): a neutral page on which
-   the Now section is a dark-green block, drawn exactly as in the dark theme, so the present is
-   the lit part of the day. One hue family, green with lime for now, and amber for what needs you
+/* The Today page. Dark: a green-black river. Light: a neutral page on which the Now
+   section is a soft green panel, so the present is the lit part of the day. One hue family, green with lime for now, and amber for what needs you
    (never red: that is for what failed). Fonts are the ones cedar-chat serves itself (/fonts/). */
 
 :root {
@@ -50,29 +49,16 @@
     color-scheme: light;
   }
 
-  /* The Now section is a dark block on the light page, with the dark theme's own colours. */
+  /* The Now section is the lit part of the day: a soft green panel inside the page's margins,
+     with the ask box on white, so the present stands out without leaving the light theme. */
   #now {
-    --bg: #0f1f17;
-    --surface: #17291f;
-    --line: #2e4638;
-    --line-strong: #3f5a4b;
-    --text: #edefe8;
-    --text-2: #c9d0c8;
-    --muted: #9aa39b;
-    --now: #c8f169;
-    --now-soft: #22361a;
-    --primary-bg: #c8f169;
-    --primary-ink: #0f1f17;
-    --need: #f2c14e;
-    --need-soft: #3a2f10;
-    --need-fill: #f2c14e;
-    --bad: #ef8a7a;
-    color-scheme: dark;
-    background: var(--bg);
-    color: var(--text);
-    border-radius: 24px;
-    padding: 20px 20px 20px 16px;
-    margin: 0 -16px;
+    --surface: #ffffff;
+    --line: #cfdcc4;
+    --line-strong: #b9cbad;
+    background: #ecf3e4;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 20px;
   }
 }
 
@@ -201,7 +187,7 @@ dialog input { height: 44px; padding: 0 12px; border-radius: 10px; border: 1px s
   .day { order: 4; flex: 1 1 100%; }
   .day-name { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .search input { height: 40px; }
-  #now { margin: 0 -8px; padding: 16px 12px; border-radius: 20px; }
+  #now { padding: 16px 12px; border-radius: 16px; }
   .band, .ask { margin-left: 0; }
   :root { --time-w: 64px; }
   .time, .now-time { font-size: 12px; }
