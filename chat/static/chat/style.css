@@ -13,7 +13,7 @@ a { color: var(--accent); }
 /* What only means something to whoever reads traces (timings, token counts, tool and model ids,
    turn numbers) is marked .dbg and shows in expert mode alone (Settings, Advanced settings). */
 :root:not([data-expert]) .dbg, :root:not([data-expert]) .note.usage { display: none !important; }
-.label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.label { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 
 /* -- layout --------------------------------------------------------------------------------- */
 
@@ -27,11 +27,11 @@ a { color: var(--accent); }
 .top .cedar-ag-badge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .when { white-space: nowrap; }
 .status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
-.status.live { color: var(--accent); }
-.status.live .dot { background: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
+.status.live { color: var(--warn); }
+.status.live .dot { background: var(--signal); box-shadow: 0 0 0 3px var(--warn-wash); animation: pulse 1.4s ease-in-out infinite; }
 .status.error { color: var(--error); } .status.error .dot { background: var(--error); }
-.ghost { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--sheet); font-weight: 500; font-size: 12.5px; color: var(--ink); white-space: nowrap; }
-.ghost.icon { justify-content: center; width: 30px; padding: 0; }
+.ghost { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); font-weight: 600; font-size: 12.5px; color: var(--ink); white-space: nowrap; }
+.ghost.icon { justify-content: center; width: 40px; padding: 0; }
 .ghost svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 .ghost:hover { background: var(--wash); }
 .ghost.danger:hover { color: var(--error); border-color: var(--error-line); }
@@ -39,18 +39,18 @@ a { color: var(--accent); }
 #stop { color: var(--error); border-color: var(--error-line); }
 #stop svg { fill: currentColor; stroke: none; }
 
-.top .ghost.icon { width: 34px; height: 34px; border-color: transparent; background: none; color: var(--ink-2); }
+.top .ghost.icon { width: 40px; height: 40px; border-color: transparent; background: none; color: var(--ink-2); }
 .top .ghost.icon svg { width: 18px; height: 18px; }
 .top .ghost.icon:hover, .top .ghost.icon[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
-.top .ghost.quiet { width: 28px; height: 28px; color: var(--faint); }
+.top .ghost.quiet { width: 32px; height: 32px; color: var(--faint); }
 .top .ghost.quiet svg { width: 16px; height: 16px; }
-.top #new-chat { height: 32px; }
+.top #new-chat { height: 40px; }
 .actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .divider { width: 1px; height: 20px; margin: 0 8px; background: var(--line); }
 .more { position: relative; }
 .more-menu[hidden] { display: none; }
 .more-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; display: flex; flex-direction: column; min-width: 240px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); box-shadow: var(--shadow-card); font-size: 13.5px; color: var(--ink); }
-.menu-item { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border: 0; border-radius: 6px; background: none; text-align: left; white-space: nowrap; }
+.menu-item { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: none; text-align: left; white-space: nowrap; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--wash); outline: none; }
 .menu-item svg { width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 .menu-item.danger, .menu-item.danger svg { color: var(--error); stroke: var(--error); }
@@ -63,7 +63,7 @@ a { color: var(--accent); }
 .step:hover { background: var(--wash); color: var(--ink); }
 .step .what { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .step .ms { font-family: var(--mono); font-size: 11px; color: var(--faint); }
-.step.running .ms { color: var(--accent); }
+.step.running .ms { color: var(--warn); }
 
 .note.clarify .cedar-clarify { margin: 2px 0 0; font-size: 13px; }
 .note.clarify .cedar-clarify-question { font-size: 14px; }
@@ -72,31 +72,31 @@ a { color: var(--accent); }
 
 /* -- the composer --------------------------------------------------------------------------- */
 
-.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
+.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-wash); }
 .composer .cedar-attach-row { margin: 0 0 2px; }
 .composer textarea { width: 100%; min-height: 24px; max-height: 40vh; padding: 2px 0; border: 0; outline: none; resize: none; background: none; font-size: 15px; line-height: 1.5; }
 .composer textarea::placeholder { color: var(--faint); }
 .composer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .composer-row .grow { flex: 1; }
-.composer-row .copy-btn { height: 30px; border: 1px solid var(--line-soft); }
+.composer-row .copy-btn { height: 36px; border-radius: 10px; border: 1px solid var(--line-soft); }
 .composer-row .copy-btn:hover { background: var(--wash); }
 
 /* cards */
-.card { scroll-margin-top: 44px; background: var(--sheet); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-card); overflow: hidden; animation: landing .25s ease-out; }
+.card { scroll-margin-top: 44px; background: var(--sheet); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-card); overflow: hidden; animation: landing .25s ease-out; }
 .card-head { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 10px 8px 14px; font-size: 13px; }
-.card-head .ico { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--wash); color: var(--muted); flex: none; }
+.card-head .ico { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--wash); color: var(--muted); flex: none; }
 .card-head .ico svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .card-head .ttl { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; color: var(--ink); }
 .card-head .ttl code { font-family: var(--mono); font-size: 12.5px; font-weight: 400; }
 .card-head .ttl a { color: inherit; text-decoration: none; } .card-head .ttl a:hover { text-decoration: underline; }
 .card-head .meta { display: flex; align-items: center; gap: 6px; flex: none; font-family: var(--mono); font-size: 11.5px; color: var(--faint); white-space: nowrap; }
 .card-head .acts { display: flex; flex: none; gap: 4px; }
-.card-head .acts .copy-btn { border: 1px solid var(--line); background: var(--sheet); color: var(--ink); font-weight: 500; height: 28px; }
+.card-head .acts .copy-btn { border: 1px solid var(--line); background: var(--sheet); color: var(--ink); font-weight: 600; height: 36px; padding: 0 12px; border-radius: 10px; }
 .card-head .acts .copy-btn:hover { background: var(--wash); }
 .card-head .acts .copy-btn.primary { background: var(--primary-bg, var(--ink)); border-color: var(--primary-bg, var(--ink)); color: var(--primary-ink, var(--on-ink, #fff)); }
 .card-body { border-top: 1px solid var(--line-soft); }
-.card.running .card-head .ico { color: var(--accent); background: var(--accent-wash); }
-.card.running .meta { color: var(--accent); }
+.card.running .card-head .ico { color: var(--warn); background: var(--warn-wash); }
+.card.running .meta { color: var(--warn); }
 .card.err { border-color: var(--error-line); }
 .card.err .card-head .ico { color: var(--error); background: var(--error-wash); }
 .card.err .card-head .meta { color: var(--error); }
@@ -219,7 +219,7 @@ dialog p code { padding: 1px 4px; border-radius: 3px; background: var(--wash); f
 .viewer-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .viewer-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
 .viewer-actions { display: flex; flex-shrink: 0; gap: 6px; }
-.viewer-actions .copy-btn { border: 1px solid var(--line); background: var(--sheet); color: var(--ink); font-weight: 500; height: 28px; }
+.viewer-actions .copy-btn { border: 1px solid var(--line); background: var(--sheet); color: var(--ink); font-weight: 600; height: 36px; padding: 0 12px; border-radius: 10px; }
 .viewer-actions .copy-btn:hover { background: var(--wash); }
 .viewer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 26px; }
 .viewer-body.pdf { padding: 0; overflow: hidden; }
@@ -231,4 +231,12 @@ dialog p code { padding: 1px 4px; border-radius: 3px; background: var(--wash); f
   .viewer-dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
   .viewer-head { padding: 8px 10px; }
   .viewer-body { padding: 16px; }
+}
+
+/* Touch: every control is at least 44px tall (the design system's control height); with a mouse
+   the bar and the cards keep the tighter 40 and 36. */
+@media (pointer: coarse) {
+  .ghost, .top #new-chat, .menu-item, .composer-row .copy-btn, .card-head .acts .copy-btn, .viewer-actions .copy-btn { height: 44px; }
+  .ghost.icon, .top .ghost.icon { width: 44px; height: 44px; }
+  .top .ghost.quiet { width: 44px; height: 44px; }
 }

@@ -5,8 +5,8 @@
 .cedar-recipe {
   --rc-line: rgba(128, 128, 128, .28);
   --rc-soft: rgba(128, 128, 128, .08);
-  --rc-accent: var(--accent, #1f5a40);
-  --rc-muted: var(--muted, #6f6d66);
+  --rc-accent: var(--accent, #2438c8);
+  --rc-muted: var(--muted, #5c6380);
   container-type: inline-size;
   margin: 12px 0;
   border: 1px solid rgba(128, 128, 128, .32);
@@ -298,7 +298,7 @@ a.cedar-recipe-credit:hover {
 .cedar-step.done .cedar-step-node {
   border-color: var(--rc-accent);
   background: var(--rc-accent);
-  color: #fff;
+  color: var(--on-accent, #fff);
 }
 
 .cedar-step.done .cedar-step-node .n {
@@ -360,7 +360,7 @@ a.cedar-recipe-credit:hover {
   border: 1px solid var(--rc-accent);
   border-radius: 999px;
   background: var(--rc-accent);
-  color: #fff;
+  color: var(--on-accent, #fff);
   font: inherit;
   font-size: 13px;
   font-weight: 600;

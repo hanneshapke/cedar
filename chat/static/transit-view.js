@@ -262,7 +262,7 @@ const cedarTransit = (() => {
     const map = L.map(canvas, { scrollWheelZoom: false });
     map.setView([spec.from.latitude, spec.from.longitude], 12);
     cedarMap.tiles(L).addTo(map).once('tileerror', tilesFailed);
-    const accent = getComputedStyle(canvas).getPropertyValue('--accent').trim() || '#c96442';
+    const accent = getComputedStyle(canvas).getPropertyValue('--accent').trim() || '#2438c8';
     const routes = L.layerGroup().addTo(map);
     const a = [spec.from.latitude, spec.from.longitude]; const b = [spec.to.latitude, spec.to.longitude];
     L.marker(a, { icon: endPin(L, 'A', 'start'), title: spec.from.label, alt: spec.from.label }).addTo(map);

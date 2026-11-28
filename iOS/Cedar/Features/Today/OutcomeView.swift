@@ -87,7 +87,7 @@ struct OutcomeView: View {
                     ProgressView().controlSize(.small)
                     Text("Working on it")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                     Spacer(minLength: 4)
                     Button("Stop") { stop() }
                         .buttonStyle(.bordered)
@@ -158,21 +158,22 @@ struct OutcomeView: View {
                 }
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.muted)
             Text(verbatim: L10n.format("You asked: %@", outcome.turn.prompt))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 .lineLimit(4)
                 .textSelection(.enabled)
             Text(verbatim: outcome.headline)
                 .font(.title2.bold())
+                .foregroundStyle(Theme.ink)
                 .textSelection(.enabled)
             if outcome.laterTurns > 0 {
                 Text(verbatim: outcome.laterTurns == 1
                      ? L10n.string("Continued in 1 later message")
                      : L10n.format("Continued in %lld later messages", outcome.laterTurns))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         }
     }
@@ -181,7 +182,7 @@ struct OutcomeView: View {
     private func stateLabel(_ state: TimelineState) -> some View {
         switch state {
         case .done: Label("Done", systemImage: "checkmark.circle").labelStyle(.titleAndIcon)
-        case .failed: Label("Failed", systemImage: "xmark.octagon").labelStyle(.titleAndIcon).foregroundStyle(.red)
+        case .failed: Label("Failed", systemImage: "xmark.octagon").labelStyle(.titleAndIcon).foregroundStyle(Theme.error)
         case .stopped: Label("Stopped", systemImage: "stop.circle").labelStyle(.titleAndIcon)
         case .asking, .waiting:
             Label("Needs answer", systemImage: "questionmark.bubble").labelStyle(.titleAndIcon).foregroundStyle(TodayColors.needText)
@@ -195,7 +196,7 @@ struct OutcomeView: View {
             Text(verbatim: title)
                 .font(.caption.weight(.semibold))
                 .textCase(.uppercase)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
             content()
         }
     }
@@ -208,7 +209,7 @@ struct OutcomeView: View {
             ForEach(record.values(), id: \.self) { value in
                 Text(verbatim: value)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .lineLimit(2)
             }
         }
@@ -224,7 +225,7 @@ struct OutcomeView: View {
             if forgotten.contains(memory.id) {
                 Text(verbatim: L10n.format("Forgotten: %@", memory.text))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             } else {
                 Text(verbatim: memory.text)
                     .font(.subheadline)
@@ -258,13 +259,13 @@ struct OutcomeView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(verbatim: "\(index + 1).")
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.muted)
                         // "Web search", not `web_search`, as the chat names its steps.
                         Text(verbatim: stepLabel(step.name))
                         if step.isError {
                             Text("Failed")
                                 .font(.caption)
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Theme.error)
                         }
                     }
                     .font(.footnote)
@@ -272,7 +273,7 @@ struct OutcomeView: View {
                 if !outcome.sources.isEmpty {
                     Text("Sources")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .padding(.top, 6)
                     ForEach(Array(outcome.sources.enumerated()), id: \.offset) { _, source in
                         if let link = source.link {
@@ -296,7 +297,7 @@ struct OutcomeView: View {
                     .font(.subheadline.weight(.medium))
                 Text(verbatim: summary)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         }
         .padding(14)

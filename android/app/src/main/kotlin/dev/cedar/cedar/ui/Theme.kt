@@ -52,72 +52,101 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 
-// Cedar's colours, as the web's Today page and iOS/Cedar/App/Theme.swift: a neutral page with
-// white cards (light) or a green-black one (dark), one hue family for what Cedar does (a dark
-// green for links, selection and toggles, lime on the darkest green for the action of a view),
-// and amber for what needs the person. Red is for what failed, never for attention. The mark
-// keeps its own forest green and clay: that is the logo, not the interface.
-private val MarkGreen = Color(0xFF3A5F4B)
-private val MarkClay = Color(0xFFB5553A)
-private val MarkClayDark = Color(0xFFE09A7A)
-private val Paper = Color(0xFFEDEFE8)
-
-private val Lime = Color(0xFFC8F169)
-private val Amber = Color(0xFFF2C14E)
-private val AmberInk = Color(0xFF1F1600)
-/** The darkest green: the fill of a view's main action in light mode, and the Now block. */
-private val Night = Color(0xFF0F1F17)
+// Cedar's colours, "Cobalt & Resin", as the web and iOS/Cedar/App/Theme.swift: a cool paper page
+// with white cards (light) or a blue-black one with raised sheets (dark). Cobalt blue is what a
+// person can act on (links, selection, toggles, focus, the filled button, their own bubble);
+// resin orange is Cedar working or waiting on the person (running, approvals, unread); everything
+// else is neutral. Red is for what failed or destroys, never for attention.
+private val Cobalt = Color(0xFF2438C8)
+private val CobaltDark = Color(0xFF93A0FF)
+/** The signal as a fill (dark ink goes on it, never white), and as text on a light ground. */
+private val Resin = Color(0xFFFF7A1A)
+private val ResinDark = Color(0xFFFF8A3D)
+private val ResinText = Color(0xFFB84A00)
+private val Ink = Color(0xFF0D1020)
+private val InkDark = Color(0xFFEEF0FA)
+private val Paper = Color(0xFFF5F6FB)
+private val PaperDark = Color(0xFF0B0D1A)
+private val Ok = Color(0xFF0B7A5C)
+private val OkDark = Color(0xFF4FD1A5)
+private val ErrorRed = Color(0xFFC4264B)
+private val ErrorRedDark = Color(0xFFFF8FA6)
 
 private val Light = lightColorScheme(
-    // Links, selection, focus, toggles; a plain filled button is this with lime text.
-    primary = Color(0xFF1F5A40),
-    onPrimary = Lime,
-    primaryContainer = Color(0xFFE4EFD9),
-    onPrimaryContainer = Night,
-    // What needs the person: dark amber on the page, on a pale amber ground.
-    secondary = Color(0xFF6B4A00),
+    // Links, selection, focus, toggles, and the filled button with white text.
+    primary = Cobalt,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE6EAFF),
+    onPrimaryContainer = Ink,
+    inversePrimary = CobaltDark,
+    // What needs the person, and what is running: the signal as text, on its pale ground.
+    secondary = ResinText,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFF1CC),
-    onSecondaryContainer = Color(0xFF6B4A00),
-    background = Color(0xFFF7F7F4),
-    onBackground = Color(0xFF121815),
-    surface = Color(0xFFF7F7F4),
-    onSurface = Color(0xFF121815),
-    surfaceVariant = Color(0xFFECEDE8),
-    onSurfaceVariant = Color(0xFF5B635D),
-    // Cards and panels: white on the page.
+    secondaryContainer = Color(0xFFFFF0E3),
+    onSecondaryContainer = ResinText,
+    // Done, success.
+    tertiary = Ok,
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFE0F4EC),
+    onTertiaryContainer = Ok,
+    // What failed, and what destroys.
+    error = ErrorRed,
+    onError = Color.White,
+    errorContainer = Color(0xFFFCE8ED),
+    onErrorContainer = ErrorRed,
+    background = Paper,
+    onBackground = Ink,
+    surface = Paper,
+    onSurface = Ink,
+    surfaceVariant = Color(0xFFEEF0F9),
+    onSurfaceVariant = Color(0xFF5C6380),
+    inverseSurface = PaperDark,
+    inverseOnSurface = InkDark,
+    // Cards and panels: white on the page. Low is the desk, one step deeper than the page.
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF1F2EE),
+    surfaceContainerLow = Color(0xFFECEEF7),
     surfaceContainer = Color.White,
-    surfaceContainerHigh = Color(0xFFF1F2EE),
-    // Code, chips and the sidebar switch: a step up from a card.
-    surfaceContainerHighest = Color(0xFFECEDE8),
-    outline = Color(0xFFC4C9C2),
-    outlineVariant = Color(0xFFE2E4DE),
+    surfaceContainerHigh = Color(0xFFEEF0F9),
+    // Code, chips and the sidebar switch: the wash, a step up from a card.
+    surfaceContainerHighest = Color(0xFFEEF0F9),
+    outline = Color(0xFFDDE0EE),
+    outlineVariant = Color(0xFFDDE0EE),
 )
 
 private val Dark = darkColorScheme(
-    primary = Lime,
-    onPrimary = Color(0xFF0F1411),
-    primaryContainer = Color(0xFF22361A),
-    onPrimaryContainer = Lime,
-    secondary = Amber,
-    onSecondary = AmberInk,
-    secondaryContainer = Color(0xFF3A2F10),
-    onSecondaryContainer = Amber,
-    background = Color(0xFF0F1411),
-    onBackground = Paper,
-    surface = Color(0xFF0F1411),
-    onSurface = Paper,
-    surfaceVariant = Color(0xFF222B26),
-    onSurfaceVariant = Color(0xFF9AA39B),
-    surfaceContainerLowest = Color(0xFF0B0F0D),
-    surfaceContainerLow = Color(0xFF141A16),
-    surfaceContainer = Color(0xFF171E1A),
-    surfaceContainerHigh = Color(0xFF1C2420),
-    surfaceContainerHighest = Color(0xFF222B26),
-    outline = Color(0xFF3A4A3F),
-    outlineVariant = Color(0xFF26302A),
+    primary = CobaltDark,
+    onPrimary = PaperDark,
+    primaryContainer = Color(0xFF1C2250),
+    onPrimaryContainer = InkDark,
+    inversePrimary = Cobalt,
+    secondary = ResinDark,
+    onSecondary = PaperDark,
+    secondaryContainer = Color(0xFF3A2210),
+    onSecondaryContainer = ResinDark,
+    tertiary = OkDark,
+    onTertiary = PaperDark,
+    tertiaryContainer = Color(0xFF0F2E26),
+    onTertiaryContainer = OkDark,
+    error = ErrorRedDark,
+    onError = PaperDark,
+    errorContainer = Color(0xFF3A1622),
+    onErrorContainer = ErrorRedDark,
+    background = PaperDark,
+    onBackground = InkDark,
+    surface = PaperDark,
+    onSurface = InkDark,
+    surfaceVariant = Color(0xFF1B1F36),
+    onSurfaceVariant = Color(0xFFA3A9C7),
+    inverseSurface = Paper,
+    inverseOnSurface = Ink,
+    // Lowest is the desk, one step deeper than the page; cards and sheets are raised from it.
+    surfaceContainerLowest = Color(0xFF070812),
+    surfaceContainerLow = Color(0xFF14172A),
+    surfaceContainer = Color(0xFF14172A),
+    surfaceContainerHigh = Color(0xFF1B1F36),
+    surfaceContainerHighest = Color(0xFF1B1F36),
+    outline = Color(0xFF262A45),
+    outlineVariant = Color(0xFF262A45),
 )
 
 /** Light and dark, following the system, in Cedar's colours. */
@@ -128,64 +157,35 @@ fun CedarTheme(content: @Composable () -> Unit) {
 
 // -- Today's own colours -------------------------------------------------------------------------
 //
-// The Today screens (the river, the ask sheet, an outcome) use the app's colours, with two things
-// of their own in light mode: their buttons are the darkest green with lime text, and what is
-// now sits in one dark-green block drawn in the dark theme's colours. Everything resolves through
-// MaterialTheme, so the cards the chat shares (a held call, a follow-up) take the colours of
-// wherever they are put.
-
-/** The Today page in light mode: the app's, with the darkest green for its actions. */
-private val TodayLight = Light.copy(primary = Night, onPrimary = Lime)
-
-/** What is now, in light mode: the dark-green block. */
-private val TodayNow = darkColorScheme(
-    primary = Lime,
-    onPrimary = Night,
-    primaryContainer = Color(0xFF22361A),
-    onPrimaryContainer = Lime,
-    secondary = Amber,
-    onSecondary = AmberInk,
-    secondaryContainer = Color(0xFF3A2F10),
-    onSecondaryContainer = Amber,
-    background = Night,
-    onBackground = Paper,
-    surface = Night,
-    onSurface = Paper,
-    surfaceVariant = Color(0xFF22342A),
-    onSurfaceVariant = Color(0xFF9AA39B),
-    surfaceContainerLowest = Color(0xFF0B1711),
-    surfaceContainerLow = Color(0xFF17291F),
-    surfaceContainer = Color(0xFF17291F),
-    surfaceContainerHigh = Color(0xFF1D3126),
-    surfaceContainerHighest = Color(0xFF22342A),
-    outline = Color(0xFF3F5A4B),
-    outlineVariant = Color(0xFF2E4638),
-)
+// The Today screens (the river, the ask sheet, an outcome) use the app's colours, with one thing
+// of their own in light mode: what is now sits in one blue-black block drawn in the dark theme's
+// colours. Everything resolves through MaterialTheme, so the cards the chat shares (a held call,
+// a follow-up) take the colours of wherever they are put.
 
 /** The Today screens' colours over the app's, with the text colour that goes with them. */
 @Composable
 fun TodayTheme(content: @Composable () -> Unit) {
-    val scheme = if (isSystemInDarkTheme()) Dark else TodayLight
+    val scheme = if (isSystemInDarkTheme()) Dark else Light
     MaterialTheme(colorScheme = scheme) {
         CompositionLocalProvider(LocalContentColor provides scheme.onSurface, content = content)
     }
 }
 
 /**
- * The block what is now sits in: dark green in light mode, with everything inside it (the shared
- * cards too) drawn in the block's own colours; in dark mode a slightly raised surface.
+ * The block what is now sits in: blue-black in light mode, with everything inside it (the shared
+ * cards too) drawn in the dark theme's colours; in dark mode the desk, a step deeper than the page.
  */
 @Composable
 fun TodayNowBlock(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val dark = isSystemInDarkTheme()
-    val scheme = if (dark) Dark else TodayNow
+    val scheme = Dark
     MaterialTheme(colorScheme = scheme) {
         CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
             Column(
                 modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
-                    .background(if (dark) scheme.surfaceContainerLow else scheme.background)
+                    .background(if (dark) scheme.surfaceContainerLowest else scheme.background)
                     .padding(vertical = 10.dp),
                 content = content,
             )
@@ -205,42 +205,63 @@ fun Modifier.dashedOutline(color: Color, radius: Dp = 16.dp): Modifier = drawBeh
     )
 }
 
+/** Whether the colours in force are the dark ones (the dark theme, or the Now block in light mode). */
+private val onDarkGround: Boolean
+    @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
 /** The colours the cards and turns use beyond Material's roles. */
 object CedarColors {
-    val green = Color(0xFF2E9D5B)
-    val red = Color(0xFFD14343)
-    val orange = Color(0xFFE08A1E)
+    /** Done, success, a gain. */
+    val ok: Color
+        @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.tertiary
+
+    /** What failed, what destroys, a loss. Never for attention. */
+    val error: Color
+        @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.error
+
+    /** A caution in a card's data (a mixed verdict, a high price): the signal's hue, as text or a tint. */
+    val orange: Color
+        @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.secondary
+
+    /** A star. */
     val yellow = Color(0xFFE8B416)
 
     val secondaryText: Color
         @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.onSurfaceVariant
 
-    /** What needs the user (answers, approvals, held calls) and unread counts: amber, as text or a tint. */
-    val clay: Color
+    /** What needs the user (answers, approvals, held calls), what is running, and unread counts: the resin orange, as text or a tint. */
+    val signal: Color
         @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.secondary
 
-    /** The amber as a fill (a badge, a dot), and the ink that goes on it. */
-    val attentionFill: Color get() = Amber
-    val onAttentionFill: Color get() = AmberInk
+    /** The signal as a fill (a badge, a dot), and the dark ink that goes on it. */
+    val attentionFill: Color
+        @Composable @ReadOnlyComposable get() = if (onDarkGround) ResinDark else Resin
+    val onAttentionFill: Color
+        @Composable @ReadOnlyComposable get() = if (onDarkGround) PaperDark else Ink
 
-    /** The fill of a view's main action, and its text: lime on the darkest green, or the reverse on a dark ground. */
+    /** The fill of a view's main action, and its text: the accent, with the on-accent text. */
     val actionFill: Color
-        @Composable @ReadOnlyComposable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Lime else Night
+        @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.primary
     val onActionFill: Color
-        @Composable @ReadOnlyComposable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Night else Lime
+        @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.onPrimary
 
-    /** What the person wrote, in the chat: the darkest green (a raised green in the dark), with paper-white text. */
+    /** What the person wrote, in the chat: the accent, with the on-accent text. */
     val bubble: Color
-        @Composable @ReadOnlyComposable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF22361A) else Night
-    val onBubble: Color get() = Paper
+        @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.primary
+    val onBubble: Color
+        @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme.onPrimary
 
-    /** The mark's bars: its own green on a light ground, paper on a dark one. */
+    /** The mark's bars, drawn on a page: cobalt on a light ground, ink-white on a dark one. */
     val markInk: Color
-        @Composable @ReadOnlyComposable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Paper else MarkGreen
+        @Composable @ReadOnlyComposable get() = if (onDarkGround) InkDark else Cobalt
 
-    /** The mark's dash: its own clay, which is the logo's and not the interface's amber. */
+    /** The mark's dash: the resin orange. */
     val markDash: Color
-        @Composable @ReadOnlyComposable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) MarkClayDark else MarkClay
+        @Composable @ReadOnlyComposable get() = if (onDarkGround) ResinDark else Resin
+
+    /** What a shadow is tinted with: cobalt on a light ground, black on a dark one. */
+    val shadow: Color
+        @Composable @ReadOnlyComposable get() = if (onDarkGround) Color.Black else Cobalt
 }
 
 /** The frame tool calls and cards sit in, as the iOS app's `cardStyle()`. */
@@ -258,18 +279,19 @@ fun Modifier.surfaceCard(
     stroke: Color = MaterialTheme.colorScheme.outlineVariant,
 ): Modifier {
     val shape = RoundedCornerShape(radius)
+    val tint = CedarColors.shadow.copy(alpha = 0.08f)
     return this
-        .shadow(2.dp, shape, ambientColor = Color.Black.copy(alpha = 0.06f), spotColor = Color.Black.copy(alpha = 0.06f))
+        .shadow(2.dp, shape, ambientColor = tint, spotColor = tint)
         .clip(shape)
         .background(fill)
         .border(1.dp, stroke, shape)
 }
 
-/** Cedar's mark: a "c" of four bars with the clay dash, drawn from docs/assets/cedar-mark.svg. */
+/** Cedar's mark: a "c" of four bars with the resin dash, drawn from docs/assets/cedar-mark.svg. */
 @Composable
 fun CedarMark(size: Dp = 28.dp) {
     val ink = CedarColors.markInk
-    val clay = CedarColors.markDash
+    val dash = CedarColors.markDash
     Canvas(Modifier.size(size)) {
         val s = this.size.width / 48f
         fun bar(x: Float, y: Float, width: Float, color: Color) = drawRoundRect(
@@ -279,7 +301,7 @@ fun CedarMark(size: Dp = 28.dp) {
         bar(6f, 16f, 12f, ink)
         bar(6f, 26f, 12f, ink)
         bar(6f, 36f, 36f, ink)
-        bar(33f, 21f, 9f, clay)
+        bar(33f, 21f, 9f, dash)
     }
 }
 
@@ -327,7 +349,7 @@ fun RowIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.primary, 
     }
 }
 
-/** A view's main action: lime on the darkest green, tall and softly rounded, as the iOS app's `ProminentButtonStyle`. */
+/** A view's main action: the accent fill with the on-accent text, tall and softly rounded, as the iOS app's `ProminentButtonStyle`. */
 @Composable
 fun ProminentButton(
     onClick: () -> Unit,

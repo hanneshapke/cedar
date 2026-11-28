@@ -5,38 +5,47 @@
    rows; a risky call waits on an approval card; reasoning is a folded disclosure; Cedar's prose
    cites its sources as [n], and the sources sit beside the report on the stage. */
 
-/* The colours are Today's (today/today.css): a neutral page, one hue family (green, with lime on
-   dark), amber for what waits on the person and red only for what failed. */
+/* The colours are Today's (today/today.css): a cool neutral page, cobalt for what a person can
+   act on, resin orange for Cedar at work or waiting on the person, and red only for what failed. */
 :root {
-  --paper: #f7f7f4;
-  --desk: #eeefe9;
+  --paper: #f5f6fb;
+  --desk: #eceef7;
   --sheet: #ffffff;
-  --ink: #121815;
-  --ink-2: #37423b;
-  --muted: #5b635d;
-  --faint: #9aa39b;
-  --line: #e2e4de;
-  --line-soft: #eceee8;
-  --accent-line: #cfe0d4;
-  --warn: #6b4a00;
-  --warn-wash: #fff6dd;
-  --warn-line: #e8c766;
-  --wash: #eff0eb;
-  --accent: #1f5a40;
-  --accent-wash: #e4efd9;
-  --error: #a3352b;
-  --error-wash: #fbeceb;
-  --error-line: #e9c7c3;
+  --ink: #0d1020;
+  --ink-2: #3a4058;
+  --muted: #5c6380;
+  --faint: #666d8a;
+  --line: #dde0ee;
+  --line-soft: #e9ebf5;
+  --wash: #eef0f9;
+  /* Cobalt: what a person can act on (links, focus, selection, the one filled button). */
+  --accent: #2438c8;
+  --accent-wash: #e6eaff;
+  --accent-line: #c3ccff;
+  /* Resin: Cedar is at work or waiting on the person. --signal is a fill (ink text on it);
+     --warn is the same hue as text, on --warn-wash with a --warn-line border. */
+  --signal: #ff7a1a;
+  --on-signal: #0d1020;
+  --warn: #b84a00;
+  --warn-wash: #fff0e3;
+  --warn-line: #ffd2ad;
+  --ok: #0b7a5c;
+  --ok-wash: #e0f4ec;
+  --error: #c4264b;
+  --error-wash: #fce8ed;
+  --error-line: #f3c2ce;
   --on-ink: #ffffff;
   /* Text on a fill of the accent, and the one filled button of a view. */
   --on-accent: #ffffff;
-  --primary-bg: #0f1f17;
-  --primary-ink: #c8f169;
-  --slot-line: #c4c9c2;
-  --shadow-card: 0 1px 2px rgba(15, 31, 23, .05), 0 6px 20px rgba(15, 31, 23, .06);
-  --shadow-doc: 0 2px 4px rgba(15, 31, 23, .06), 0 14px 40px rgba(15, 31, 23, .10);
-  --sans: Figtree, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --serif: Lora, "Iowan Old Style", Georgia, serif;
+  --primary-bg: #2438c8;
+  --primary-ink: #ffffff;
+  --slot-line: #c3c7dc;
+  --shadow-card: 0 1px 2px rgba(13, 16, 32, .05), 0 8px 24px rgba(36, 56, 200, .08);
+  --shadow-doc: 0 2px 4px rgba(13, 16, 32, .06), 0 18px 48px rgba(36, 56, 200, .16);
+  --sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --display: "Bricolage Grotesque", "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  /* Headings that used to be set in a serif take the display face. */
+  --serif: var(--display);
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --talk-w: 440px;
   color-scheme: light;
@@ -44,30 +53,34 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #0f1411;
-    --desk: #0b0f0d;
-    --sheet: #171e1a;
-    --ink: #edefe8;
-    --ink-2: #c9d0c8;
-    --muted: #9aa39b;
-    --faint: #6f7a72;
-    --line: #26302a;
-    --line-soft: #1f2823;
-    --wash: #1c2520;
-    --accent: #c8f169;
-    --accent-wash: #1f2a16;
-    --accent-line: #3a4a2a;
-    --warn: #f2c14e;
-    --warn-wash: #3a2f10;
-    --warn-line: #6b5416;
-    --error: #f2a097;
-    --error-wash: #3b2422;
-    --error-line: #6b3a35;
-    --on-ink: #0f1411;
-    --on-accent: #0f1411;
-    --primary-bg: #c8f169;
-    --primary-ink: #0f1411;
-    --slot-line: #3a4a3f;
+    --paper: #0b0d1a;
+    --desk: #070812;
+    --sheet: #14172a;
+    --ink: #eef0fa;
+    --ink-2: #c9cee6;
+    --muted: #a3a9c7;
+    --faint: #8088a8;
+    --line: #262a45;
+    --line-soft: #1f2340;
+    --wash: #1b1f36;
+    --accent: #93a0ff;
+    --accent-wash: #1c2250;
+    --accent-line: #343c7a;
+    --signal: #ff8a3d;
+    --on-signal: #0b0d1a;
+    --warn: #ff8a3d;
+    --warn-wash: #3a2210;
+    --warn-line: #6b3d17;
+    --ok: #4fd1a5;
+    --ok-wash: #0f2e26;
+    --error: #ff8fa6;
+    --error-wash: #3a1622;
+    --error-line: #6b2a3c;
+    --on-ink: #0b0d1a;
+    --on-accent: #0b0d1a;
+    --primary-bg: #93a0ff;
+    --primary-ink: #0b0d1a;
+    --slot-line: #343a5c;
     --shadow-card: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
     --shadow-doc: 0 2px 4px rgba(0, 0, 0, .3), 0 14px 40px rgba(0, 0, 0, .4);
     color-scheme: dark;
@@ -91,10 +104,10 @@
    chip elsewhere), how the run went (one muted line), and what you can do (borderless icons, a
    More menu for the rest, and New, the only labelled button). */
 .top { grid-area: top; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--paper); font-size: 13px; color: var(--muted); }
-.brand { display: flex; align-items: center; gap: 8px; margin-right: 6px; font-weight: 600; font-size: 15px; letter-spacing: -.01em; color: var(--ink); text-decoration: none; }
+.brand { display: flex; align-items: center; gap: 8px; margin-right: 6px; font: 700 18px/1 var(--display); letter-spacing: -.02em; color: var(--ink); text-decoration: none; }
 .app:not(.empty) .brand { display: none; }
 .title-wrap { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 4px; }
-.title { min-width: 0; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--ink); font-weight: 600; font-size: 15px; letter-spacing: -.01em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.title { min-width: 0; padding: 4px 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); font-family: var(--display); font-weight: 600; font-size: 16px; letter-spacing: -.01em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .title-input { flex: 1; max-width: 520px; padding: 4px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--sheet); font-weight: 600; font-size: 15px; outline: none; }
 .status { flex-shrink: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .status.idle { display: none; }
@@ -119,10 +132,10 @@
 .app.empty .talk { display: grid; overflow-y: auto; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: 1fr auto auto auto 1fr; grid-template-areas: "a recents" "hero recents" "slip recents" "examples recents" "z recents"; column-gap: 0; }
 .app.empty .hero, .app.empty .slip, .app.empty .examples { display: flex; width: min(720px, 100% - 80px); justify-self: center; }
 .app.empty .hero { grid-area: hero; flex-direction: column; margin-bottom: 28px; }
-.hero h1 { margin: 0; font: 500 34px/1.15 var(--serif); letter-spacing: -.01em; }
+.hero h1 { margin: 0; font: 700 44px/1.02 var(--display); letter-spacing: -.035em; text-wrap: balance; }
 .app.empty .notes { display: none; }
 .app.empty .slip { grid-area: slip; flex-direction: column; border: 0; padding: 0; }
-.app.empty .composer { border-color: var(--line); box-shadow: 0 1px 2px rgba(40, 30, 10, .05), 0 8px 24px rgba(40, 30, 10, .07); padding: 14px 14px 10px 16px; }
+.app.empty .composer { border-color: var(--line); box-shadow: var(--shadow-card); padding: 14px 14px 10px 18px; }
 .app.empty .composer textarea { min-height: 48px; font-size: 16px; }
 .private-offer { display: none; }
 .app.empty .private-offer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; margin-top: 10px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: none; text-align: left; color: var(--ink-2); }
@@ -140,9 +153,9 @@
 .app.empty .cedar-private-note { display: none; }
 button.drawer-new { width: 100%; border: 0; background: none; font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
 .app.empty .examples { grid-area: examples; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 28px; }
-.example { display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); text-align: left; font-size: 13.5px; line-height: 1.4; color: var(--ink); }
-.example:hover { border-color: var(--accent); }
-.example .kind { font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+.example { display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--sheet); text-align: left; font-size: 13.5px; line-height: 1.4; color: var(--ink); }
+.example:hover { border-color: var(--accent-line); background: var(--accent-wash); }
+.example .kind { font: 600 11px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
 .app.empty .home-recents { grid-area: recents; display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto; padding: 28px 24px; border-left: 1px solid var(--line); }
 .home-recents-head { display: flex; align-items: baseline; justify-content: space-between; }
 .linkish { padding: 0; border: 0; background: none; font-size: 12.5px; color: var(--muted); cursor: pointer; } .linkish:hover { color: var(--ink); }
@@ -161,8 +174,9 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
 
 .notes { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 20px 20px 16px 24px; font-size: 13.5px; line-height: 1.55; scroll-behavior: smooth; }
 .notes > * { flex: none; }
-.note.user { padding: 10px 14px; border-radius: 10px; background: var(--sheet); border: 1px solid var(--line); font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
-.note.user .who { font-weight: 400; }
+.note.user { padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--accent); border: 0; color: var(--on-accent); font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note.user .who { font-weight: 400; color: inherit; opacity: .85; }
+.note.user a { color: inherit; }
 .note.cedar { color: var(--ink-2); }
 .note.error { padding: 8px 12px; border-radius: 8px; background: var(--error-wash); color: var(--error); }
 .note.usage { font-size: 11.5px; color: var(--faint); font-family: var(--mono); }
@@ -175,33 +189,24 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
 .work-sum .work-toggle { color: var(--muted); }
 .work-sum .work-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .work:not(.open):not(.live) .steps { display: none; }
-.work.live .work-sum { border-color: var(--accent-line); }
+.work.live .work-sum { border-color: var(--warn-line); background: var(--warn-wash); color: var(--warn); }
 .steps { display: flex; flex-direction: column; gap: 1px; margin: 0 0 0 4px; }
 .step { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; padding: 4px 8px 4px 6px; margin-left: -6px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 12.5px; text-align: left; line-height: 1.4; }
 .step .i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--line-soft); color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
 .step .what code { font-family: var(--mono); font-size: 11.5px; }
-.step.running .i { background: var(--accent-wash); color: var(--accent); }
+.step.running { color: var(--warn); }
+.step.running .i { background: var(--signal); color: var(--on-signal); }
 .step.err { color: var(--error); } .step.err .i { background: var(--error-wash); color: var(--error); }
 .step.err .ms { color: var(--error); }
-.step.done .i { background: var(--accent-wash); color: var(--accent); }
+.step.done .i { background: var(--ok-wash); color: var(--ok); }
 
 /* A picture Cedar refers to in its text is shown there, small; the full-size one is on the stage. */
 .note .cedar-image-caption { flex-wrap: wrap; padding: 4px 6px 4px 10px; }
 .note .cedar-image-caption bdi { flex-basis: 100%; }
 
-/* In the light theme the message box is drawn like Today's Now: a soft green panel with a green
-   border, so where you ask is the lit part of the page without leaving the light colours. */
-@media (prefers-color-scheme: light) {
-  .composer {
-    --sheet: #ecf3e4;
-    --line: #cfdcc4;
-    --line-soft: #cfdcc4;
-    --wash: #e0ebd5;
-  }
-}
 .slip { flex: none; padding: 10px 16px 14px 20px; border-top: 1px solid var(--line); background: var(--paper); }
-.composer { display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--sheet); transition: border-color .15s, box-shadow .15s; }
-.send { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--primary-bg); color: var(--primary-ink); transition: opacity .15s; }
+.composer { display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; border: 1px solid var(--line); border-radius: 22px; background: var(--sheet); transition: border-color .15s, box-shadow .15s; }
+.send { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 14px; background: var(--primary-bg); color: var(--primary-ink); transition: opacity .15s; }
 .send svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .send:disabled { opacity: .3; cursor: default; }
 
@@ -243,10 +248,11 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
 
 .result { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--paper); font-size: 12.5px; min-width: 0; }
 
-.card.doc .md { max-width: 760px; font-family: var(--serif); font-size: 15.5px; line-height: 1.7; }
+.card.doc .md { max-width: 760px; font-family: var(--sans); font-size: 15.5px; line-height: 1.7; }
 .card.doc .md table, .card.doc .md .code, .card.doc .md code { font-family: var(--sans); }
 .card.doc .md code, .card.doc .md pre { font-family: var(--mono); }
-.card.doc .md h1 { font-weight: 500; font-size: 26px; } .card.doc .md h2 { font-weight: 500; }
+.card.doc .md h1, .card.doc .md h2, .card.doc .md h3 { font-family: var(--display); letter-spacing: -.01em; }
+.card.doc .md h1 { font-weight: 700; font-size: 28px; } .card.doc .md h2 { font-weight: 600; }
 .card.doc .md th { border-bottom: 1px solid var(--ink); border-top: 0; }
 
 /* -- the conversations drawer --------------------------------------------------------------- */
@@ -278,7 +284,7 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
   .splitter { display: none; }
   .app[data-pane="talk"] .stage { display: none; }
   .app[data-pane="stage"] .notes { display: none; }
-  .app[data-pane="stage"] .talk { border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(40, 30, 10, .10); }
+  .app[data-pane="stage"] .talk { border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(36, 56, 200, .10); }
   .app[data-pane="stage"] .slip { border-top: 0; padding-top: 2px; }
   .sheet-handle { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 14px 16px 6px; border: 0; background: none; text-align: left; font-size: 13px; color: var(--muted); }
   .sheet-grip { position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line); }
@@ -291,7 +297,7 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
   .top { gap: 8px; padding: 0 12px; }
   .top .lbl, .brand-name { display: none; }
   .divider { margin: 0 4px; }
-  .top .ghost:not(.icon) { width: 30px; padding: 0; justify-content: center; }
+  .top .ghost:not(.icon) { width: 40px; padding: 0; justify-content: center; }
   /* only the status dot stays visible; its text is still read out */
   #status-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .notes { padding: 16px 16px 12px; }
@@ -300,7 +306,7 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
   .turn-head { margin: -12px -12px 0; padding: 10px 12px 6px; }
   .card.doc .card-body { padding: 20px 18px 28px; }
   .card-head { padding-left: 10px; }
-  .hero h1 { font-size: 26px; }
+  .hero h1 { font-size: 34px; }
   .app.empty .talk { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto; grid-template-areas: "hero" "slip" "examples" "recents"; align-content: start; padding: 24px 0; overflow-y: auto; }
   .app.empty .hero, .app.empty .slip, .app.empty .examples { width: min(720px, 100% - 32px); }
   .app.empty .examples { grid-template-columns: 1fr; }

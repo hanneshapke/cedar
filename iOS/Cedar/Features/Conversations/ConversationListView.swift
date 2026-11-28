@@ -230,7 +230,7 @@ struct ConversationListView: View {
         if let error = app.listError, !app.conversations.isEmpty {
             Section {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .font(.footnote)
                     .sidebarRow()
             }
@@ -286,7 +286,7 @@ struct ConversationListView: View {
         if let error = app.starredError {
             Section {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .font(.footnote)
                     .sidebarRow()
             }
@@ -317,7 +317,7 @@ struct ConversationListView: View {
         if let error = app.searchError {
             Section {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .font(.footnote)
                     .sidebarRow()
             }
@@ -405,7 +405,7 @@ private struct ConversationRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             RowIcon(systemImage: conversation.scheduleId != nil ? "clock.arrow.circlepath" : "bubble.left.and.text.bubble.right",
-                    tint: conversation.needsAnswer ? Theme.attention : Theme.green, isActive: isActive)
+                    tint: conversation.needsAnswer ? Theme.attention : Theme.accent, isActive: isActive)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(title)
@@ -415,7 +415,7 @@ private struct ConversationRow: View {
                     Spacer(minLength: 4)
                     Text(conversation.updatedAt, format: .relative(presentation: .named, unitsStyle: .abbreviated).locale(L10n.locale))
                         .font(.caption.weight(conversation.unread ? .semibold : .regular))
-                        .foregroundStyle(conversation.unread ? Theme.green : Color.secondary)
+                        .foregroundStyle(conversation.unread ? Theme.accent : Theme.muted)
                         .lineLimit(1)
                         .layoutPriority(1)
                 }
@@ -436,18 +436,18 @@ private struct ConversationRow: View {
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(Theme.attention.opacity(0.15), in: Capsule())
+                            .background(Theme.attentionWash, in: Capsule())
                             .foregroundStyle(Theme.attention)
                     } else if conversation.unread {
                         UnreadDot()
                     }
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 if let snippet, !snippet.isEmpty {
                     Text(SearchPassage.marked(snippet, query: query))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 }
             }
@@ -479,7 +479,7 @@ enum SearchPassage {
         var marked = AttributedString(text)
         for found in ranges(in: text, query: query) {
             guard let range = Range(found, in: marked) else { continue }
-            marked[range].swiftUI.foregroundColor = .primary
+            marked[range].swiftUI.foregroundColor = Theme.ink
             marked[range].swiftUI.font = .caption.weight(.semibold)
         }
         return marked
@@ -489,7 +489,7 @@ enum SearchPassage {
 /// A row's leading tile: what the row is, or a spinner while its agent runs.
 struct RowIcon: View {
     let systemImage: String
-    var tint: Color = Theme.green
+    var tint: Color = Theme.accent
     var isActive = false
 
     var body: some View {
@@ -515,7 +515,7 @@ struct RowIcon: View {
 struct UnreadDot: View {
     var body: some View {
         Circle()
-            .fill(Theme.green)
+            .fill(Theme.accent)
             .frame(width: 9, height: 9)
             .accessibilityHidden(true)
     }
@@ -535,7 +535,7 @@ private struct SidebarSwitch: View {
                 HStack(spacing: 5) {
                     Text("Today")
                     if needsYou > 0 {
-                        // Amber: it is what needs the person.
+                        // The signal orange: it is what needs the person.
                         Text(verbatim: "\(needsYou)")
                             .font(.caption2.weight(.bold))
                             .monospacedDigit()
@@ -575,7 +575,7 @@ private struct SidebarSwitch: View {
         } label: {
             label()
                 .font(.subheadline.weight(selected ? .semibold : .medium))
-                .foregroundStyle(selected ? Color.primary : Color.secondary)
+                .foregroundStyle(selected ? Theme.ink : Theme.muted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
@@ -584,7 +584,7 @@ private struct SidebarSwitch: View {
                     if selected {
                         Capsule()
                             .fill(Theme.surface)
-                            .shadow(color: .black.opacity(0.1), radius: 4, y: 1)
+                            .shadow(color: Theme.shadow.opacity(0.1), radius: 4, y: 1)
                             .matchedGeometryEffect(id: "selection", in: selection)
                     }
                 }
@@ -596,11 +596,11 @@ private struct SidebarSwitch: View {
 }
 
 extension View {
-    /// A sidebar row on the canvas, with a soft green tile behind the open one.
+    /// A sidebar row on the canvas, with a soft accent tile behind the open one.
     func sidebarRow(selected: Bool = false) -> some View {
         listRowBackground(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(selected ? Theme.green.opacity(0.12) : Color.clear)
+                .fill(selected ? Theme.accent.opacity(0.12) : Color.clear)
                 .padding(.horizontal, 8)
                 .background(Theme.canvas)
         )

@@ -8,9 +8,9 @@
   --sk-line: rgba(128, 128, 128, .26);
   --sk-grid: rgba(128, 128, 128, .18);
   --sk-soft: rgba(128, 128, 128, .07);
-  --sk-muted: var(--muted, #6f6d66);
-  --sk-accent: var(--accent, #1f5a40);
-  --sk-surface: #fcfcfb;
+  --sk-muted: var(--muted, #5c6380);
+  --sk-accent: var(--accent, #2438c8);
+  --sk-surface: #ffffff;
   --sk-s0: #898781;
   --sk-s1: #2a78d6;
   --sk-s2: #eb6834;
@@ -35,7 +35,7 @@
 
 @media (prefers-color-scheme: dark) {
   .cedar-stocks {
-    --sk-surface: #1a1a19;
+    --sk-surface: #14172a;
     --sk-s1: #3987e5;
     --sk-s2: #d95926;
     --sk-s3: #199e70;

@@ -121,7 +121,7 @@ private fun TourPageView(page: TourPage, active: Boolean) {
     }
 }
 
-/** The dots under the pages: the current one long and green. */
+/** The dots under the pages: the current one long and in the accent. */
 @Composable
 private fun PageDots(count: Int, index: Int, modifier: Modifier = Modifier) {
     val label = stringResource(R.string.tour_page_of, index + 1, count)

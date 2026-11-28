@@ -12,8 +12,8 @@
 .cedar-inbox-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .cedar-inbox-item:hover, .cedar-inbox-item:focus-visible { background: rgba(128, 128, 128, .12); }
 .cedar-inbox-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
-.cedar-inbox-dot.err { background: #c0392b; }
-.cedar-inbox-dot.ask { background: #d08a1f; }
+.cedar-inbox-dot.err { background: var(--error, #c4264b); }
+.cedar-inbox-dot.ask { background: var(--signal, #ff7a1a); }
 .cedar-inbox-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .cedar-inbox-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
 .cedar-inbox-sub { font-size: 12px; color: var(--muted); }
@@ -49,7 +49,7 @@
 .cedar-notify-seg-item { padding: 5px 12px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .cedar-notify-seg-item[aria-checked="true"] { background: var(--sheet); color: var(--ink); font-weight: 500; box-shadow: 0 1px 2px rgba(40, 30, 10, .08); }
 .cedar-notify-last { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
-.cedar-notify-last.err { color: var(--error, #b63d2b); }
+.cedar-notify-last.err { color: var(--error, #c4264b); }
 .cedar-notify-when { font: 11.5px var(--mono); color: var(--faint); }
 
 @media (max-width: 760px) {

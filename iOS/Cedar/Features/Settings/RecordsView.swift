@@ -14,7 +14,7 @@ struct RecordsView: View {
             if let error = app.recordsError {
                 Section {
                     Label(error, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .font(.footnote)
                 }
             }
@@ -102,11 +102,11 @@ struct RecordsView: View {
             }
             Text(verbatim: "\(rowsText(set)) · \(set.updatedAt.formatted(.relative(presentation: .named).locale(L10n.locale)))")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
             if !set.columns.isEmpty {
                 Text(set.columns.joined(separator: ", "))
                     .font(.footnote.monospaced())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .lineLimit(2)
             }
         }
@@ -167,7 +167,7 @@ struct RecordSetView: View {
             if let error {
                 Section {
                     Label(error, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .font(.footnote)
                 }
             } else if let detail {
@@ -231,7 +231,7 @@ struct RecordSetView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(column)
                             .font(.footnote.monospaced())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.muted)
                             .frame(minWidth: 72, alignment: .leading)
                         Text(value.displayText)
                             .font(.subheadline)
@@ -241,7 +241,7 @@ struct RecordSetView: View {
             }
             Text(verbatim: "\(record.updatedAt.formatted(.relative(presentation: .named).locale(L10n.locale))) · \(source(record))")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 .lineLimit(1)
         }
         if let conversationId = record.conversationId {
@@ -252,7 +252,7 @@ struct RecordSetView: View {
             } label: {
                 content
             }
-            .foregroundStyle(.primary)
+            .foregroundStyle(Theme.ink)
         } else {
             content
         }

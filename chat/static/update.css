@@ -5,10 +5,10 @@
 .cedar-update[hidden] { display: none; }
 .cedar-update-text { min-width: 0; }
 .cedar-update-text strong { font-weight: 600; }
-.cedar-update-err { color: #c0392b; }
+.cedar-update-err { color: #c4264b; }
 .cedar-update-link { color: inherit; font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px; }
 .cedar-update-go, .cedar-update-close { padding: 4px 10px; border: 1px solid var(--line, rgba(128, 128, 128, .3)); border-radius: 7px; background: none; color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
-.cedar-update-go { border-color: var(--accent, #2f6f4e); background: var(--accent, #2f6f4e); color: #fff; font-weight: 500; }
+.cedar-update-go { border-color: var(--accent, #2438c8); background: var(--accent, #2438c8); color: var(--on-accent, #fff); font-weight: 500; }
 .cedar-update-close { color: var(--muted, inherit); }
 .cedar-update-dialog { width: min(560px, calc(100vw - 32px)); }
 .cedar-update-dialog h3 { margin-top: 0; }

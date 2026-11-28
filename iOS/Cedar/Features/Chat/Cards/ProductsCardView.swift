@@ -47,7 +47,7 @@ struct ProductsCardView: View {
             if let note = card.note {
                 Text(note)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             tiles
@@ -75,7 +75,7 @@ struct ProductsCardView: View {
                     .accessibilityAddTraits(.isHeader)
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         }
     }
@@ -127,7 +127,7 @@ struct ProductsCardView: View {
                             if let brand = p.brand {
                                 Text(brand)
                                     .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.muted)
                                     .lineLimit(1)
                             }
                             PriceLine(product: p, currency: card.currency(of: p), large: false)
@@ -187,7 +187,7 @@ struct ProductsCardView: View {
                         if let category = p.category {
                             Text(category)
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.muted)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
                                 .overlay(Capsule().strokeBorder(Color(.separator)))
@@ -202,7 +202,7 @@ struct ProductsCardView: View {
                 if !sub.isEmpty {
                     Text(sub)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
             }
             PriceLine(product: p, currency: card.currency(of: p), large: true)
@@ -226,15 +226,15 @@ struct ProductsCardView: View {
                     if let bestFor = p.bestFor {
                         (Text("Best for: ").fontWeight(.semibold) + Text(bestFor))
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
             if !p.pros.isEmpty || !p.cons.isEmpty {
                 HStack(alignment: .top, spacing: 16) {
-                    if !p.pros.isEmpty { prosCons("Pros", p.pros, icon: "plus.circle.fill", tint: .green) }
-                    if !p.cons.isEmpty { prosCons("Cons", p.cons, icon: "minus.circle.fill", tint: .red) }
+                    if !p.pros.isEmpty { prosCons("Pros", p.pros, icon: "plus.circle.fill", tint: Theme.ok) }
+                    if !p.cons.isEmpty { prosCons("Cons", p.cons, icon: "minus.circle.fill", tint: Theme.error) }
                 }
             }
             ReviewsPanel(reviews: p.reviews)
@@ -259,7 +259,7 @@ struct ProductsCardView: View {
                     Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
                         ForEach(p.specs, id: \.self) { spec in
                             GridRow {
-                                Text(spec.name).foregroundStyle(.secondary)
+                                Text(spec.name).foregroundStyle(Theme.muted)
                                 Text(spec.value).fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -275,7 +275,7 @@ struct ProductsCardView: View {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text(verbatim: "\(n)")
                                     .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.muted)
                                 if let url = source.url {
                                     Link(source.title, destination: url)
                                         .font(.caption)
@@ -288,7 +288,7 @@ struct ProductsCardView: View {
                                 if let host = source.host {
                                     Text(host)
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Theme.muted)
                                         .lineLimit(1)
                                 }
                             }
@@ -386,7 +386,7 @@ struct ProductsCardView: View {
         ForEach(chips, id: \.self) { chip in
             Label(chip.text, systemImage: chip.ok ? "checkmark" : "info.circle")
                 .font(.caption)
-                .foregroundStyle(chip.ok ? Color.green : Color.secondary)
+                .foregroundStyle(chip.ok ? Theme.ok : Theme.muted)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(Color(.tertiarySystemFill).opacity(0.6), in: Capsule())
@@ -436,7 +436,7 @@ struct ProductsCardView: View {
                     if let diff {
                         Text(difference(diff, card.currency(of: c)))
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(abs(diff) < 0.005 ? Color.secondary : diff < 0 ? Color.green : Color.red)
+                            .foregroundStyle(abs(diff) < 0.005 ? Theme.muted : diff < 0 ? Theme.ok : Theme.error)
                     }
                 }
                 RatingLine(reviews: c.reviews)
@@ -461,11 +461,11 @@ struct ProductsCardView: View {
                 Text("As of \(asOf.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))")
             }
             if let disclaimer = card.disclaimer {
-                Text(disclaimer).foregroundStyle(.tertiary)
+                Text(disclaimer).foregroundStyle(Theme.muted)
             }
         }
         .font(.caption2)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.muted)
     }
 }
 
@@ -485,17 +485,17 @@ private struct ReviewsPanel: View {
                         .monospacedDigit()
                     Text(reviews.count == 1 ? "from \(count) review" : "from \(count) reviews")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 } else {
                     Text("No customer rating found")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
             }
             if let adjusted = reviews.adjusted {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text("Adjusted for the number of reviews").foregroundStyle(.secondary)
+                        Text("Adjusted for the number of reviews").foregroundStyle(Theme.muted)
                         Spacer(minLength: 6)
                         Text(verbatim: "\(ProductFormat.rating(adjusted)) / 5")
                             .fontWeight(.semibold)
@@ -513,7 +513,7 @@ private struct ReviewsPanel: View {
                 if reviews.count > 0 {
                     Text(confidence)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
             }
             if let summary = reviews.summary, reviews.average != nil {
@@ -579,7 +579,7 @@ private struct ProductPhoto: View {
     private var placeholder: some View {
         Image(systemName: "photo")
             .font(height > 60 ? .title2 : .caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.muted)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(.tertiarySystemFill))
     }
@@ -603,7 +603,7 @@ private struct PriceLine: View {
         } else {
             Text("Price at the store")
                 .font(large ? .headline : .caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         }
     }
 
@@ -619,7 +619,7 @@ private struct PriceLine: View {
                     Text(ProductFormat.money(regular, currency))
                         .font(large ? .subheadline : .caption2)
                         .strikethrough()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .accessibilityLabel("was \(ProductFormat.money(regular, currency))")
                 }
                 if large, let savings { SaveTag(percent: savings) }
@@ -630,7 +630,7 @@ private struct PriceLine: View {
             if large, !product.priceChecked {
                 Text("From review or search text, not checked on a store page")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         }
     }
@@ -642,10 +642,10 @@ private struct SaveTag: View {
     var body: some View {
         Text("Save \(percent)%")
             .font(.caption2.weight(.bold))
-            .foregroundStyle(.red)
+            .foregroundStyle(Theme.error)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(Color.red.opacity(0.13), in: Capsule())
+            .background(Theme.error.opacity(0.13), in: Capsule())
     }
 }
 
@@ -658,9 +658,9 @@ private struct RatingLine: View {
             Stars(value: reviews.average, size: 10)
             if let average = reviews.average {
                 Text(ProductFormat.rating(average)).fontWeight(.semibold)
-                Text(verbatim: "(\(reviews.count.formatted(.number.locale(L10n.locale))))").foregroundStyle(.secondary)
+                Text(verbatim: "(\(reviews.count.formatted(.number.locale(L10n.locale))))").foregroundStyle(Theme.muted)
             } else {
-                Text("No reviews").foregroundStyle(.secondary)
+                Text("No reviews").foregroundStyle(Theme.muted)
             }
         }
         .font(.caption2)
@@ -680,7 +680,7 @@ private struct Stars: View {
                 Image(systemName: symbol(i)).font(.system(size: size))
             }
         }
-        .foregroundStyle(value == nil ? Color.secondary : Color.orange)
+        .foregroundStyle(value == nil ? Theme.muted : Theme.attention)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(value.map { L10n.format("%@ out of 5 stars", ProductFormat.rating($0)) } ?? L10n.string("Not rated"))
     }
@@ -719,7 +719,7 @@ private struct PickBadge: View {
         Text(L10n.string(text).uppercased(with: L10n.locale))
             .font(.system(size: 9, weight: .bold))
             .tracking(0.3)
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(Color.accentColor, in: Capsule())
@@ -740,11 +740,11 @@ enum ProductFormat {
 
     static func color(_ verdict: ProductsCard.Verdict) -> Color {
         switch verdict {
-        case .excellent: return .green
+        case .excellent: return Theme.ok
         case .good: return .teal
-        case .mixed: return .orange
-        case .poor: return .red
-        case .few, .unreviewed: return .secondary
+        case .mixed: return Theme.attention
+        case .poor: return Theme.error
+        case .few, .unreviewed: return Theme.muted
         }
     }
 }

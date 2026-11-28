@@ -142,7 +142,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Address")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                 TextField(ServerSettings.defaultServerURL, text: $draft.serverURL)
                     .keyboardType(.URL)
                     .textContentType(.URL)
@@ -155,7 +155,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Access Token")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                 HStack {
                     Group {
                         if showingToken {
@@ -174,7 +174,7 @@ struct SettingsView: View {
                         showingToken.toggle()
                     } label: {
                         Image(systemName: showingToken ? "eye.slash" : "eye")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.muted)
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel(showingToken ? Text("Hide token") : Text("Show token"))
@@ -218,7 +218,7 @@ struct SettingsView: View {
                 .foregroundStyle(Theme.attention)
             Text("Cedar usually reaches your computer through Tailscale, a private connection between your devices. Install the Tailscale app on this device and sign in with the same account as on your computer.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
             Button {
                 openURL(TailscaleApp.appStoreURL)
             } label: {
@@ -243,7 +243,7 @@ struct SettingsView: View {
                 Image(systemName: "checkmark.circle.fill")
             }
             .font(.footnote)
-            .foregroundStyle(Theme.green)
+            .foregroundStyle(Theme.accent)
         case .failed(let message):
             Label {
                 Text(message)
@@ -264,7 +264,7 @@ struct SettingsView: View {
             Section {
                 Text(L10n.string("Cedar picks the AI model for each message: a bigger one for planning and complex tasks, a smaller one for everyday requests. To choose yourself, turn on \u{201C}Choose the model yourself\u{201D} under Advanced settings in the web chat."))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             } header: {
                 Text("AI Model")
             }
@@ -320,7 +320,7 @@ struct SettingsView: View {
             NavigationLink {
                 RecordsView()
             } label: {
-                SettingsRow("What Cedar Keeps", systemImage: "tablecells", tint: Theme.green) {
+                SettingsRow("What Cedar Keeps", systemImage: "tablecells", tint: Theme.accent) {
                     if app.recordsLoaded && app.recordsSupported {
                         Text(verbatim: L10n.format(app.recordSets.count == 1 ? "%lld set" : "%lld sets", app.recordSets.count))
                     }
@@ -339,7 +339,7 @@ struct SettingsView: View {
             NavigationLink {
                 MemoryView()
             } label: {
-                SettingsRow("What Cedar Remembers", systemImage: "bookmark", tint: Theme.green) {
+                SettingsRow("What Cedar Remembers", systemImage: "bookmark", tint: Theme.accent) {
                     if app.memoryLoaded && app.memorySupported {
                         // Every kind, not just the ones the Memory screen's picker shows.
                         let count = app.memoryTotal ?? app.memoryItems.count
@@ -537,7 +537,7 @@ extension SettingsRow where Value == EmptyView {
 /// The small tinted tile in front of a settings row.
 struct SettingsIcon: View {
     let systemImage: String
-    var tint: Color = Theme.green
+    var tint: Color = Theme.accent
 
     var body: some View {
         Image(systemName: systemImage)

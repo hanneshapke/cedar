@@ -37,19 +37,19 @@ function sceneSeconds(index, n) {
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="6" rx="2" fill="#3a5f4b"/><rect x="6" y="16" width="12" height="6" rx="2" fill="#3a5f4b"/><rect x="6" y="26" width="12" height="6" rx="2" fill="#3a5f4b"/><rect x="6" y="36" width="36" height="6" rx="2" fill="#3a5f4b"/><rect x="33" y="21" width="9" height="6" rx="2" fill="#b5553a"/></svg>';
+const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="6" rx="2" fill="#2438c8"/><rect x="6" y="16" width="12" height="6" rx="2" fill="#2438c8"/><rect x="6" y="26" width="12" height="6" rx="2" fill="#2438c8"/><rect x="6" y="36" width="36" height="6" rx="2" fill="#2438c8"/><rect x="33" y="21" width="9" height="6" rx="2" fill="#ff7a1a"/></svg>';
 
 function card(body) {
   return `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/fonts/fonts.css"><style>
-    html,body{height:100%;margin:0;background:#f7f5f0;color:#1c1b19;font-family:Figtree,sans-serif;-webkit-font-smoothing:antialiased}
+    html,body{height:100%;margin:0;background:#f5f6fb;color:#0d1020;font-family:'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased}
     body{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
-    .lock{display:flex;align-items:center;gap:18px;font-weight:600;font-size:54px;letter-spacing:-.02em;margin-bottom:44px}
+    .lock{display:flex;align-items:center;gap:18px;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:54px;letter-spacing:-.02em;margin-bottom:44px}
     .lock svg{width:76px;height:76px}
-    h1{font-family:Lora,serif;font-weight:500;font-size:68px;line-height:1.12;letter-spacing:-.015em;margin:0 0 28px}
-    p{font-size:25px;line-height:1.5;color:#6b685f;margin:0;max-width:760px}
+    h1{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:72px;line-height:1.04;letter-spacing:-.035em;margin:0 0 28px}
+    p{font-size:25px;line-height:1.5;color:#5c6380;margin:0;max-width:760px}
     .row{display:flex;gap:12px;margin-top:40px;flex-wrap:wrap;justify-content:center}
-    .chip{font-size:19px;padding:9px 18px;border:1px solid #e3dfd4;border-radius:999px;background:#fff;color:#3a3833}
-    .url{margin-top:44px;font-family:"JetBrains Mono",monospace;font-size:21px;color:#1f7a5c}
+    .chip{font-size:19px;padding:9px 18px;border:1px solid #dde0ee;border-radius:999px;background:#fff;color:#3a4058}
+    .url{margin-top:44px;font-family:"JetBrains Mono",monospace;font-size:21px;color:#2438c8}
     body>*{opacity:0;transform:translateY(10px);animation:in .7s ease forwards}
     body>*:nth-child(2){animation-delay:.25s} body>*:nth-child(3){animation-delay:.5s}
     body>*:nth-child(4){animation-delay:.75s} body>*:nth-child(5){animation-delay:1s}

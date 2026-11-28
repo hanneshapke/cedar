@@ -97,7 +97,7 @@ fun RecordsScreen(app: AppModel) {
                 },
                 actions = {
                     if (app.recordSets.isNotEmpty()) {
-                        TextButton(onClick = { confirmAll = true }) { Text(stringResource(R.string.records_delete_all), color = CedarColors.red) }
+                        TextButton(onClick = { confirmAll = true }) { Text(stringResource(R.string.records_delete_all), color = CedarColors.error) }
                     }
                 },
             )
@@ -162,7 +162,7 @@ fun RecordsScreen(app: AppModel) {
                 TextButton(onClick = {
                     confirmAll = false
                     act { app.deleteAllRecords() }
-                }) { Text(stringResource(R.string.records_delete_all), color = CedarColors.red) }
+                }) { Text(stringResource(R.string.records_delete_all), color = CedarColors.error) }
             },
             dismissButton = { TextButton(onClick = { confirmAll = false }) { Text(stringResource(R.string.cancel)) } },
         )

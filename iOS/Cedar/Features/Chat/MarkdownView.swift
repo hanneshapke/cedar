@@ -13,6 +13,8 @@ struct MarkdownView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // The agent's prose in ink; a quote sets its own, and links keep the tint.
+        .foregroundStyle(Theme.ink)
         .textSelection(.enabled)
         .environment(\.citationSources, sources)
     }
@@ -48,7 +50,7 @@ private struct BlockView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(verbatim: ordered ? "\(start + offset)." : "•")
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.muted)
                         InlineText(item)
                     }
                 }
@@ -59,7 +61,7 @@ private struct BlockView: View {
                     .fill(.quaternary)
                     .frame(width: 3)
                 InlineText(text)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
             .fixedSize(horizontal: false, vertical: true)
         case .table(let header, let rows):

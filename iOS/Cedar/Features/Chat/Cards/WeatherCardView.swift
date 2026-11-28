@@ -37,7 +37,7 @@ struct WeatherCardView: View {
             if !sub.isEmpty {
                 Text(sub.joined(separator: " · "))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         }
     }
@@ -52,7 +52,7 @@ struct WeatherCardView: View {
                             .font(.system(size: 46, weight: .light, design: .rounded))
                         Text(temp.unit.isEmpty ? "°" : temp.unit)
                             .font(.title3.weight(.medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.muted)
                             .padding(.top, 6)
                     }
                     .accessibilityElement(children: .combine)
@@ -68,7 +68,7 @@ struct WeatherCardView: View {
                 if !range.isEmpty {
                     Text(range.joined(separator: " · "))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
             }
         }
@@ -132,7 +132,7 @@ struct WeatherCardView: View {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(names.name).font(.subheadline.weight(.medium))
-                        Text(names.short).font(.caption2).foregroundStyle(.secondary)
+                        Text(names.short).font(.caption2).foregroundStyle(Theme.muted)
                     }
                     .frame(width: 64, alignment: .leading)
                     WeatherIcon(code: day.code, night: false, size: 22)
@@ -145,7 +145,7 @@ struct WeatherCardView: View {
                     }
                     Text(WeatherFormat.degrees(day.low))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .frame(width: 36, alignment: .trailing)
                     TemperatureBar(day: day, scale: scale, now: day.date == card.today ? card.now?.temp : nil)
                     Text(WeatherFormat.degrees(day.high))
@@ -215,7 +215,7 @@ struct WeatherCardView: View {
             }
         }
         .font(.caption2)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.muted)
     }
 }
 
@@ -236,7 +236,7 @@ struct StatTile: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(tile.label)
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 .lineLimit(1)
             HStack(spacing: 4) {
                 if let from = tile.windFrom, let index = WeatherCard.compass.firstIndex(of: from) {
@@ -330,7 +330,7 @@ private struct TemperatureBar: View {
                     if let now {
                         Circle()
                             .fill(Theme.surface)
-                            .overlay(Circle().strokeBorder(Color.primary, lineWidth: 1.5))
+                            .overlay(Circle().strokeBorder(Theme.ink, lineWidth: 1.5))
                             .frame(width: 10, height: 10)
                             .offset(x: scale.fraction(now.value) * width - 5)
                             .accessibilityLabel(L10n.format("Now %@", WeatherFormat.degrees(now)))

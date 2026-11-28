@@ -109,7 +109,7 @@ fun AgentDetailScreen(app: AppModel, agentId: String, onBack: (() -> Unit)?) {
                 actions = {
                     if (agent != null) {
                         IconButton(onClick = { app.agentForm = AgentFormRequest(agent = agent) }) { Icon(Icons.Outlined.Edit, stringResource(R.string.edit)) }
-                        IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.delete), tint = CedarColors.red) }
+                        IconButton(onClick = { deleting = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.delete), tint = CedarColors.error) }
                     }
                 },
             )
@@ -226,10 +226,10 @@ private fun Summary(agent: Agent, onRun: () -> Unit, onEnable: (Boolean) -> Unit
         TriggerDetails(agent)
         if (status is Agent.Status.CheckFailing) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = CedarColors.red)
+                Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = CedarColors.error)
                 Column {
-                    Text(stringResource(R.string.agent_check_failing), style = small, fontWeight = FontWeight.SemiBold, color = CedarColors.red)
-                    SelectionContainer { Text(status.error, style = small, color = CedarColors.red) }
+                    Text(stringResource(R.string.agent_check_failing), style = small, fontWeight = FontWeight.SemiBold, color = CedarColors.error)
+                    SelectionContainer { Text(status.error, style = small, color = CedarColors.error) }
                 }
             }
         } else {
@@ -287,7 +287,7 @@ private fun WebhookSection(hook: Hook, secret: String?, onRotate: () -> Unit) {
         Copyable(stringResource(R.string.hook_url), hook.url)
         if (secret != null) {
             Copyable(stringResource(R.string.hook_secret), secret)
-            Text(stringResource(R.string.hook_secret_once), style = small, color = CedarColors.clay)
+            Text(stringResource(R.string.hook_secret_once), style = small, color = CedarColors.signal)
         } else {
             Text(
                 stringResource(R.string.label_value, stringResource(R.string.hook_secret), stringResource(R.string.hook_secret_ends, hook.secretLast4.orEmpty())),

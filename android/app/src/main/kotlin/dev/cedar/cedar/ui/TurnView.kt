@@ -194,9 +194,9 @@ private fun StatusFooter(turn: TurnTranscript) {
             ),
         )
         TurnStatus.FAILED -> Row(verticalAlignment = Alignment.Top) {
-            Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = CedarColors.red)
+            Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = CedarColors.error)
             Spacer(Modifier.width(6.dp))
-            SelectionContainer { Text(turn.turn.error ?: stringResource(R.string.run_failed), style = small, color = CedarColors.red) }
+            SelectionContainer { Text(turn.turn.error ?: stringResource(R.string.run_failed), style = small, color = CedarColors.error) }
         }
         TurnStatus.CANCELLED -> Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.StopCircle, null, Modifier.size(16.dp), tint = secondary)
@@ -233,9 +233,9 @@ private fun StatusFooter(turn: TurnTranscript) {
                 }
                 if (turn.turn.needsAnswer) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.AutoMirrored.Outlined.HelpOutline, null, Modifier.size(14.dp), tint = CedarColors.clay)
+                        Icon(Icons.AutoMirrored.Outlined.HelpOutline, null, Modifier.size(14.dp), tint = CedarColors.signal)
                         Spacer(Modifier.width(3.dp))
-                        Text(stringResource(R.string.needs_your_answer), style = MaterialTheme.typography.labelSmall, color = CedarColors.clay)
+                        Text(stringResource(R.string.needs_your_answer), style = MaterialTheme.typography.labelSmall, color = CedarColors.signal)
                     }
                 } else if (turn.turn.stopReason == "max_tokens") {
                     Text(stringResource(R.string.cut_short), style = MaterialTheme.typography.labelSmall, color = secondary)
@@ -338,11 +338,11 @@ private fun PlanView(plan: Plan, canAgree: Boolean, agree: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ApprovalView(approval: Approval, canDecide: Boolean, decide: (String) -> Unit) {
-    Panel(tint = if (approval.isPending) CedarColors.clay else CedarColors.clay.copy(alpha = 0.4f)) {
+    Panel(tint = if (approval.isPending) CedarColors.signal else CedarColors.signal.copy(alpha = 0.4f)) {
         PanelTitle(
             Icons.Outlined.BackHand,
             if (approval.isPending) stringResource(R.string.approval_question) else stringResource(R.string.approval_asked, approval.reason),
-            color = if (approval.isPending) CedarColors.clay else MaterialTheme.colorScheme.onSurface,
+            color = if (approval.isPending) CedarColors.signal else MaterialTheme.colorScheme.onSurface,
         )
         if (approval.isPending) Text(approval.reason, style = MaterialTheme.typography.bodyMedium)
         val summary = when (approval.tool) {
@@ -361,7 +361,7 @@ private fun ApprovalView(approval: Approval, canDecide: Boolean, decide: (String
                         val scope = approval.scope
                         Text(if (scope.isNullOrEmpty()) stringResource(R.string.approval_always) else stringResource(R.string.approval_always_for, scope))
                     }
-                    OutlinedButton(onClick = { decide("deny") }) { Text(stringResource(R.string.deny), color = CedarColors.red) }
+                    OutlinedButton(onClick = { decide("deny") }) { Text(stringResource(R.string.deny), color = CedarColors.error) }
                 }
             }
         } else {
@@ -438,9 +438,9 @@ private fun LimitationView(
                 }
                 error?.let {
                     Row(verticalAlignment = Alignment.Top) {
-                        Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = CedarColors.red)
+                        Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = CedarColors.error)
                         Spacer(Modifier.width(6.dp))
-                        SelectionContainer { Text(it, style = small, color = CedarColors.red) }
+                        SelectionContainer { Text(it, style = small, color = CedarColors.error) }
                     }
                 }
             }
@@ -468,11 +468,11 @@ internal fun HeldCallView(
     val secondary = CedarColors.secondaryText
     val open = item?.isOpen == true
     var expanded by rememberSaveable(item?.id ?: note?.id) { mutableStateOf(true) }
-    Panel(tint = if (open) CedarColors.clay else null) {
+    Panel(tint = if (open) CedarColors.signal else null) {
         PanelTitle(
             Icons.Outlined.BackHand,
             stringResource(if (open || item == null) R.string.held_title else R.string.held_title_settled),
-            color = if (open) CedarColors.clay else MaterialTheme.colorScheme.primary,
+            color = if (open) CedarColors.signal else MaterialTheme.colorScheme.primary,
         )
         val reason = item?.reason?.takeIf { it.isNotEmpty() } ?: note?.reason.orEmpty()
         if (reason.isNotEmpty()) SelectionContainer { Text(reason, style = MaterialTheme.typography.bodyLarge) }
@@ -504,9 +504,9 @@ internal fun HeldCallView(
         }
         if (item.isFailed && !item.output.isNullOrEmpty()) {
             Row(verticalAlignment = Alignment.Top) {
-                Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = CedarColors.red)
+                Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = CedarColors.error)
                 Spacer(Modifier.width(6.dp))
-                SelectionContainer { Text(stringResource(R.string.held_failed, item.output.orEmpty()), style = small, color = CedarColors.red) }
+                SelectionContainer { Text(stringResource(R.string.held_failed, item.output.orEmpty()), style = small, color = CedarColors.error) }
             }
         }
         if (!open) {
@@ -534,9 +534,9 @@ internal fun HeldCallView(
         }
         error?.let {
             Row(verticalAlignment = Alignment.Top) {
-                Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = CedarColors.red)
+                Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = CedarColors.error)
                 Spacer(Modifier.width(6.dp))
-                SelectionContainer { Text(it, style = small, color = CedarColors.red) }
+                SelectionContainer { Text(it, style = small, color = CedarColors.error) }
             }
         }
     }
@@ -603,9 +603,9 @@ internal fun FollowUpView(
                 }
                 error?.let {
                     Row(verticalAlignment = Alignment.Top) {
-                        Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = CedarColors.red)
+                        Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = CedarColors.error)
                         Spacer(Modifier.width(6.dp))
-                        SelectionContainer { Text(it, style = small, color = CedarColors.red) }
+                        SelectionContainer { Text(it, style = small, color = CedarColors.error) }
                     }
                 }
             }
@@ -619,7 +619,7 @@ fun QuestionsView(questions: Questions, submit: (List<ClarifyAnswer.Answer>) -> 
     val answers = remember(questions) { mutableStateListOf(*Array(questions.questions.size) { ClarifyAnswer.Answer() }) }
     var sent by remember(questions) { mutableStateOf(false) }
     Panel {
-        PanelTitle(Icons.AutoMirrored.Outlined.HelpOutline, stringResource(R.string.cedar_asks), color = CedarColors.clay)
+        PanelTitle(Icons.AutoMirrored.Outlined.HelpOutline, stringResource(R.string.cedar_asks), color = CedarColors.signal)
         questions.questions.forEachIndexed { index, question ->
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 question.header?.takeIf { it.isNotEmpty() }?.let {
@@ -705,7 +705,7 @@ fun ToolCallView(call: ToolCall, webURL: String?) {
             Spacer(Modifier.width(4.dp))
             when {
                 !call.isFinished -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                call.isError -> Icon(Icons.Outlined.Error, stringResource(R.string.failed), Modifier.size(16.dp), tint = CedarColors.red)
+                call.isError -> Icon(Icons.Outlined.Error, stringResource(R.string.failed), Modifier.size(16.dp), tint = CedarColors.error)
                 else -> Icon(Icons.Outlined.CheckCircle, stringResource(R.string.outcome_done), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
             }
             Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp).rotate(if (expanded) 90f else 0f), tint = CedarColors.secondaryText)
@@ -837,7 +837,7 @@ fun CodeBox(label: String?, text: String, isError: Boolean = false) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (label != null) {
-                Text(label, style = MaterialTheme.typography.labelMedium, color = if (isError) CedarColors.red else CedarColors.secondaryText)
+                Text(label, style = MaterialTheme.typography.labelMedium, color = if (isError) CedarColors.error else CedarColors.secondaryText)
             }
             Spacer(Modifier.weight(1f))
             Icon(Icons.Outlined.ContentCopy, stringResource(R.string.copy), Modifier.size(16.dp).clickable { copyText(context, text) }, tint = CedarColors.secondaryText)

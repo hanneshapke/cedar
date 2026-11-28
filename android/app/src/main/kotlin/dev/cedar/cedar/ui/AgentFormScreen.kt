@@ -473,7 +473,7 @@ fun AgentFormScreen(app: AppModel, request: AgentFormRequest) {
                 TextButton(onClick = {
                     confirmingDiscard = false
                     app.agentForm = null
-                }) { Text(stringResource(R.string.discard_changes), color = CedarColors.red) }
+                }) { Text(stringResource(R.string.discard_changes), color = CedarColors.error) }
             },
             dismissButton = { TextButton(onClick = { confirmingDiscard = false }) { Text(stringResource(R.string.keep_editing)) } },
         )
@@ -841,11 +841,11 @@ private fun SwitchLine(label: String, on: Boolean, onChange: (Boolean) -> Unit) 
 @Composable
 private fun SafetyNote(text: String) {
     Row(
-        Modifier.fillMaxWidth().surfaceCard(radius = 12.dp, fill = CedarColors.clay.copy(alpha = 0.08f), stroke = CedarColors.clay.copy(alpha = 0.3f)).padding(12.dp),
+        Modifier.fillMaxWidth().surfaceCard(radius = 12.dp, fill = CedarColors.signal.copy(alpha = 0.08f), stroke = CedarColors.signal.copy(alpha = 0.3f)).padding(12.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Icons.Outlined.Shield, null, Modifier.size(18.dp), tint = CedarColors.clay)
+        Icon(Icons.Outlined.Shield, null, Modifier.size(18.dp), tint = CedarColors.signal)
         Text(text, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -855,7 +855,7 @@ private fun SafetyNote(text: String) {
 private fun TrialResult(trial: Trial) {
     when (trial) {
         Trial.Idle, Trial.Running -> {}
-        is Trial.Failed -> TrialLine(Icons.Outlined.Error, trial.message, CedarColors.red)
+        is Trial.Failed -> TrialLine(Icons.Outlined.Error, trial.message, CedarColors.error)
         is Trial.Done -> {
             val result = trial.result
             Column(Modifier.fillMaxWidth().surfaceCard(radius = 12.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -867,12 +867,12 @@ private fun TrialResult(trial: Trial) {
                         }
                     }
                     if (result.wouldFire) {
-                        TrialLine(Icons.Outlined.CheckCircle, result.summary?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.trial_would_start_because, it) } ?: stringResource(R.string.trial_would_start), CedarColors.green)
+                        TrialLine(Icons.Outlined.CheckCircle, result.summary?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.trial_would_start_because, it) } ?: stringResource(R.string.trial_would_start), CedarColors.ok)
                     } else {
                         TrialLine(Icons.Outlined.RadioButtonUnchecked, stringResource(R.string.trial_would_not_start), CedarColors.secondaryText)
                     }
                 } else {
-                    TrialLine(Icons.Outlined.Error, result.error?.takeIf { it.isNotBlank() } ?: stringResource(R.string.unknown_error), CedarColors.red)
+                    TrialLine(Icons.Outlined.Error, result.error?.takeIf { it.isNotBlank() } ?: stringResource(R.string.unknown_error), CedarColors.error)
                 }
                 result.sample?.takeIf { it.text.isNotEmpty() }?.let { sample ->
                     Text(
@@ -938,7 +938,7 @@ private fun ToolsDialog(catalog: ToolCatalog?, picked: Set<String>, onDismiss: (
                                 )
                                 Column(Modifier.weight(1f)) {
                                     Text(tool.name, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
-                                    if (tool.writes) Text(stringResource(R.string.agent_tool_writes), style = MaterialTheme.typography.labelSmall, color = CedarColors.clay)
+                                    if (tool.writes) Text(stringResource(R.string.agent_tool_writes), style = MaterialTheme.typography.labelSmall, color = CedarColors.signal)
                                 }
                             }
                         }

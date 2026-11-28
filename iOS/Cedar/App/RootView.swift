@@ -48,7 +48,7 @@ struct RootView: View {
                     CedarWordmark(size: 28)
                     Text("Ask Cedar to look something up, work through your files, or write something for you.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 360)
                     Button {

@@ -1,63 +1,63 @@
-/* The Today page. Dark: a green-black river. Light: a neutral page on which the Now
-   section is a soft green panel, so the present is the lit part of the day. One hue family, green with lime for now, and amber for what needs you
-   (never red: that is for what failed). Fonts are the ones cedar-chat serves itself (/fonts/). */
+/* The Today page. A cool neutral page on which the Now section is a soft cobalt panel, so the
+   present is the lit part of the day. Cobalt for now and for what you can act on, resin orange for
+   what needs you (never red: that is for what failed). Fonts are the ones cedar-chat serves itself (/fonts/). */
 
 :root {
-  --bg: #0f1411;
-  --surface: #171e1a;
-  --line: #26302a;
-  --line-strong: #3a4a3f;
-  --text: #edefe8;
-  --text-2: #c9d0c8;
-  --muted: #9aa39b;
+  --bg: #0b0d1a;
+  --surface: #14172a;
+  --line: #262a45;
+  --line-strong: #343a5c;
+  --text: #eef0fa;
+  --text-2: #c9cee6;
+  --muted: #a3a9c7;
   /* Now: text, lines and focus. */
-  --now: #c8f169;
-  --now-soft: #1f2a16;
+  --now: #93a0ff;
+  --now-soft: #1c2250;
   /* The one filled button of a view. */
-  --primary-bg: #c8f169;
-  --primary-ink: #0f1411;
+  --primary-bg: #93a0ff;
+  --primary-ink: #0b0d1a;
   /* Needs you: text on its soft chip, and the fill of its border, dot and go-ahead button. */
-  --need: #f2c14e;
-  --need-soft: #3a2f10;
-  --need-fill: #f2c14e;
-  --need-ink: #1f1600;
-  --bad: #ef8a7a;
-  --sans: 'Figtree', system-ui, sans-serif;
-  --display: 'Instrument Sans', 'Figtree', system-ui, sans-serif;
+  --need: #ff8a3d;
+  --need-soft: #3a2210;
+  --need-fill: #ff8a3d;
+  --need-ink: #0b0d1a;
+  --bad: #ff8fa6;
+  --sans: 'Instrument Sans', system-ui, sans-serif;
+  --display: 'Bricolage Grotesque', 'Instrument Sans', system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #f7f7f4;
+    --bg: #f5f6fb;
     --surface: #ffffff;
-    --line: #e2e4de;
-    --line-strong: #c4c9c2;
-    --text: #121815;
-    --text-2: #37423b;
-    --muted: #5b635d;
-    --now: #1f5a40;
-    --now-soft: #e4efd9;
-    --primary-bg: #0f1f17;
-    --primary-ink: #c8f169;
-    --need: #6b4a00;
-    --need-soft: #fff1cc;
-    --need-fill: #d99a00;
-    --need-ink: #1f1600;
-    --bad: #a3342a;
+    --line: #dde0ee;
+    --line-strong: #c3c7dc;
+    --text: #0d1020;
+    --text-2: #3a4058;
+    --muted: #5c6380;
+    --now: #2438c8;
+    --now-soft: #e6eaff;
+    --primary-bg: #2438c8;
+    --primary-ink: #ffffff;
+    --need: #b84a00;
+    --need-soft: #fff0e3;
+    --need-fill: #ff7a1a;
+    --need-ink: #0d1020;
+    --bad: #c4264b;
     color-scheme: light;
   }
 
-  /* The Now section is the lit part of the day: a soft green panel inside the page's margins,
+  /* The Now section is the lit part of the day: a soft cobalt panel inside the page's margins,
      with the ask box on white, so the present stands out without leaving the light theme. */
   #now {
     --surface: #ffffff;
-    --line: #cfdcc4;
-    --line-strong: #b9cbad;
-    background: #ecf3e4;
+    --line: #c3ccff;
+    --line-strong: #a9b5ff;
+    background: #eef1ff;
     border: 1px solid var(--line);
-    border-radius: 20px;
+    border-radius: 22px;
     padding: 20px;
   }
 }
@@ -132,7 +132,7 @@ a.what-title:hover { text-decoration: underline; }
 .when label { position: relative; }
 .when input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .when span { display: inline-flex; align-items: center; height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--line-strong); font-size: 14px; font-weight: 500; }
-.when input:checked + span { background: var(--text); color: var(--bg); border-color: var(--text); }
+.when input:checked + span { background: var(--primary-bg); color: var(--primary-ink); border-color: var(--primary-bg); }
 .when input:focus-visible + span { outline: 2px solid var(--now); outline-offset: 2px; }
 .when-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .when-detail input, .when-detail select { height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg); }

@@ -8,9 +8,9 @@
   --ch-line: rgba(128, 128, 128, .26);
   --ch-grid: rgba(128, 128, 128, .16);
   --ch-soft: rgba(128, 128, 128, .07);
-  --ch-muted: var(--muted, #6f6d66);
-  --ch-accent: var(--accent, #1f5a40);
-  --ch-surface: #fcfcfb;
+  --ch-muted: var(--muted, #5c6380);
+  --ch-accent: var(--accent, #2438c8);
+  --ch-surface: #ffffff;
   --ch-s1: #2a78d6;
   --ch-s2: #eb6834;
   --ch-s3: #1baf7a;
@@ -32,7 +32,7 @@
 
 @media (prefers-color-scheme: dark) {
   .cedar-chart {
-    --ch-surface: #1a1a19;
+    --ch-surface: #14172a;
     --ch-s1: #3987e5;
     --ch-s2: #d95926;
     --ch-s3: #199e70;
@@ -391,7 +391,7 @@
 
 .cedar-chart-report summary {
   cursor: pointer;
-  color: var(--muted, #6f6d66);
+  color: var(--muted, #5c6380);
   font-weight: 600;
 }
 

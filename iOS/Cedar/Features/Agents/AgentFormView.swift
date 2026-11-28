@@ -77,7 +77,7 @@ struct AgentFormView: View {
                     Section {
                         Label(error, systemImage: "exclamationmark.triangle")
                             .font(.footnote)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Theme.error)
                     }
                 }
             }
@@ -138,7 +138,7 @@ struct AgentFormView: View {
                 HStack(spacing: 10) {
                     ProgressView()
                     Text("Cedar is writing up what this conversation asked for…")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
             } else {
                 TextField("What should the agent do each time it runs?", text: $draft.prompt, axis: .vertical)
@@ -147,7 +147,7 @@ struct AgentFormView: View {
             if let compactError {
                 Label(compactError, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                 Button("Try Again") {
                     Task { await compact() }
                 }
@@ -169,7 +169,7 @@ struct AgentFormView: View {
                 Label(fixed.summary, systemImage: fixed.systemImage)
                 Text("This trigger was made by a newer version of Cedar. It stays as it is; the rest of the agent can be changed here.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             } else {
                 Picker("Starts", selection: $draft.kind) {
                     ForEach(AgentDraft.Kind.allCases) { kind in
@@ -224,7 +224,7 @@ struct AgentFormView: View {
         case .webhook:
             Text("Nothing to fill in. Once the agent is saved it gets an address and a secret; a call to the address with the secret starts a run, and what the call sends goes to the run as data.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         case .email:
             TextField(text: $draft.query, prompt: Text(verbatim: "from:billing@example.com has:attachment")) {
                 Text("Gmail search")
@@ -263,10 +263,10 @@ struct AgentFormView: View {
         case .device:
             Text("Nothing to fill in. The agent waits until your device asks for a run: add the Run Cedar Agent action to a shortcut in the Shortcuts app and choose this agent. Text you pass to the action goes to the run as data.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
             Text("An automation in the Shortcuts app can run that shortcut for you, for example when you arrive at or leave a place, or when your iPhone connects to CarPlay.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         }
     }
 
@@ -319,13 +319,13 @@ struct AgentFormView: View {
             if let tool = catalog.pollableTools.first(where: { $0.name == draft.toolName }), !tool.description.isEmpty {
                 Text(tool.description)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .lineLimit(4)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Input, as JSON")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                 TextField(text: $draft.toolInput, prompt: Text(verbatim: "{}"), axis: .vertical) {
                     Text("Input, as JSON")
                 }
@@ -442,7 +442,7 @@ struct AgentFormView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("What It Sees Now")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.muted)
                             Text(verbatim: value)
                                 .font(.callout.monospaced())
                                 .textSelection(.enabled)
@@ -452,11 +452,11 @@ struct AgentFormView: View {
                     Label(test.wouldFire ? "A run would start now." : "No run would start now.",
                           systemImage: test.wouldFire ? "bolt.fill" : "moon.zzz")
                         .font(.footnote)
-                        .foregroundStyle(test.wouldFire ? Theme.green : Color.secondary)
+                        .foregroundStyle(test.wouldFire ? Theme.accent : Theme.muted)
                     if let summary = test.summary, !summary.isEmpty {
                         Text(verbatim: L10n.labeled(L10n.string("Started by"), summary))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.muted)
                     }
                 } else {
                     Label(test.error ?? L10n.string("The check failed."), systemImage: "xmark.circle.fill")
@@ -472,7 +472,7 @@ struct AgentFormView: View {
                         if sample.cut {
                             Text("Cut off here; the rest is not shown.")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.muted)
                         }
                     }
                 }
@@ -764,7 +764,7 @@ struct ToolsPickerView: View {
                 Section {
                     Label("The server's tools could not be loaded.", systemImage: "exclamationmark.triangle")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
             }
             Section {
@@ -796,7 +796,7 @@ struct ToolsPickerView: View {
                                         if !tool.description.isEmpty {
                                             Text(tool.description)
                                                 .font(.caption)
-                                                .foregroundStyle(.secondary)
+                                                .foregroundStyle(Theme.muted)
                                                 .lineLimit(2)
                                         }
                                     }

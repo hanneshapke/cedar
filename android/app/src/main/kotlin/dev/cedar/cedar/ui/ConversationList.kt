@@ -466,8 +466,8 @@ fun MenuRow(
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             menu.forEach { action ->
                 DropdownMenuItem(
-                    text = { Text(action.label, color = if (action.destructive) CedarColors.red else androidx.compose.ui.graphics.Color.Unspecified) },
-                    leadingIcon = { Icon(action.icon, null, tint = if (action.destructive) CedarColors.red else MaterialTheme.colorScheme.onSurfaceVariant) },
+                    text = { Text(action.label, color = if (action.destructive) CedarColors.error else androidx.compose.ui.graphics.Color.Unspecified) },
+                    leadingIcon = { Icon(action.icon, null, tint = if (action.destructive) CedarColors.error else MaterialTheme.colorScheme.onSurfaceVariant) },
                     enabled = action.enabled,
                     onClick = {
                         open = false
@@ -496,7 +496,7 @@ private fun ConversationRow(
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             RowIcon(
                 if (conversation.scheduleId != null) Icons.Outlined.SmartToy else Icons.AutoMirrored.Outlined.Chat,
-                tint = if (conversation.needsAnswer) CedarColors.clay else MaterialTheme.colorScheme.primary,
+                tint = if (conversation.needsAnswer) CedarColors.signal else MaterialTheme.colorScheme.primary,
                 running = running,
             )
             Spacer(Modifier.width(12.dp))
@@ -587,10 +587,10 @@ fun NeedsAnswerChip() {
         stringResource(R.string.needs_answer),
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.SemiBold,
-        color = CedarColors.clay,
+        color = CedarColors.signal,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(CedarColors.clay.copy(alpha = 0.15f))
+            .background(MaterialTheme.colorScheme.secondaryContainer)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }

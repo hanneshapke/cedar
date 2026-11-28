@@ -272,9 +272,9 @@ private fun AgentRow(agent: Agent, unread: Boolean) {
             val small = MaterialTheme.typography.bodySmall
             Text(context.describe(agent.trigger), style = small, color = CedarColors.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (failing) Icon(Icons.Outlined.WarningAmber, null, Modifier.size(12.dp), tint = CedarColors.red)
+                if (failing) Icon(Icons.Outlined.WarningAmber, null, Modifier.size(12.dp), tint = CedarColors.error)
                 Text(
-                    context.describe(status), style = small, color = if (failing) CedarColors.red else CedarColors.secondaryText,
+                    context.describe(status), style = small, color = if (failing) CedarColors.error else CedarColors.secondaryText,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                 )
                 agent.lastRun?.let {
@@ -401,10 +401,10 @@ fun RunOutcomeLabel(outcome: AgentRun.Outcome) {
         AgentRun.Outcome.QUEUED -> Triple(Icons.Outlined.HourglassEmpty, R.string.outcome_queued, secondary)
         AgentRun.Outcome.RUNNING -> Triple(Icons.Outlined.Sync, R.string.outcome_running, secondary)
         AgentRun.Outcome.COMPLETED -> Triple(Icons.Outlined.CheckCircle, R.string.outcome_done, secondary)
-        AgentRun.Outcome.NEEDS_ANSWER -> Triple(Icons.Outlined.HelpOutline, R.string.needs_answer, CedarColors.clay)
-        AgentRun.Outcome.FAILED -> Triple(Icons.Outlined.Cancel, R.string.failed, CedarColors.red)
+        AgentRun.Outcome.NEEDS_ANSWER -> Triple(Icons.Outlined.HelpOutline, R.string.needs_answer, CedarColors.signal)
+        AgentRun.Outcome.FAILED -> Triple(Icons.Outlined.Cancel, R.string.failed, CedarColors.error)
         AgentRun.Outcome.CANCELLED -> Triple(Icons.Outlined.StopCircle, R.string.outcome_stopped, secondary)
-        AgentRun.Outcome.NOT_STARTED -> Triple(Icons.Outlined.WarningAmber, R.string.outcome_not_started, CedarColors.red)
+        AgentRun.Outcome.NOT_STARTED -> Triple(Icons.Outlined.WarningAmber, R.string.outcome_not_started, CedarColors.error)
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         Icon(icon, null, Modifier.size(12.dp), tint = color)
@@ -419,7 +419,7 @@ fun DeleteAgentDialog(agent: Agent, onDismiss: () -> Unit, onDelete: () -> Unit)
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.delete_agent_title, agent.title)) },
         text = { Text(stringResource(R.string.delete_agent_text)) },
-        confirmButton = { TextButton(onClick = onDelete) { Text(stringResource(R.string.delete), color = CedarColors.red) } },
+        confirmButton = { TextButton(onClick = onDelete) { Text(stringResource(R.string.delete), color = CedarColors.error) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

@@ -103,8 +103,8 @@ struct ChartCardView: View {
                 .frame(width: 30, height: 30)
                 .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 1) {
-                Text(card.title ?? card.kind.name).font(.headline)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                Text(card.title ?? card.kind.name).font(.headline).foregroundStyle(Theme.ink)
+                Text(subtitle).font(.caption).foregroundStyle(Theme.muted)
             }
         }
         .accessibilityElement(children: .combine)
@@ -142,7 +142,7 @@ struct ChartCardView: View {
                             Text(series.name)
                                 .font(.caption)
                                 .strikethrough(!on)
-                                .foregroundStyle(on ? .primary : .secondary)
+                                .foregroundStyle(on ? Theme.ink : Theme.muted)
                         }
                         .padding(.horizontal, 9)
                         .padding(.vertical, 5)
@@ -190,17 +190,17 @@ struct ChartCardView: View {
                 ForEach([band.from, band.to], id: \.self) { edge in
                     if card.kind == .barh {
                         RuleMark(x: .value("Band", edge))
-                            .foregroundStyle(Color.secondary.opacity(0.6))
+                            .foregroundStyle(Theme.muted.opacity(0.6))
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     } else {
                         RuleMark(y: .value("Band", edge))
-                            .foregroundStyle(Color.secondary.opacity(0.6))
+                            .foregroundStyle(Theme.muted.opacity(0.6))
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                             .annotation(position: .top, alignment: .trailing, spacing: 2) {
                                 if edge == band.to, let label = band.label {
                                     Text(verbatim: "\(label) \(ChartCard.format(band.from))–\(ChartCard.format(band.to))")
                                         .font(.caption2.weight(.semibold))
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Theme.muted)
                                 }
                             }
                     }
@@ -212,20 +212,20 @@ struct ChartCardView: View {
             if let i = selectedIndex {
                 if card.kind == .barh {
                     RuleMark(y: .value("Category", categories[i]))
-                        .foregroundStyle(Color.secondary.opacity(0.35))
+                        .foregroundStyle(Theme.muted.opacity(0.35))
                         .annotation(position: .trailing, alignment: .center, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                             readout(i)
                         }
                 } else if card.numericX {
                     RuleMark(x: .value("X", xValue(i)))
-                        .foregroundStyle(Color.secondary.opacity(0.5))
+                        .foregroundStyle(Theme.muted.opacity(0.5))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                         .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                             readout(i)
                         }
                 } else {
                     RuleMark(x: .value("Category", categories[i]))
-                        .foregroundStyle(Color.secondary.opacity(card.kind == .line || card.kind == .area ? 0.5 : 0.15))
+                        .foregroundStyle(Theme.muted.opacity(card.kind == .line || card.kind == .area ? 0.5 : 0.15))
                         .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                             readout(i)
                         }
@@ -322,13 +322,13 @@ struct ChartCardView: View {
                 if card.kind == .barh {
                     if let a = proxy.position(forX: band.from), let b = proxy.position(forX: band.to) {
                         Rectangle()
-                            .fill(Color.primary.opacity(0.06))
+                            .fill(Theme.ink.opacity(0.06))
                             .frame(width: abs(b - a), height: frame.height)
                             .position(x: frame.minX + (a + b) / 2, y: frame.midY)
                     }
                 } else if let a = proxy.position(forY: band.from), let b = proxy.position(forY: band.to) {
                     Rectangle()
-                        .fill(Color.primary.opacity(0.06))
+                        .fill(Theme.ink.opacity(0.06))
                         .frame(width: frame.width, height: abs(b - a))
                         .position(x: frame.midX, y: frame.minY + (a + b) / 2)
                 }
@@ -351,7 +351,7 @@ struct ChartCardView: View {
     private func readout(_ i: Int) -> some View {
         let shown = card.series.indices.filter { !hidden.contains($0) }
         return VStack(alignment: .leading, spacing: 2) {
-            Text(categories[i]).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            Text(categories[i]).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
             ForEach(shown, id: \.self) { s in
                 HStack(spacing: 5) {
                     RoundedRectangle(cornerRadius: 2).fill(ChartPalette.color(card.series[s].tone)).frame(width: 8, height: 8)
@@ -412,7 +412,7 @@ struct ChartCardView: View {
                                 .font(.title3.weight(.bold).monospacedDigit())
                             Text(selected?.name ?? L10n.string("Total"))
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.muted)
                                 .lineLimit(1)
                         }
                         .frame(maxWidth: frame.width * 0.5)
@@ -430,7 +430,7 @@ struct ChartCardView: View {
                         RoundedRectangle(cornerRadius: 3).fill(ChartPalette.color(s.id)).frame(width: 10, height: 10)
                         Text(s.name).lineLimit(1)
                         Spacer(minLength: 6)
-                        Text(ChartCard.format(s.value)).foregroundStyle(.secondary).monospacedDigit()
+                        Text(ChartCard.format(s.value)).foregroundStyle(Theme.muted).monospacedDigit()
                         Text(Self.percent(s.value / total))
                             .fontWeight(.semibold)
                             .monospacedDigit()
@@ -463,12 +463,12 @@ struct ChartCardView: View {
                 }
                 .buttonStyle(.plain)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 Spacer(minLength: 8)
                 if let note {
                     Text(note)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.trailing)
                 }
             }
@@ -503,7 +503,7 @@ struct ChartCardView: View {
                 Grid(alignment: .trailing, horizontalSpacing: 16, verticalSpacing: 6) {
                     GridRow {
                         ForEach(Array(header.enumerated()), id: \.offset) { k, h in
-                            Text(h).fontWeight(.semibold).foregroundStyle(.secondary)
+                            Text(h).fontWeight(.semibold).foregroundStyle(Theme.muted)
                                 .gridColumnAlignment(k == 0 ? .leading : .trailing)
                         }
                     }
@@ -523,7 +523,7 @@ struct ChartCardView: View {
             if categories.count > Self.maxTableRows {
                 Text("First \(Self.maxTableRows) of \(categories.count) rows; the saved file has them all.")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         }
     }

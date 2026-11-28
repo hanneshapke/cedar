@@ -56,17 +56,17 @@ private struct SearchExtraRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: systemImage)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: title)
                     .font(.body)
-                    .foregroundStyle(Color.primary)
+                    .foregroundStyle(Theme.ink)
                     .lineLimit(3)
                 if let detail, !detail.isEmpty {
                     Text(verbatim: detail)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 }
             }

@@ -61,16 +61,18 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
+@Composable
 private fun changeColor(x: Double?): Color = when {
     x == null || abs(x) < 0.005 -> Color.Unspecified
-    x > 0 -> CedarColors.green
-    else -> CedarColors.red
+    x > 0 -> CedarColors.ok
+    else -> CedarColors.error
 }
 
+@Composable
 private fun callColor(call: StocksCard.Call): Color = when (call) {
-    StocksCard.Call.BUY -> CedarColors.green
+    StocksCard.Call.BUY -> CedarColors.ok
     StocksCard.Call.HOLD -> CedarColors.orange
-    StocksCard.Call.SELL -> CedarColors.red
+    StocksCard.Call.SELL -> CedarColors.error
 }
 
 /** A line on the chart: a symbol, or the benchmark when it isn't one of them. */
@@ -361,9 +363,9 @@ private fun ScoreGauge(rating: StocksCard.Rating) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))) {
             Row(Modifier.fillMaxWidth().height(8.dp)) {
-                Box(Modifier.weight(1f).height(8.dp).background(CedarColors.red.copy(alpha = 0.5f)))
+                Box(Modifier.weight(1f).height(8.dp).background(CedarColors.error.copy(alpha = 0.5f)))
                 Box(Modifier.weight(1f).height(8.dp).background(CedarColors.orange.copy(alpha = 0.5f)))
-                Box(Modifier.weight(1f).height(8.dp).background(CedarColors.green.copy(alpha = 0.5f)))
+                Box(Modifier.weight(1f).height(8.dp).background(CedarColors.ok.copy(alpha = 0.5f)))
             }
             Row(Modifier.fillMaxWidth()) {
                 if (fraction > 0f) Spacer(Modifier.weight(fraction))
@@ -390,8 +392,8 @@ private fun ScoreBar(score: Int) {
             val on = (score > 0 && step in 1..score) || (score < 0 && step in score..-1) || (score == 0 && step == 0)
             val color = when {
                 !on -> MaterialTheme.colorScheme.outlineVariant
-                score > 0 -> CedarColors.green
-                score < 0 -> CedarColors.red
+                score > 0 -> CedarColors.ok
+                score < 0 -> CedarColors.error
                 else -> CedarColors.orange
             }
             Box(Modifier.size(width = 8.dp, height = 6.dp).clip(RoundedCornerShape(2.dp)).background(color))
