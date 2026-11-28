@@ -1788,6 +1788,30 @@ async fn the_ui_is_served() {
     assert_eq!(fetch(&h, "/style.css").await.0, StatusCode::NOT_FOUND);
 }
 
+/// The pages' files carry an ETag of their contents, so moving between Today and the
+/// conversations page revalidates them with an empty 304 instead of downloading them again.
+#[tokio::test]
+async fn page_files_are_revalidated_not_downloaded_again() {
+    let h = Harness::new(&[]).await;
+    for uri in ["/chat/", "/today/", "/i18n/settings.js", "/today/today.css", "/assets/favicon.svg"] {
+        let (status, headers, _) = fetch(&h, uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        assert_eq!(headers["cache-control"], "no-cache", "{uri} is still checked every time");
+        let tag = headers["etag"].to_str().unwrap().to_string();
+        assert!(tag.starts_with('"') && tag.ends_with('"'), "{uri}: {tag}");
+
+        let asked = |tag: &str| Request::builder().uri(uri).header("if-none-match", tag).body(Body::empty()).unwrap();
+        let resp = h.app.clone().oneshot(asked(&tag)).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::NOT_MODIFIED, "{uri}");
+        assert_eq!(resp.headers()["etag"].to_str().unwrap(), tag);
+        let resp = h.app.clone().oneshot(asked("\"something-else\"")).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK, "{uri} changed: sent again");
+    }
+    // The API's answers are not tagged: they change all the time.
+    let (_, headers, _) = fetch(&h, "/api/config").await;
+    assert!(!headers.contains_key("etag"));
+}
+
 /// The logo and icons are embedded from `docs/assets`; both pages link them, light and dark.
 #[tokio::test]
 async fn the_logo_and_icons_are_served_and_linked() {
