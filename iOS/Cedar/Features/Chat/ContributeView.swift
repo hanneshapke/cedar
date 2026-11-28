@@ -26,13 +26,13 @@ struct ContributeView: View {
                     Section { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary) }
                 }
                 if let sentReceipt {
-                    Section { Text(L10n.format("Sent. Receipt %@; you can withdraw it any time under Settings → Contribute.", sentReceipt)).foregroundStyle(Theme.green) }
+                    Section { Text(L10n.format("Sent. Receipt %@; you can withdraw it any time under Settings → Contribute.", sentReceipt)).foregroundStyle(Theme.accent) }
                 }
                 if let preview {
                     Section {
                         Text(summary(preview)).font(.footnote).foregroundStyle(.secondary)
                         ForEach(preview.blocked, id: \.self) { reason in
-                            Text(blockedText(reason, preview)).font(.footnote).foregroundStyle(.red)
+                            Text(blockedText(reason, preview)).font(.footnote).foregroundStyle(Theme.error)
                         }
                         if !preview.canSend {
                             Text("This server has no corpus to send to, so nothing can be sent from here.").font(.footnote).foregroundStyle(.secondary)
@@ -145,7 +145,7 @@ struct ContributeView: View {
             Image(systemName: on ? "\(symbol).fill" : symbol)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(on ? (value > 0 ? Theme.green : Color.red) : Color.secondary)
+        .foregroundStyle(on ? (value > 0 ? Theme.accent : Theme.error) : Color.secondary)
         .accessibilityLabel(label)
     }
 
@@ -166,7 +166,7 @@ struct ContributeView: View {
         }
         let marked: [String] = standInsIn(turn, preview)
         if !marked.isEmpty {
-            Text(L10n.format("Stand-ins here: %@", marked.joined(separator: ", "))).font(.caption).foregroundStyle(Theme.green)
+            Text(L10n.format("Stand-ins here: %@", marked.joined(separator: ", "))).font(.caption).foregroundStyle(Theme.accent)
         }
     }
 

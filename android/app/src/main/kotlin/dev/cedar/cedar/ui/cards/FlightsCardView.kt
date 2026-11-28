@@ -220,7 +220,7 @@ private fun FlightsHeader(card: FlightsCard) {
 @Composable
 private fun PriceInsight(insights: FlightsCard.Insights, currency: String) {
     val color = when (insights.level) {
-        "low" -> CedarColors.green
+        "low" -> CedarColors.ok
         "high" -> CedarColors.orange
         else -> MaterialTheme.colorScheme.primary
     }
@@ -370,7 +370,7 @@ private fun FlightRow(option: FlightsCard.Option, card: FlightsCard) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (option.oftenDelayed) Flag(Icons.Outlined.Schedule, stringResource(R.string.flights_often_delayed), CedarColors.orange)
                 if (option.overnight) Flag(Icons.Outlined.Bedtime, stringResource(R.string.flights_overnight), CedarColors.secondaryText)
-                if (co2Pct != null) Flag(Icons.Outlined.Eco, co2(context, co2Pct), if (co2Pct < 0) CedarColors.green else CedarColors.secondaryText)
+                if (co2Pct != null) Flag(Icons.Outlined.Eco, co2(context, co2Pct), if (co2Pct < 0) CedarColors.ok else CedarColors.secondaryText)
             }
         }
         if (expanded) FlightDetails(option)

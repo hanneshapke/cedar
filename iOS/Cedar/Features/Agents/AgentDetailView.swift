@@ -98,12 +98,12 @@ struct AgentDetailView: View {
                 }
             } icon: {
                 Image(systemName: agent.enabled ? agent.trigger.systemImage : "pause")
-                    .foregroundStyle(agent.enabled ? Theme.green : Color.secondary)
+                    .foregroundStyle(agent.enabled ? Theme.accent : Color.secondary)
             }
             if case .checkFailing(let error) = agent.status {
                 Text(error)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.error)
                     .textSelection(.enabled)
             }
             if case .device = agent.trigger {

@@ -458,9 +458,9 @@ private struct ScoreGauge: View {
                 // A score of 3 or more is a buy and -3 or less a sell, so the zones meet halfway between.
                 let edge = min(2.5, Double(rating.maxScore))
                 HStack(spacing: 0) {
-                    Rectangle().fill(Color.red.opacity(0.3)).frame(width: x(-edge))
+                    Rectangle().fill(Theme.error.opacity(0.3)).frame(width: x(-edge))
                     Rectangle().fill(Color.gray.opacity(0.3)).frame(width: x(edge) - x(-edge))
-                    Rectangle().fill(Color.green.opacity(0.3))
+                    Rectangle().fill(Theme.ok.opacity(0.3))
                 }
                 .frame(height: 8)
                 .clipShape(Capsule())
@@ -499,16 +499,16 @@ private struct ScoreBar: View {
                 Capsule().fill(Color(.tertiarySystemFill))
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    Capsule().fill(score < 0 ? Color.red : .clear).frame(width: score < 0 ? CGFloat(-score) * 12 : 0)
+                    Capsule().fill(score < 0 ? Theme.error : .clear).frame(width: score < 0 ? CGFloat(-score) * 12 : 0)
                     Rectangle().fill(Color(.separator)).frame(width: 1)
-                    Capsule().fill(score > 0 ? Color.green : .clear).frame(width: score > 0 ? CGFloat(score) * 12 : 0)
+                    Capsule().fill(score > 0 ? Theme.ok : .clear).frame(width: score > 0 ? CGFloat(score) * 12 : 0)
                     Spacer(minLength: 0)
                 }
             }
             .frame(width: 50, height: 6)
             Text(score > 0 ? "+\(score)" : score < 0 ? "−\(-score)" : "0")
                 .font(.caption2.monospacedDigit().weight(.semibold))
-                .foregroundStyle(score > 0 ? .green : score < 0 ? .red : .secondary)
+                .foregroundStyle(score > 0 ? Theme.ok : score < 0 ? Theme.error : Color.secondary)
                 .frame(width: 18, alignment: .trailing)
         }
         .accessibilityElement()
@@ -545,14 +545,14 @@ enum StockFormat {
 
     static func color(_ x: Double?) -> Color {
         guard let x, abs(x) >= 0.005 else { return .secondary }
-        return x > 0 ? .green : .red
+        return x > 0 ? Theme.ok : Theme.error
     }
 
     static func color(_ call: StocksCard.Call) -> Color {
         switch call {
-        case .buy: return .green
-        case .hold: return .orange
-        case .sell: return .red
+        case .buy: return Theme.ok
+        case .hold: return Theme.attention
+        case .sell: return Theme.error
         }
     }
 }

@@ -19,7 +19,7 @@ struct LimitationCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Cedar Couldn't Do This", systemImage: "hand.raised")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.green)
+                .foregroundStyle(Theme.accent)
             Text(verbatim: report.summary)
                 .font(.subheadline)
                 .textSelection(.enabled)
@@ -38,7 +38,7 @@ struct LimitationCard: View {
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.error)
                     .textSelection(.enabled)
             }
         }
@@ -86,7 +86,7 @@ struct LimitationCard: View {
         if decision.isSent {
             Label("Sent as feedback", systemImage: "checkmark.circle.fill")
                 .font(.footnote)
-                .foregroundStyle(Theme.green)
+                .foregroundStyle(Theme.accent)
         } else if decision.isDismissed {
             Label("Report Dismissed", systemImage: "xmark.circle")
                 .font(.footnote)

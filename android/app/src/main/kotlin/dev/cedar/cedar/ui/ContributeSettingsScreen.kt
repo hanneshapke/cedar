@@ -163,7 +163,7 @@ fun ContributeSettingsScreen(app: AppModel) {
                 TextButton(onClick = {
                     withdrawing = null
                     act { app.withdrawContribution(c.id) }
-                }) { Text(stringResource(R.string.contribute_withdraw), color = CedarColors.red) }
+                }) { Text(stringResource(R.string.contribute_withdraw), color = CedarColors.error) }
             },
             dismissButton = { TextButton(onClick = { withdrawing = null }) { Text(stringResource(R.string.cancel)) } },
         )

@@ -377,7 +377,7 @@ fun UserBubble(text: String, attachments: List<AttachmentInfo> = emptyList()) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     attachments.forEach { file ->
                         Row(
-                            Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 4.dp),
+                            Modifier.clip(RoundedCornerShape(50)).background(CedarColors.onBubble.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
@@ -400,15 +400,15 @@ private fun ErrorBanner(message: String, dismiss: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(CedarColors.red.copy(alpha = 0.1f))
-            .border(1.dp, CedarColors.red.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+            .background(CedarColors.error.copy(alpha = 0.1f))
+            .border(1.dp, CedarColors.error.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
             .padding(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Icon(Icons.Outlined.WarningAmber, null, Modifier.size(18.dp), tint = CedarColors.red)
+        Icon(Icons.Outlined.WarningAmber, null, Modifier.size(18.dp), tint = CedarColors.error)
         Spacer(Modifier.size(8.dp))
-        Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = CedarColors.red)
-        IconButton(onClick = dismiss, modifier = Modifier.size(24.dp)) { Icon(Icons.Filled.Close, stringResource(R.string.dismiss), tint = CedarColors.red) }
+        Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = CedarColors.error)
+        IconButton(onClick = dismiss, modifier = Modifier.size(24.dp)) { Icon(Icons.Filled.Close, stringResource(R.string.dismiss), tint = CedarColors.error) }
     }
 }
 

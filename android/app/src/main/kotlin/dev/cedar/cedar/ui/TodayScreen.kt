@@ -181,32 +181,32 @@ fun TodayRows(app: AppModel, onAction: (suspend () -> Unit) -> Unit) {
     }
 }
 
-/** The line that opens the block of what is now: the time, the word, and a rule, in the lime. */
+/** The line that opens the block of what is now: the time, the word, and a rule, in the accent. */
 @Composable
 private fun NowHeader() {
-    val lime = MaterialTheme.colorScheme.primary
+    val accent = MaterialTheme.colorScheme.primary
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(shortTime(Instant.now()), style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = lime)
+        Text(shortTime(Instant.now()), style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = accent)
         Text(
             stringResource(R.string.today_now).uppercase(Locale.getDefault()),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.5.sp,
-            color = lime,
+            color = accent,
         )
-        Box(Modifier.weight(1f).height(2.dp).background(lime))
+        Box(Modifier.weight(1f).height(2.dp).background(accent))
     }
 }
 
-/** A button for what needs the person: the amber, filled. */
+/** A button for what needs the person: the signal orange, filled, with dark ink on it. */
 @Composable
 private fun needColors() = ButtonDefaults.buttonColors(
-    containerColor = MaterialTheme.colorScheme.secondary,
-    contentColor = MaterialTheme.colorScheme.onSecondary,
+    containerColor = CedarColors.attentionFill,
+    contentColor = CedarColors.onAttentionFill,
 )
 
 /** The day the river shows, with the days around it a tap away, and the way back to today. */
@@ -252,7 +252,7 @@ private fun QuietLine(text: String) {
     )
 }
 
-/** "2 things need you", in the amber of what needs the person. */
+/** "2 things need you", in the signal orange of what needs the person. */
 @Composable
 private fun NeedsYouLine(count: Int) {
     Text(
@@ -304,11 +304,15 @@ private fun AskBar(enabled: Boolean, onClick: () -> Unit) {
 /** Where a turn under now stands, as a small pill. */
 @Composable
 private fun StatePill(state: TurnState) {
-    val (text, color) = when (state) {
-        TurnState.WAITING -> stringResource(R.string.today_pill_waiting) to CedarColors.clay
-        TurnState.ASKING -> stringResource(R.string.today_pill_asking) to CedarColors.clay
-        else -> stringResource(R.string.today_pill_working) to MaterialTheme.colorScheme.primary
+    // The signal orange either way: filled when it waits on the person, a tint while Cedar works.
+    val needsYou = state == TurnState.WAITING || state == TurnState.ASKING
+    val text = when (state) {
+        TurnState.WAITING -> stringResource(R.string.today_pill_waiting)
+        TurnState.ASKING -> stringResource(R.string.today_pill_asking)
+        else -> stringResource(R.string.today_pill_working)
     }
+    val color = if (needsYou) CedarColors.onAttentionFill else CedarColors.signal
+    val fill = if (needsYou) CedarColors.attentionFill else MaterialTheme.colorScheme.secondaryContainer
     Text(
         text,
         style = MaterialTheme.typography.labelSmall,
@@ -317,7 +321,7 @@ private fun StatePill(state: TurnState) {
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(color.copy(alpha = 0.15f))
+            .background(fill)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
@@ -334,7 +338,7 @@ private fun NowCard(app: AppModel, turn: TimelineTurn, onAction: (suspend () -> 
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .surfaceCard(stroke = if (state.needsYou) CedarColors.clay else MaterialTheme.colorScheme.outlineVariant)
+            .surfaceCard(stroke = if (state.needsYou) CedarColors.signal else MaterialTheme.colorScheme.outlineVariant)
             .clickable { app.open(turn.conversationId) }
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -481,7 +485,7 @@ private fun EarlierRow(turn: TimelineTurn, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 when (turn.state) {
-                    TurnState.FAILED -> Text(stringResource(R.string.today_failed), style = small, color = CedarColors.red, maxLines = 1)
+                    TurnState.FAILED -> Text(stringResource(R.string.today_failed), style = small, color = CedarColors.error, maxLines = 1)
                     TurnState.STOPPED -> Text(stringResource(R.string.today_stopped), style = small, color = CedarColors.secondaryText, maxLines = 1)
                     else -> {}
                 }
@@ -727,7 +731,7 @@ private fun AskSheet(app: AppModel, onDismiss: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = CedarColors.secondaryText,
             )
-            error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = CedarColors.red) }
+            error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = CedarColors.error) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 if (sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
@@ -757,7 +761,7 @@ private fun <T> ChipRow(options: List<Pair<T, String>>, selected: T, onSelect: (
                 selected = selected == value,
                 onClick = { onSelect(value) },
                 label = { Text(label, maxLines = 1) },
-                // The chosen When in the action's colours; amber is kept for what needs the person.
+                // The chosen When in the action's colours; the signal orange is kept for what needs the person.
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary,

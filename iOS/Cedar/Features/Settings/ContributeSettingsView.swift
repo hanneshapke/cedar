@@ -142,7 +142,7 @@ struct ContributeSettingsView: View {
                 Text("Withdrawn").font(.footnote).foregroundStyle(.secondary)
             } else {
                 if let status = c.status {
-                    Text(statusText(status)).font(.footnote).foregroundStyle(status == "released" ? Theme.green : Color.secondary)
+                    Text(statusText(status)).font(.footnote).foregroundStyle(status == "released" ? Theme.accent : Color.secondary)
                 }
                 Button("Withdraw", role: .destructive) { withdrawing = c }.buttonStyle(.borderless).font(.footnote)
             }

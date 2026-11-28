@@ -66,10 +66,11 @@ import dev.cedar.core.price
 /** A price in `currency`, as the user's locale writes prices. */
 private fun money(value: Double, currency: String): String = price(value, currency, 2, 2)
 
+@Composable
 private fun verdictColor(v: ProductsCard.Verdict): Color = when (v) {
-    ProductsCard.Verdict.EXCELLENT, ProductsCard.Verdict.GOOD -> CedarColors.green
+    ProductsCard.Verdict.EXCELLENT, ProductsCard.Verdict.GOOD -> CedarColors.ok
     ProductsCard.Verdict.MIXED -> CedarColors.orange
-    ProductsCard.Verdict.POOR -> CedarColors.red
+    ProductsCard.Verdict.POOR -> CedarColors.error
     else -> Color.Gray
 }
 
@@ -203,8 +204,8 @@ fun ProductsCardView(card: ProductsCard) {
             }
             if (product.pros.isNotEmpty() || product.cons.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    product.pros.forEach { Bullet(Icons.Outlined.Add, CedarColors.green, it) }
-                    product.cons.forEach { Bullet(Icons.Outlined.Remove, CedarColors.red, it) }
+                    product.pros.forEach { Bullet(Icons.Outlined.Add, CedarColors.ok, it) }
+                    product.cons.forEach { Bullet(Icons.Outlined.Remove, CedarColors.error, it) }
                 }
             }
             ReviewsPanel(product.reviews)
@@ -294,8 +295,8 @@ private fun PriceLine(product: ProductsCard.Product, currency: String) {
                 Text(money(it, currency), style = MaterialTheme.typography.bodyMedium.copy(textDecoration = TextDecoration.LineThrough), color = CedarColors.secondaryText)
             }
             product.savingsPct?.let {
-                Text(stringResource(R.string.save_percent, Math.round(it)), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = CedarColors.green,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(CedarColors.green.copy(alpha = 0.15f)).padding(horizontal = 6.dp, vertical = 2.dp))
+                Text(stringResource(R.string.save_percent, Math.round(it)), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = CedarColors.ok,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(CedarColors.ok.copy(alpha = 0.15f)).padding(horizontal = 6.dp, vertical = 2.dp))
             }
         }
         if (product.price != null && !product.priceChecked) {

@@ -263,7 +263,7 @@ fun TripCardView(card: TripCard) {
         androidx.compose.runtime.key(selected) {
             CardMap(
                 card.title ?: route,
-                listOf(Pin(card.from.coordinate, "A", card.from.label, CedarColors.green), Pin(card.to.coordinate, "B", card.to.label, CedarColors.red)),
+                listOf(Pin(card.from.coordinate, "A", card.from.label, CedarColors.ok), Pin(card.to.coordinate, "B", card.to.label, CedarColors.error)),
                 lines,
             )
         }

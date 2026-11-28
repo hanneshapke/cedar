@@ -209,7 +209,7 @@ private struct AgentRow: View {
         let status = agent.status
         HStack(alignment: .center, spacing: 12) {
             RowIcon(systemImage: agent.enabled ? agent.trigger.systemImage : "pause",
-                    tint: agent.enabled ? Theme.green : .secondary,
+                    tint: agent.enabled ? Theme.accent : .secondary,
                     isActive: agent.lastRun?.isActive ?? false)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -258,7 +258,7 @@ struct AgentStatusLabel: View {
         case .checkFailing:
             Label("Couldn't check", systemImage: "exclamationmark.triangle")
                 .labelStyle(.titleAndIcon)
-                .foregroundStyle(.red)
+                .foregroundStyle(Theme.error)
         case .nextRun(let date):
             Text("Next \(date, format: .relative(presentation: .named).locale(L10n.locale))")
         case .watching(let lastChecked):
@@ -295,12 +295,12 @@ struct RunOutcomeLabel: View {
         case .failed:
             Label("Failed", systemImage: "xmark.octagon")
                 .labelStyle(.titleAndIcon)
-                .foregroundStyle(.red)
+                .foregroundStyle(Theme.error)
         case .cancelled: Label("Stopped", systemImage: "stop.circle").labelStyle(.titleAndIcon)
         case .notStarted:
             Label("Didn't start", systemImage: "exclamationmark.triangle")
                 .labelStyle(.titleAndIcon)
-                .foregroundStyle(.red)
+                .foregroundStyle(Theme.error)
         }
     }
 }
@@ -404,7 +404,7 @@ private struct ActivityRow: View {
         let run = item.run
         HStack(alignment: .center, spacing: 12) {
             RowIcon(systemImage: item.agent?.triggerKind.map { Trigger.systemImage(forKind: $0) } ?? "clock.arrow.circlepath",
-                    tint: run.outcome == .needsAnswer ? Theme.attention : Theme.green,
+                    tint: run.outcome == .needsAnswer ? Theme.attention : Theme.accent,
                     isActive: run.isActive)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -415,7 +415,7 @@ private struct ActivityRow: View {
                     Spacer(minLength: 4)
                     Text(run.startedAt, format: .relative(presentation: .named, unitsStyle: .abbreviated).locale(L10n.locale))
                         .font(.caption.weight(run.unread ? .semibold : .regular))
-                        .foregroundStyle(run.unread ? Theme.green : Color.secondary)
+                        .foregroundStyle(run.unread ? Theme.accent : Color.secondary)
                         .lineLimit(1)
                         .layoutPriority(1)
                 }
@@ -455,7 +455,7 @@ struct RunRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Circle()
-                .fill(Theme.green)
+                .fill(Theme.accent)
                 .frame(width: 7, height: 7)
                 .padding(.top, 7)
                 .opacity(run.unread ? 1 : 0)
@@ -501,10 +501,10 @@ struct AgentBadge: View {
                     .font(.caption2.weight(.semibold))
             }
             .font(.footnote.weight(.medium))
-            .foregroundStyle(Theme.green)
+            .foregroundStyle(Theme.accent)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(Theme.green.opacity(0.12), in: Capsule())
+            .background(Theme.accent.opacity(0.12), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

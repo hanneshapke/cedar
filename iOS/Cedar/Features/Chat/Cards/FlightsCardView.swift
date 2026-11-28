@@ -221,7 +221,7 @@ private struct FlightRow: View {
                     Text(L10n.string("Top pick").uppercased(with: L10n.locale))
                         .font(.system(size: 9, weight: .bold))
                         .tracking(0.3)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Color.accentColor, in: Capsule())
@@ -264,7 +264,7 @@ private struct FlightRow: View {
         var parts: [Text] = []
         if option.oftenDelayed {
             parts.append((Text(Image(systemName: "exclamationmark.triangle")) + Text(verbatim: " " + L10n.string("Often delayed")))
-                .foregroundStyle(.orange))
+                .foregroundStyle(Theme.attention))
         }
         if option.overnight {
             parts.append((Text(Image(systemName: "moon")) + Text(verbatim: " " + L10n.string("Overnight")))
@@ -280,7 +280,7 @@ private struct FlightRow: View {
                 text = L10n.string("Typical CO₂")
             }
             parts.append((Text(Image(systemName: "leaf")) + Text(verbatim: " " + text))
-                .foregroundStyle(pct < 0 ? Color.green : Color.secondary))
+                .foregroundStyle(pct < 0 ? Theme.ok : Color.secondary))
         }
         guard var out = parts.first else { return nil }
         for part in parts.dropFirst() {
@@ -324,7 +324,7 @@ private struct FlightTimes: View {
             if offset != 0 {
                 Text(verbatim: offset > 0 ? "+\(offset)" : "−\(-offset)")
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Theme.attention)
                     .baselineOffset(5)
                     .accessibilityLabel(L10n.format(abs(offset) == 1 ? "%lld day later" : "%lld days later", offset))
             }
@@ -351,7 +351,7 @@ private struct SegmentView: View {
                     if let offset = dayOffset {
                         Text(verbatim: offset)
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Theme.attention)
                             .baselineOffset(5)
                     }
                 }
@@ -375,7 +375,7 @@ private struct SegmentView: View {
                     HStack(spacing: 8) {
                         if segment.oftenDelayed {
                             Label(L10n.string("Often delayed"), systemImage: "exclamationmark.triangle")
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Theme.attention)
                         }
                         if segment.overnight {
                             Label(L10n.string("Overnight"), systemImage: "moon")
@@ -457,9 +457,9 @@ private struct SellerRow: View {
             case .together:
                 EmptyView()
             case .departing:
-                Text(L10n.string("Separate ticket: departing")).font(.caption).foregroundStyle(.orange)
+                Text(L10n.string("Separate ticket: departing")).font(.caption).foregroundStyle(Theme.attention)
             case .returning:
-                Text(L10n.string("Separate ticket: returning")).font(.caption).foregroundStyle(.orange)
+                Text(L10n.string("Separate ticket: returning")).font(.caption).foregroundStyle(Theme.attention)
             }
             if let fare = seller.fare {
                 Text(fare).font(.caption).foregroundStyle(.secondary)
@@ -488,8 +488,8 @@ private struct InsightsPanel: View {
 
     private var color: Color {
         switch insights.level {
-        case "low"?: return .green
-        case "high"?: return .orange
+        case "low"?: return Theme.ok
+        case "high"?: return Theme.attention
         default: return .accentColor
         }
     }

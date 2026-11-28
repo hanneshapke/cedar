@@ -128,7 +128,7 @@ private fun Reveal(shown: Boolean, index: Int, modifier: Modifier = Modifier, co
 private val surface: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainer
 private val line: Color @Composable get() = MaterialTheme.colorScheme.outlineVariant
 private val raised: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainerHighest
-private val green: Color @Composable get() = MaterialTheme.colorScheme.primary
+private val accent: Color @Composable get() = MaterialTheme.colorScheme.primary
 
 /** A small card on the stage: the surface, a hairline and a soft shadow, like the app's cards. */
 @Composable
@@ -156,7 +156,7 @@ private fun Bubble(text: String, mine: Boolean = false) {
         color = if (mine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier
             .clip(shape)
-            .background(if (mine) green else surface)
+            .background(if (mine) accent else surface)
             .then(if (mine) Modifier else Modifier.border(1.dp, line, shape))
             .padding(horizontal = 11.dp, vertical = 8.dp),
     )
@@ -166,13 +166,13 @@ private fun Bubble(text: String, mine: Boolean = false) {
 @Composable
 private fun ToolRow(icon: ImageVector, name: String, duration: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(green.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(12.dp), tint = green)
+        Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(accent.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(12.dp), tint = accent)
         }
         Text(name, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
         Spacer(Modifier.weight(1f))
         Text(duration, fontSize = 10.sp, color = CedarColors.secondaryText)
-        Icon(Icons.Outlined.CheckCircle, null, Modifier.size(12.dp), tint = green)
+        Icon(Icons.Outlined.CheckCircle, null, Modifier.size(12.dp), tint = accent)
     }
 }
 
@@ -187,7 +187,7 @@ private fun Tile(icon: ImageVector, tint: Color, size: Dp = 56.dp) {
 /** A dashed link between two tiles. */
 @Composable
 private fun Wire(modifier: Modifier = Modifier) {
-    val color = green.copy(alpha = 0.6f)
+    val color = accent.copy(alpha = 0.6f)
     Canvas(modifier.height(2.dp)) {
         drawLine(
             color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2),
@@ -205,7 +205,7 @@ private fun Caption(text: String) {
 
 /** A small round icon badge, like the tool icons under the server. */
 @Composable
-private fun RoundIcon(icon: ImageVector, size: Dp = 34.dp, tint: Color = green) {
+private fun RoundIcon(icon: ImageVector, size: Dp = 34.dp, tint: Color = accent) {
     Box(Modifier.size(size).clip(CircleShape).background(tint.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(size * 0.45f), tint = tint)
     }
@@ -231,7 +231,7 @@ private fun ServerPicture(shown: Boolean) {
                         Box {
                             Box(Modifier.size(78.dp).surfaceCard(radius = 22.dp), contentAlignment = Alignment.Center) { CedarMark(44.dp) }
                             Box(
-                                Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).size(24.dp).clip(CircleShape).background(green),
+                                Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).size(24.dp).clip(CircleShape).background(accent),
                                 contentAlignment = Alignment.Center,
                             ) { Icon(Icons.Outlined.Lock, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onPrimary) }
                         }
@@ -241,7 +241,7 @@ private fun ServerPicture(shown: Boolean) {
                 Reveal(shown, 3, Modifier.padding(horizontal = 6.dp).padding(bottom = 22.dp)) { Wire(Modifier.width(26.dp)) }
                 Reveal(shown, 4) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Tile(Icons.Outlined.Terminal, CedarColors.clay)
+                        Tile(Icons.Outlined.Terminal, CedarColors.signal)
                         Caption(stringResource(R.string.tour_sandbox))
                     }
                 }
@@ -313,7 +313,7 @@ private fun CardsPicture(shown: Boolean) {
                     MiniCard(width = 150.dp) {
                         Row(Modifier.height(52.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             listOf(22, 34, 28, 44, 52).forEachIndexed { i, h ->
-                                Box(Modifier.size(14.dp, h.dp).clip(RoundedCornerShape(3.dp)).background(if (i == 4) CedarColors.clay else green))
+                                Box(Modifier.size(14.dp, h.dp).clip(RoundedCornerShape(3.dp)).background(if (i == 4) CedarColors.signal else accent))
                             }
                         }
                     }
@@ -324,12 +324,12 @@ private fun CardsPicture(shown: Boolean) {
                     MiniCard(width = 150.dp) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Outlined.Restaurant, null, Modifier.size(14.dp), tint = CedarColors.clay)
+                                Icon(Icons.Outlined.Restaurant, null, Modifier.size(14.dp), tint = CedarColors.signal)
                                 Text(stringResource(R.string.tour_recipe), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 repeat(3) {
-                                    Box(Modifier.size(6.dp).clip(CircleShape).background(green))
+                                    Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
                                     TextLine(24.dp)
                                 }
                             }
@@ -339,8 +339,8 @@ private fun CardsPicture(shown: Boolean) {
                 }
                 Reveal(shown, 3) {
                     MiniCard(width = 150.dp, padding = 0.dp) {
-                        Box(Modifier.fillMaxWidth().height(70.dp).background(green.copy(alpha = 0.1f))) {
-                            val route = green
+                        Box(Modifier.fillMaxWidth().height(70.dp).background(accent.copy(alpha = 0.1f))) {
+                            val route = accent
                             Canvas(Modifier.fillMaxSize().padding(16.dp)) {
                                 val path = Path().apply {
                                     moveTo(0f, size.height)
@@ -348,7 +348,7 @@ private fun CardsPicture(shown: Boolean) {
                                 }
                                 drawPath(path, route, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                             }
-                            Icon(Icons.Outlined.Place, null, Modifier.align(Alignment.Center).offset(x = 48.dp, y = (-16).dp).size(18.dp), tint = CedarColors.clay)
+                            Icon(Icons.Outlined.Place, null, Modifier.align(Alignment.Center).offset(x = 48.dp, y = (-16).dp).size(18.dp), tint = CedarColors.signal)
                         }
                     }
                 }
@@ -366,12 +366,12 @@ private fun PlansPicture(shown: Boolean) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Reveal(shown, 0, Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Outlined.Checklist, null, Modifier.size(14.dp), tint = green)
+                            Icon(Icons.Outlined.Checklist, null, Modifier.size(14.dp), tint = accent)
                             Text(stringResource(R.string.plan), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.weight(1f))
                             Text(
-                                stringResource(R.string.tour_waiting_for_you), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = CedarColors.clay,
-                                modifier = Modifier.clip(RoundedCornerShape(50)).background(CedarColors.clay.copy(alpha = 0.15f)).padding(horizontal = 7.dp, vertical = 3.dp),
+                                stringResource(R.string.tour_waiting_for_you), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = CedarColors.signal,
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 7.dp, vertical = 3.dp),
                             )
                         }
                     }
@@ -380,8 +380,8 @@ private fun PlansPicture(shown: Boolean) {
                     Step(shown, 3, stringResource(R.string.tour_step_draw))
                     Reveal(shown, 4) {
                         Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Pill(stringResource(R.string.go_ahead), MaterialTheme.colorScheme.onPrimary, green)
-                            Pill(stringResource(R.string.stop), CedarColors.clay, CedarColors.clay.copy(alpha = 0.12f))
+                            Pill(stringResource(R.string.go_ahead), MaterialTheme.colorScheme.onPrimary, accent)
+                            Pill(stringResource(R.string.stop), CedarColors.signal, CedarColors.signal.copy(alpha = 0.12f))
                         }
                     }
                 }
@@ -405,8 +405,8 @@ private fun PlansPicture(shown: Boolean) {
 private fun Step(shown: Boolean, index: Int, text: String) {
     Reveal(shown, index) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Box(Modifier.size(16.dp).clip(CircleShape).background(green.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
-                Text("$index", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = green)
+            Box(Modifier.size(16.dp).clip(CircleShape).background(accent.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
+                Text("$index", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = accent)
             }
             Text(text, fontSize = 11.sp)
         }
@@ -429,7 +429,7 @@ private fun Choice(text: String, on: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Icon(if (on) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked, null, Modifier.size(12.dp),
-            tint = if (on) green else CedarColors.secondaryText)
+            tint = if (on) accent else CedarColors.secondaryText)
         Text(text, fontSize = 11.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
@@ -445,8 +445,8 @@ private fun AgentsPicture(shown: Boolean) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(CedarColors.clay.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.NotificationsActive, null, Modifier.size(18.dp), tint = CedarColors.clay)
+                    Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(CedarColors.signal.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.NotificationsActive, null, Modifier.size(18.dp), tint = CedarColors.signal)
                     }
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.tour_briefing_ready), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -471,8 +471,8 @@ private fun AgentsPicture(shown: Boolean) {
 @Composable
 private fun AgentMock(icon: ImageVector, title: String, trigger: String, unread: Boolean) {
     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(green.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(16.dp), tint = green)
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(accent.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(16.dp), tint = accent)
         }
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 12.sp, fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -489,8 +489,8 @@ private fun MemoryPicture(shown: Boolean) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Reveal(shown, 0) {
                 Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(84.dp).clip(CircleShape).background(green.copy(alpha = 0.12f)))
-                    Icon(Icons.Outlined.Bookmark, null, Modifier.size(40.dp), tint = green)
+                    Box(Modifier.size(84.dp).clip(CircleShape).background(accent.copy(alpha = 0.12f)))
+                    Icon(Icons.Outlined.Bookmark, null, Modifier.size(40.dp), tint = accent)
                     Box(
                         Modifier.align(Alignment.Center).offset(x = 32.dp, y = 30.dp).size(26.dp).clip(CircleShape).background(CedarColors.attentionFill),
                         contentAlignment = Alignment.Center,
@@ -514,7 +514,7 @@ private fun MemoryChip(shown: Boolean, index: Int, text: String) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(Icons.Outlined.BookmarkBorder, null, Modifier.size(13.dp), tint = green)
+            Icon(Icons.Outlined.BookmarkBorder, null, Modifier.size(13.dp), tint = accent)
             Text(text, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Outlined.Close, null, Modifier.size(11.dp), tint = CedarColors.secondaryText)
         }
@@ -529,7 +529,7 @@ private fun ConnectPicture(shown: Boolean) {
             Reveal(shown, 0) {
                 Box(Modifier.size(136.dp), contentAlignment = Alignment.Center) {
                     QRCodeMock(Modifier.size(96.dp))
-                    val corner = green
+                    val corner = accent
                     Canvas(Modifier.fillMaxSize()) {
                         val l = 22.dp.toPx()
                         val r = 10.dp.toPx()
@@ -550,8 +550,8 @@ private fun ConnectPicture(shown: Boolean) {
                 Field(shown, 2, stringResource(R.string.access_token), "••••••••••")
                 Reveal(shown, 3) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Icon(Icons.Outlined.CheckCircle, null, Modifier.size(13.dp), tint = green)
-                        Text(stringResource(R.string.connected_plain), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = green)
+                        Icon(Icons.Outlined.CheckCircle, null, Modifier.size(13.dp), tint = accent)
+                        Text(stringResource(R.string.connected_plain), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accent)
                     }
                 }
             }

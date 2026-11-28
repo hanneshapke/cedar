@@ -158,7 +158,7 @@ private fun OutcomeContent(app: AppModel, turnId: String) {
                     Text(
                         listOfNotNull(standing, shown.agent?.title?.takeIf { it.isNotEmpty() }).joinToString(" · "),
                         style = small,
-                        color = if (shown.state == TurnState.FAILED) CedarColors.red else secondary,
+                        color = if (shown.state == TurnState.FAILED) CedarColors.error else secondary,
                     )
                 }
                 SelectionContainer {
@@ -323,7 +323,7 @@ private fun OutcomeContent(app: AppModel, turnId: String) {
                                         Text("${index + 1}. ${toolLabel(step.name)}", style = small)
                                         if (step.isError) {
                                             Spacer(Modifier.width(8.dp))
-                                            Text(stringResource(R.string.today_outcome_step_failed), style = small, color = CedarColors.red)
+                                            Text(stringResource(R.string.today_outcome_step_failed), style = small, color = CedarColors.error)
                                         }
                                     }
                                 }

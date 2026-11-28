@@ -233,8 +233,8 @@ struct ProductsCardView: View {
             }
             if !p.pros.isEmpty || !p.cons.isEmpty {
                 HStack(alignment: .top, spacing: 16) {
-                    if !p.pros.isEmpty { prosCons("Pros", p.pros, icon: "plus.circle.fill", tint: .green) }
-                    if !p.cons.isEmpty { prosCons("Cons", p.cons, icon: "minus.circle.fill", tint: .red) }
+                    if !p.pros.isEmpty { prosCons("Pros", p.pros, icon: "plus.circle.fill", tint: Theme.ok) }
+                    if !p.cons.isEmpty { prosCons("Cons", p.cons, icon: "minus.circle.fill", tint: Theme.error) }
                 }
             }
             ReviewsPanel(reviews: p.reviews)
@@ -386,7 +386,7 @@ struct ProductsCardView: View {
         ForEach(chips, id: \.self) { chip in
             Label(chip.text, systemImage: chip.ok ? "checkmark" : "info.circle")
                 .font(.caption)
-                .foregroundStyle(chip.ok ? Color.green : Color.secondary)
+                .foregroundStyle(chip.ok ? Theme.ok : Color.secondary)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(Color(.tertiarySystemFill).opacity(0.6), in: Capsule())
@@ -436,7 +436,7 @@ struct ProductsCardView: View {
                     if let diff {
                         Text(difference(diff, card.currency(of: c)))
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(abs(diff) < 0.005 ? Color.secondary : diff < 0 ? Color.green : Color.red)
+                            .foregroundStyle(abs(diff) < 0.005 ? Color.secondary : diff < 0 ? Theme.ok : Theme.error)
                     }
                 }
                 RatingLine(reviews: c.reviews)
@@ -642,10 +642,10 @@ private struct SaveTag: View {
     var body: some View {
         Text("Save \(percent)%")
             .font(.caption2.weight(.bold))
-            .foregroundStyle(.red)
+            .foregroundStyle(Theme.error)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(Color.red.opacity(0.13), in: Capsule())
+            .background(Theme.error.opacity(0.13), in: Capsule())
     }
 }
 
@@ -680,7 +680,7 @@ private struct Stars: View {
                 Image(systemName: symbol(i)).font(.system(size: size))
             }
         }
-        .foregroundStyle(value == nil ? Color.secondary : Color.orange)
+        .foregroundStyle(value == nil ? Color.secondary : Theme.attention)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(value.map { L10n.format("%@ out of 5 stars", ProductFormat.rating($0)) } ?? L10n.string("Not rated"))
     }
@@ -719,7 +719,7 @@ private struct PickBadge: View {
         Text(L10n.string(text).uppercased(with: L10n.locale))
             .font(.system(size: 9, weight: .bold))
             .tracking(0.3)
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(Color.accentColor, in: Capsule())
@@ -740,10 +740,10 @@ enum ProductFormat {
 
     static func color(_ verdict: ProductsCard.Verdict) -> Color {
         switch verdict {
-        case .excellent: return .green
+        case .excellent: return Theme.ok
         case .good: return .teal
-        case .mixed: return .orange
-        case .poor: return .red
+        case .mixed: return Theme.attention
+        case .poor: return Theme.error
         case .few, .unreviewed: return .secondary
         }
     }

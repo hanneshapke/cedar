@@ -276,9 +276,9 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                     is Check.Ok -> StatusLine(
                         Icons.Outlined.CheckCircle,
                         if (c.modelCount == 0) stringResource(R.string.connected_plain) else plural(R.plurals.connected_models, c.modelCount, c.modelCount),
-                        CedarColors.green,
+                        CedarColors.ok,
                     )
-                    is Check.Failed -> StatusLine(Icons.Outlined.Error, c.message, CedarColors.red)
+                    is Check.Failed -> StatusLine(Icons.Outlined.Error, c.message, CedarColors.error)
                     else -> {}
                 }
                 if (!tailscaleInstalled && draft.needsTailscale) {
@@ -356,7 +356,7 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                     Section(stringResource(R.string.contribute))
                     // Its own screen; its choices save at once, not on Save.
                     SettingsRow(
-                        stringResource(R.string.contribute_settings_row), Icons.Outlined.VolunteerActivism, CedarColors.clay,
+                        stringResource(R.string.contribute_settings_row), Icons.Outlined.VolunteerActivism, CedarColors.signal,
                         value = app.contributionSettings?.let { stringResource(if (it.enabled) R.string.contribute_on else R.string.contribute_off) },
                     ) { app.showingContribute = true }
                     Footnote(stringResource(R.string.contribute_settings_footnote))
@@ -413,7 +413,7 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                 TextButton(onClick = {
                     confirmingDiscard = false
                     app.showingSettings = false
-                }) { Text(stringResource(R.string.discard_changes), color = CedarColors.red) }
+                }) { Text(stringResource(R.string.discard_changes), color = CedarColors.error) }
             },
             dismissButton = { TextButton(onClick = { confirmingDiscard = false }) { Text(stringResource(R.string.keep_editing)) } },
         )
@@ -535,7 +535,7 @@ fun Footnote(text: String) {
 @Composable
 private fun TailscaleMissing(onGet: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        StatusLine(Icons.Outlined.Warning, stringResource(R.string.tailscale_missing), CedarColors.red)
+        StatusLine(Icons.Outlined.Warning, stringResource(R.string.tailscale_missing), CedarColors.error)
         Text(stringResource(R.string.tailscale_missing_text), style = MaterialTheme.typography.bodySmall, color = CedarColors.secondaryText)
         OutlinedButton(onClick = onGet) {
             Icon(Icons.Outlined.OpenInBrowser, null, Modifier.size(18.dp))

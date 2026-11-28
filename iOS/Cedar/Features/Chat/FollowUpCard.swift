@@ -20,7 +20,7 @@ struct FollowUpCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Suggested Follow-Up", systemImage: "calendar.badge.plus")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.green)
+                .foregroundStyle(Theme.accent)
             if !followUp.title.isEmpty {
                 Text(verbatim: followUp.title)
                     .font(.subheadline.weight(.medium))
@@ -56,7 +56,7 @@ struct FollowUpCard: View {
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.error)
                     .textSelection(.enabled)
             }
         }
@@ -92,7 +92,7 @@ struct FollowUpCard: View {
         if decision.isAccepted {
             HStack(spacing: 12) {
                 Label("Agent set up", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(Theme.green)
+                    .foregroundStyle(Theme.accent)
                 if let agentId = decision.agentId {
                     Button("Open Agent") { openAgent(agentId) }
                         .buttonStyle(.bordered)

@@ -160,7 +160,7 @@ struct RecipeCardView: View {
             }
             .buttonStyle(.borderedProminent)
             // Done: a quiet grey to start over. Otherwise the primary colours, so the label reads
-            // on the fill (the system draws it white, which the lime of dark mode doesn't carry).
+            // on the fill (the system draws it white, which the pale cobalt of dark mode doesn't carry).
             .tint(current == nil ? Color.secondary : Theme.primaryFill)
             .foregroundStyle(current == nil ? Color.white : Theme.primaryInk)
         }
@@ -191,7 +191,7 @@ struct RecipeCardView: View {
                     Circle()
                         .fill(isDone ? Color.accentColor : isCurrent ? Color.accentColor.opacity(0.15) : Color(.tertiarySystemFill))
                     if isDone {
-                        Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.white)
+                        Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
                     } else {
                         Text(verbatim: "\(index + 1)").font(.caption.weight(.bold))
                             .foregroundStyle(isCurrent ? Color.accentColor : .secondary)

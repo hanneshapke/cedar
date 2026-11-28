@@ -147,7 +147,7 @@ fun ContributeDialog(app: AppModel, conversationId: String, onDismiss: () -> Uni
                             return@LazyColumn
                         }
                         item { Summary(p) }
-                        items(p.blocked) { reason -> Text(blockedText(reason, p), color = CedarColors.red, style = MaterialTheme.typography.bodyMedium) }
+                        items(p.blocked) { reason -> Text(blockedText(reason, p), color = CedarColors.error, style = MaterialTheme.typography.bodyMedium) }
                         if (!p.canSend) item { Text(stringResource(R.string.contribute_export_only), style = MaterialTheme.typography.bodySmall, color = CedarColors.secondaryText) }
                         else if (!p.accepted) item {
                             Column {
@@ -246,7 +246,7 @@ private fun TurnCard(t: ContributionPreview.PreviewTurn, rating: Int?, standIns:
                 Icon(Icons.Outlined.ThumbUp, stringResource(R.string.contribute_rate_good), tint = if (rating == 1) MaterialTheme.colorScheme.primary else CedarColors.secondaryText)
             }
             IconButton(onClick = { onRate(if (rating == -1) null else -1) }) {
-                Icon(Icons.Outlined.ThumbDown, stringResource(R.string.contribute_rate_bad), tint = if (rating == -1) CedarColors.red else CedarColors.secondaryText)
+                Icon(Icons.Outlined.ThumbDown, stringResource(R.string.contribute_rate_bad), tint = if (rating == -1) CedarColors.error else CedarColors.secondaryText)
             }
         }
         Text(stringResource(R.string.contribute_you), style = MaterialTheme.typography.labelSmall, color = CedarColors.secondaryText)

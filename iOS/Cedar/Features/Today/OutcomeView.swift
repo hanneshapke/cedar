@@ -181,7 +181,7 @@ struct OutcomeView: View {
     private func stateLabel(_ state: TimelineState) -> some View {
         switch state {
         case .done: Label("Done", systemImage: "checkmark.circle").labelStyle(.titleAndIcon)
-        case .failed: Label("Failed", systemImage: "xmark.octagon").labelStyle(.titleAndIcon).foregroundStyle(.red)
+        case .failed: Label("Failed", systemImage: "xmark.octagon").labelStyle(.titleAndIcon).foregroundStyle(Theme.error)
         case .stopped: Label("Stopped", systemImage: "stop.circle").labelStyle(.titleAndIcon)
         case .asking, .waiting:
             Label("Needs answer", systemImage: "questionmark.bubble").labelStyle(.titleAndIcon).foregroundStyle(TodayColors.needText)
@@ -264,7 +264,7 @@ struct OutcomeView: View {
                         if step.isError {
                             Text("Failed")
                                 .font(.caption)
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Theme.error)
                         }
                     }
                     .font(.footnote)

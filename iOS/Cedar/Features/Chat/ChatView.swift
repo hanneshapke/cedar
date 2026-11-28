@@ -92,7 +92,7 @@ struct ChatView: View {
                     } label: {
                         Label("Private Chat", systemImage: chat.isPrivate ? "eye.slash.fill" : "eye.slash")
                     }
-                    .tint(chat.isPrivate ? Theme.green : nil)
+                    .tint(chat.isPrivate ? Theme.accent : nil)
                     .accessibilityAddTraits(chat.isPrivate ? .isSelected : [])
                 }
             }
@@ -242,7 +242,7 @@ private struct PrivateNote: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "eye.slash")
-                .foregroundStyle(Theme.green)
+                .foregroundStyle(Theme.accent)
                 .accessibilityHidden(true)
             Group {
                 if started {
@@ -305,16 +305,16 @@ struct UserBubble: View {
                                 .lineLimit(1)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .background(Theme.onGreen.opacity(0.18), in: Capsule())
+                                .background(Theme.onAccent.opacity(0.18), in: Capsule())
                         }
                     }
                 }
             }
-            .foregroundStyle(Theme.onGreen)
-            .tint(Theme.onGreen)
+            .foregroundStyle(Theme.onAccent)
+            .tint(Theme.onAccent)
             .padding(.horizontal, 15)
             .padding(.vertical, 10)
-            .background(Theme.green, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20,
+            .background(Theme.accent, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20,
                                                                 bottomTrailingRadius: 6, topTrailingRadius: 20,
                                                                 style: .continuous))
         }
@@ -336,10 +336,10 @@ private struct ErrorBanner: View {
             .accessibilityLabel("Dismiss")
         }
         .font(.footnote)
-        .foregroundStyle(.red)
+        .foregroundStyle(Theme.error)
         .padding(12)
-        .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.red.opacity(0.25)))
+        .background(Theme.error.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.error.opacity(0.25)))
     }
 }
 
@@ -423,9 +423,9 @@ private struct Composer: View {
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(chat.canSend ? Theme.onGreen : Color.secondary)
+                        .foregroundStyle(chat.canSend ? Theme.onAccent : Color.secondary)
                         .frame(width: 36, height: 36)
-                        .background(chat.canSend ? Theme.green : Theme.raised, in: Circle())
+                        .background(chat.canSend ? Theme.accent : Theme.raised, in: Circle())
                         .animation(.snappy(duration: 0.15), value: chat.canSend)
                 }
                 .buttonStyle(.plain)
@@ -436,7 +436,7 @@ private struct Composer: View {
         .padding(5)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.line))
-        .shadow(color: .black.opacity(0.08), radius: 16, y: 4)
+        .shadow(color: Theme.shadow.opacity(0.08), radius: 16, y: 4)
     }
 
     /// Photos (when the model takes images) and PDFs or images from Files.

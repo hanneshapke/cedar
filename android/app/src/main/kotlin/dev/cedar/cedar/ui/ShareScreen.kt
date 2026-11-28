@@ -121,7 +121,7 @@ fun ShareScreen(app: AppModel, shared: DeviceRequest?, onOpenRun: (String) -> Un
                     OutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) }
                 }
                 state is Handing.Started -> Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Outcome(Icons.Outlined.CheckCircle, CedarColors.green, stringResource(R.string.share_started, state.agent.title), null)
+                    Outcome(Icons.Outlined.CheckCircle, CedarColors.ok, stringResource(R.string.share_started, state.agent.title), null)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         state.conversationId?.let { id -> Button(onClick = { onOpenRun(id) }) { Text(stringResource(R.string.share_open_run)) } }
                         OutlinedButton(onClick = onClose) { Text(stringResource(R.string.done)) }
@@ -138,12 +138,12 @@ fun ShareScreen(app: AppModel, shared: DeviceRequest?, onOpenRun: (String) -> Un
                         when (state) {
                             is Handing.Held -> item(key = "outcome") {
                                 Outcome(
-                                    Icons.Outlined.HourglassEmpty, CedarColors.clay,
+                                    Icons.Outlined.HourglassEmpty, CedarColors.signal,
                                     stringResource(R.string.share_not_started, state.agent.title), context.describeHeld(state.why),
                                 )
                             }
                             is Handing.Failed -> item(key = "outcome") {
-                                Outcome(Icons.Outlined.WarningAmber, CedarColors.red, stringResource(R.string.share_not_started, state.agent.title), state.message)
+                                Outcome(Icons.Outlined.WarningAmber, CedarColors.error, stringResource(R.string.share_not_started, state.agent.title), state.message)
                             }
                             else -> {}
                         }

@@ -243,7 +243,7 @@ struct SettingsView: View {
                 Image(systemName: "checkmark.circle.fill")
             }
             .font(.footnote)
-            .foregroundStyle(Theme.green)
+            .foregroundStyle(Theme.accent)
         case .failed(let message):
             Label {
                 Text(message)
@@ -320,7 +320,7 @@ struct SettingsView: View {
             NavigationLink {
                 RecordsView()
             } label: {
-                SettingsRow("What Cedar Keeps", systemImage: "tablecells", tint: Theme.green) {
+                SettingsRow("What Cedar Keeps", systemImage: "tablecells", tint: Theme.accent) {
                     if app.recordsLoaded && app.recordsSupported {
                         Text(verbatim: L10n.format(app.recordSets.count == 1 ? "%lld set" : "%lld sets", app.recordSets.count))
                     }
@@ -339,7 +339,7 @@ struct SettingsView: View {
             NavigationLink {
                 MemoryView()
             } label: {
-                SettingsRow("What Cedar Remembers", systemImage: "bookmark", tint: Theme.green) {
+                SettingsRow("What Cedar Remembers", systemImage: "bookmark", tint: Theme.accent) {
                     if app.memoryLoaded && app.memorySupported {
                         // Every kind, not just the ones the Memory screen's picker shows.
                         let count = app.memoryTotal ?? app.memoryItems.count
@@ -537,7 +537,7 @@ extension SettingsRow where Value == EmptyView {
 /// The small tinted tile in front of a settings row.
 struct SettingsIcon: View {
     let systemImage: String
-    var tint: Color = Theme.green
+    var tint: Color = Theme.accent
 
     var body: some View {
         Image(systemName: systemImage)

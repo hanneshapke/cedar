@@ -96,10 +96,10 @@ private struct Bubble: View {
     var body: some View {
         Text(text)
             .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(mine ? Theme.onGreen : Color.primary)
+            .foregroundStyle(mine ? Theme.onAccent : Color.primary)
             .padding(.horizontal, 11)
             .padding(.vertical, 8)
-            .background(mine ? Theme.green : Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(mine ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(mine ? Color.clear : Theme.line))
     }
 }
@@ -114,9 +114,9 @@ private struct ToolRow: View {
         HStack(spacing: 7) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.green)
+                .foregroundStyle(Theme.accent)
                 .frame(width: 18, height: 18)
-                .background(Theme.green.opacity(0.13), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .background(Theme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             Text(verbatim: name)
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
             Spacer(minLength: 4)
@@ -125,7 +125,7 @@ private struct ToolRow: View {
                 .foregroundStyle(.secondary)
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 11))
-                .foregroundStyle(Theme.green)
+                .foregroundStyle(Theme.accent)
         }
     }
 }
@@ -133,14 +133,14 @@ private struct ToolRow: View {
 /// A rounded tile with a symbol on it, for the server page.
 private struct Tile: View {
     let symbol: String
-    var tint: Color = Theme.green
+    var tint: Color = Theme.accent
     var size: CGFloat = 56
 
     var body: some View {
         RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
             .fill(Theme.surface)
             .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(Theme.line))
-            .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
+            .shadow(color: Theme.shadow.opacity(0.06), radius: 10, y: 4)
             .frame(width: size, height: size)
             .overlay {
                 Image(systemName: symbol)
@@ -154,7 +154,7 @@ private struct Tile: View {
 private struct Wire: View {
     var body: some View {
         Line()
-            .stroke(Theme.green.opacity(0.6), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [1, 6]))
+            .stroke(Theme.accent.opacity(0.6), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [1, 6]))
             .frame(height: 2)
     }
 
@@ -201,14 +201,14 @@ private struct ServerPicture: View {
                             RoundedRectangle(cornerRadius: 22, style: .continuous)
                                 .fill(Theme.surface)
                                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.line))
-                                .shadow(color: .black.opacity(0.08), radius: 14, y: 6)
+                                .shadow(color: Theme.shadow.opacity(0.08), radius: 14, y: 6)
                                 .frame(width: 78, height: 78)
                                 .overlay { CedarMark(size: 44) }
                             Image(systemName: "lock.fill")
                                 .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(Theme.onGreen)
+                                .foregroundStyle(Theme.onAccent)
                                 .frame(width: 24, height: 24)
-                                .background(Theme.green, in: Circle())
+                                .background(Theme.accent, in: Circle())
                                 .offset(x: 6, y: -6)
                         }
                         Caption(text: "Your computer")
@@ -225,9 +225,9 @@ private struct ServerPicture: View {
                     ForEach(Array(["globe", "doc.text.magnifyingglass", "envelope", "calendar", "chart.bar"].enumerated()), id: \.offset) { i, symbol in
                         Image(systemName: symbol)
                             .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(Theme.green)
+                            .foregroundStyle(Theme.accent)
                             .frame(width: 34, height: 34)
-                            .background(Theme.green.opacity(0.12), in: Circle())
+                            .background(Theme.accent.opacity(0.12), in: Circle())
                             .reveal(shown, 5 + i)
                     }
                 }
@@ -311,7 +311,7 @@ private struct CardsPicture: View {
                         HStack(alignment: .bottom, spacing: 7) {
                             ForEach(Array([22, 34, 28, 44, 52].enumerated()), id: \.offset) { i, h in
                                 RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                    .fill(i == 4 ? Theme.attention : Theme.green)
+                                    .fill(i == 4 ? Theme.attention : Theme.accent)
                                     .frame(width: 14, height: CGFloat(h))
                             }
                         }
@@ -330,7 +330,7 @@ private struct CardsPicture: View {
                             }
                             HStack(spacing: 5) {
                                 ForEach(0..<3, id: \.self) { i in
-                                    Circle().fill(Theme.green).frame(width: 6, height: 6)
+                                    Circle().fill(Theme.accent).frame(width: 6, height: 6)
                                     TextLine(width: 24)
                                     if i < 2 { Spacer(minLength: 0) }
                                 }
@@ -342,9 +342,9 @@ private struct CardsPicture: View {
                     MiniCard(width: 150, padding: 0) {
                         ZStack {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Theme.green.opacity(0.1))
+                                .fill(Theme.accent.opacity(0.1))
                             RoutePath()
-                                .stroke(Theme.green, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                                .stroke(Theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                                 .padding(16)
                             Image(systemName: "mappin.circle.fill")
                                 .font(.system(size: 18))
@@ -382,7 +382,7 @@ private struct PlansPicture: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 6) {
                             Image(systemName: "list.bullet.clipboard")
-                                .foregroundStyle(Theme.green)
+                                .foregroundStyle(Theme.accent)
                             Text("Plan")
                                 .font(.system(size: 12, weight: .semibold))
                             Spacer()
@@ -390,7 +390,7 @@ private struct PlansPicture: View {
                                 .font(.system(size: 10, weight: .semibold))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
-                                .background(Theme.attention.opacity(0.15), in: Capsule())
+                                .background(Theme.attentionWash, in: Capsule())
                                 .foregroundStyle(Theme.attention)
                         }
                         .reveal(shown, 0)
@@ -400,16 +400,16 @@ private struct PlansPicture: View {
                         HStack(spacing: 8) {
                             Text("Go ahead")
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Theme.onGreen)
+                                .foregroundStyle(Theme.onAccent)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
-                                .background(Theme.green, in: Capsule())
+                                .background(Theme.accent, in: Capsule())
                             Text("Stop")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(Theme.attention)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
-                                .background(Theme.attention.opacity(0.12), in: Capsule())
+                                .background(Theme.attentionWash, in: Capsule())
                         }
                         .padding(.top, 2)
                         .reveal(shown, 4)
@@ -434,9 +434,9 @@ private struct PlansPicture: View {
         HStack(spacing: 7) {
             Text(verbatim: "\(index)")
                 .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(Theme.green)
+                .foregroundStyle(Theme.accent)
                 .frame(width: 16, height: 16)
-                .background(Theme.green.opacity(0.13), in: Circle())
+                .background(Theme.accent.opacity(0.13), in: Circle())
             Text(text)
                 .font(.system(size: 11))
         }
@@ -447,7 +447,7 @@ private struct PlansPicture: View {
         HStack(spacing: 5) {
             Image(systemName: on ? "largecircle.fill.circle" : "circle")
                 .font(.system(size: 12))
-                .foregroundStyle(on ? Theme.green : Color.secondary)
+                .foregroundStyle(on ? Theme.accent : Color.secondary)
             Text(text)
                 .font(.system(size: 11, weight: on ? .semibold : .regular))
         }
@@ -486,7 +486,7 @@ private struct AgentsPicture: View {
                 .padding(10)
                 .frame(width: 280)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .shadow(color: .black.opacity(0.1), radius: 12, y: 6)
+                .shadow(color: Theme.shadow.opacity(0.1), radius: 12, y: 6)
                 .reveal(shown, 0)
                 MiniCard(width: 280, padding: 6) {
                     VStack(spacing: 0) {
@@ -505,9 +505,9 @@ private struct AgentsPicture: View {
         HStack(spacing: 10) {
             Image(systemName: systemImage)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Theme.green)
+                .foregroundStyle(Theme.accent)
                 .frame(width: 30, height: 30)
-                .background(Theme.green.opacity(0.13), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(Theme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.system(size: 12, weight: unread ? .semibold : .regular))
@@ -531,11 +531,11 @@ private struct MemoryPicture: View {
             VStack(spacing: 16) {
                 ZStack {
                     Circle()
-                        .fill(Theme.green.opacity(0.12))
+                        .fill(Theme.accent.opacity(0.12))
                         .frame(width: 84, height: 84)
                     Image(systemName: "bookmark.fill")
                         .font(.system(size: 34, weight: .medium))
-                        .foregroundStyle(Theme.green)
+                        .foregroundStyle(Theme.accent)
                     Image(systemName: "lock.fill")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.onAttention)
@@ -557,7 +557,7 @@ private struct MemoryPicture: View {
         HStack(spacing: 8) {
             Image(systemName: "bookmark")
                 .font(.system(size: 11))
-                .foregroundStyle(Theme.green)
+                .foregroundStyle(Theme.accent)
             Text(text)
                 .font(.system(size: 12, weight: .medium))
             Spacer(minLength: 0)
@@ -584,7 +584,7 @@ private struct ConnectPicture: View {
                     QRCodeMock()
                         .frame(width: 96, height: 96)
                     Corners()
-                        .stroke(Theme.green, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .stroke(Theme.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                         .frame(width: 136, height: 136)
                 }
                 .reveal(shown, 0)
@@ -596,7 +596,7 @@ private struct ConnectPicture: View {
                         Text("Connected.")
                     }
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.green)
+                    .foregroundStyle(Theme.accent)
                     .reveal(shown, 3)
                 }
             }

@@ -54,7 +54,7 @@ struct AskView: View {
                     Section {
                         Label(error, systemImage: "exclamationmark.triangle")
                             .font(.footnote)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Theme.error)
                             .textSelection(.enabled)
                     }
                 }

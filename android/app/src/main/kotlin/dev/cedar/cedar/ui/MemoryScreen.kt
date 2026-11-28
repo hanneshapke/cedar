@@ -103,7 +103,7 @@ fun MemoryScreen(app: AppModel) {
                 },
                 actions = {
                     if (app.memoryItems.isNotEmpty() || app.memoryProfile != null) {
-                        TextButton(onClick = { confirmAll = true }) { Text(stringResource(R.string.memory_delete_all), color = CedarColors.red) }
+                        TextButton(onClick = { confirmAll = true }) { Text(stringResource(R.string.memory_delete_all), color = CedarColors.error) }
                     }
                 },
             )
@@ -243,7 +243,7 @@ fun MemoryScreen(app: AppModel) {
                 TextButton(onClick = {
                     confirmAll = false
                     act { app.deleteAllMemory() }
-                }) { Text(stringResource(R.string.memory_delete_all), color = CedarColors.red) }
+                }) { Text(stringResource(R.string.memory_delete_all), color = CedarColors.error) }
             },
             dismissButton = { TextButton(onClick = { confirmAll = false }) { Text(stringResource(R.string.cancel)) } },
         )

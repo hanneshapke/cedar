@@ -169,7 +169,7 @@ struct TripCardView: View {
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .foregroundStyle(prominent ? Color.white : Color.accentColor)
+            .foregroundStyle(prominent ? Theme.onAccent : Color.accentColor)
             .background(prominent ? Color.accentColor : Color.accentColor.opacity(0.12), in: Capsule())
     }
 }
@@ -244,7 +244,7 @@ private struct TripSteps: View {
     }
 
     private func dotColor(_ step: Step) -> Color {
-        if step.kind == .end { return .red }
+        if step.kind == .end { return Theme.error }
         return step.leg?.color.flatMap(Color.init(hex:)) ?? (step.kind == .walk ? .gray : .accentColor)
     }
 

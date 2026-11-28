@@ -77,7 +77,7 @@ struct AgentFormView: View {
                     Section {
                         Label(error, systemImage: "exclamationmark.triangle")
                             .font(.footnote)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Theme.error)
                     }
                 }
             }
@@ -452,7 +452,7 @@ struct AgentFormView: View {
                     Label(test.wouldFire ? "A run would start now." : "No run would start now.",
                           systemImage: test.wouldFire ? "bolt.fill" : "moon.zzz")
                         .font(.footnote)
-                        .foregroundStyle(test.wouldFire ? Theme.green : Color.secondary)
+                        .foregroundStyle(test.wouldFire ? Theme.accent : Color.secondary)
                     if let summary = test.summary, !summary.isEmpty {
                         Text(verbatim: L10n.labeled(L10n.string("Started by"), summary))
                             .font(.footnote)

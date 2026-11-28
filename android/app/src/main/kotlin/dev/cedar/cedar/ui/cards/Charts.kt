@@ -131,6 +131,7 @@ fun LineChart(
     val ink = CedarColors.secondaryText
     val surface = MaterialTheme.colorScheme.surface
     val onSurface = MaterialTheme.colorScheme.onSurface
+    val bandFill = CedarColors.ok.copy(alpha = 0.12f)
 
     // Stacked areas add each line to the ones before it.
     val shown = if (!stacked) lines else {
@@ -179,7 +180,7 @@ fun LineChart(
         fun py(y: Double) = (bottom - (ty(y) - tLo) / (tHi - tLo) * (bottom - top)).toFloat()
 
         band?.let {
-            drawRect(CedarColors.green.copy(alpha = 0.12f), Offset(left, py(it.to)), Size(right - left, py(it.from) - py(it.to)))
+            drawRect(bandFill, Offset(left, py(it.to)), Size(right - left, py(it.from) - py(it.to)))
             it.label?.let { text -> label(measurer, text, Offset(right - 4.dp.toPx(), py(it.to) + 8.dp.toPx()), ink, alignEnd = true) }
         }
         for (t in ticks) {

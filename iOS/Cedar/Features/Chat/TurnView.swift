@@ -100,7 +100,7 @@ private struct StatusFooter: View {
         case .failed:
             Label(turn.turn.error ?? L10n.string("Cedar couldn't finish this."), systemImage: "exclamationmark.triangle.fill")
                 .font(.footnote)
-                .foregroundStyle(.red)
+                .foregroundStyle(Theme.error)
                 .textSelection(.enabled)
         case .cancelled:
             Label(turn.cancelReason.map { L10n.format("Stopped: %@", $0) } ?? L10n.string("Stopped"), systemImage: "stop.circle")
@@ -183,7 +183,7 @@ private struct PlanView: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(title, systemImage: "list.number")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.green)
+                .foregroundStyle(Theme.accent)
             ForEach(Array(plan.steps.enumerated()), id: \.offset) { offset, step in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(verbatim: "\(offset + 1).")
@@ -370,9 +370,9 @@ struct ToolCallView: View {
                 HStack(spacing: 8) {
                     Image(systemName: icon)
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(Theme.green)
+                        .foregroundStyle(Theme.accent)
                         .frame(width: 28, height: 28)
-                        .background(Theme.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     Text(label)
                         .font(.subheadline.weight(.medium))
                     Text(call.summary)
@@ -481,9 +481,9 @@ struct ToolCallView: View {
         if !call.isFinished {
             ProgressView().controlSize(.small)
         } else if call.isError {
-            Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+            Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.error)
         } else {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.green)
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
         }
     }
 
@@ -518,7 +518,7 @@ struct CodeBox: View {
                 if let label {
                     Text(label)
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(isError ? .red : .secondary)
+                        .foregroundStyle(isError ? Theme.error : Color.secondary)
                 }
                 Spacer()
                 Button {

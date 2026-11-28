@@ -90,7 +90,7 @@ private struct TourPageView: View {
     }
 }
 
-/// The dots under the pages: the current one long and green.
+/// The dots under the pages: the current one long and in the accent.
 private struct PageDots: View {
     let count: Int
     let index: Int
@@ -99,7 +99,7 @@ private struct PageDots: View {
         HStack(spacing: 6) {
             ForEach(0..<count, id: \.self) { i in
                 Capsule()
-                    .fill(i == index ? Theme.green : Theme.line)
+                    .fill(i == index ? Theme.accent : Theme.line)
                     .frame(width: i == index ? 22 : 7, height: 7)
                     .animation(.snappy(duration: 0.3), value: index)
             }

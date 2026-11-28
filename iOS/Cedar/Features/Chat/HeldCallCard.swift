@@ -32,7 +32,7 @@ struct HeldCallCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(L10n.string(item == nil || isOpen ? "Waiting for Your Approval" : "Approval"), systemImage: "tray.and.arrow.up")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(isOpen ? Theme.attention : Theme.green)
+                .foregroundStyle(isOpen ? Theme.attention : Theme.accent)
             if !reason.isEmpty {
                 Text(verbatim: reason)
                     .font(.subheadline)
@@ -53,7 +53,7 @@ struct HeldCallCard: View {
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.error)
                     .textSelection(.enabled)
             }
         }
@@ -91,7 +91,7 @@ struct HeldCallCard: View {
         if item.isFailed, let output = item.output, !output.isEmpty {
             Label(L10n.format("It could not be sent: %@", output), systemImage: "exclamationmark.triangle")
                 .font(.footnote)
-                .foregroundStyle(.red)
+                .foregroundStyle(Theme.error)
                 .textSelection(.enabled)
         }
         if item.isOpen {
@@ -122,7 +122,7 @@ struct HeldCallCard: View {
         if item.isSent {
             Label(L10n.format(item.edited ? "Edited, approved and sent · %@" : "Approved and sent · %@", when), systemImage: "checkmark.circle.fill")
                 .font(.footnote)
-                .foregroundStyle(Theme.green)
+                .foregroundStyle(Theme.accent)
         } else if item.isDiscarded {
             Label(L10n.format("Discarded · %@", when), systemImage: "xmark.circle")
                 .font(.footnote)
