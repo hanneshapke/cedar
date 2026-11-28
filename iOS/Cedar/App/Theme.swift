@@ -117,6 +117,18 @@ struct CedarBadge: View {
     }
 }
 
+extension View {
+    /// The app's filled button: the system's `.borderedProminent` in the primary colours, dark
+    /// green with lime text on the page and lime with dark ink in the dark. On its own the system
+    /// style fills with the accent and draws its label white, which can't be read on the lime the
+    /// accent is in dark mode.
+    func primaryButton() -> some View {
+        buttonStyle(.borderedProminent)
+            .tint(Theme.primaryFill)
+            .foregroundStyle(Theme.primaryInk)
+    }
+}
+
 /// A primary action, full width: the dark green with lime on the page, lime in the dark.
 struct ProminentButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled

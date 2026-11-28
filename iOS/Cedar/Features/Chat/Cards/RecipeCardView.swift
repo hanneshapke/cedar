@@ -159,7 +159,10 @@ struct RecipeCardView: View {
                 Text(nextLabel).frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .tint(current == nil ? .secondary : .accentColor)
+            // Done: a quiet grey to start over. Otherwise the primary colours, so the label reads
+            // on the fill (the system draws it white, which the lime of dark mode doesn't carry).
+            .tint(current == nil ? Color.secondary : Theme.primaryFill)
+            .foregroundStyle(current == nil ? Color.white : Theme.primaryInk)
         }
     }
 

@@ -114,7 +114,7 @@ struct ConversationListView: View {
                                 } label: {
                                     Label("Connection Settings", systemImage: "gearshape")
                                 }
-                                .buttonStyle(.borderedProminent)
+                                .primaryButton()
                                 Button("Try Again") {
                                     Task { await app.refresh() }
                                 }

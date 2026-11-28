@@ -71,7 +71,7 @@ struct LimitationCard: View {
             .foregroundStyle(.secondary)
         HStack(spacing: 8) {
             Button("Send Feedback") { send(true) }
-                .buttonStyle(.borderedProminent)
+                .primaryButton()
                 .disabled(busy)
             Button("Dismiss Report") { send(false) }
                 .buttonStyle(.bordered)

@@ -102,7 +102,7 @@ struct HeldCallCard: View {
                 .foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 Button(L10n.string(item.isFailed ? "Try Again" : "Approve")) { decide(approve: true) }
-                    .buttonStyle(.borderedProminent)
+                    .primaryButton()
                     .disabled(busy)
                 Button("Discard") { decide(approve: false) }
                     .buttonStyle(.bordered)

@@ -93,7 +93,7 @@ struct AgentRows: View {
                 } label: {
                     Label("New Agent", systemImage: "plus")
                 }
-                .buttonStyle(.borderedProminent)
+                .primaryButton()
             }
             .listRowSeparator(.hidden)
             .sidebarRow()

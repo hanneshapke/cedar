@@ -198,7 +198,7 @@ private struct PlanView: View {
                     sent = true
                     agree()
                 }
-                .buttonStyle(.borderedProminent)
+                .primaryButton()
                 .disabled(sent)
                 .padding(.top, 4)
             }
@@ -229,7 +229,7 @@ private struct ApprovalView: View {
                 if canDecide {
                     HStack(spacing: 8) {
                         Button("Allow") { decide("allow") }
-                            .buttonStyle(.borderedProminent)
+                            .primaryButton()
                         Button(approval.alwaysLabel) { decide("allow_always") }
                             .buttonStyle(.bordered)
                         Button("Deny", role: .destructive) { decide("deny") }
@@ -334,7 +334,7 @@ struct QuestionsView: View {
                 sent = true
                 submit(answers)
             }
-            .buttonStyle(.borderedProminent)
+            .primaryButton()
             .disabled(sent)
         }
         .padding(14)

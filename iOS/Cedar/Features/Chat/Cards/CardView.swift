@@ -168,7 +168,7 @@ struct MapCardView: View {
         let label = HStack(spacing: 10) {
             Text(verbatim: "\(index + 1)")
                 .font(.caption.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onGreen)
                 .frame(width: 22, height: 22)
                 .background(Color.accentColor, in: Circle())
             Text(place.label)
