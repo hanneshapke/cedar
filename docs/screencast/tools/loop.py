@@ -37,7 +37,7 @@ LENGTH = 18.0           # the loop
 RING = LENGTH / 8       # one more bar for the music's last chord, under the closing card
 FADE = 0.3              # the cross-fade between two parts
 OPENING = 2.0           # the opening card of the films with music
-PAPER = "0xf7f5f0"
+PAPER = "0xf5f6fb"
 
 # The parts: the scene, the seconds into it where the part starts and ends, and how long it lasts
 # in the loop (so the first runs at about its own speed and the second at more than twice).

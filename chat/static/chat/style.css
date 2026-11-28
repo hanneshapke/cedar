@@ -30,8 +30,8 @@ a { color: var(--accent); }
 .status.live { color: var(--warn); }
 .status.live .dot { background: var(--signal); box-shadow: 0 0 0 3px var(--warn-wash); animation: pulse 1.4s ease-in-out infinite; }
 .status.error { color: var(--error); } .status.error .dot { background: var(--error); }
-.ghost { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); font-weight: 600; font-size: 12.5px; color: var(--ink); white-space: nowrap; }
-.ghost.icon { justify-content: center; width: 30px; padding: 0; }
+.ghost { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); font-weight: 600; font-size: 12.5px; color: var(--ink); white-space: nowrap; }
+.ghost.icon { justify-content: center; width: 40px; padding: 0; }
 .ghost svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 .ghost:hover { background: var(--wash); }
 .ghost.danger:hover { color: var(--error); border-color: var(--error-line); }
@@ -39,18 +39,18 @@ a { color: var(--accent); }
 #stop { color: var(--error); border-color: var(--error-line); }
 #stop svg { fill: currentColor; stroke: none; }
 
-.top .ghost.icon { width: 34px; height: 34px; border-color: transparent; background: none; color: var(--ink-2); }
+.top .ghost.icon { width: 40px; height: 40px; border-color: transparent; background: none; color: var(--ink-2); }
 .top .ghost.icon svg { width: 18px; height: 18px; }
 .top .ghost.icon:hover, .top .ghost.icon[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
-.top .ghost.quiet { width: 28px; height: 28px; color: var(--faint); }
+.top .ghost.quiet { width: 32px; height: 32px; color: var(--faint); }
 .top .ghost.quiet svg { width: 16px; height: 16px; }
-.top #new-chat { height: 32px; }
+.top #new-chat { height: 40px; }
 .actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .divider { width: 1px; height: 20px; margin: 0 8px; background: var(--line); }
 .more { position: relative; }
 .more-menu[hidden] { display: none; }
 .more-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; display: flex; flex-direction: column; min-width: 240px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); box-shadow: var(--shadow-card); font-size: 13.5px; color: var(--ink); }
-.menu-item { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border: 0; border-radius: 6px; background: none; text-align: left; white-space: nowrap; }
+.menu-item { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: none; text-align: left; white-space: nowrap; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--wash); outline: none; }
 .menu-item svg { width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 .menu-item.danger, .menu-item.danger svg { color: var(--error); stroke: var(--error); }
@@ -78,7 +78,7 @@ a { color: var(--accent); }
 .composer textarea::placeholder { color: var(--faint); }
 .composer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .composer-row .grow { flex: 1; }
-.composer-row .copy-btn { height: 30px; border: 1px solid var(--line-soft); }
+.composer-row .copy-btn { height: 36px; border-radius: 10px; border: 1px solid var(--line-soft); }
 .composer-row .copy-btn:hover { background: var(--wash); }
 
 /* cards */
@@ -91,7 +91,7 @@ a { color: var(--accent); }
 .card-head .ttl a { color: inherit; text-decoration: none; } .card-head .ttl a:hover { text-decoration: underline; }
 .card-head .meta { display: flex; align-items: center; gap: 6px; flex: none; font-family: var(--mono); font-size: 11.5px; color: var(--faint); white-space: nowrap; }
 .card-head .acts { display: flex; flex: none; gap: 4px; }
-.card-head .acts .copy-btn { border: 1px solid var(--line); background: var(--sheet); color: var(--ink); font-weight: 500; height: 28px; }
+.card-head .acts .copy-btn { border: 1px solid var(--line); background: var(--sheet); color: var(--ink); font-weight: 600; height: 36px; padding: 0 12px; border-radius: 10px; }
 .card-head .acts .copy-btn:hover { background: var(--wash); }
 .card-head .acts .copy-btn.primary { background: var(--primary-bg, var(--ink)); border-color: var(--primary-bg, var(--ink)); color: var(--primary-ink, var(--on-ink, #fff)); }
 .card-body { border-top: 1px solid var(--line-soft); }
@@ -219,7 +219,7 @@ dialog p code { padding: 1px 4px; border-radius: 3px; background: var(--wash); f
 .viewer-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 .viewer-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
 .viewer-actions { display: flex; flex-shrink: 0; gap: 6px; }
-.viewer-actions .copy-btn { border: 1px solid var(--line); background: var(--sheet); color: var(--ink); font-weight: 500; height: 28px; }
+.viewer-actions .copy-btn { border: 1px solid var(--line); background: var(--sheet); color: var(--ink); font-weight: 600; height: 36px; padding: 0 12px; border-radius: 10px; }
 .viewer-actions .copy-btn:hover { background: var(--wash); }
 .viewer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 26px; }
 .viewer-body.pdf { padding: 0; overflow: hidden; }
@@ -231,4 +231,12 @@ dialog p code { padding: 1px 4px; border-radius: 3px; background: var(--wash); f
   .viewer-dialog { width: 100vw; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
   .viewer-head { padding: 8px 10px; }
   .viewer-body { padding: 16px; }
+}
+
+/* Touch: every control is at least 44px tall (the design system's control height); with a mouse
+   the bar and the cards keep the tighter 40 and 36. */
+@media (pointer: coarse) {
+  .ghost, .top #new-chat, .menu-item, .composer-row .copy-btn, .card-head .acts .copy-btn, .viewer-actions .copy-btn { height: 44px; }
+  .ghost.icon, .top .ghost.icon { width: 44px; height: 44px; }
+  .top .ghost.quiet { width: 44px; height: 44px; }
 }

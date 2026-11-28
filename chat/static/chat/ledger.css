@@ -206,7 +206,7 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
 
 .slip { flex: none; padding: 10px 16px 14px 20px; border-top: 1px solid var(--line); background: var(--paper); }
 .composer { display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; border: 1px solid var(--line); border-radius: 22px; background: var(--sheet); transition: border-color .15s, box-shadow .15s; }
-.send { display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 12px; background: var(--primary-bg); color: var(--primary-ink); transition: opacity .15s; }
+.send { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 14px; background: var(--primary-bg); color: var(--primary-ink); transition: opacity .15s; }
 .send svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .send:disabled { opacity: .3; cursor: default; }
 
@@ -297,7 +297,7 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
   .top { gap: 8px; padding: 0 12px; }
   .top .lbl, .brand-name { display: none; }
   .divider { margin: 0 4px; }
-  .top .ghost:not(.icon) { width: 30px; padding: 0; justify-content: center; }
+  .top .ghost:not(.icon) { width: 40px; padding: 0; justify-content: center; }
   /* only the status dot stays visible; its text is still read out */
   #status-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .notes { padding: 16px 16px 12px; }

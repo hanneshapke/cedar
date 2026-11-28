@@ -6,7 +6,7 @@
 .cedar-picker-state { display: none; }
 
 .cedar-send-group { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: none; }
-.cedar-send-pick { display: inline-flex; align-items: center; gap: 5px; max-width: 240px; height: 32px; padding: 0 8px 0 10px; border: 1px solid rgba(128, 128, 128, .35); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.cedar-send-pick { display: inline-flex; align-items: center; gap: 5px; max-width: 240px; height: 36px; padding: 0 8px 0 10px; border: 1px solid rgba(128, 128, 128, .35); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
 .cedar-send-pick:hover, .cedar-send-pick[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
 .cedar-send-pick[hidden] { display: none; }
 .cedar-send-pick-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
