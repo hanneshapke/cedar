@@ -96,7 +96,7 @@ private struct Bubble: View {
     var body: some View {
         Text(text)
             .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(mine ? Theme.onAccent : Color.primary)
+            .foregroundStyle(mine ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 11)
             .padding(.vertical, 8)
             .background(mine ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -122,7 +122,7 @@ private struct ToolRow: View {
             Spacer(minLength: 4)
             Text(verbatim: duration)
                 .font(.system(size: 10))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.accent)
@@ -175,7 +175,7 @@ private struct Caption: View {
     var body: some View {
         Text(text)
             .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.muted)
             .lineLimit(1)
     }
 }
@@ -258,7 +258,7 @@ private struct WorkPicture: View {
                             Text(verbatim: "· 4 s")
                                 .font(.system(size: 11))
                         }
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .reveal(shown, 1)
                         ToolRow(symbol: "magnifyingglass", name: "web_search", duration: "1.8 s").reveal(shown, 2)
                         ToolRow(symbol: "chevron.left.forwardslash.chevron.right", name: "run_python", duration: "0.6 s").reveal(shown, 3)
@@ -273,7 +273,7 @@ private struct WorkPicture: View {
                             ProgressView().controlSize(.mini)
                             Text("Working…")
                                 .font(.system(size: 10))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.muted)
                         }
                         .reveal(shown, 5)
                     }
@@ -302,7 +302,7 @@ private struct CardsPicture: View {
                                     .font(.system(size: 22, weight: .bold))
                                 Text("Sunny")
                                     .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.muted)
                             }
                         }
                     }
@@ -447,7 +447,7 @@ private struct PlansPicture: View {
         HStack(spacing: 5) {
             Image(systemName: on ? "largecircle.fill.circle" : "circle")
                 .font(.system(size: 12))
-                .foregroundStyle(on ? Theme.accent : Color.secondary)
+                .foregroundStyle(on ? Theme.accent : Theme.muted)
             Text(text)
                 .font(.system(size: 11, weight: on ? .semibold : .regular))
         }
@@ -476,12 +476,12 @@ private struct AgentsPicture: View {
                             .font(.system(size: 12, weight: .semibold))
                         Text("Three things changed overnight.")
                             .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 0)
                     Text("Now")
                         .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
                 .padding(10)
                 .frame(width: 280)
@@ -513,7 +513,7 @@ private struct AgentsPicture: View {
                     .font(.system(size: 12, weight: unread ? .semibold : .regular))
                 Text(when)
                     .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 0)
             if unread { UnreadDot() }
@@ -563,7 +563,7 @@ private struct MemoryPicture: View {
             Spacer(minLength: 0)
             Image(systemName: "xmark")
                 .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -607,7 +607,7 @@ private struct ConnectPicture: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label)
                 .font(.system(size: 9))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
             Text(verbatim: value)
                 .font(.system(size: 12, design: .monospaced))
                 .lineLimit(1)

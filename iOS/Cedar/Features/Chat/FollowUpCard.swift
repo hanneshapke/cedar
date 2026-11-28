@@ -36,7 +36,7 @@ struct FollowUpCard: View {
                 Image(systemName: "clock")
             }
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.muted)
             DisclosureGroup(isExpanded: $expanded) {
                 Text(verbatim: followUp.prompt)
                     .font(.footnote)
@@ -46,7 +46,7 @@ struct FollowUpCard: View {
             } label: {
                 Text("What It Should Do")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
             if let decision {
                 decided(decision)
@@ -72,7 +72,7 @@ struct FollowUpCard: View {
         if past {
             Text("This time has passed, so the suggestion can only be dismissed.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         }
         HStack(spacing: 8) {
             Button("Set Up") { send(accept: true) }
@@ -103,12 +103,12 @@ struct FollowUpCard: View {
         } else if decision.isDismissed {
             Label("Dismissed", systemImage: "xmark.circle")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         } else {
             // A status from a newer server, as it names it.
             Text(verbatim: decision.status)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         }
     }
 

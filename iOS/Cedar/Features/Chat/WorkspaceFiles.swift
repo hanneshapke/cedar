@@ -86,7 +86,7 @@ private struct WorkspaceFileRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: WorkspaceFileKind.symbol(for: file.path))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(file.path)
@@ -94,7 +94,7 @@ private struct WorkspaceFileRow: View {
                     .truncationMode(.middle)
                 Text(OutgoingAttachment.format(file.size))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         }
     }

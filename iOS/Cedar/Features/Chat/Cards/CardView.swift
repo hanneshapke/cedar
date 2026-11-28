@@ -40,7 +40,7 @@ struct CardLabel: View {
             .font(.caption2.weight(.semibold))
             .tracking(0.6)
             .textCase(.uppercase)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.muted)
     }
 }
 
@@ -72,7 +72,7 @@ extension Color {
 
     /// Black or white, whichever reads better on the `#rrggbb` color `hex`.
     static func ink(on hex: String) -> Color {
-        guard let value = UInt32(hex.dropFirst(), radix: 16) else { return .primary }
+        guard let value = UInt32(hex.dropFirst(), radix: 16) else { return Theme.ink }
         let r = Double((value >> 16) & 0xff) / 255, g = Double((value >> 8) & 0xff) / 255, b = Double(value & 0xff) / 255
         return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? Color(white: 0.07) : .white
     }
@@ -152,7 +152,7 @@ struct MapCardView: View {
             if !card.notFound.isEmpty {
                 Text("Not found: \(card.notFound.joined(separator: ", "))")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         }
         .cardStyle()
@@ -173,12 +173,12 @@ struct MapCardView: View {
                 .background(Color.accentColor, in: Circle())
             Text(place.label)
                 .font(.subheadline)
-                .foregroundStyle(.primary)
+                .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 4)
             Text(place.coordinateText)
                 .font(.caption2.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         }
         if let url = place.mapsURL {
             Link(destination: url) { label }

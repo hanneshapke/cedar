@@ -73,7 +73,7 @@ private struct TourPageView: View {
                     .accessibilityAddTraits(.isHeader)
                 Text(page.text)
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .multilineTextAlignment(.center)

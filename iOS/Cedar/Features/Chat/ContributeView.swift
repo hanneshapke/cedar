@@ -23,24 +23,24 @@ struct ContributeView: View {
         NavigationStack {
             List {
                 if let error {
-                    Section { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary) }
+                    Section { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.muted) }
                 }
                 if let sentReceipt {
                     Section { Text(L10n.format("Sent. Receipt %@; you can withdraw it any time under Settings → Contribute.", sentReceipt)).foregroundStyle(Theme.accent) }
                 }
                 if let preview {
                     Section {
-                        Text(summary(preview)).font(.footnote).foregroundStyle(.secondary)
+                        Text(summary(preview)).font(.footnote).foregroundStyle(Theme.muted)
                         ForEach(preview.blocked, id: \.self) { reason in
                             Text(blockedText(reason, preview)).font(.footnote).foregroundStyle(Theme.error)
                         }
                         if !preview.canSend {
-                            Text("This server has no corpus to send to, so nothing can be sent from here.").font(.footnote).foregroundStyle(.secondary)
+                            Text("This server has no corpus to send to, so nothing can be sent from here.").font(.footnote).foregroundStyle(Theme.muted)
                         } else if !preview.accepted {
-                            Text("Contributing is off. Read the explanation and turn it on under Settings → Contribute before sending.").font(.footnote).foregroundStyle(.secondary)
+                            Text("Contributing is off. Read the explanation and turn it on under Settings → Contribute before sending.").font(.footnote).foregroundStyle(Theme.muted)
                         }
                         Text("This is exactly what would leave your server. Read it: the values listed as stand-ins are made up for what was redacted, the same stand-in for the same thing throughout. To redact more, use the web chat.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(Theme.muted)
                     }
                     Section {
                         Toggle("Include the model's reasoning", isOn: $reasoning)
@@ -63,7 +63,7 @@ struct ContributeView: View {
                         } header: {
                             HStack {
                                 Text(verbatim: L10n.format("Turn %lld", turn.seq))
-                                Text(verbatim: "· \(turn.status) · \(turn.day)").foregroundStyle(.secondary)
+                                Text(verbatim: "· \(turn.status) · \(turn.day)").foregroundStyle(Theme.muted)
                                 Spacer()
                                 thumb(turn, 1, "hand.thumbsup", "Good response")
                                 thumb(turn, -1, "hand.thumbsdown", "Bad response")
@@ -74,7 +74,7 @@ struct ContributeView: View {
                         Section {
                             ForEach(preview.standIns.keys.sorted(), id: \.self) { kind in
                                 Text(verbatim: "\(kind): \((preview.standIns[kind] ?? []).joined(separator: ", "))")
-                                    .font(.footnote.monospaced()).foregroundStyle(.secondary)
+                                    .font(.footnote.monospaced()).foregroundStyle(Theme.muted)
                             }
                         } header: {
                             Text("Stand-ins in this contribution (made up, not real)")
@@ -145,20 +145,20 @@ struct ContributeView: View {
             Image(systemName: on ? "\(symbol).fill" : symbol)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(on ? (value > 0 ? Theme.accent : Theme.error) : Color.secondary)
+        .foregroundStyle(on ? (value > 0 ? Theme.accent : Theme.error) : Theme.muted)
         .accessibilityLabel(label)
     }
 
     @ViewBuilder
     private func turnBody(_ turn: ContributionPreview.TurnSummary, _ preview: ContributionPreview) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("You").font(.caption).foregroundStyle(.secondary)
+            Text("You").font(.caption).foregroundStyle(Theme.muted)
             Text(turn.prompt).font(.footnote.monospaced())
         }
         VStack(alignment: .leading, spacing: 4) {
-            Text("Agent").font(.caption).foregroundStyle(.secondary)
+            Text("Agent").font(.caption).foregroundStyle(Theme.muted)
             ForEach(Array(turn.toolCalls.enumerated()), id: \.offset) { _, call in
-                Text(verbatim: "\(call.name) \(call.input.prefix(300))").font(.footnote.monospaced()).foregroundStyle(.secondary)
+                Text(verbatim: "\(call.name) \(call.input.prefix(300))").font(.footnote.monospaced()).foregroundStyle(Theme.muted)
             }
             ForEach(Array(turn.agentText.enumerated()), id: \.offset) { _, text in
                 Text(text).font(.footnote.monospaced())

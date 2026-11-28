@@ -21,7 +21,7 @@ struct TripCardView: View {
                 Text(card.title ?? route).font(.headline)
                 Text(card.title == nil ? when : "\(route) · \(when)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
             if let rec = card.recommendedOption {
                 HStack(alignment: .top, spacing: 10) {
@@ -32,7 +32,7 @@ struct TripCardView: View {
                         Text(rec.mode.take(TripStyle.duration(rec.minutes)))
                             .font(.subheadline.weight(.semibold))
                         if let reason = card.reason {
-                            Text(reason).font(.caption).foregroundStyle(.secondary)
+                            Text(reason).font(.caption).foregroundStyle(Theme.muted)
                         }
                     }
                 }
@@ -66,11 +66,11 @@ struct TripCardView: View {
                         Text(L10n.labeled(u.mode.label, u.reason ?? L10n.string("not available")))
                     }
                     if let attribution = card.attribution {
-                        Text(attribution).foregroundStyle(.tertiary)
+                        Text(attribution).foregroundStyle(Theme.muted)
                     }
                 }
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
             }
         }
         .cardStyle()
@@ -124,7 +124,7 @@ struct TripCardView: View {
             HStack(spacing: 10) {
                 Image(systemName: TripStyle.icon(o.mode))
                     .frame(width: 22)
-                    .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+                    .foregroundStyle(isSelected ? Color.accentColor : Theme.muted)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(o.mode.label).font(.subheadline.weight(.medium))
@@ -147,7 +147,7 @@ struct TripCardView: View {
                     }
                     let facts = TripStyle.facts(o, in: card)
                     if !facts.isEmpty {
-                        Text(facts).font(.caption).foregroundStyle(.secondary)
+                        Text(facts).font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
                 Spacer(minLength: 4)
@@ -188,7 +188,7 @@ private struct LineBadge: View {
         .font(.caption2.weight(.bold))
         .padding(.horizontal, 5)
         .padding(.vertical, 2)
-        .foregroundStyle(leg.color.map(Color.ink(on:)) ?? .primary)
+        .foregroundStyle(leg.color.map(Color.ink(on:)) ?? Theme.ink)
         .background(leg.color.flatMap(Color.init(hex:)) ?? Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 4))
     }
 }
@@ -213,7 +213,7 @@ private struct TripSteps: View {
                 HStack(alignment: .top, spacing: 8) {
                     Text(step.at.map { TripStyle.clock($0, in: card) } ?? "")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .frame(width: 62, alignment: .trailing)
                     VStack(spacing: 0) {
                         Circle()
@@ -234,7 +234,7 @@ private struct TripSteps: View {
                             Text(step.main).font(.subheadline.weight(step.kind == .end ? .semibold : .regular))
                         }
                         if let sub = step.sub, !sub.isEmpty {
-                            Text(sub).font(.caption).foregroundStyle(.secondary)
+                            Text(sub).font(.caption).foregroundStyle(Theme.muted)
                         }
                     }
                     .padding(.bottom, 12)

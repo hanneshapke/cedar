@@ -167,7 +167,7 @@ struct StocksCardView: View {
                 }
                 if let probe, let readings = readings(data, at: probe) {
                     RuleMark(x: .value("Date", readings.date))
-                        .foregroundStyle(Color.secondary.opacity(0.5))
+                        .foregroundStyle(Theme.muted.opacity(0.5))
                         .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(readings.date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: L10n.locale, timeZone: .gmt)))
@@ -235,7 +235,7 @@ struct StocksCardView: View {
                     GridRow {
                         Text(verbatim: "")
                         ForEach(StocksCard.returnPeriods, id: \.0) { _, label in
-                            Text(label).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                            Text(label).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
                         }
                     }
                     ForEach(card.stocks) { s in
@@ -269,11 +269,11 @@ struct StocksCardView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.title)
                                 .font(.subheadline)
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(Theme.ink)
                                 .multilineTextAlignment(.leading)
                             Text(newsMeta(item))
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.muted)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -283,7 +283,7 @@ struct StocksCardView: View {
                         .font(.caption)
                 }
                 if let note = card.newsNote {
-                    Text(note).font(.caption).foregroundStyle(.secondary)
+                    Text(note).font(.caption).foregroundStyle(Theme.muted)
                 }
             }
         }
@@ -307,11 +307,11 @@ struct StocksCardView: View {
                 Text("As of \(asOf.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: L10n.locale)))")
             }
             if let disclaimer = card.disclaimer {
-                Text(disclaimer).foregroundStyle(.tertiary)
+                Text(disclaimer).foregroundStyle(Theme.muted)
             }
         }
         .font(.caption2)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.muted)
     }
 }
 
@@ -335,7 +335,7 @@ private struct RatingPanel: View {
                             if let lean = r.lean { Text(verbatim: "· \(lean)") }
                         }
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                     }
                 }
                 ScoreGauge(rating: r)
@@ -350,12 +350,12 @@ private struct RatingPanel: View {
                                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                                     Text(f.name).font(.subheadline.weight(.semibold))
                                     if let headline = f.headline {
-                                        Text(headline).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                        Text(headline).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
                                     }
                                     Spacer(minLength: 4)
                                     ScoreBar(score: f.score)
                                 }
-                                Text(f.detail).font(.caption).foregroundStyle(.secondary)
+                                Text(f.detail).font(.caption).foregroundStyle(Theme.muted)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -404,7 +404,7 @@ private struct RatingPanel: View {
                          alignment: .leading, spacing: 8) {
             ForEach(items, id: \.0) { label, value in
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(label).font(.caption2).foregroundStyle(.secondary)
+                    Text(label).font(.caption2).foregroundStyle(Theme.muted)
                     Text(value).font(.caption.monospacedDigit().weight(.medium))
                 }
             }
@@ -482,7 +482,7 @@ private struct ScoreGauge: View {
                 Text("Buy")
             }
             .font(.caption2)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.muted)
         }
         .accessibilityElement()
         .accessibilityLabel("Score \(rating.score) on a scale from −\(rating.maxScore), sell, to +\(rating.maxScore), buy")
@@ -508,7 +508,7 @@ private struct ScoreBar: View {
             .frame(width: 50, height: 6)
             Text(score > 0 ? "+\(score)" : score < 0 ? "−\(-score)" : "0")
                 .font(.caption2.monospacedDigit().weight(.semibold))
-                .foregroundStyle(score > 0 ? Theme.ok : score < 0 ? Theme.error : Color.secondary)
+                .foregroundStyle(score > 0 ? Theme.ok : score < 0 ? Theme.error : Theme.muted)
                 .frame(width: 18, alignment: .trailing)
         }
         .accessibilityElement()
@@ -544,7 +544,7 @@ enum StockFormat {
     }
 
     static func color(_ x: Double?) -> Color {
-        guard let x, abs(x) >= 0.005 else { return .secondary }
+        guard let x, abs(x) >= 0.005 else { return Theme.muted }
         return x > 0 ? Theme.ok : Theme.error
     }
 

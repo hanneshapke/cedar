@@ -18,7 +18,7 @@ struct RecipeCardView: View {
                     HStack(spacing: 6) {
                         ForEach(card.facts, id: \.self) { fact in
                             HStack(spacing: 4) {
-                                Text(L10n.string(fact.label)).foregroundStyle(.secondary)
+                                Text(L10n.string(fact.label)).foregroundStyle(Theme.muted)
                                 Text(fact.value).fontWeight(.medium)
                             }
                             .font(.caption)
@@ -30,7 +30,7 @@ struct RecipeCardView: View {
                 }
             }
             if let description = card.description {
-                Text(description).font(.subheadline).foregroundStyle(.secondary)
+                Text(description).font(.subheadline).foregroundStyle(Theme.muted)
             }
             ingredients
             steps
@@ -95,7 +95,7 @@ struct RecipeCardView: View {
     }
 
     @ViewBuilder private func credit(_ photo: RecipeCard.Photo) -> some View {
-        let text = Text("Photo: \(photo.source)").font(.caption2).foregroundStyle(.secondary)
+        let text = Text("Photo: \(photo.source)").font(.caption2).foregroundStyle(Theme.muted)
         if let page = photo.pageURL {
             Link(destination: page) { text }
         } else {
@@ -115,7 +115,7 @@ struct RecipeCardView: View {
                 } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(checked ? Color.accentColor : .secondary)
+                            .foregroundStyle(checked ? Color.accentColor : Theme.muted)
                         Group {
                             if let quantity = ingredient.quantity {
                                 Text(quantity).fontWeight(.semibold) + Text(verbatim: " ") + Text(ingredient.item)
@@ -125,7 +125,7 @@ struct RecipeCardView: View {
                         }
                         .font(.subheadline)
                         .strikethrough(checked)
-                        .foregroundStyle(checked ? .secondary : .primary)
+                        .foregroundStyle(checked ? Theme.muted : Theme.ink)
                         .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                     }
@@ -146,7 +146,7 @@ struct RecipeCardView: View {
                 Spacer()
                 Text(progress)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
             ForEach(Array(card.steps.enumerated()), id: \.offset) { index, step in
                 stepRow(index: index, step: step)
@@ -194,7 +194,7 @@ struct RecipeCardView: View {
                         Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
                     } else {
                         Text(verbatim: "\(index + 1)").font(.caption.weight(.bold))
-                            .foregroundStyle(isCurrent ? Color.accentColor : .secondary)
+                            .foregroundStyle(isCurrent ? Color.accentColor : Theme.muted)
                     }
                 }
                 .frame(width: 26, height: 26)
@@ -210,13 +210,13 @@ struct RecipeCardView: View {
                         if let duration = step.duration {
                             Label(duration, systemImage: "clock")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.muted)
                         }
                     }
                 }
                 Text(step.text)
                     .font(.subheadline)
-                    .foregroundStyle(isDone ? .secondary : .primary)
+                    .foregroundStyle(isDone ? Theme.muted : Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .opacity(isDone ? 0.7 : 1)

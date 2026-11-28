@@ -259,7 +259,7 @@ private struct PrivateNote: View {
             }
         }
         .font(.footnote)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.muted)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
@@ -277,7 +277,7 @@ private struct Greeting: View {
                 .multilineTextAlignment(.center)
             Text("It can search the web, work with your files and run the numbers, in a sealed space of its own. Follow-ups pick up where it left off.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 340)
         }
@@ -412,7 +412,7 @@ private struct Composer: View {
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(Theme.canvas)
                         .frame(width: 36, height: 36)
-                        .background(Color.primary, in: Circle())
+                        .background(Theme.ink, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Stop")
@@ -423,7 +423,7 @@ private struct Composer: View {
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(chat.canSend ? Theme.onAccent : Color.secondary)
+                        .foregroundStyle(chat.canSend ? Theme.onAccent : Theme.muted)
                         .frame(width: 36, height: 36)
                         .background(chat.canSend ? Theme.accent : Theme.raised, in: Circle())
                         .animation(.snappy(duration: 0.15), value: chat.canSend)
@@ -461,7 +461,7 @@ private struct Composer: View {
                 } else {
                     Image(systemName: "plus")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
             }
             .frame(width: 36, height: 36)
@@ -487,7 +487,7 @@ private struct AttachmentChip: View {
                         .scaledToFill()
                 } else {
                     Image(systemName: file.isImage ? "photo" : "doc.richtext")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
             }
             .frame(width: 28, height: 28)
@@ -498,12 +498,12 @@ private struct AttachmentChip: View {
                     .lineLimit(1)
                 Text(OutgoingAttachment.format(file.data.count))
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: 140, alignment: .leading)
             Button(action: remove) {
                 Image(systemName: "xmark.circle.fill")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Remove \(file.name)")

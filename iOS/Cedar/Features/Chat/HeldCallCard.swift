@@ -40,13 +40,13 @@ struct HeldCallCard: View {
             }
             Text(verbatim: tool)
                 .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
             if let item {
                 details(item)
             } else if app.goneHeldCalls.contains(id) {
                 Text("This is no longer waiting for approval.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             } else {
                 ProgressView().controlSize(.small)
             }
@@ -73,7 +73,7 @@ struct HeldCallCard: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(verbatim: field.name)
                                 .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.muted)
                             Text(verbatim: field.value)
                                 .font(.footnote)
                                 .textSelection(.enabled)
@@ -85,7 +85,7 @@ struct HeldCallCard: View {
             } label: {
                 Text(verbatim: L10n.string(item.isOpen ? "What will go out" : "What it was"))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         }
         if item.isFailed, let output = item.output, !output.isEmpty {
@@ -99,7 +99,7 @@ struct HeldCallCard: View {
                  ? "Nobody answered in time, so this was not done. It goes out exactly as shown when you approve it. To change it first, open Cedar in a browser."
                  : "Nobody was there to approve this, so it was not done. It goes out exactly as shown when you approve it. To change it first, open Cedar in a browser."))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
             HStack(spacing: 8) {
                 Button(L10n.string(item.isFailed ? "Try Again" : "Approve")) { decide(approve: true) }
                     .primaryButton()
@@ -126,12 +126,12 @@ struct HeldCallCard: View {
         } else if item.isDiscarded {
             Label(L10n.format("Discarded · %@", when), systemImage: "xmark.circle")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         } else {
             // Being sent right now, or a status from a newer server, as it names it.
             Text(verbatim: item.status)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         }
     }
 

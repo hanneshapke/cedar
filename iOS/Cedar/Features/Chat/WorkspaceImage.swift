@@ -43,7 +43,7 @@ struct WorkspaceImageView: View {
                 HStack {
                     Text(caption)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
@@ -56,7 +56,7 @@ struct WorkspaceImageView: View {
             } else if failed {
                 Label("Could not load \(caption)", systemImage: "photo.badge.exclamationmark")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity, minHeight: 80)

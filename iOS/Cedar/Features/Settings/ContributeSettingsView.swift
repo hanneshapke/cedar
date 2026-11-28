@@ -12,16 +12,16 @@ struct ContributeSettingsView: View {
     var body: some View {
         List {
             if let error = app.contributionsError {
-                Section { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary) }
+                Section { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.muted) }
             }
             if let s = app.contributionSettings {
                 Section {
                     Text("Give single conversations to a shared corpus for training open-weight agent models. Opt-in, one conversation at a time, after you read exactly what goes.")
                     if !s.available {
-                        Text("Whoever runs this server has not named a corpus, so nothing can be sent from here.").foregroundStyle(.secondary)
+                        Text("Whoever runs this server has not named a corpus, so nothing can be sent from here.").foregroundStyle(Theme.muted)
                     }
                     if let host = s.host {
-                        Text(L10n.format("Corpus: %@", host)).foregroundStyle(.secondary)
+                        Text(L10n.format("Corpus: %@", host)).foregroundStyle(Theme.muted)
                     }
                 }
                 Section {
@@ -72,7 +72,7 @@ struct ContributeSettingsView: View {
                 }
                 Section {
                     if app.contributions.isEmpty {
-                        Text("Nothing sent yet.").foregroundStyle(.secondary)
+                        Text("Nothing sent yet.").foregroundStyle(Theme.muted)
                     }
                     ForEach(app.contributions) { c in
                         receiptRow(c)
@@ -135,14 +135,14 @@ struct ContributeSettingsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: receiptTitle(c))
                 Text(verbatim: receiptDetail(c))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
             Spacer()
             if c.withdrawnAt != nil {
-                Text("Withdrawn").font(.footnote).foregroundStyle(.secondary)
+                Text("Withdrawn").font(.footnote).foregroundStyle(Theme.muted)
             } else {
                 if let status = c.status {
-                    Text(statusText(status)).font(.footnote).foregroundStyle(status == "released" ? Theme.accent : Color.secondary)
+                    Text(statusText(status)).font(.footnote).foregroundStyle(status == "released" ? Theme.accent : Theme.muted)
                 }
                 Button("Withdraw", role: .destructive) { withdrawing = c }.buttonStyle(.borderless).font(.footnote)
             }

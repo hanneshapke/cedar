@@ -48,7 +48,7 @@ struct AgentRows: View {
                             } else {
                                 Text(verbatim: origin)
                                     .font(.footnote.weight(.medium))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.muted)
                             }
                         }
                         HeldCallCard(id: item.id)
@@ -70,7 +70,7 @@ struct AgentRows: View {
         if let error = app.agentError {
             Section {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .font(.footnote)
                     .sidebarRow()
             }
@@ -209,14 +209,14 @@ private struct AgentRow: View {
         let status = agent.status
         HStack(alignment: .center, spacing: 12) {
             RowIcon(systemImage: agent.enabled ? agent.trigger.systemImage : "pause",
-                    tint: agent.enabled ? Theme.accent : .secondary,
+                    tint: agent.enabled ? Theme.accent : Theme.muted,
                     isActive: agent.lastRun?.isActive ?? false)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(agent.title)
                         .lineLimit(1)
                         .font(.body.weight(unread ? .semibold : .regular))
-                        .foregroundStyle(Color.primary)
+                        .foregroundStyle(Theme.ink)
                     Spacer(minLength: 4)
                     if unread { UnreadDot() }
                 }
@@ -233,7 +233,7 @@ private struct AgentRow: View {
                     .lineLimit(1)
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
             }
             .opacity(agent.enabled ? 1 : 0.7)
         }
@@ -333,7 +333,7 @@ struct ActivityRows: View {
         if let error = app.activityError {
             Section {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .font(.footnote)
                     .sidebarRow()
             }
@@ -415,7 +415,7 @@ private struct ActivityRow: View {
                     Spacer(minLength: 4)
                     Text(run.startedAt, format: .relative(presentation: .named, unitsStyle: .abbreviated).locale(L10n.locale))
                         .font(.caption.weight(run.unread ? .semibold : .regular))
-                        .foregroundStyle(run.unread ? Theme.accent : Color.secondary)
+                        .foregroundStyle(run.unread ? Theme.accent : Theme.muted)
                         .lineLimit(1)
                         .layoutPriority(1)
                 }
@@ -434,7 +434,7 @@ private struct ActivityRow: View {
                     }
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
             }
         }
         .padding(.vertical, 6)
@@ -471,11 +471,11 @@ struct RunRow: View {
                     RunOutcomeLabel(outcome: run.outcome)
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 if run.outcome == .notStarted, let error = run.error {
                     Text(error)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 }
             }

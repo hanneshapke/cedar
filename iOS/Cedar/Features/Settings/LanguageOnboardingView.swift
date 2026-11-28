@@ -17,7 +17,7 @@ struct LanguageOnboardingView: View {
                 // The same in the other languages, for whoever can't read the first line yet.
                 Text(verbatim: "Sprache wählen · Choisissez votre langue · Elige tu idioma")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
             .multilineTextAlignment(.center)
             .padding(.horizontal)
@@ -57,7 +57,7 @@ private struct LanguageList: View {
             } label: {
                 HStack {
                     Text(verbatim: language.name)
-                        .foregroundStyle(Color.primary)
+                        .foregroundStyle(Theme.ink)
                     Spacer()
                     if isSelected {
                         Image(systemName: "checkmark")

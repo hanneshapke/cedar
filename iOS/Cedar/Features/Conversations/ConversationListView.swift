@@ -230,7 +230,7 @@ struct ConversationListView: View {
         if let error = app.listError, !app.conversations.isEmpty {
             Section {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .font(.footnote)
                     .sidebarRow()
             }
@@ -286,7 +286,7 @@ struct ConversationListView: View {
         if let error = app.starredError {
             Section {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .font(.footnote)
                     .sidebarRow()
             }
@@ -317,7 +317,7 @@ struct ConversationListView: View {
         if let error = app.searchError {
             Section {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .font(.footnote)
                     .sidebarRow()
             }
@@ -415,7 +415,7 @@ private struct ConversationRow: View {
                     Spacer(minLength: 4)
                     Text(conversation.updatedAt, format: .relative(presentation: .named, unitsStyle: .abbreviated).locale(L10n.locale))
                         .font(.caption.weight(conversation.unread ? .semibold : .regular))
-                        .foregroundStyle(conversation.unread ? Theme.accent : Color.secondary)
+                        .foregroundStyle(conversation.unread ? Theme.accent : Theme.muted)
                         .lineLimit(1)
                         .layoutPriority(1)
                 }
@@ -443,11 +443,11 @@ private struct ConversationRow: View {
                     }
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 if let snippet, !snippet.isEmpty {
                     Text(SearchPassage.marked(snippet, query: query))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 }
             }
@@ -479,7 +479,7 @@ enum SearchPassage {
         var marked = AttributedString(text)
         for found in ranges(in: text, query: query) {
             guard let range = Range(found, in: marked) else { continue }
-            marked[range].swiftUI.foregroundColor = .primary
+            marked[range].swiftUI.foregroundColor = Theme.ink
             marked[range].swiftUI.font = .caption.weight(.semibold)
         }
         return marked
@@ -575,7 +575,7 @@ private struct SidebarSwitch: View {
         } label: {
             label()
                 .font(.subheadline.weight(selected ? .semibold : .medium))
-                .foregroundStyle(selected ? Color.primary : Color.secondary)
+                .foregroundStyle(selected ? Theme.ink : Theme.muted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)

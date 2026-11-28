@@ -94,11 +94,11 @@ struct AgentDetailView: View {
                         AgentStatusLabel(status: agent.status)
                     }
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                 }
             } icon: {
                 Image(systemName: agent.enabled ? agent.trigger.systemImage : "pause")
-                    .foregroundStyle(agent.enabled ? Theme.accent : Color.secondary)
+                    .foregroundStyle(agent.enabled ? Theme.accent : Theme.muted)
             }
             if case .checkFailing(let error) = agent.status {
                 Text(error)
@@ -109,12 +109,12 @@ struct AgentDetailView: View {
             if case .device = agent.trigger {
                 Text("Start it from the Shortcuts app with the Run Cedar Agent action, by hand or from an automation.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
             if !agent.trigger.isKnown {
                 Text("This trigger was made by a newer version of Cedar. It runs as usual, but this version of the app can only show it.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         } header: {
             Text(agent.trigger.group.title)
@@ -176,7 +176,7 @@ struct AgentDetailView: View {
                 if runs.isEmpty {
                     Text("No runs yet")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
                 ForEach(runs) { run in
                     if let conversationId = run.conversationId {
@@ -338,7 +338,7 @@ private struct CopyRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                 Text(verbatim: value)
                     .font(.footnote.monospaced())
                     .textSelection(.enabled)

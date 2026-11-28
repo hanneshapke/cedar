@@ -28,7 +28,7 @@ struct FlightsCardView: View {
                 if card.more > 0 {
                     Text(L10n.format(card.more == 1 ? "%lld more option" : "%lld more options", card.more))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
                 if card.noResults {
                     noResults(L10n.string("Google Flights found no flights for this search. Try nearby dates, more airports or more stops."))
@@ -56,12 +56,12 @@ struct FlightsCardView: View {
                 if let names {
                     Text(names)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 }
                 Text(facts)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         }
     }
@@ -102,7 +102,7 @@ struct FlightsCardView: View {
     private func noResults(_ text: String) -> some View {
         Label(text, systemImage: "airplane.circle")
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.muted)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -150,7 +150,7 @@ struct FlightsCardView: View {
                 }
             }
             .font(.caption2)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.muted)
         }
     }
 }
@@ -164,7 +164,7 @@ private struct SectionLabel: View {
             .font(.caption2.weight(.semibold))
             .tracking(0.6)
             .textCase(.uppercase)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.muted)
     }
 }
 
@@ -204,11 +204,11 @@ private struct FlightRow: View {
                     .font(.subheadline.weight(.semibold).monospacedDigit())
                 Text(route)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                 if !option.airlines.isEmpty {
                     Text(option.airlines.joined(separator: ", "))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .lineLimit(1)
                 }
                 if let flags {
@@ -233,13 +233,13 @@ private struct FlightRow: View {
                 } else {
                     Text(verbatim: "—")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .accessibilityLabel(L10n.string("Price unavailable"))
                 }
                 if priceHint, option.price != nil {
                     Text(L10n.string("Price for the round trip"))
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.trailing)
                 }
                 Image(systemName: "chevron.down")
@@ -268,7 +268,7 @@ private struct FlightRow: View {
         }
         if option.overnight {
             parts.append((Text(Image(systemName: "moon")) + Text(verbatim: " " + L10n.string("Overnight")))
-                .foregroundStyle(.secondary))
+                .foregroundStyle(Theme.muted))
         }
         if let pct = option.co2VsTypicalPct {
             let text: String
@@ -280,7 +280,7 @@ private struct FlightRow: View {
                 text = L10n.string("Typical CO₂")
             }
             parts.append((Text(Image(systemName: "leaf")) + Text(verbatim: " " + text))
-                .foregroundStyle(pct < 0 ? Theme.ok : Color.secondary))
+                .foregroundStyle(pct < 0 ? Theme.ok : Theme.muted))
         }
         guard var out = parts.first else { return nil }
         for part in parts.dropFirst() {
@@ -300,7 +300,7 @@ private struct FlightRow: View {
             if let kg = option.co2Kg {
                 Label(L10n.format("%lld kg CO₂ per passenger", kg), systemImage: "leaf")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         }
     }
@@ -319,7 +319,7 @@ private struct FlightTimes: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(verbatim: depart?.clock ?? "–")
-            Text(verbatim: "→").foregroundStyle(.secondary)
+            Text(verbatim: "→").foregroundStyle(Theme.muted)
             Text(verbatim: arrive?.clock ?? "–")
             if offset != 0 {
                 Text(verbatim: offset > 0 ? "+\(offset)" : "−\(-offset)")
@@ -346,7 +346,7 @@ private struct SegmentView: View {
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(verbatim: endpoint(segment.from))
-                    Text(verbatim: "→").foregroundStyle(.secondary)
+                    Text(verbatim: "→").foregroundStyle(Theme.muted)
                     Text(verbatim: endpoint(segment.to))
                     if let offset = dayOffset {
                         Text(verbatim: offset)
@@ -359,7 +359,7 @@ private struct SegmentView: View {
                 if let from = segment.from.name, let to = segment.to.name {
                     Text(verbatim: "\(from) → \(to)")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 }
                 let facts = [
@@ -369,7 +369,7 @@ private struct SegmentView: View {
                 if !facts.isEmpty {
                     Text(facts.joined(separator: " · "))
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
                 if segment.oftenDelayed || segment.overnight {
                     HStack(spacing: 8) {
@@ -379,7 +379,7 @@ private struct SegmentView: View {
                         }
                         if segment.overnight {
                             Label(L10n.string("Overnight"), systemImage: "moon")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.muted)
                         }
                     }
                     .font(.caption2)
@@ -415,13 +415,13 @@ private struct LayoverView: View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "clock")
                 .frame(width: 18)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
             VStack(alignment: .leading, spacing: 2) {
                 Text(layover.minutes.map { L10n.format("%@ layover in %@", TripStyle.duration($0), place) }
                      ?? L10n.format("Layover in %@", place))
                 if layover.overnight {
                     Label(L10n.string("Overnight"), systemImage: "moon")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
             }
         }
@@ -449,7 +449,7 @@ private struct SellerRow: View {
                 } else {
                     Text(verbatim: "—")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .accessibilityLabel(L10n.string("Price unavailable"))
                 }
             }
@@ -462,17 +462,17 @@ private struct SellerRow: View {
                 Text(L10n.string("Separate ticket: returning")).font(.caption).foregroundStyle(Theme.attention)
             }
             if let fare = seller.fare {
-                Text(fare).font(.caption).foregroundStyle(.secondary)
+                Text(fare).font(.caption).foregroundStyle(Theme.muted)
             }
             ForEach(Array(seller.bags.enumerated()), id: \.offset) { _, bag in
                 Label(bag, systemImage: "suitcase")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
             if !seller.marketedAs.isEmpty {
                 Text(L10n.format("Sold as %@", seller.marketedAs.joined(separator: ", ")))
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Theme.muted)
             }
         }
         .padding(10)
@@ -582,7 +582,7 @@ private struct AirlineLogo: View {
     private var placeholder: some View {
         Image(systemName: "airplane")
             .font(.system(size: size * 0.5))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.muted)
             .frame(width: size, height: size)
             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 6))
     }

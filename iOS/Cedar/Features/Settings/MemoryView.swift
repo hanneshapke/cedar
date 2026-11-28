@@ -20,7 +20,7 @@ struct MemoryView: View {
             if let error = app.memoryError {
                 Section {
                     Label(error, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .font(.footnote)
                 }
             }
@@ -46,7 +46,7 @@ struct MemoryView: View {
                     Section {
                         Text(emptyText)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.muted)
                     }
                 } else {
                     Section {
@@ -163,21 +163,21 @@ struct MemoryView: View {
                     .font(.caption2)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Color.secondary.opacity(0.15), in: Capsule())
+                    .background(Theme.muted.opacity(0.15), in: Capsule())
                 if item.pinned {
-                    Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary)
+                    Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Theme.muted)
                 }
             }
             Text(item.text)
             if let support = item.support, support != item.text {
                 Text(L10n.format("You said: “%@”", support))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .lineLimit(2)
             }
             Text(verbatim: detail(item))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 .lineLimit(1)
         }
         if let conversationId = item.conversationId {
@@ -188,7 +188,7 @@ struct MemoryView: View {
             } label: {
                 content
             }
-            .foregroundStyle(.primary)
+            .foregroundStyle(Theme.ink)
         } else {
             content
         }

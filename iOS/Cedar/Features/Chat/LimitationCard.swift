@@ -25,7 +25,7 @@ struct LimitationCard: View {
                 .textSelection(.enabled)
             Text(verbatim: Self.label(for: report.category))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
             if let needed = report.needed {
                 Text(verbatim: L10n.format("Would need: %@", needed))
                     .font(.footnote)
@@ -68,7 +68,7 @@ struct LimitationCard: View {
             .disabled(busy)
         Text("Nothing is recorded unless you send it. Feedback stays on your server, for whoever runs it.")
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.muted)
         HStack(spacing: 8) {
             Button("Send Feedback") { send(true) }
                 .primaryButton()
@@ -90,12 +90,12 @@ struct LimitationCard: View {
         } else if decision.isDismissed {
             Label("Report Dismissed", systemImage: "xmark.circle")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         } else {
             // A status from a newer server, as it names it.
             Text(verbatim: decision.status)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         }
     }
 

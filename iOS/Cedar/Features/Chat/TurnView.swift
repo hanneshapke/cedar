@@ -92,11 +92,11 @@ private struct StatusFooter: View {
         case .queued:
             Label { Text("Queued") } icon: { ProgressView().controlSize(.small) }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         case .running:
             Label { Text(turn.pendingApproval != nil ? "Needs your OK" : turn.awaitingPlan != nil ? "Waiting for the plan" : "Working…") } icon: { ProgressView().controlSize(.small) }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         case .failed:
             Label(turn.turn.error ?? L10n.string("Cedar couldn't finish this."), systemImage: "exclamationmark.triangle.fill")
                 .font(.footnote)
@@ -105,7 +105,7 @@ private struct StatusFooter: View {
         case .cancelled:
             Label(turn.cancelReason.map { L10n.format("Stopped: %@", $0) } ?? L10n.string("Stopped"), systemImage: "stop.circle")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         case .completed:
             HStack(spacing: 12) {
                 Button {
@@ -133,7 +133,7 @@ private struct StatusFooter: View {
                 }
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.muted)
         }
     }
 }
@@ -148,13 +148,13 @@ private struct ReasoningView: View {
         DisclosureGroup(isExpanded: $expanded) {
             Text(text)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 .textSelection(.enabled)
                 .padding(.top, 4)
         } label: {
             Label(title, systemImage: "brain")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
         }
     }
 
@@ -188,7 +188,7 @@ private struct PlanView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(verbatim: "\(offset + 1).")
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                     Text(step.title)
                 }
                 .font(.subheadline)
@@ -219,7 +219,7 @@ private struct ApprovalView: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(approval.isPending ? "May Cedar do this?" : "Asked: \(approval.reason)", systemImage: "hand.raised")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(approval.isPending ? Theme.attention : Color.primary)
+                .foregroundStyle(approval.isPending ? Theme.attention : Theme.ink)
             if approval.isPending {
                 Text(approval.reason)
                     .font(.subheadline)
@@ -240,7 +240,7 @@ private struct ApprovalView: View {
             } else {
                 Text(decisionText)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
         }
         .padding(12)
@@ -292,7 +292,7 @@ struct QuestionsView: View {
                     if let header = question.header, !header.isEmpty {
                         Text(header.uppercased())
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.muted)
                     }
                     Text(question.question)
                         .font(.subheadline)
@@ -303,13 +303,13 @@ struct QuestionsView: View {
                         } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Image(systemName: chosen ? (question.multiSelect ? "checkmark.square.fill" : "largecircle.fill.circle") : (question.multiSelect ? "square" : "circle"))
-                                    .foregroundStyle(chosen ? Color.accentColor : Color.secondary)
+                                    .foregroundStyle(chosen ? Color.accentColor : Theme.muted)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(option.label)
                                     if let description = option.description, !description.isEmpty {
                                         Text(description)
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(Theme.muted)
                                     }
                                 }
                                 Spacer(minLength: 0)
@@ -328,7 +328,7 @@ struct QuestionsView: View {
             if let note = questions.note, !note.isEmpty {
                 Text(note)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
             Button(sent ? "Sent" : "Answer") {
                 sent = true
@@ -377,7 +377,7 @@ struct ToolCallView: View {
                         .font(.subheadline.weight(.medium))
                     Text(call.summary)
                         .font(call.isCard ? .caption : .caption.monospaced())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 4)
@@ -425,7 +425,7 @@ struct ToolCallView: View {
                     if let ms = call.durationMs {
                         Text(Duration.milliseconds(ms).formatted(.units(allowed: [.seconds, .milliseconds], width: .abbreviated).locale(L10n.locale)))
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.muted)
                     }
                 }
                 .padding(12)
@@ -518,7 +518,7 @@ struct CodeBox: View {
                 if let label {
                     Text(label)
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(isError ? Theme.error : Color.secondary)
+                        .foregroundStyle(isError ? Theme.error : Theme.muted)
                 }
                 Spacer()
                 Button {
@@ -527,7 +527,7 @@ struct CodeBox: View {
                     Image(systemName: "doc.on.doc").font(.caption)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 .accessibilityLabel("Copy")
             }
             .padding(.horizontal, 10)

@@ -38,7 +38,7 @@ struct TodayRows: View {
         if let error = app.todayError {
             Section {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .font(.footnote)
                     .sidebarRow()
             }
@@ -155,7 +155,7 @@ struct TodayRows: View {
             } else {
                 Text(verbatim: origin)
                     .font(.footnote.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
             }
             HeldCallCard(id: held.item.id)
         }
@@ -185,7 +185,7 @@ private struct TodayNowRow: View {
                         .lineLimit(3)
                 }
                 .buttonStyle(.borderless)
-                .tint(.primary)
+                .tint(Theme.ink)
                 Spacer(minLength: 4)
                 Text(verbatim: pill)
                     .font(.caption2.weight(.semibold))
@@ -203,7 +203,7 @@ private struct TodayNowRow: View {
                 if let question = turn.summary, !question.isEmpty {
                     Text(verbatim: question)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                 }
                 Button {
                     app.open(conversationId: turn.conversationId)
@@ -217,7 +217,7 @@ private struct TodayNowRow: View {
                     ProgressView().controlSize(.small)
                     Text(verbatim: working)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                     Spacer(minLength: 4)
                     Button("Stop") { stop() }
                         .buttonStyle(.bordered)
@@ -265,7 +265,7 @@ private struct TodayNowRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(verbatim: "\(index + 1).")
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                     Text(verbatim: step.title)
                 }
                 .font(.subheadline)
@@ -293,7 +293,7 @@ private struct TodayNowRow: View {
             let reason = (wait.reason ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             Text(verbatim: reason.isEmpty ? L10n.string("Cedar wants to do something that needs your OK.") : reason)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 .textSelection(.enabled)
             HStack(spacing: 8) {
                 Button {
@@ -312,7 +312,7 @@ private struct TodayNowRow: View {
         } else {
             Text("Cedar wrote a plan and waits for your go-ahead.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
             Button {
                 app.open(conversationId: turn.conversationId)
             } label: {
@@ -465,12 +465,12 @@ private struct TodayEarlierRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(turn.createdAt, format: .dateTime.hour().minute().locale(L10n.locale))
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 .frame(width: 58, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: turn.displayTitle)
                     .font(.body)
-                    .foregroundStyle(Color.primary)
+                    .foregroundStyle(Theme.ink)
                     .lineLimit(2)
                 HStack(spacing: 6) {
                     if let agent = turn.agent, !agent.title.isEmpty, agent.title != turn.displayTitle {
@@ -485,11 +485,11 @@ private struct TodayEarlierRow: View {
                     }
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.muted)
                 if let line = turn.line {
                     Text(verbatim: line)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 }
             }
@@ -519,17 +519,17 @@ private struct TodayAheadRow: View {
                 }
             }
             .font(.caption.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.muted)
             .frame(width: 58, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: agent.title)
                     .font(.body)
-                    .foregroundStyle(Color.primary)
+                    .foregroundStyle(Theme.ink)
                     .lineLimit(2)
                 Label(agent.trigger.summary, systemImage: agent.trigger.systemImage)
                     .labelStyle(.titleAndIcon)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.muted)
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
