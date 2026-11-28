@@ -190,9 +190,17 @@ dialog form { display: flex; flex-direction: column; gap: 12px; }
 dialog input { height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg); width: 100%; }
 
 @media (max-width: 640px) {
-  /* On a phone the header wraps to three rows, too tall to keep on screen. */
-  .top { position: static; }
-  html { scroll-padding-top: 0; }
+  /* On a phone the sticky header packs into three tight rows: the brand with what needs you and
+     All conversations, then the day, then search. */
+  .top { gap: 8px; padding: 10px 0; }
+  html { scroll-padding-top: 170px; }
+  .brand { order: 0; }
+  .spacer { order: 1; }
+  .needs { order: 2; }
+  .top > .btn { order: 3; }
+  .day { order: 4; flex: 1 1 100%; }
+  .day-name { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .search input { height: 40px; }
   #now { margin: 0 -8px; padding: 16px 12px; border-radius: 20px; }
   .band, .ask { margin-left: 0; }
   :root { --time-w: 64px; }
