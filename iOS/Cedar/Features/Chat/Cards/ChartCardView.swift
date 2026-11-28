@@ -103,7 +103,7 @@ struct ChartCardView: View {
                 .frame(width: 30, height: 30)
                 .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 1) {
-                Text(card.title ?? card.kind.name).font(.headline)
+                Text(card.title ?? card.kind.name).font(.headline).foregroundStyle(Theme.ink)
                 Text(subtitle).font(.caption).foregroundStyle(Theme.muted)
             }
         }

@@ -70,6 +70,7 @@ private struct TourPageView: View {
             VStack(spacing: 10) {
                 Text(page.title)
                     .font(.title2.weight(.bold))
+                    .foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 Text(page.text)
                     .font(.body)

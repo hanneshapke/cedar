@@ -18,7 +18,7 @@ struct TripCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(card.title ?? route).font(.headline)
+                Text(card.title ?? route).font(.headline).foregroundStyle(Theme.ink)
                 Text(card.title == nil ? when : "\(route) · \(when)")
                     .font(.caption)
                     .foregroundStyle(Theme.muted)

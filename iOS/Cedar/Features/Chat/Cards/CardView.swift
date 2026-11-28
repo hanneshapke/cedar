@@ -136,7 +136,7 @@ struct MapCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let title = card.title {
-                Text(title).font(.headline)
+                Text(title).font(.headline).foregroundStyle(Theme.ink)
             }
             CardMap(title: card.title ?? L10n.string("Map"), position: position) {
                 ForEach(Array(card.markers.enumerated()), id: \.offset) { index, place in

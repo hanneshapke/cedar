@@ -402,6 +402,7 @@ private struct Composer: View {
             TextField(chat.openQuestions == nil ? "Message Cedar" : "Or answer in your own words", text: $chat.draft, axis: .vertical)
                 .lineLimit(FoldLayout.composerLineLimit(verticalSizeClass: verticalSizeClass))
                 .focused(focused)
+                .foregroundStyle(Theme.ink)
                 .padding(.vertical, 9)
                 .padding(.horizontal, 2)
             if chat.isActive {

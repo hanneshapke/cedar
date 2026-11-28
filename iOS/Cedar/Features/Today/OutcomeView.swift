@@ -166,6 +166,7 @@ struct OutcomeView: View {
                 .textSelection(.enabled)
             Text(verbatim: outcome.headline)
                 .font(.title2.bold())
+                .foregroundStyle(Theme.ink)
                 .textSelection(.enabled)
             if outcome.laterTurns > 0 {
                 Text(verbatim: outcome.laterTurns == 1

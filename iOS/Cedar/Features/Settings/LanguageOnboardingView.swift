@@ -13,6 +13,7 @@ struct LanguageOnboardingView: View {
                     .padding(.bottom, 10)
                 Text("Choose your language")
                     .font(.title2.weight(.bold))
+                    .foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 // The same in the other languages, for whoever can't read the first line yet.
                 Text(verbatim: "Sprache wählen · Choisissez votre langue · Elige tu idioma")

@@ -13,6 +13,8 @@ struct MarkdownView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // The agent's prose in ink; a quote sets its own, and links keep the tint.
+        .foregroundStyle(Theme.ink)
         .textSelection(.enabled)
         .environment(\.citationSources, sources)
     }
