@@ -264,13 +264,17 @@ async fn to_page(RawQuery(query): RawQuery) -> Redirect {
     }
 }
 
-/// The home screen is Today. `/` opens it; with a query (the outcome of "Connect Google", which
-/// Settings on the main page reads) it opens the main page as before. The `#/c/<id>` of a
+/// The home screen is Today. `/` opens it, keeping the query: the desktop app's language
+/// (`?app-locale=`), which Today reads like every page. The outcome of "Connect Google"
+/// (`?integrations=`) is for Settings, on the main page, and goes there. The `#/c/<id>` of a
 /// notification's link stays with the browser, and the Today page hands it to the main page.
 async fn to_home(RawQuery(query): RawQuery) -> Redirect {
+    let query = query.filter(|q| !q.is_empty());
+    let for_settings = query.as_deref().is_some_and(|q| q.split('&').any(|pair| pair.split('=').next() == Some("integrations")));
     match query {
-        Some(q) if !q.is_empty() => Redirect::temporary(&format!("/v3/?{q}")),
-        _ => Redirect::temporary("/today/"),
+        Some(q) if for_settings => Redirect::temporary(&format!("/v3/?{q}")),
+        Some(q) => Redirect::temporary(&format!("/today/?{q}")),
+        None => Redirect::temporary("/today/"),
     }
 }
 
