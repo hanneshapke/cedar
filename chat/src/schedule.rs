@@ -290,17 +290,23 @@ async fn held(state: &AppState, schedule: &Schedule, now: DateTime<Utc>) -> Resu
     Ok(None)
 }
 
-/// What cedar is told besides the agent's prompt: that nobody is there to answer a clarifying
-/// question (`ask_user`), what started the run, and, fenced off as data, what came with it. The
-/// conversation keeps the prompt as it was written.
+/// What cedar is told besides the agent's prompt: what started the run, that nobody is watching
+/// it, and, fenced off as data, what came with it. The conversation keeps the prompt as it was
+/// written.
+///
+/// A run may still ask (`ask_user`): the question ends it, the person is told it needs their
+/// answer (`channels`) and finds it under Now on Today, and their answer continues the run in its
+/// conversation. It is told to ask only what it can't go on without, since every run that asks
+/// waits for someone, and to assume and say so for everything else.
 fn unattended(prompt: &str, event: Option<&Event>, data: Option<&str>) -> String {
     let what = match event {
         None | Some(Event::Clock) => "This is a scheduled run".to_string(),
         Some(event) => format!("This run was started automatically: {}. It is unattended", crate::i18n::event_summary(None, event)),
     };
     let mut out = format!(
-        "{prompt}\n\n({what} and nobody is there to answer questions: don't ask any, \
-         make reasonable assumptions and say what you assumed.)"
+        "{prompt}\n\n({what}: nobody is watching it now. Make reasonable assumptions and say what you \
+         assumed. Only if you can't do what was asked without the person's answer, ask with ask_user, \
+         briefly and about this task: the run ends there, and they answer when they see it.)"
     );
     if let Some(data) = data.filter(|d| !d.trim().is_empty()) {
         out.push_str("\n\n");

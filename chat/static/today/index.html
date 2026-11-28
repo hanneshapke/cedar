@@ -30,7 +30,7 @@
         <input type="search" id="search-input" maxlength="200" placeholder="Search everything" data-i18n-attr="placeholder:today.search.placeholder">
       </form>
       <a class="needs" id="needs" href="#now" hidden><span class="dot" aria-hidden="true"></span><span id="needs-text"></span></a>
-      <a class="btn" href="/v3/" data-i18n="today.allChats">All conversations</a>
+      <a class="btn" href="/chat/" data-i18n="today.allChats">All conversations</a>
     </header>
 
     <!-- One ask's outcome (#/t/<turn>): the answer and what it left behind, filled in by today.js
@@ -86,7 +86,7 @@
               </label>
               <label data-watch="email"><span class="sr" data-i18n="today.watch.query">Gmail search</span><input type="text" id="watch-query" placeholder="from:bank subject:invoice" maxlength="500"></label>
               <label data-watch="calendar" hidden><input type="number" id="watch-minutes" min="1" max="1440" value="30"> <span data-i18n="today.watch.minutesBefore">minutes before</span></label>
-              <a class="linkish" href="/v3/#/agents/new" data-i18n="today.watch.other">Something else…</a>
+              <a class="linkish" href="/chat/#/agents/new" data-i18n="today.watch.other">Something else…</a>
             </div>
 
             <div class="draft-row">
@@ -116,7 +116,7 @@
           <h2 id="standing-h" data-i18n="today.standing">Standing asks</h2>
           <ul class="list" id="standing"></ul>
           <p class="quiet" id="standing-empty" hidden data-i18n="today.standingEmpty">Pick Every… or When something changes to have Cedar do something on its own.</p>
-          <a class="linkish" href="/v3/#/agents" data-i18n="today.allAgents">All agents</a>
+          <a class="linkish" href="/chat/#/agents" data-i18n="today.allAgents">All agents</a>
         </section>
         <section class="box" aria-labelledby="private-h">
           <h2 id="private-h" data-i18n="today.privateTitle">Off the record</h2>

@@ -11,7 +11,11 @@ The cedar API key stays on the server. The browser only talks to cedar-chat.
 
 ## The interface
 
-There is one, at `/v3/` (where `/` sends the browser): say on the left, show on the right. The
+`/` opens **Today** (`/today/`): one day as a river of what Cedar did, is doing and will do, with
+the box to ask for something and when, and what waits on you. The conversations are one link
+away, at `/chat/`.
+
+The conversation page, at `/chat/`, says on the left and shows on the right. The
 conversation (prompts, Cedar's prose, its questions, the plan, approvals, and tool calls folded
 into a "Worked through N steps" line) is a narrow column, and everything a tool produced is a
 card on a "stage" beside it, grouped by turn, with a rail of the sources the turn read.
@@ -25,8 +29,9 @@ itself when the latest turn's first result lands, unless the reader opened it.
 What only means something to someone reading traces (how long a step took, token counts, a
 turn's number, tool and model ids) shows in expert mode alone (Settings → Advanced settings).
 
-The retired interfaces' addresses (`/v1/` "Claude style", `/v2/` "Cedar style", `/v4/` "Dossier")
-redirect to `/v3/`, keeping the `#/c/<id>` of a bookmarked conversation.
+The page's older address (`/v3/`) and the retired interfaces' addresses (`/v1/` "Claude style",
+`/v2/` "Cedar style", `/v4/` "Dossier") redirect to `/chat/`, keeping the `#/c/<id>` of a
+bookmarked conversation.
 
 ### The first start
 
@@ -186,7 +191,9 @@ Every interface has all of these, except where noted:
   agent knows which answer is which; you can also just reply in the message box. Once a later
   message is in, the form is closed. It goes in the
   conversation column (`clarify-view.js` and `clarify-view.css`). An [agent](#agents)'s run is
-  told nobody is there to answer, so it assumes instead of asking
+  told nobody is watching: it assumes what it can, and asks only what it can't do without. A
+  question ends the run; you are told it needs your answer, it waits under Now on Today, and your
+  answer continues the run in its conversation
 - Markdown rendering: headings, lists, tables, quotes, links, and code blocks with a copy button
 - Light and dark themes (follows the system), plus a mobile layout
 - The send button names the model and reasoning level the message goes with, and opens a menu

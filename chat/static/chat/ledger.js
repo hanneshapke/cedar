@@ -1,6 +1,6 @@
 'use strict';
 
-// The layout of cedar-chat's page (/v3/): say on the left, show on the right. The conversation
+// The layout of cedar-chat's page (/chat/): say on the left, show on the right. The conversation
 // (prompts, Cedar's prose, its questions, the plan, and tool calls folded into one "Worked
 // through N steps" line per run of steps) is a narrow column; everything a tool produced is a
 // card on the stage beside it, grouped by turn, with a rail of the sources the turn read.

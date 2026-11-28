@@ -7,7 +7,7 @@
 // What needs you is answered in place: a risky call is allowed or denied
 // (POST /api/turns/{id}/approvals/{approval_id}), a question is answered with a message to its
 // conversation, a response still going can be stopped. A plan to agree to opens the conversation,
-// where its steps can be edited. A finished ask opens as its conversation on the main page (/v3/).
+// where its steps can be edited. A finished ask opens as its conversation on the main page (/chat/).
 
 const $ = (id) => document.getElementById(id);
 const TOKEN_KEY = 'cedar-chat-token';
@@ -152,8 +152,8 @@ function button(text, className, onClick) {
   return b;
 }
 
-const conversationHref = (id) => `/v3/#/c/${encodeURIComponent(id)}`;
-const agentHref = (id) => `/v3/#/agents/${encodeURIComponent(id)}`;
+const conversationHref = (id) => `/chat/#/c/${encodeURIComponent(id)}`;
+const agentHref = (id) => `/chat/#/agents/${encodeURIComponent(id)}`;
 const outcomeHref = (id) => `#/t/${encodeURIComponent(id)}`;
 
 /** Run `work` with `node` disabled, showing a failure under `where`. */
@@ -1035,7 +1035,7 @@ function start() {
   cedarFollowUp.init({ api, toast });
   listen();
   // A Cedar with no model yet is set up on the main page, which opens its setup by itself.
-  api('GET', '/models').then((m) => { if (Array.isArray(m?.models) && !m.models.length) location.replace('/v3/'); }).catch(() => {});
+  api('GET', '/models').then((m) => { if (Array.isArray(m?.models) && !m.models.length) location.replace('/chat/'); }).catch(() => {});
   if (!route()) go(null);
 }
 
@@ -1045,7 +1045,7 @@ function start() {
 function route() {
   const hash = location.hash.slice(1);
   // An address of the main page (a notification's #/c/<id>, #/agents/…, settings) is handed to it.
-  if (hash.startsWith('/') && !/^\/(t|q)\//.test(hash)) { location.replace(`/v3/#${hash}`); return true; }
+  if (hash.startsWith('/') && !/^\/(t|q)\//.test(hash)) { location.replace(`/chat/#${hash}`); return true; }
   const turn = hash.match(/^\/t\/([0-9a-fA-F-]{36})$/);
   if (turn) { $('search').hidden = true; showOutcome(turn[1]); return true; }
   const found = hash.match(/^\/q\/(.+)$/);
