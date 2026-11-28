@@ -76,7 +76,7 @@ struct FollowUpCard: View {
         }
         HStack(spacing: 8) {
             Button("Set Up") { send(accept: true) }
-                .buttonStyle(.borderedProminent)
+                .primaryButton()
                 .disabled(busy || past)
             Button("Dismiss Suggestion") { send(accept: false) }
                 .buttonStyle(.bordered)

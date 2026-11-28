@@ -213,7 +213,7 @@ struct ProductsCardView: View {
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .primaryButton()
             }
             if p.why != nil || p.bestFor != nil {
                 VStack(alignment: .leading, spacing: 4) {
