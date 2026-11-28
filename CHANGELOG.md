@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Today is about asking; standing asks have their own view.** Today is one column that opens on *Now*, with the cursor in the box to ask, and what Cedar did and will do below it. *Standing asks* and *Off the record* moved out of the side column to a view of their own (*Standing asks* in the header, `#/standing`); *Ask off the record* there brings you back to the box with it ticked.
+- **Today opens on Now.** *Now*, with the box to ask, is at the top of the river and the cursor starts in it (not on phones, where the keyboard would cover the page); what Cedar did and will do follow below. *Standing asks* and *Off the record* stay beside it.
 
 ## 0.13.2
 

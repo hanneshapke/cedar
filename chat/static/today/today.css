@@ -78,10 +78,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Anchor jumps (#now, a card) land below the sticky header rather than under it. */
 html { scroll-padding-top: 96px; }
 .brand { font: 700 22px/1 var(--display); letter-spacing: -0.02em; text-decoration: none; }
-.views { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 24px; }
-.views a { display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; font-weight: 500; color: var(--muted); text-decoration: none; white-space: nowrap; }
-.views a:hover { color: var(--text); }
-.views a[aria-current=page] { background: var(--text); color: var(--bg); }
 .day { display: flex; align-items: center; gap: 4px; }
 .day-name { margin: 0 8px; font: 600 17px/1.2 var(--display); }
 .spacer { flex: 1 1 0; }
@@ -94,13 +90,10 @@ html { scroll-padding-top: 96px; }
 .needs .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--need-fill); }
 
 /* -- layout ------------------------------------------------------------------------------- */
-/* Today is one column around the box to ask; Standing asks is a view of its own. */
-.layout { max-width: 880px; margin: 0 auto; padding-top: 28px; }
-.river { min-width: 0; display: flex; flex-direction: column; gap: 28px; }
-.standing-view { max-width: 880px; margin: 0 auto; padding-top: 28px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 32px 48px; }
-.standing-asks { flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; }
-.standing-view > .box { flex: 1 1 260px; min-width: 0; }
-.standing-view h2 { margin: 0 0 10px; font: 600 16px/1.3 var(--display); }
+.layout { display: flex; flex-wrap: wrap; gap: 48px; padding-top: 28px; }
+.river { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
+.side { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 32px; }
+.side h2 { margin: 0 0 10px; font: 600 16px/1.3 var(--display); }
 .quiet { color: var(--muted); margin: 0; }
 
 .band { margin: 0 0 6px calc(var(--time-w) + 16px); font: 500 12px/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
@@ -166,7 +159,7 @@ a.card-title:hover { text-decoration: underline; }
 .answer input { flex: 1 1 220px; min-width: 0; height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid var(--line-strong); background: var(--bg); }
 .progress { font: 13px/1.4 var(--mono); color: var(--text-2); }
 
-/* -- standing asks ----------------------------------------------------------------------- */
+/* -- side --------------------------------------------------------------------------------- */
 .list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 .list li:last-child { border-bottom: 1px solid var(--line); }
 .list .name { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
@@ -174,7 +167,7 @@ a.card-title:hover { text-decoration: underline; }
 .list .name a:hover { text-decoration: underline; }
 .list .state { font-size: 12px; font-weight: 600; color: var(--now); }
 .list .state.off { color: var(--muted); }
-.standing-asks .linkish { align-self: flex-start; padding-left: 0; }
+.side .linkish { align-self: flex-start; padding-left: 0; }
 .box { border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .box .btn { align-self: flex-start; border-radius: 22px; }
 
@@ -186,10 +179,8 @@ dialog input { height: 44px; padding: 0 12px; border-radius: 10px; border: 1px s
   /* On a phone the sticky header packs into three tight rows: the brand with what needs you and
      All conversations, then the day, then search. */
   .top { gap: 8px; padding: 10px 0; }
-  html { scroll-padding-top: 220px; }
+  html { scroll-padding-top: 170px; }
   .brand { order: 0; }
-  .views { order: 4; flex: 1 1 100%; }
-  .views a { flex: 1 1 0; justify-content: center; }
   .spacer { order: 1; }
   .needs { order: 2; }
   .top > .btn { order: 3; }

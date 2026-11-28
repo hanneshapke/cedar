@@ -16,7 +16,7 @@ const REFRESH_MS = 60000;
 /** How long after a notice from the server the page reloads: several often come together. */
 const NOTICE_SETTLE_MS = 400;
 
-const state = { view: 'today', day: null, data: null, timer: null, sending: false, drafted: null, draftNote: '' };
+const state = { day: null, data: null, timer: null, sending: false, drafted: null, draftNote: '' };
 
 function storage(op, key, value) {
   try {
@@ -621,24 +621,10 @@ async function refreshNeeds() {
   } catch { /* the river says so when it is next shown */ }
 }
 
-/** Show one of the two views, Today (the river) or Standing asks, and mark its tab. */
-function showView(view) {
-  state.view = view;
-  $('layout').hidden = view !== 'today';
-  $('standing-view').hidden = view !== 'standing';
-  $('day-nav').hidden = view !== 'today';
-  for (const [name, tab] of [['today', $('view-today')], ['standing', $('view-standing')]]) {
-    if (name === view) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
-  }
-}
-
-/** Whether the river's data is on screen, in either view, so a reload is worth doing. */
-const viewShown = () => !$('layout').hidden || !$('standing-view').hidden;
-
-/** Put the cursor in the box to ask: the Today view is about it. Not on a phone, where the
- *  keyboard would cover the page. */
+/** Put the cursor in the box to ask: Today is about it. Not on a phone, where the keyboard would
+ *  cover the page, nor on another day, which has no box. */
 function focusAsk() {
-  if (state.view !== 'today' || state.day || !window.matchMedia('(min-width: 641px)').matches) return;
+  if (state.day || !$('outcome').hidden || !$('search').hidden || !window.matchMedia('(min-width: 641px)').matches) return;
   if (document.activeElement && document.activeElement !== document.body) return;
   $('ask-input').focus({ preventScroll: true });
 }
@@ -647,7 +633,8 @@ function hideOutcome() {
   outcomeState.id = null;
   clearTimeout(outcomeState.timer);
   $('outcome').hidden = true;
-  showView(state.view);
+  $('layout').hidden = false;
+  $('day-nav').hidden = false;
 }
 
 async function showOutcome(id) {
@@ -655,7 +642,6 @@ async function showOutcome(id) {
   outcomeState.id = id;
   clearTimeout(outcomeState.timer);
   $('layout').hidden = true;
-  $('standing-view').hidden = true;
   $('day-nav').hidden = true;
   $('search').hidden = true;
   $('outcome').hidden = false;
@@ -915,7 +901,6 @@ async function showSearch(q) {
   const token = ++searchToken;
   clearTimeout(outcomeState.timer);
   $('layout').hidden = true;
-  $('standing-view').hidden = true;
   $('day-nav').hidden = true;
   $('outcome').hidden = true;
   const view = $('search');
@@ -989,7 +974,7 @@ async function listen() {
     settle = setTimeout(() => {
       if (document.visibilityState !== 'visible') return;
       if (outcomeState.id) showOutcome(outcomeState.id);
-      else if (viewShown() && !$('now-list').contains(document.activeElement)) load();
+      else if (!$('layout').hidden && !$('now-list').contains(document.activeElement)) load();
     }, NOTICE_SETTLE_MS);
   };
   const decoder = new TextDecoder();
@@ -1016,7 +1001,7 @@ function refreshSoon() {
   clearInterval(state.timer);
   state.timer = setInterval(() => {
     // Not while an answer is being typed: rendering would replace the field.
-    if (document.visibilityState !== 'visible' || !viewShown() || $('now-list').contains(document.activeElement)) return;
+    if (document.visibilityState !== 'visible' || $('layout').hidden || $('now-list').contains(document.activeElement)) return;
     load();
   }, REFRESH_MS);
 }
@@ -1036,9 +1021,6 @@ function start() {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('ask').requestSubmit(); }
   });
   $('private-offer').addEventListener('click', () => {
-    // Off the record is asked in the box on Today.
-    if (location.hash) history.pushState(null, '', location.pathname);
-    route();
     document.querySelector('input[name=when][value=now]').checked = true;
     $('private').checked = true;
     whenChanged();
@@ -1047,7 +1029,7 @@ function start() {
   $('prev-day').addEventListener('click', () => shift(-1));
   $('next-day').addEventListener('click', () => shift(1));
   $('to-today').addEventListener('click', () => go(null));
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && viewShown()) load(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('layout').hidden) load(); });
   window.addEventListener('hashchange', route);
 
   whenChanged();
@@ -1066,30 +1048,21 @@ function start() {
   focusAsk();
 }
 
-/** Follow the address: `#/t/<turn>` is an outcome, `#/standing` the standing asks, a date is that
- *  day's river, `#/agents/…` (from a follow-up card) is on the main page, and other anchors (#now)
- *  only scroll. Says whether it showed something. */
+/** Follow the address: `#/t/<turn>` is an outcome, a date is that day's river, `#/agents/…` (from a
+ *  follow-up card) is on the main page, and other anchors (#now) only scroll. Says whether it
+ *  showed something. */
 function route() {
   const hash = location.hash.slice(1);
   // An address of the main page (a notification's #/c/<id>, #/agents/…, settings) is handed to it.
-  if (hash.startsWith('/') && hash !== '/standing' && !/^\/(t|q)\//.test(hash)) { location.replace(`/chat/#${hash}`); return true; }
+  if (hash.startsWith('/') && !/^\/(t|q)\//.test(hash)) { location.replace(`/chat/#${hash}`); return true; }
   const turn = hash.match(/^\/t\/([0-9a-fA-F-]{36})$/);
   if (turn) { $('search').hidden = true; showOutcome(turn[1]); return true; }
   const found = hash.match(/^\/q\/(.+)$/);
   if (found) { hideOutcome(); showSearch(decodeURIComponent(found[1])); return true; }
   const wasOutcome = !$('outcome').hidden || !$('search').hidden;
   $('search').hidden = true;
-  if (hash === '/standing') {
-    hideOutcome();
-    showView('standing');
-    window.scrollTo(0, 0);
-    load();
-    return true;
-  }
-  const fromStanding = state.view === 'standing';
-  state.view = 'today';
   hideOutcome();
-  if (!hash || /^\d{4}-\d{2}-\d{2}$/.test(hash)) { go(hash || null); if (fromStanding) { window.scrollTo(0, 0); focusAsk(); } return true; }
+  if (!hash || /^\d{4}-\d{2}-\d{2}$/.test(hash)) { go(hash || null); return true; }
   if (wasOutcome) load();
   return false;
 }
