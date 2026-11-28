@@ -88,7 +88,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .page { max-width: 1240px; margin: 0 auto; padding: 0 16px 64px; }
 
 /* -- header ------------------------------------------------------------------------------- */
-.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.top { position: sticky; top: 0; z-index: 5; background: var(--bg); display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+/* Anchor jumps (#now, a card) land below the sticky header rather than under it. */
+html { scroll-padding-top: 96px; }
 .brand { font: 700 22px/1 var(--display); letter-spacing: -0.02em; text-decoration: none; }
 .day { display: flex; align-items: center; gap: 4px; }
 .day-name { margin: 0 8px; font: 600 17px/1.2 var(--display); }
@@ -188,6 +190,9 @@ dialog form { display: flex; flex-direction: column; gap: 12px; }
 dialog input { height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg); width: 100%; }
 
 @media (max-width: 640px) {
+  /* On a phone the header wraps to three rows, too tall to keep on screen. */
+  .top { position: static; }
+  html { scroll-padding-top: 0; }
   #now { margin: 0 -8px; padding: 16px 12px; border-radius: 20px; }
   .band, .ask { margin-left: 0; }
   :root { --time-w: 64px; }
