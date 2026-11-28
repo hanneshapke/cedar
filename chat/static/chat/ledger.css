@@ -1,4 +1,4 @@
-/* The layout of cedar-chat's page (/v3/), on top of style.css: talk on the left, results on the
+/* The layout of cedar-chat's page (/chat/), on top of style.css: talk on the left, results on the
    right (on a phone the results are the page, and the conversation a sheet under them), built around what makes a run trustworthy to someone who did not write
    the prompt. The plan Cedar commits to sits above the thread as a checklist (editable until the
    run starts); tool calls are folded into one "Worked through N steps" line that opens to the

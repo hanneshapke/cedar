@@ -11,7 +11,11 @@ The cedar API key stays on the server. The browser only talks to cedar-chat.
 
 ## The interface
 
-There is one, at `/v3/` (where `/` sends the browser): say on the left, show on the right. The
+`/` opens **Today** (`/today/`): one day as a river of what Cedar did, is doing and will do, with
+the box to ask for something and when, and what waits on you. The conversations are one link
+away, at `/chat/`.
+
+The conversation page, at `/chat/`, says on the left and shows on the right. The
 conversation (prompts, Cedar's prose, its questions, the plan, approvals, and tool calls folded
 into a "Worked through N steps" line) is a narrow column, and everything a tool produced is a
 card on a "stage" beside it, grouped by turn, with a rail of the sources the turn read.
@@ -25,8 +29,9 @@ itself when the latest turn's first result lands, unless the reader opened it.
 What only means something to someone reading traces (how long a step took, token counts, a
 turn's number, tool and model ids) shows in expert mode alone (Settings → Advanced settings).
 
-The retired interfaces' addresses (`/v1/` "Claude style", `/v2/` "Cedar style", `/v4/` "Dossier")
-redirect to `/v3/`, keeping the `#/c/<id>` of a bookmarked conversation.
+The page's older address (`/v3/`) and the retired interfaces' addresses (`/v1/` "Claude style",
+`/v2/` "Cedar style", `/v4/` "Dossier") redirect to `/chat/`, keeping the `#/c/<id>` of a
+bookmarked conversation.
 
 ### The first start
 

@@ -1495,7 +1495,7 @@ async fn access_token_guards_the_api_but_not_the_page() {
     assert_eq!(status, StatusCode::OK);
     assert!(cfg.contains("\"auth_required\":true"));
     // The page itself is public: it is what asks for the token.
-    let (status, page) = h.call(Method::GET, "/v3/", None, None).await;
+    let (status, page) = h.call(Method::GET, "/chat/", None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert!(page.contains("id=\"token-dialog\""));
 }
@@ -1592,8 +1592,8 @@ async fn fetch(h: &Harness, uri: &str) -> (StatusCode, HeaderMap, String) {
 async fn the_ui_is_served() {
     let h = Harness::new(&[]).await;
 
-    // There is one interface, at /v3/ (the address the phone apps and bookmarks know).
-    for (ui, files) in [("v3", "v3")] {
+    // There is one interface, at /chat/.
+    for (ui, files) in [("chat", "chat")] {
         // The page is reachable with and without the trailing slash and loads its own assets.
         for uri in [format!("/{ui}"), format!("/{ui}/")] {
             let (status, headers, page) = fetch(&h, &uri).await;
@@ -1602,15 +1602,15 @@ async fn the_ui_is_served() {
             assert!(page.contains(&format!("data-ui=\"{files}\"")), "{uri} names itself");
             assert!(page.contains(&format!("<script src=\"/{files}/app.js\">")));
             assert!(page.contains(&format!("href=\"/{files}/style.css\"")));
-            assert!(page.contains("href=\"/v3/ledger.css\""), "{uri} has the layout's styles");
-            assert!(page.find("src=\"/v3/ledger.js\"") < page.find("src=\"/v3/app.js\""), "{uri} loads the layout before the script that uses it");
+            assert!(page.contains("href=\"/chat/ledger.css\""), "{uri} has the layout's styles");
+            assert!(page.find("src=\"/chat/ledger.js\"") < page.find("src=\"/chat/app.js\""), "{uri} loads the layout before the script that uses it");
             assert!(!page.contains("<template data-layout") && !page.contains("dossier"), "{uri} has one layout");
             assert!(!page.contains("ui-pref.js") && !page.contains("data-page=\"interface\""), "{uri} offers no choice of interface");
             // On a phone the results are the page and the conversation a sheet: no tabs.
             assert!(page.contains("id=\"sheet-handle\"") && !page.contains("role=\"tablist\""), "{uri} has the sheet's handle");
             // Setting up comes before the chat when there is no model yet.
             assert!(page.contains("href=\"/setup.css\"") && page.find("src=\"/settings.js\"") < page.find("src=\"/setup.js\""), "{uri} loads the setup after the settings it works through");
-            assert!(page.find("src=\"/setup.js\"") < page.find("src=\"/v3/app.js\""), "{uri} loads the setup before the script that opens it");
+            assert!(page.find("src=\"/setup.js\"") < page.find("src=\"/chat/app.js\""), "{uri} loads the setup before the script that opens it");
             assert!(page.contains("data-settings-page=\"memory\""), "{uri} links to what Cedar knows");
             assert!(page.contains("<script src=\"/file-viewer.js\">"), "{uri} loads the file viewer");
             assert!(page.contains("<script src=\"/image-view.js\">"), "{uri} loads the image view");
@@ -1696,8 +1696,8 @@ async fn the_ui_is_served() {
         assert_eq!((status, headers["content-type"].to_str().unwrap()), (StatusCode::OK, "text/css; charset=utf-8"));
     }
     for (uri, content_type, marker) in [
-        ("/v3/ledger.js", "text/javascript; charset=utf-8", "cedarLayouts ||= {}).ledger"),
-        ("/v3/ledger.css", "text/css; charset=utf-8", ".stage"),
+        ("/chat/ledger.js", "text/javascript; charset=utf-8", "cedarLayouts ||= {}).ledger"),
+        ("/chat/ledger.css", "text/css; charset=utf-8", ".stage"),
         ("/setup.js", "text/javascript; charset=utf-8", "cedarSetup"),
         ("/setup.css", "text/css; charset=utf-8", ".cedar-setup"),
     ] {
@@ -1705,21 +1705,25 @@ async fn the_ui_is_served() {
         assert_eq!((status, headers["content-type"].to_str().unwrap()), (StatusCode::OK, content_type), "{uri}");
         assert!(body.contains(marker), "{uri} is the expected file");
     }
-    // `/` opens Today, the home screen. The addresses of the retired interfaces ("Claude style"
-    // at /v1/, "Cedar style" at /v2/, "Dossier" at /v4/) open the main page; their own files are gone.
+    // `/` opens Today, the home screen. The page's older address (/v3/, which bookmarks and links
+    // in old notifications have) and those of the retired interfaces ("Claude style" at /v1/,
+    // "Cedar style" at /v2/, "Dossier" at /v4/) open the main page; their own files are gone.
     let (status, headers, _) = fetch(&h, "/").await;
     assert_eq!((status, headers["location"].to_str().unwrap()), (StatusCode::TEMPORARY_REDIRECT, "/today/"));
     // The desktop app opens `/` with its language: that is Today too, with the language kept.
     let (status, headers, _) = fetch(&h, "/?app-locale=de-CH").await;
     assert_eq!((status, headers["location"].to_str().unwrap()), (StatusCode::TEMPORARY_REDIRECT, "/today/?app-locale=de-CH"));
-    for uri in ["/v1", "/v1/", "/v2", "/v2/", "/v4", "/v4/"] {
+    for uri in ["/v1", "/v1/", "/v2", "/v2/", "/v3", "/v3/", "/v4", "/v4/"] {
         let (status, headers, _) = fetch(&h, uri).await;
-        assert_eq!((status, headers["location"].to_str().unwrap()), (StatusCode::TEMPORARY_REDIRECT, "/v3/"), "{uri}");
+        assert_eq!((status, headers["location"].to_str().unwrap()), (StatusCode::TEMPORARY_REDIRECT, "/chat/"), "{uri}");
     }
+    // A query on the old address goes along; the `#/c/<id>` stays with the browser.
+    let (status, headers, _) = fetch(&h, "/v3/?integrations=connected").await;
+    assert_eq!((status, headers["location"].to_str().unwrap()), (StatusCode::TEMPORARY_REDIRECT, "/chat/?integrations=connected"));
     // The outcome of "Connect Google" comes back in the query, which the redirect keeps.
     let (status, headers, _) = fetch(&h, "/?integrations=connected").await;
-    assert_eq!((status, headers["location"].to_str().unwrap()), (StatusCode::TEMPORARY_REDIRECT, "/v3/?integrations=connected"));
-    for gone in ["/v1/app.js", "/v2/app.js", "/v4/app.js", "/v3/dossier.js", "/v3/dossier.css", "/ui-pref.js", "/ui-previews/v3-light.webp", "/i18n/v1.js", "/i18n/v2.js", "/i18n/v4.js"] {
+    assert_eq!((status, headers["location"].to_str().unwrap()), (StatusCode::TEMPORARY_REDIRECT, "/chat/?integrations=connected"));
+    for gone in ["/v1/app.js", "/v2/app.js", "/v3/app.js", "/v3/ledger.js", "/v4/app.js", "/v3/dossier.js", "/v3/dossier.css", "/ui-pref.js", "/ui-previews/v3-light.webp", "/i18n/v1.js", "/i18n/v2.js", "/i18n/v4.js"] {
         assert_eq!(fetch(&h, gone).await.0, StatusCode::NOT_FOUND, "{gone}");
     }
 
@@ -1804,7 +1808,7 @@ async fn the_logo_and_icons_are_served_and_linked() {
         assert!(bytes.starts_with(magic), "{uri} is the expected file");
     }
 
-    for ui in ["v3"] {
+    for ui in ["chat"] {
         let (_, _, page) = fetch(&h, &format!("/{ui}/")).await;
         assert!(page.contains("rel=\"icon\" href=\"/assets/favicon.svg\""), "{ui} has an icon");
         assert!(page.contains("rel=\"apple-touch-icon\" href=\"/assets/apple-touch-icon.png\""), "{ui} has a touch icon");
@@ -5446,7 +5450,7 @@ async fn the_today_page_is_served_with_its_script_and_text() {
         assert_eq!(h.call(Method::GET, path, None, None).await.0, StatusCode::OK, "{path}");
     }
     assert_eq!(h.call(Method::GET, "/today", None, None).await.0, StatusCode::PERMANENT_REDIRECT);
-    let (_, main) = h.call(Method::GET, "/v3/", None, None).await;
+    let (_, main) = h.call(Method::GET, "/chat/", None, None).await;
     assert!(main.contains("href=\"/today/\""), "the main page links to Today");
 }
 

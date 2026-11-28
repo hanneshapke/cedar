@@ -232,23 +232,23 @@ struct Ui {
 }
 
 /// The page: the conversation in a narrow column, and what Cedar produced beside it (on a
-/// phone, the results are the page and the conversation a sheet over them). It lives at `/v3/`,
-/// the address the phone apps and bookmarks know.
-const V3: Ui = Ui {
-    prefix: "/v3",
-    index: include_str!("../static/v3/index.html"),
-    js: include_str!("../static/v3/app.js"),
-    css: include_str!("../static/v3/style.css"),
+/// phone, the results are the page and the conversation a sheet over them). It lives at
+/// `/chat/`; the address it had before, `/v3/`, opens it too.
+const CHAT: Ui = Ui {
+    prefix: "/chat",
+    index: include_str!("../static/chat/index.html"),
+    js: include_str!("../static/chat/app.js"),
+    css: include_str!("../static/chat/style.css"),
 };
 
 /// The layout's own script and stylesheet, served next to the page's.
 const LAYOUT_FILES: &[(&str, &str, &str)] = &[
-    ("/v3/ledger.js", JS, include_str!("../static/v3/ledger.js")),
-    ("/v3/ledger.css", CSS, include_str!("../static/v3/ledger.css")),
+    ("/chat/ledger.js", JS, include_str!("../static/chat/ledger.js")),
+    ("/chat/ledger.css", CSS, include_str!("../static/chat/ledger.css")),
 ];
 
 /// The Today page: one day as a river, and the box to ask with a When (`/api/timeline`,
-/// `/api/asks`). An alternative home, at `/today/`; the conversations stay at `/v3/`.
+/// `/api/asks`). The home screen, at `/today/`; the conversations are at `/chat/`.
 const TODAY_FILES: &[(&str, &str, &str)] = &[
     ("/today/", HTML, include_str!("../static/today/index.html")),
     ("/today/today.js", JS, include_str!("../static/today/today.js")),
@@ -259,8 +259,8 @@ const TODAY_FILES: &[(&str, &str, &str)] = &[
 /// browser keeps the `#/c/<id>` of a bookmarked conversation itself.
 async fn to_page(RawQuery(query): RawQuery) -> Redirect {
     match query {
-        Some(q) if !q.is_empty() => Redirect::temporary(&format!("/v3/?{q}")),
-        _ => Redirect::temporary("/v3/"),
+        Some(q) if !q.is_empty() => Redirect::temporary(&format!("/chat/?{q}")),
+        _ => Redirect::temporary("/chat/"),
     }
 }
 
@@ -272,7 +272,7 @@ async fn to_home(RawQuery(query): RawQuery) -> Redirect {
     let query = query.filter(|q| !q.is_empty());
     let for_settings = query.as_deref().is_some_and(|q| q.split('&').any(|pair| pair.split('=').next() == Some("integrations")));
     match query {
-        Some(q) if for_settings => Redirect::temporary(&format!("/v3/?{q}")),
+        Some(q) if for_settings => Redirect::temporary(&format!("/chat/?{q}")),
         Some(q) => Redirect::temporary(&format!("/today/?{q}")),
         None => Redirect::temporary("/today/"),
     }
@@ -584,9 +584,9 @@ pub fn router(state: AppState) -> Router {
         pages.route(path, get(move || async move { asset(content_type, body) }))
     });
     let pages = pages.route("/today", get(|| async { Redirect::permanent("/today/") }));
-    // There is one interface. The addresses of the retired ones ("Claude style" at /v1/, "Cedar
-    // style" at /v2/, "Dossier" at /v4/) open it.
-    let pages = ["/v1", "/v1/", "/v2", "/v2/", "/v4", "/v4/"].iter().fold(with_ui(pages, V3), |pages, path| pages.route(path, get(to_page)));
+    // There is one interface, at /chat/. Its older address (/v3/) and those of the retired ones
+    // ("Claude style" at /v1/, "Cedar style" at /v2/, "Dossier" at /v4/) open it.
+    let pages = ["/v1", "/v1/", "/v2", "/v2/", "/v3", "/v3/", "/v4", "/v4/"].iter().fold(with_ui(pages, CHAT), |pages, path| pages.route(path, get(to_page)));
     pages
         .nest("/api", api)
         .fallback(|| async { AppError::NotFound("no such route") })
