@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.1
+
+- **Today's header stays put, and Now fits the light theme.** The header on Today (the day, search, what needs you and *All conversations*) stays at the top while the river scrolls, on phones too, where it packs into three short rows. In the light theme, *Now* is a soft green panel inside the page's margins instead of a dark block that ran to the window's edge.
+
 ## 0.13.0
 
 - **Agents can ask.** An agent's run used to be told nobody could answer, so it guessed instead of asking. It now assumes what it can and asks only what it can't do without: the question ends the run, you get the usual "needs your answer" notification, it waits under *Now* on Today, and your answer continues that run in its conversation. Approvals still can't wait for an agent's run; what it would send or change still goes to the outbox.
