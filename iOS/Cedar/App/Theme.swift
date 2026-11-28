@@ -46,13 +46,13 @@ enum Theme {
     static let errorWash = dynamic(light: 0xFCE8ED, dark: 0x3A1622)
     static let errorLine = dynamic(light: 0xF3C2CE, dark: 0x6B2A3C)
     /// A primary action's fill and the text on it: the accent, with `onAccent`, in both modes.
-    static let primaryFill = dynamic(light: 0x2F4BFF, dark: 0x93A0FF)
+    static let primaryFill = dynamic(light: 0x2438C8, dark: 0x93A0FF)
     static let primaryInk = dynamic(light: 0xFFFFFF, dark: 0x0B0D1A)
     /// The mark drawn on a page: cobalt bars (ink-white in the dark) and the resin dash.
-    static let markInk = dynamic(light: 0x2F4BFF, dark: 0xEEF0FA)
+    static let markInk = dynamic(light: 0x2438C8, dark: 0xEEF0FA)
     static let markDash = dynamic(light: 0xFF7A1A, dark: 0xFF8A3D)
     /// What a shadow is tinted with (at a low opacity): cobalt on the page, black in the dark.
-    static let shadow = dynamic(light: 0x2F4BFF, dark: 0x000000)
+    static let shadow = dynamic(light: 0x2438C8, dark: 0x000000)
 
     static let cardRadius: CGFloat = 16
 

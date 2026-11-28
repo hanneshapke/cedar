@@ -19,7 +19,7 @@
   --line-soft: #e9ebf5;
   --wash: #eef0f9;
   /* Cobalt: what a person can act on (links, focus, selection, the one filled button). */
-  --accent: #2f4bff;
+  --accent: #2438c8;
   --accent-wash: #e6eaff;
   --accent-line: #c3ccff;
   /* Resin: Cedar is at work or waiting on the person. --signal is a fill (ink text on it);
@@ -37,11 +37,11 @@
   --on-ink: #ffffff;
   /* Text on a fill of the accent, and the one filled button of a view. */
   --on-accent: #ffffff;
-  --primary-bg: #2f4bff;
+  --primary-bg: #2438c8;
   --primary-ink: #ffffff;
   --slot-line: #c3c7dc;
-  --shadow-card: 0 1px 2px rgba(13, 16, 32, .05), 0 8px 24px rgba(47, 75, 255, .08);
-  --shadow-doc: 0 2px 4px rgba(13, 16, 32, .06), 0 18px 48px rgba(47, 75, 255, .16);
+  --shadow-card: 0 1px 2px rgba(13, 16, 32, .05), 0 8px 24px rgba(36, 56, 200, .08);
+  --shadow-doc: 0 2px 4px rgba(13, 16, 32, .06), 0 18px 48px rgba(36, 56, 200, .16);
   --sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --display: "Bricolage Grotesque", "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
   /* Headings that used to be set in a serif take the display face. */
@@ -284,7 +284,7 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
   .splitter { display: none; }
   .app[data-pane="talk"] .stage { display: none; }
   .app[data-pane="stage"] .notes { display: none; }
-  .app[data-pane="stage"] .talk { border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(47, 75, 255, .10); }
+  .app[data-pane="stage"] .talk { border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(36, 56, 200, .10); }
   .app[data-pane="stage"] .slip { border-top: 0; padding-top: 2px; }
   .sheet-handle { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 14px 16px 6px; border: 0; background: none; text-align: left; font-size: 13px; color: var(--muted); }
   .sheet-grip { position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line); }

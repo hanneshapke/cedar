@@ -14,7 +14,7 @@ enum TodayColors {
     static let needText = dynamic(light: 0xB84A00, dark: 0xFF8A3D)
     static let needSoft = dynamic(light: 0xFFF0E3, dark: 0x3A2210)
     /// A primary action on the page: the accent fill with the on-accent text, in both modes.
-    static let primaryFill = dynamic(light: 0x2F4BFF, dark: 0x93A0FF)
+    static let primaryFill = dynamic(light: 0x2438C8, dark: 0x93A0FF)
     static let primaryInk = dynamic(light: 0xFFFFFF, dark: 0x0B0D1A)
 
     // MARK: In the Now block, which is dark in both modes

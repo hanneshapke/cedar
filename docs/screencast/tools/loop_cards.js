@@ -12,7 +12,7 @@ const T = JSON.parse(json);
 const FONTS = path.resolve(__dirname, '../../../chat/static/fonts');
 // Inlined: a page made with setContent may not read files, and would fall back to system fonts.
 const font = (file) => `url(data:font/woff2;base64,${require('fs').readFileSync(path.join(FONTS, file)).toString('base64')}) format("woff2")`;
-const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="6" rx="2" fill="#2f4bff"/><rect x="6" y="16" width="12" height="6" rx="2" fill="#2f4bff"/><rect x="6" y="26" width="12" height="6" rx="2" fill="#2f4bff"/><rect x="6" y="36" width="36" height="6" rx="2" fill="#2f4bff"/><rect x="33" y="21" width="9" height="6" rx="2" fill="#ff7a1a"/></svg>';
+const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="6" rx="2" fill="#2438c8"/><rect x="6" y="16" width="12" height="6" rx="2" fill="#2438c8"/><rect x="6" y="26" width="12" height="6" rx="2" fill="#2438c8"/><rect x="6" y="36" width="36" height="6" rx="2" fill="#2438c8"/><rect x="33" y="21" width="9" height="6" rx="2" fill="#ff7a1a"/></svg>';
 const css = `
   @font-face{font-family:Sans;font-weight:400 600;src:${font('instrument-sans-latin.woff2')}}
   @font-face{font-family:Display;font-weight:200 800;src:${font('bricolage-grotesque-latin.woff2')}}
@@ -21,7 +21,7 @@ const css = `
   .lock{display:flex;align-items:center;justify-content:center;gap:16px;font-family:Display,sans-serif;font-weight:700;letter-spacing:-.02em}
   .lock svg{display:block}
   h1{font-family:Display,sans-serif;font-weight:700;letter-spacing:-.03em;margin:0;text-align:center;line-height:1.12}
-  .url{font-family:Mono,monospace;color:#2f4bff;text-align:center}
+  .url{font-family:Mono,monospace;color:#2438c8;text-align:center}
   .free{color:#5c6380;text-align:center}`;
 // The reel: the film sits in a 1000x1140 box at (40, 450); everything else is drawn here.
 const reel = (step) => `<style>${css} body{background:transparent}

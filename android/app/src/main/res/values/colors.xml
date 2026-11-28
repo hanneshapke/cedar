@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The launcher icon: a cobalt tile, white bars and the resin block. -->
-    <color name="cedar_icon_background">#2F4BFF</color>
+    <color name="cedar_icon_background">#2438C8</color>
     <color name="cedar_icon_bar">#FFFFFF</color>
     <color name="cedar_icon_block">#FF7A1A</color>
     <!-- Only the themed (monochrome) icon's mask, where the system replaces the colour. -->

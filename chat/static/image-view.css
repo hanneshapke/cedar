@@ -41,7 +41,7 @@
 }
 
 .cedar-image-img:focus-visible {
-  outline: 2px solid var(--accent, #2f4bff);
+  outline: 2px solid var(--accent, #2438c8);
   outline-offset: -2px;
 }
 

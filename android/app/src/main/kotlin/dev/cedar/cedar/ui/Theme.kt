@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.dp
 // person can act on (links, selection, toggles, focus, the filled button, their own bubble);
 // resin orange is Cedar working or waiting on the person (running, approvals, unread); everything
 // else is neutral. Red is for what failed or destroys, never for attention.
-private val Cobalt = Color(0xFF2F4BFF)
+private val Cobalt = Color(0xFF2438C8)
 private val CobaltDark = Color(0xFF93A0FF)
 /** The signal as a fill (dark ink goes on it, never white), and as text on a light ground. */
 private val Resin = Color(0xFFFF7A1A)
