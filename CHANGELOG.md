@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.2
+
+- **Moving between Today and the conversations is quicker.** Every page file was downloaded again on each move, 1.6 MB for the conversations page; the browser and the desktop app now keep them and only ask whether they changed.
+- **Check for Updates answers on Today.** Today, the home screen, didn't show the update banner, so *Check for Updates…* in the menu bar opened a window that said nothing. It now says what was found there, as the conversations page does.
+- **The message box fits the light theme.** On the conversations page it is a soft green panel like Today's *Now*, instead of a dark block.
+- **Old questions leave Now.** A question nobody answered waits under *Now* for a week; after that it is only where it was asked, under *Earlier* on its day and in its conversation.
+
 ## 0.13.1
 
 - **Today's header stays put, and Now fits the light theme.** The header on Today (the day, search, what needs you and *All conversations*) stays at the top while the river scrolls, on phones too, where it packs into three short rows. In the light theme, *Now* is a soft green panel inside the page's margins instead of a dark block that ran to the window's edge.
