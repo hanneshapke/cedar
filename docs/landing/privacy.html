@@ -3,42 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#F5F6FB">
 <title>Cedar privacy policy</title>
 <script src="./i18n.js"></script>
 <script src="./i18n/common.js"></script>
 <script src="./i18n/privacy.js"></script>
 <meta name="description" data-i18n-attr="content:privacy.meta" content="Cedar does not collect any data. The full privacy policy for the Cedar server and apps.">
 <link rel="icon" href="docs/assets/cedar-mark.svg" type="image/svg+xml">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#fbf4ea;--ink:#231f1b;--muted:#4f4740;--faint:#8a7f73;--line:#f0dcc8;--accent:#e5553a;--accent-dark:#c23f26;--amber:#f2a21c;--green:#3a5f4b;--card:#fff}
+:root{--bg:#F5F6FB;--desk:#ECEEF7;--wash:#EEF0F9;--ink:#0D1020;--muted:#3A4058;--faint:#5C6380;--line:#DDE0EE;--accent:#2F4BFF;--accent-dark:#2038D9;--accent-wash:#E6EAFF;--accent-line:#C3CCFF;--signal:#FF7A1A;--signal-text:#B84A00;--signal-wash:#FFF0E3;--ok:#0B7A5C;--ok-wash:#E0F4EC;--card:#FFFFFF}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 a{color:var(--accent);text-decoration:none}a:hover{color:var(--accent-dark)}
-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;background:#f6e9da;padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+::selection{background:var(--accent);color:#FFFFFF}
+code{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;background:var(--wash);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
 .wrap{max-width:820px;margin:0 auto;padding:0 28px}
 /* Header and footer: the same as the install guide's (install.html) */
 html{scroll-padding-top:96px}
-.site-header-bar{position:sticky;top:0;z-index:50;background:rgba(251,244,234,.86);-webkit-backdrop-filter:saturate(1.4) blur(12px);backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid rgba(240,220,200,.7)}
+.site-header-bar{position:sticky;top:0;z-index:50;background:rgba(245,246,251,.86);-webkit-backdrop-filter:saturate(1.4) blur(12px);backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid var(--line)}
 .site-header{max-width:1160px;margin:0 auto;padding:22px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:10px;color:var(--ink)}
 .brand span{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:23px;letter-spacing:-.02em}
 .site-header nav{display:flex;gap:26px;font-size:15px;font-weight:500;align-items:center;flex-wrap:wrap}
 .site-header nav a{color:var(--ink)}.site-header nav a:hover,.site-header nav a[aria-current]{color:var(--accent)}
-.site-header nav a.dl{background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:600;transition:transform .2s,background .2s}
-.site-header nav a.dl:hover{background:var(--accent);color:var(--bg);transform:translateY(-2px)}
+.site-header nav a.dl{background:var(--ink);color:#FFFFFF;padding:10px 18px;border-radius:999px;font-weight:600;transition:transform .2s,background .2s}
+.site-header nav a.dl:hover{background:var(--accent);color:#FFFFFF;transform:translateY(-2px)}
 @media (max-width:720px){html{scroll-padding-top:120px}.site-header-bar header{padding:12px 16px;gap:8px}.site-header-bar nav{flex-wrap:nowrap;gap:18px;width:100%;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding:4px 0}.site-header-bar nav::-webkit-scrollbar{display:none}}
 .site-footer{max-width:1160px;margin:0 auto;padding:30px 28px 40px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px;color:var(--faint);border-top:1px solid var(--line)}
 .site-footer span{display:flex;align-items:center;gap:8px}
 .site-footer .links{gap:20px;flex-wrap:wrap}
 .site-footer .links a{color:var(--ink)}.site-footer .links a:hover,.site-footer .links a[aria-current]{color:var(--accent)}
 .back{display:inline-block;margin:28px 0 18px;font-weight:600;font-size:15px}
-.eyebrow{display:block;font-size:13px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--green)}
+.eyebrow{display:block;font-size:13px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--signal-text)}
 .note{margin:10px 0 0;font-size:14px;color:var(--faint)}
 
 /* The policy, rendered from PRIVACY.md */
 .policy{margin:8px 0 64px;font-size:17px;line-height:1.65;color:var(--muted)}
-.policy h1{margin:10px 0 12px;font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:clamp(36px,5.4vw,60px);line-height:1;letter-spacing:-.03em;color:var(--ink)}
+.policy h1{margin:10px 0 12px;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:clamp(36px,5.4vw,60px);line-height:1;letter-spacing:-.03em;color:var(--ink)}
 .policy h2{margin:44px 0 10px;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:27px;letter-spacing:-.02em;line-height:1.2;color:var(--ink)}
 .policy h3{margin:28px 0 8px;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:21px;color:var(--ink)}
 .policy h1+p em:only-child{font-style:normal;font-size:14px;color:var(--faint)}
@@ -46,14 +48,15 @@ html{scroll-padding-top:96px}
 .policy strong{color:var(--ink);font-weight:600}
 .policy ul,.policy ol{margin:12px 0;padding-left:22px}
 .policy li{margin:8px 0}
-.policy li::marker{color:var(--accent)}
+.policy li::marker{color:var(--faint)}
 .policy a{overflow-wrap:anywhere}
 /* Long words in a translation (Datenschutzerklärung) hyphenate rather than widen the page on a phone */
 .policy h1,.policy h2,.policy h3{-webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word}
 .policy hr{border:0;border-top:1px solid var(--line);margin:32px 0}
-.policy blockquote{margin:14px 0;background:#fdf8f2;border-left:4px solid var(--amber);border-radius:0 12px 12px 0;padding:12px 16px}
+.policy blockquote{margin:14px 0;background:var(--wash);border-left:4px solid var(--accent-line);border-radius:0 12px 12px 0;padding:12px 16px}
 /* The policy's opening line ("cedar does not collect any data. Period.") */
-.policy .lead{margin:18px 0 8px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:22px 26px;font-size:21px;line-height:1.35}
+.policy blockquote code{background:var(--card)}
+.policy .lead{margin:18px 0 8px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 26px;font-size:21px;line-height:1.35}
 .policy .lead strong{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;letter-spacing:-.01em}
 .policy .h-anchor{margin-left:8px;color:var(--line);font-weight:400}
 .policy h2:hover .h-anchor,.policy h3:hover .h-anchor{color:var(--faint)}
