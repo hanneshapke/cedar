@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0
 
 - **A new look: Cobalt & Resin.** Cedar leaves its sage green and lime for a cool, near-white page (blue-black in the dark), one cobalt blue for everything you can act on (buttons, links, focus, your own messages) and a resin orange that only appears while Cedar is working or waiting on you. Headings are set in Bricolage Grotesque and text in Instrument Sans; cards, buttons and the message box have rounder corners. The mark keeps its shape in the new colours, with new app icons, favicons and lockups. The conversations page, Today, the desktop app's setup page, the landing site and the iPhone and Android apps all follow.
 - **Today opens on Now.** The river keeps its order (earlier, now, ahead), but Today opens scrolled to *Now* with the cursor in the box to ask (not on phones, where the keyboard would cover the page). A note above *Now* says how many asks came earlier today; scroll up, or click it, to see them. On wide screens *Standing asks* and *Off the record* stay in view beside the river.
