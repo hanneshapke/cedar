@@ -588,6 +588,7 @@ pub fn router(state: AppState) -> Router {
     // ("Claude style" at /v1/, "Cedar style" at /v2/, "Dossier" at /v4/) open it.
     let pages = ["/v1", "/v1/", "/v2", "/v2/", "/v3", "/v3/", "/v4", "/v4/"].iter().fold(with_ui(pages, CHAT), |pages, path| pages.route(path, get(to_page)));
     pages
+        .layer(middleware::from_fn(revalidate))
         .nest("/api", api)
         .fallback(|| async { AppError::NotFound("no such route") })
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
@@ -615,6 +616,40 @@ fn with_ui(router: Router<AppState>, ui: Ui) -> Router<AppState> {
 
 fn asset(content_type: &'static str, body: impl IntoResponse) -> Response {
     ([(CONTENT_TYPE, content_type), (CACHE_CONTROL, "no-cache")], body).into_response()
+}
+
+/// Lets the browser keep the pages' files between visits. Every file is sent `no-cache`, so an
+/// update shows at once, and with an ETag of its contents, so the browser asks "still this?"
+/// (`If-None-Match`) and gets an empty 304 when it is. Without the tag it had to download every
+/// file again on each page change: going between Today and the conversations page fetched the
+/// conversations page's 77 files (1.6 MB) every time, which the desktop app's web view felt.
+async fn revalidate(req: Request, next: Next) -> Response {
+    let asked = req.headers().get(header::IF_NONE_MATCH).cloned();
+    let res = next.run(req).await;
+    let cacheable = res.status() == StatusCode::OK
+        && res.headers().get(CACHE_CONTROL).is_some_and(|v| v == "no-cache")
+        && !res.headers().contains_key(header::ETAG);
+    if !cacheable {
+        return res;
+    }
+    let (mut parts, body) = res.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, usize::MAX).await else {
+        return (StatusCode::INTERNAL_SERVER_ERROR, "could not read the file").into_response();
+    };
+    let digest = Sha256::digest(&bytes);
+    let tag = format!("\"{}\"", digest[..12].iter().map(|b| format!("{b:02x}")).collect::<String>());
+    let Ok(etag) = HeaderValue::from_str(&tag) else {
+        return Response::from_parts(parts, Body::from(bytes));
+    };
+    let fresh = asked.as_ref().and_then(|v| v.to_str().ok()).is_some_and(|v| v.split(',').any(|t| t.trim().trim_start_matches("W/") == tag));
+    if fresh {
+        let mut not_modified = StatusCode::NOT_MODIFIED.into_response();
+        not_modified.headers_mut().insert(header::ETAG, etag);
+        not_modified.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+        return not_modified;
+    }
+    parts.headers.insert(header::ETAG, etag);
+    Response::from_parts(parts, Body::from(bytes))
 }
 
 /// Who is asking. The shared access token (`CHAT_ACCESS_TOKEN`) is the primary user's, and so is

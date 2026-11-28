@@ -1225,15 +1225,18 @@ impl Store {
     }
 
     /// The turns that are "now", whenever they were sent: still going, waiting on the person,
-    /// or ended with a question nobody answered. Oldest first.
-    pub async fn timeline_now(&self, limit: u32) -> Result<Vec<TimelineTurn>> {
+    /// or ended with a question nobody answered that was asked since `asked_since` (an older one
+    /// is left where it was asked, so Now doesn't fill up with questions nobody will answer).
+    /// Oldest first.
+    pub async fn timeline_now(&self, limit: u32, asked_since: DateTime<Utc>) -> Result<Vec<TimelineTurn>> {
         let rows = sqlx::query(&format!(
             "{TIMELINE_SELECT} WHERE c.user_id = ? AND c.private = 0 AND (t.status IN ('queued', 'running') OR ({OPEN_WAIT}) \
-             OR (t.status = 'completed' AND t.stop_reason = 'ask_user' \
+             OR (t.status = 'completed' AND t.stop_reason = 'ask_user' AND COALESCE(t.finished_at, t.created_at) >= ? \
                  AND t.seq = (SELECT MAX(t2.seq) FROM turns t2 WHERE t2.conversation_id = t.conversation_id))) \
              ORDER BY t.created_at, t.id LIMIT ?"
         ))
         .bind(self.user.to_string())
+        .bind(asked_since.timestamp_millis())
         .bind(limit as i64)
         .fetch_all(&self.pool)
         .await?;
@@ -2505,6 +2508,20 @@ mod tests {
         assert!(store.get_turn(t.id).await.unwrap().is_none());
         assert!(store.list_schedule_runs(s.id, 10).await.unwrap().is_empty());
         assert!(store.get_conversation(plain.id).await.unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn only_recent_questions_wait_under_now() {
+        let store = Store::connect_memory().await.unwrap();
+        let c = store.create_conversation(None).await.unwrap();
+        let t = store.insert_turn(c.id, Uuid::new_v4(), "one", "queued", None, None, &[]).await.unwrap();
+        store.update_turn(t.id, "completed", Some("Which hotel?"), None, Some("ask_user")).await.unwrap();
+        let ids = |turns: Vec<TimelineTurn>| turns.into_iter().map(|t| t.turn_id).collect::<Vec<_>>();
+        let week_ago = Utc::now() - chrono::Duration::days(7);
+        assert_eq!(ids(store.timeline_now(10, week_ago).await.unwrap()), vec![t.id], "asked just now");
+        let later = Utc::now() + chrono::Duration::minutes(1);
+        assert!(store.timeline_now(10, later).await.unwrap().is_empty(), "asked before the cutoff: not under now");
+        assert!(store.get_conversation(c.id).await.unwrap().unwrap().needs_answer, "the conversation still waits for it");
     }
 
     #[tokio::test]

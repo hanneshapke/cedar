@@ -189,27 +189,14 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
 .note .cedar-image-caption { flex-wrap: wrap; padding: 4px 6px 4px 10px; }
 .note .cedar-image-caption bdi { flex-basis: 100%; }
 
-/* In the light theme the message box is the dark-green block Today's Now is: where you ask is
-   the lit part of the page. Its tokens are the dark theme's, so everything in it follows. */
+/* In the light theme the message box is drawn like Today's Now: a soft green panel with a green
+   border, so where you ask is the lit part of the page without leaving the light colours. */
 @media (prefers-color-scheme: light) {
   .composer {
-    --paper: #0f1f17;
-    --sheet: #0f1f17;
-    --ink: #edefe8;
-    --ink-2: #c9d0c8;
-    --muted: #9aa39b;
-    --faint: #7f8a82;
-    --line: #2e4638;
-    --line-soft: #26392e;
-    --wash: #17291f;
-    --accent: #c8f169;
-    --accent-wash: rgba(200, 241, 105, .22);
-    --on-accent: #0f1f17;
-    --primary-bg: #c8f169;
-    --primary-ink: #0f1f17;
-    --slot-line: #3f5a4b;
-    color: var(--ink);
-    color-scheme: dark;
+    --sheet: #ecf3e4;
+    --line: #cfdcc4;
+    --line-soft: #cfdcc4;
+    --wash: #e0ebd5;
   }
 }
 .slip { flex: none; padding: 10px 16px 14px 20px; border-top: 1px solid var(--line); background: var(--paper); }

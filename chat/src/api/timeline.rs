@@ -20,6 +20,8 @@ use std::collections::HashSet;
 /// How many of a day's turns the river shows, and how many under now at most.
 const MAX_DAY_TURNS: u32 = 300;
 const MAX_NOW_TURNS: u32 = 50;
+/// How long a question nobody answered stays under now; after that it is only where it was asked.
+const QUESTION_DAYS: i64 = 7;
 /// How many upcoming agent runs ahead lists, and how far ahead it looks from today.
 const MAX_AHEAD: usize = 20;
 const AHEAD_DAYS: i64 = 7;
@@ -52,7 +54,7 @@ pub(super) async fn timeline(Scoped(state): Scoped, ApiQuery(query): ApiQuery<Ti
     let is_today = day == today;
 
     // Now is today's: what is going or waits on the person, from whichever day.
-    let now_turns = if is_today { state.store.timeline_now(MAX_NOW_TURNS).await? } else { Vec::new() };
+    let now_turns = if is_today { state.store.timeline_now(MAX_NOW_TURNS, now - chrono::Duration::days(QUESTION_DAYS)).await? } else { Vec::new() };
     let in_now: HashSet<Uuid> = now_turns.iter().map(|t| t.turn_id).collect();
     let earlier: Vec<TimelineTurn> = state.store.timeline_between(start, end, MAX_DAY_TURNS).await?.into_iter().filter(|t| !in_now.contains(&t.turn_id)).collect();
     // The outbox waits on the person like a question does: today's, whenever it was held.
