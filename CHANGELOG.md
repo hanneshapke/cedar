@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Today opens on Now.** The river keeps its order (earlier, now, ahead), but Today opens scrolled to *Now* with the cursor in the box to ask (not on phones, where the keyboard would cover the page). A note above *Now* says how many asks came earlier today; scroll up, or click it, to see them. On wide screens *Standing asks* and *Off the record* stay in view beside the river.
+
 ## 0.13.2
 
 - **Moving between Today and the conversations is quicker.** Every page file was downloaded again on each move, 1.6 MB for the conversations page; the browser and the desktop app now keep them and only ask whether they changed.

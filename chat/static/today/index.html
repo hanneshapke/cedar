@@ -15,7 +15,8 @@
 </head>
 <body>
   <!-- The river: one day of what Cedar did (earlier), is doing and waits on you for (now, where
-       you ask), and will do (ahead). Everything is filled in by today.js from /api/timeline. -->
+       you ask), and will do (ahead). Today opens scrolled to Now, with a note pointing up to what
+       came earlier. Everything is filled in by today.js from /api/timeline. -->
   <div class="page">
     <header class="top">
       <a class="brand" href="/today/" aria-label="Cedar, today" data-i18n-attr="aria-label:today.brandLabel">cedar</a>
@@ -50,6 +51,7 @@
         </section>
 
         <section id="now" aria-labelledby="now-h">
+          <button class="see-earlier" id="see-earlier" type="button" hidden><span aria-hidden="true">↑</span> <span id="see-earlier-text"></span></button>
           <div class="now-line"><span class="now-time" id="now-time"></span><h2 class="now-label" id="now-h" data-i18n="today.now">Now</h2><span class="now-rule" aria-hidden="true"></span></div>
 
           <form class="ask" id="ask" autocomplete="off">

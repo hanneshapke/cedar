@@ -94,6 +94,8 @@ html { scroll-padding-top: 96px; }
 .river { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
 .side { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 32px; }
 .side h2 { margin: 0 0 10px; font: 600 16px/1.3 var(--display); }
+/* Today opens scrolled to Now; beside the river, the standing asks stay in view. */
+@media (min-width: 900px) { .side { position: sticky; top: 104px; align-self: flex-start; } }
 .quiet { color: var(--muted); margin: 0; }
 
 .band { margin: 0 0 6px calc(var(--time-w) + 16px); font: 500 12px/1.4 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
@@ -114,13 +116,16 @@ a.what-title:hover { text-decoration: underline; }
 .ahead .row + .row .what { border-top: 1px dashed var(--line-strong); }
 
 /* -- now ---------------------------------------------------------------------------------- */
+/* The note above Now: Today opens scrolled to Now, and what came earlier is up the page. */
+.see-earlier { display: flex; align-items: center; gap: 6px; margin: -8px 0 8px calc(var(--time-w) + 16px); min-height: 36px; padding: 0; background: none; border: 0; color: var(--muted); font-size: 13px; cursor: pointer; }
+.see-earlier:hover { color: var(--text); text-decoration: underline; }
 .now-line { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
 .now-time { flex: 0 0 var(--time-w); font: 500 13px/1 var(--mono); color: var(--now); }
 .now-label { margin: 0; font: 700 13px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--now); }
 .now-rule { flex: 1 1 0; height: 2px; background: var(--now); }
 
 .ask { margin-left: calc(var(--time-w) + 16px); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.ask textarea { width: 100%; resize: vertical; min-height: 48px; background: transparent; border: 0; outline: none; font-size: 18px; line-height: 1.4; }
+.ask textarea { width: 100%; resize: vertical; min-height: 72px; background: transparent; border: 0; outline: none; font-size: 18px; line-height: 1.4; }
 .ask:focus-within { border-color: var(--now); }
 .when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 0; margin: 0; padding: 0; }
 .when legend { float: left; margin-right: 8px; font: 12px/44px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
@@ -188,7 +193,7 @@ dialog input { height: 44px; padding: 0 12px; border-radius: 10px; border: 1px s
   .day-name { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .search input { height: 40px; }
   #now { padding: 16px 12px; border-radius: 16px; }
-  .band, .ask { margin-left: 0; }
+  .band, .ask, .see-earlier { margin-left: 0; }
   :root { --time-w: 64px; }
   .time, .now-time { font-size: 12px; }
   .row { gap: 10px; }

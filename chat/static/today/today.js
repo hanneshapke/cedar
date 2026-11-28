@@ -16,7 +16,7 @@ const REFRESH_MS = 60000;
 /** How long after a notice from the server the page reloads: several often come together. */
 const NOTICE_SETTLE_MS = 400;
 
-const state = { day: null, data: null, timer: null, sending: false, drafted: null, draftNote: '' };
+const state = { day: null, toNow: false, data: null, timer: null, sending: false, drafted: null, draftNote: '' };
 
 function storage(op, key, value) {
   try {
@@ -336,6 +336,8 @@ function render() {
 
   $('earlier').replaceChildren(...d.earlier.map(turnRow));
   $('earlier-empty').hidden = d.earlier.length > 0;
+  $('see-earlier').hidden = !d.today || !d.earlier.length;
+  $('see-earlier-text').textContent = tr('today.seeEarlier', { count: d.earlier.length });
   $('earlier-empty').textContent = tr(d.today ? 'today.earlierEmpty' : 'today.dayEmpty');
 
   // Now and the box to ask are today's.
@@ -363,13 +365,22 @@ async function load() {
   try {
     state.data = await api('GET', `/timeline?${query}`);
     render();
+    // Today opens on Now: what came earlier is a scroll up.
+    if (state.toNow) { state.toNow = false; if (state.data.today) scrollToNow(); }
   } catch (e) {
     $('earlier-empty').hidden = false;
     $('earlier-empty').textContent = e.message;
   }
 }
 
+/** Bring Now to the top, under the header, and put the cursor in the box to ask. */
+function scrollToNow() {
+  $('now').scrollIntoView({ block: 'start' });
+  focusAsk();
+}
+
 function go(day) {
+  state.toNow = true;
   const today = localDay(new Date());
   state.day = !day || day === today ? null : day;
   const hash = state.day ? `#${state.day}` : '';
@@ -619,6 +630,14 @@ async function refreshNeeds() {
     $('needs').hidden = !d.needs_you;
     $('needs-text').textContent = tr('today.needs', { count: d.needs_you });
   } catch { /* the river says so when it is next shown */ }
+}
+
+/** Put the cursor in the box to ask: Today is about it. Not on a phone, where the keyboard would
+ *  cover the page, nor on another day, which has no box. */
+function focusAsk() {
+  if (state.day || !$('outcome').hidden || !$('search').hidden || !window.matchMedia('(min-width: 641px)').matches) return;
+  if (document.activeElement && document.activeElement !== document.body) return;
+  $('ask-input').focus({ preventScroll: true });
 }
 
 function hideOutcome() {
@@ -1036,6 +1055,7 @@ function start() {
   listen();
   // A Cedar with no model yet is set up on the main page, which opens its setup by itself.
   api('GET', '/models').then((m) => { if (Array.isArray(m?.models) && !m.models.length) location.replace('/chat/'); }).catch(() => {});
+  $('see-earlier').addEventListener('click', () => $('earlier-h').scrollIntoView({ behavior: 'smooth', block: 'start' }));
   if (!route()) go(null);
 }
 
