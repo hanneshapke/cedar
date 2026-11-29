@@ -1,255 +1,255 @@
 1
-00:00:00,801 --> 00:00:04,639
+00:00:00,801 --> 00:00:03,973
 This is Cedar: an open
 source assistant that runs
 
 2
-00:00:04,639 --> 00:00:08,478
+00:00:03,973 --> 00:00:07,145
 on your own computer, and
 does real work for you.
 
 3
-00:00:09,757 --> 00:00:15,595
+00:00:09,757 --> 00:00:14,728
 The first time you open it, Cedar needs
 one thing: a model to think with.
 
 4
-00:00:15,595 --> 00:00:21,514
+00:00:14,728 --> 00:00:19,766
 It looks for one already running on
 this computer, and here it finds vLLM.
 
 5
-00:00:22,794 --> 00:00:25,517
+00:00:22,794 --> 00:00:25,201
 Cedar isn't tied to one AI company.
 
 6
-00:00:25,517 --> 00:00:31,274
+00:00:25,201 --> 00:00:30,290
 Choose Use something else, and you can
 paste a key from a hosted provider,
 
 7
-00:00:31,274 --> 00:00:34,931
+00:00:30,290 --> 00:00:33,523
 or connect a model running
 on another computer.
 
 8
-00:00:34,931 --> 00:00:38,199
+00:00:33,523 --> 00:00:36,411
 The Cedar app for Mac and Windows can also
 
 9
-00:00:38,199 --> 00:00:42,167
+00:00:36,411 --> 00:00:39,919
 download a model and run
 it for you with llama.cpp.
 
 10
-00:00:42,167 --> 00:00:44,112
+00:00:39,919 --> 00:00:41,638
 Here, vLLM is just right.
 
 11
-00:00:44,112 --> 00:00:48,858
+00:00:41,638 --> 00:00:45,834
 One click, and Cedar is ready,
 with three first tasks to try.
 
 12
-00:00:50,919 --> 00:00:52,115
+00:00:50,919 --> 00:00:51,900
 Now for a task.
 
 13
-00:00:52,115 --> 00:00:55,382
+00:00:51,900 --> 00:00:54,581
 I'll attach a year of household spending,
 
 14
-00:00:55,382 --> 00:00:59,128
+00:00:54,581 --> 00:00:57,655
 and ask Cedar to work out
 where the money goes,
 
 15
-00:00:59,128 --> 00:01:04,149
+00:00:57,655 --> 00:01:01,775
 chart it, and write a one-page
 summary with three ways to save.
 
 16
-00:01:07,340 --> 00:01:09,393
+00:01:07,340 --> 00:01:09,081
 Cedar doesn't just start.
 
 17
-00:01:09,393 --> 00:01:13,253
+00:01:09,081 --> 00:01:12,356
 For a bigger task, it
 shows you its plan first.
 
 18
-00:01:13,253 --> 00:01:17,442
+00:01:12,356 --> 00:01:15,908
 You can reword a step,
 remove one, or add your own.
 
 19
-00:01:17,442 --> 00:01:20,563
+00:01:15,908 --> 00:01:18,555
 When it looks right, tell it to start.
 
 20
-00:01:23,218 --> 00:01:27,718
+00:01:23,218 --> 00:01:27,102
 The work happens in a sealed
 box: a container of its own,
 
 21
-00:01:27,718 --> 00:01:32,692
+00:01:27,102 --> 00:01:31,394
 with the network off, that can't
 see the rest of your computer.
 
 22
-00:01:32,692 --> 00:01:38,219
+00:01:31,394 --> 00:01:36,164
 Cedar runs the numbers in Python,
 draws the chart, and writes the PDF.
 
 23
-00:01:38,219 --> 00:01:41,061
+00:01:36,164 --> 00:01:38,616
 Each step stays in the conversation,
 
 24
-00:01:41,061 --> 00:01:44,535
+00:01:38,616 --> 00:01:41,614
 so you can open it and
 see exactly what ran.
 
 25
-00:01:47,319 --> 00:01:51,922
+00:01:47,319 --> 00:01:51,986
 The chart is interactive: point at
 a month to read every category.
 
 26
-00:01:51,922 --> 00:01:54,641
+00:01:51,986 --> 00:01:54,744
 The finished summary sits on the right,
 
 27
-00:01:54,641 --> 00:01:57,849
+00:01:54,744 --> 00:01:57,996
 with the three suggestions,
 ready to download.
 
 28
-00:01:57,849 --> 00:02:00,987
+00:01:57,996 --> 00:02:01,178
 And the short version
 is in the conversation.
 
 29
-00:02:12,888 --> 00:02:15,776
+00:02:12,888 --> 00:02:15,901
 Some things Cedar won't do on its own.
 
 30
-00:02:15,776 --> 00:02:19,803
+00:02:15,901 --> 00:02:20,104
 Ask it to delete a file, and
 it stops and asks first.
 
 31
-00:02:19,803 --> 00:02:24,058
+00:02:20,104 --> 00:02:24,544
 Downloads, installs and sending
 email work the same way.
 
 32
-00:02:24,058 --> 00:02:26,946
+00:02:24,544 --> 00:02:27,557
 Nothing risky happens without your OK.
 
 33
-00:02:28,374 --> 00:02:31,480
+00:02:28,374 --> 00:02:31,282
 Cedar also remembers what you ask it to.
 
 34
-00:02:31,480 --> 00:02:36,526
+00:02:31,282 --> 00:02:36,006
 Under Settings, Memory, you see
 everything it has kept about you.
 
 35
-00:02:36,526 --> 00:02:39,787
+00:02:36,006 --> 00:02:39,059
 Pin it, archive it, or remove it for good.
 
 36
-00:02:39,787 --> 00:02:42,427
+00:02:39,059 --> 00:02:41,531
 It stays on your own Cedar server.
 
 37
-00:02:50,560 --> 00:02:52,317
+00:02:50,560 --> 00:02:52,623
 Every ability has a switch.
 
 38
-00:02:52,317 --> 00:02:55,766
+00:02:52,623 --> 00:02:56,671
 Reading web pages, weather,
 maps, directions, stocks.
 
 39
-00:02:55,766 --> 00:02:57,653
+00:02:56,671 --> 00:02:58,887
 Turn on what Cedar may reach.
 
 40
-00:02:57,653 --> 00:02:59,344
+00:02:58,887 --> 00:03:00,873
 Everything else stays off.
 
 41
-00:03:05,502 --> 00:03:09,938
+00:03:05,502 --> 00:03:09,852
 And when a conversation did its
 job, turn it into an agent.
 
 42
-00:03:09,938 --> 00:03:13,397
+00:03:09,852 --> 00:03:13,244
 Cedar writes the prompt
 from the conversation.
 
 43
-00:03:13,397 --> 00:03:16,254
+00:03:13,244 --> 00:03:16,046
 You choose what starts it: a schedule,
 
 44
-00:03:16,254 --> 00:03:20,088
+00:03:16,046 --> 00:03:19,806
 a change it watches for,
 new mail, a file arriving.
 
 45
-00:03:20,088 --> 00:03:22,344
+00:03:19,806 --> 00:03:22,018
 This one will run every month.
 
 46
-00:03:38,293 --> 00:03:42,355
+00:03:38,293 --> 00:03:42,357
 Everything comes together on
 Today, where Cedar opens.
 
 47
-00:03:42,355 --> 00:03:46,793
+00:03:42,357 --> 00:03:46,797
 Earlier lists what it did, each
 with its outcome in a line.
 
 48
-00:03:46,793 --> 00:03:49,275
+00:03:46,797 --> 00:03:49,281
 Open one, and you get the answer,
 
 49
-00:03:49,275 --> 00:03:53,713
+00:03:49,281 --> 00:03:53,721
 the files it made and what it
 remembered, not a transcript.
 
 50
-00:03:53,713 --> 00:03:56,496
+00:03:53,721 --> 00:03:56,506
 And every ask has a When: now, later,
 
 51
-00:03:56,496 --> 00:04:00,256
+00:03:56,506 --> 00:04:00,269
 every weekday at seven, or
 when something changes.
 
 52
-00:04:00,256 --> 00:04:05,597
+00:04:00,269 --> 00:04:05,613
 Anything but now becomes a standing
 ask, an agent that runs on its own.
 
 53
-00:04:17,786 --> 00:04:20,087
+00:04:17,786 --> 00:04:20,049
 Cedar is free and open source.
 
 54
-00:04:20,087 --> 00:04:25,303
+00:04:20,049 --> 00:04:25,178
 It runs on Mac, Windows and Linux,
 with apps for iPhone and Android.
 
 55
-00:04:25,303 --> 00:04:26,760
+00:04:25,178 --> 00:04:26,611
 Your own assistant.
 
 56
-00:04:26,760 --> 00:04:28,984
+00:04:26,611 --> 00:04:28,798
 Runs at home, answers to you.
