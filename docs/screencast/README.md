@@ -167,6 +167,11 @@ text, and `mux.sh` moves a clip that outlasts its scene behind the one before it
 
 It needs what Cedar needs (a Rust toolchain and Docker) plus Node with Playwright and a Chromium,
 Python 3 and ffmpeg.
+Playwright comes from `tools/package.json`, once:
+
+```sh
+cd docs/screencast/tools && npm install && npx playwright install chromium
+```
 
 ```sh
 cargo build --release -p cedar -p cedar-chat

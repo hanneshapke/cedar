@@ -150,6 +150,8 @@ def build(lang, tmp):
     cards = os.path.join(tmp, lang)
     os.makedirs(cards)
     film, times = short_take(film, times, cards)
+    if subprocess.run(["node", "-e", "require('playwright')"], cwd=HERE, capture_output=True).returncode:
+        sys.exit(f"Playwright is missing: cd {HERE} && npm install && npx playwright install chromium")
     run("node", os.path.join(HERE, "loop_cards.js"), cards, json.dumps({**TEXT[lang], "url": URL}))
 
     ends = f"[film]fade=t=in:d=0.25:color={PAPER},fade=t=out:st={LENGTH - 0.25}:d=0.25:color={PAPER}[v]"

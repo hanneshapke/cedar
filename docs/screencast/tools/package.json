@@ -1,0 +1,8 @@
+{
+  "name": "cedar-screencast-tools",
+  "private": true,
+  "description": "What record.js, stage.js and loop_cards.js need: Playwright and its Chromium. npm install here, then npx playwright install chromium.",
+  "dependencies": {
+    "playwright": "1.63.0"
+  }
+}
