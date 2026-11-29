@@ -85,7 +85,10 @@ html{scroll-padding-top:96px}
 
 <section data-screen-label="Hero" style="max-width:1160px;margin:0 auto;padding:56px 28px 40px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:48px;align-items:center;position:relative">
   <div style="display:flex;flex-direction:column;gap:22px;animation:riseIn .8s cubic-bezier(.2,.8,.2,1) both">
+    <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start">
+    <a href="#today" style="display:inline-flex;align-items:center;gap:10px;background:#FFFFFF;border:1px solid #C3CCFF;border-radius:999px;padding:5px 14px 5px 5px;font-size:13px;font-weight:600;color:#0D1020;transition:transform .2s,border-color .2s" style-hover="transform:translateY(-2px);border-color:#2438C8;color:#0D1020"><span style="background:#2438C8;color:#FFFFFF;border-radius:999px;padding:3px 10px;font-size:12px;letter-spacing:.04em" data-i18n="index.hero.new">New</span><span data-i18n="index.hero.newToday">Today: your whole day with Cedar, on one page →</span></a>
     <div style="display:inline-flex;align-items:center;gap:8px;align-self:flex-start;background:#FFFFFF;border:1px solid #DDE0EE;border-radius:999px;padding:6px 14px 6px 8px;font-size:13px;font-weight:600;color:#3A4058"><span style="width:10px;height:10px;border-radius:50%;background:#FF7A1A;animation:pulse 2s infinite"></span><span data-i18n="index.hero.badge">Free · Open source · Runs on your Mac, PC or Linux box</span></div>
+    </div>
     <h1 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:clamp(42px,6vw,76px);line-height:.98;letter-spacing:-.035em;text-wrap:balance" data-i18n-html="index.hero.title">Your own assistant.<br>Runs at home,<br><span class="accent">answers to you.</span></h1>
     <p style="margin:0;font-size:19px;line-height:1.5;color:#3A4058;max-width:520px;text-wrap:pretty" data-i18n="index.hero.lead">Give Cedar a task: research, documents, trips, your finances. It plans the work, does it in a sealed box, and shows you where every answer came from. Nothing leaves your computer unless you say so.</p>
     <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
@@ -136,11 +139,52 @@ html{scroll-padding-top:96px}
     <p style="margin:0;font-size:18px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.does.lead">Cedar searches the web, reads your files, runs the numbers and writes the result: a report, a spreadsheet, a map, a chart. For bigger tasks you see the plan before the work starts, and the sources when it's done.</p>
   </div>
 
+  <!-- Today, the home screen since 0.13: the day as a river (Earlier, Now, Ahead) and an ask box with a When. The river on the right is drawn here, not a screenshot, so it follows the page's language. -->
+  <div id="today" data-reveal style="scroll-margin-top:96px;background:#FFFFFF;border:1px solid #DDE0EE;border-radius:28px;padding:clamp(24px,4vw,48px);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:clamp(28px,4vw,56px);align-items:center;box-shadow:0 1px 2px rgba(13,16,32,.05),0 8px 24px rgba(36,56,200,.08)">
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <span style="align-self:flex-start;background:#2438C8;color:#FFFFFF;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase" data-i18n="index.today.eyebrow">New · Today</span>
+      <h3 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:clamp(30px,3.6vw,42px);letter-spacing:-.025em;line-height:1.05;text-wrap:balance" data-i18n="index.today.title">Your whole day with Cedar, on one page.</h3>
+      <p style="margin:0;font-size:17px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.today.body">Today is where Cedar opens: what it did earlier, what it is doing now and what comes next, on one timeline. Whatever waits on you, a plan to agree to, a step to allow, a mail an agent held back, is answered right there. On the web, on your desk and on your phone.</p>
+      <ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;font-size:16px;font-weight:500;line-height:1.4">
+        <li style="display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;margin-top:7px;width:8px;height:8px;border-radius:50%;background:#2438C8"></span><span data-i18n="index.today.p1">Earlier, Now and Ahead on one timeline</span></li>
+        <li style="display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;margin-top:7px;width:8px;height:8px;border-radius:50%;background:#2438C8"></span><span data-i18n="index.today.p2">Every ask has a When: now, later, every weekday, or when something changes</span></li>
+        <li style="display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;margin-top:7px;width:8px;height:8px;border-radius:50%;background:#2438C8"></span><span data-i18n="index.today.p3">An outcome, not a transcript: the answer, its files and what Cedar remembered</span></li>
+      </ul>
+      <a href="https://github.com/hanneshapke/cedar/blob/main/CHANGELOG.md" style="font-weight:600;font-size:16px;display:inline-flex;gap:8px;align-items:center"><span data-i18n="index.today.changelog">See everything that's new</span> <span style="transition:transform .2s">→</span></a>
+    </div>
+    <div style="position:relative">
+      <div style="position:absolute;inset:8% -5% -6% 10%;border-radius:22px;background:#C3CCFF;transform:rotate(2deg);animation:floaty2 9s ease-in-out infinite"></div>
+      <div style="position:relative;background:#F5F6FB;border-radius:18px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16);padding:clamp(16px,2.6vw,24px);display:flex;flex-direction:column;gap:14px;font-size:14.5px;line-height:1.35">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <span style="font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:20px;letter-spacing:-.01em" data-i18n="index.today.mock.day">Today</span>
+          <span style="display:inline-flex;align-items:center;gap:7px;background:#FFF1E6;color:#B84A00;border-radius:999px;padding:4px 11px;font-size:13px;font-weight:600"><span aria-hidden="true" style="width:7px;height:7px;border-radius:50%;background:#FF7A1A;animation:pulse 2s infinite"></span><span data-i18n="index.today.mock.needs">1 thing needs you</span></span>
+        </div>
+        <span style="font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#5C6380" data-i18n="index.today.mock.earlier">Earlier</span>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;gap:12px;align-items:baseline;background:#FFFFFF;border-radius:12px;padding:10px 14px"><span style="flex:none;font-family:'JetBrains Mono',monospace;font-size:12.5px;color:#5C6380" data-i18n="index.today.mock.e1.time">7:00 AM</span><span><strong style="font-weight:600" data-i18n="index.today.mock.e1.title">Sailing weather</strong> <span style="color:#5C6380" data-i18n="index.today.mock.e1.outcome">Steady wind after 10, a good morning to go out</span></span></div>
+          <div style="display:flex;gap:12px;align-items:baseline;background:#FFFFFF;border-radius:12px;padding:10px 14px"><span style="flex:none;font-family:'JetBrains Mono',monospace;font-size:12.5px;color:#5C6380" data-i18n="index.today.mock.e2.time">9:41 AM</span><span><strong style="font-weight:600" data-i18n="index.today.mock.e2.title">Household spending</strong> <span style="color:#5C6380" data-i18n="index.today.mock.e2.outcome">A chart and a one-page PDF with three ways to save</span></span></div>
+        </div>
+        <span style="font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#B84A00" data-i18n="index.today.mock.now">Now</span>
+        <div style="background:#FFFFFF;border:2px solid #FF7A1A;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px">
+          <span style="font-size:12.5px;color:#5C6380" data-i18n="index.today.mock.heldFrom">From Weekly report, held for your OK</span>
+          <strong style="font-weight:600;font-size:15px" data-i18n="index.today.mock.held">Email the weekly summary to the team</strong>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><span style="background:#2438C8;color:#FFFFFF;border-radius:999px;padding:6px 14px;font-weight:600;font-size:13px" data-i18n="index.today.mock.send">Send</span><span style="border:1.5px solid #DDE0EE;border-radius:999px;padding:5px 13px;font-weight:600;font-size:13px" data-i18n="index.today.mock.edit">Edit</span><span style="border:1.5px solid #DDE0EE;border-radius:999px;padding:5px 13px;font-weight:600;font-size:13px;color:#5C6380" data-i18n="index.today.mock.discard">Discard</span></div>
+        </div>
+        <div style="background:#FFFFFF;border:1px solid #C3CCFF;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px">
+          <span style="color:#5C6380" data-i18n="index.today.mock.ask">Ask Cedar for something…</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:12.5px;font-weight:600"><span style="background:#2438C8;color:#FFFFFF;border-radius:999px;padding:4px 11px" data-i18n="index.today.mock.whenNow">Now</span><span style="background:#EEF0F9;border-radius:999px;padding:4px 11px" data-i18n="index.today.mock.whenLater">Later</span><span style="background:#EEF0F9;border-radius:999px;padding:4px 11px" data-i18n="index.today.mock.whenEvery">Every…</span><span style="background:#EEF0F9;border-radius:999px;padding:4px 11px" data-i18n="index.today.mock.whenWatch">When something changes</span></div>
+        </div>
+        <span style="font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#5C6380" data-i18n="index.today.mock.ahead">Ahead</span>
+        <div style="display:flex;gap:12px;align-items:baseline;background:#FFFFFF;border-radius:12px;padding:10px 14px"><span style="flex:none;font-family:'JetBrains Mono',monospace;font-size:12.5px;color:#5C6380" data-i18n="index.today.mock.a1.time">5:00 PM</span><span><strong style="font-weight:600" data-i18n="index.today.mock.a1.title">My glucose patterns</strong> <span style="color:#5C6380" data-i18n="index.today.mock.a1.when">every day</span></span></div>
+      </div>
+    </div>
+  </div>
+
   <div data-reveal style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:40px;align-items:center">
     <div style="display:flex;flex-direction:column;gap:14px">
       <span style="width:46px;height:46px;border-radius:12px;background:#0D1020;display:inline-flex;align-items:center;justify-content:center;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:18px;color:#FFFFFF">01</span>
       <h3 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:30px;letter-spacing:-.02em;line-height:1.1" data-i18n="index.does.schedule.title">Works on its own, even while you sleep</h3>
-      <p style="margin:0;font-size:17px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.does.schedule.body">Turn any conversation into an agent that runs every morning at 7, or when something happens: a price drops, an email arrives, a meeting is about to start. It tells your desktop or phone when it's done.</p>
+      <p style="margin:0;font-size:17px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.does.schedule.body">Give an ask a When and it becomes an agent that works on its own: later today, every weekday at 7, or when something happens, like a price drop, a new email or a meeting about to start. It tells your desktop or phone when it's done. If it needs something only you know, it asks, and the question waits for you on Today.</p>
     </div>
     <div style="position:relative"><div style="position:absolute;inset:10% -6% -6% 12%;border-radius:22px;background:#2438C8;transform:rotate(2deg);animation:floaty 10s ease-in-out infinite"></div><img src="shots/schedule.png" alt="Cedar for Mac scheduling a daily sailing weather report for 10:00 AM" data-i18n-attr="alt:index.does.schedule.alt" style="position:relative;width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)"></div>
   </div>
@@ -191,7 +235,7 @@ html{scroll-padding-top:96px}
     <div style="display:flex;flex-direction:column;gap:14px">
       <span style="width:46px;height:46px;border-radius:12px;background:#0D1020;display:inline-flex;align-items:center;justify-content:center;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:18px;color:#FFFFFF">05</span>
       <h3 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:30px;letter-spacing:-.02em;line-height:1.1" data-i18n="index.does.tools.title">Every ability has a switch</h3>
-      <p style="margin:0;font-size:17px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.does.tools.body">Weather, maps, recipes, directions and transit, stocks, shopping, your email and calendar. Turn on what you want Cedar to reach. Everything else stays off.</p>
+      <p style="margin:0;font-size:17px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.does.tools.body">Weather, maps, recipes, directions and transit, stocks, shopping, your email, calendar and to-do lists. Cedar can add events to your calendar and tasks to your lists. Turn on what you want Cedar to reach. Everything else stays off.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
         <sc-for list="{{ abilities }}" as="a" hint-placeholder-count="8">
           <span style="padding:7px 13px;border-radius:999px;background:#FFFFFF;border:1px solid #DDE0EE;font-size:14px;font-weight:500">{{ a }}</span>
@@ -223,7 +267,7 @@ html{scroll-padding-top:96px}
       <div style="background:#14172A;border:1px solid #262A45;border-radius:16px;padding:26px;display:flex;flex-direction:column;gap:12px;transition:transform .25s,background .25s" style-hover="transform:translateY(-6px);background:#1B1F36">
         <span style="width:44px;height:44px;border-radius:50% 50% 12px 12px;background:#1C2250;border:2px solid #93A0FF"></span>
         <h3 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:22px;letter-spacing:-.01em" data-i18n="index.private.ask.title">Asks before anything risky</h3>
-        <p style="margin:0;font-size:15.5px;line-height:1.5;color:#C9CEE6" data-i18n="index.private.ask.body">Sending an email, downloading a file, deleting something: Cedar stops and asks. You approve once, or always, or never.</p>
+        <p style="margin:0;font-size:15.5px;line-height:1.5;color:#C9CEE6" data-i18n="index.private.ask.body">Sending an email, downloading a file, deleting something: Cedar stops and asks. You approve once, or always, or never. What an agent would send while you're away is held for your OK on Today.</p>
       </div>
     </div>
   </div>
@@ -585,7 +629,7 @@ class Component extends DCLogic {
       ver: this.state.ver || window.CEDAR_VERSION,
       ...this.linux(this.state.linuxArch, this.state.ver || window.CEDAR_VERSION),
       ...this.comparison(cmp),
-      abilities: ['web', 'weather', 'maps', 'recipes', 'directions', 'stocks', 'shopping', 'gmail', 'calendar', 'files', 'charts'].map((a) => tr('index.ability.' + a)),
+      abilities: ['web', 'weather', 'maps', 'recipes', 'directions', 'stocks', 'shopping', 'gmail', 'calendar', 'tasks', 'files', 'charts'].map((a) => tr('index.ability.' + a)),
     };
   }
 }
