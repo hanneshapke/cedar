@@ -65,7 +65,7 @@ else
     # a file of your own is faded in and out here; the piece from music.py brings its own ending
     fades="afade=t=in:d=2,afade=t=out:st=$(python3 -c "print(max(0, $len - 4))"):d=4"
     if [[ $MUSIC == on ]]; then
-        tmp=$(mktemp --suffix=.wav); MUSIC=$tmp; fades=anull
+        tmp=$(mktemp -d); MUSIC=$tmp/music.wav; fades=anull   # mktemp -d: macOS has no --suffix
         python3 "$HERE/music.py" "$MUSIC" "$len"
     fi
     [[ -f $MUSIC ]] || { echo "no such music file: $MUSIC" >&2; exit 1; }
@@ -77,6 +77,6 @@ else
 [bed][key]sidechaincompress=threshold=0.015:ratio=3:attack=250:release=1500[ducked];\
 [voice][ducked]amix=inputs=2:normalize=0,alimiter=limit=0.95[a]" \
         -map 0:v -map "[a]" "${subs_out[@]}" -c:v copy -c:a aac -b:a 192k -t "$len" -movflags +faststart "$OUT"
-    [[ -z $tmp ]] || rm -f "$tmp"
+    [[ -z $tmp ]] || rm -rf "$tmp"
 fi
 echo "wrote $OUT"
