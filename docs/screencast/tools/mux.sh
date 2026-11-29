@@ -66,7 +66,10 @@ else
     fades="afade=t=in:d=2,afade=t=out:st=$(python3 -c "print(max(0, $len - 4))"):d=4"
     if [[ $MUSIC == on ]]; then
         tmp=$(mktemp -d); MUSIC=$tmp/music.wav; fades=anull   # mktemp -d: macOS has no --suffix
-        python3 "$HERE/music.py" "$MUSIC" "$len"
+        # numpy from this python3, or else uv fetches it (music.py names it in its script block)
+        if python3 -c 'import numpy' 2>/dev/null; then python3 "$HERE/music.py" "$MUSIC" "$len"
+        elif command -v uv >/dev/null; then uv run --quiet --script "$HERE/music.py" "$MUSIC" "$len"
+        else echo "music.py needs numpy: pip install numpy, or install uv (or run with MUSIC=off)" >&2; exit 1; fi
     fi
     [[ -f $MUSIC ]] || { echo "no such music file: $MUSIC" >&2; exit 1; }
     # The voice goes to the mix and, as a side chain, to a compressor that turns the music down

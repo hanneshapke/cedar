@@ -66,7 +66,7 @@ record again.
 ## The music
 
 `tools/mux.sh` puts background music under the voice unless told otherwise. The piece is made by
-`tools/music.py` from sine waves (it needs numpy), for the length of the film: a slow pad through
+`tools/music.py` from sine waves (it needs numpy; without it, `uv` is used and fetches it), for the length of the film: a slow pad through
 eight chords in D major, a soft bass and a sparse bell-like figure, with a long reverb. It is the
 project's own, so there is nothing to license, and it is the same every time. Most of its energy
 is below 600 Hz, under the range a voice needs. In the mix it is about 12 dB below the voice when
@@ -104,7 +104,7 @@ docs/screencast/tools/loop.py --silent   # only loop.mp4 and loop.webm
 ```
 
 It needs the silent takes (`cedar-intro.mp4`, and `cedar-intro.<lang>.mp4`, which are not kept in
-the repository: see below), numpy, and Node with Playwright for the text cards.
+the repository: see below), numpy (or `uv`), and Node with Playwright for the text cards.
 
 ## Screenshots for the landing page
 

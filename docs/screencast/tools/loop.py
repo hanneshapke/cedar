@@ -81,12 +81,21 @@ def ffmpeg(*args):
     run("ffmpeg", "-loglevel", "error", "-y", *args)
 
 
+def python_with_numpy():
+    """How to run music.py: with this python3 if it has numpy, or else with uv, which fetches it."""
+    if subprocess.run(["python3", "-c", "import numpy"], capture_output=True).returncode == 0:
+        return ["python3"]
+    if shutil.which("uv"):
+        return ["uv", "run", "--quiet", "--script"]
+    sys.exit("music.py needs numpy: pip install numpy, or install uv")
+
+
 def long_music(tmp):
     """The upbeat piece for the films with cards: ten bars, the first under the opening card and
     the last for the final chord under the closing one."""
     music = os.path.join(tmp, "upbeat.wav")
     if not os.path.exists(music):
-        run("python3", os.path.join(HERE, "music.py"), music, OPENING + LENGTH + RING, "upbeat", 10)
+        run(*python_with_numpy(), os.path.join(HERE, "music.py"), music, OPENING + LENGTH + RING, "upbeat", 10)
     return music
 
 

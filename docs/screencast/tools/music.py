@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# dependencies = ["numpy"]
+# ///
 """Write the background music for the screencast: a quiet ambient piece, made here from sine
 waves so it is free to use and the same every time.
 
-    music.py <out.wav> [seconds] [calm|upbeat] [bars]      (default 240 seconds, calm; needs numpy)
+    music.py <out.wav> [seconds] [calm|upbeat] [bars]      (default 240 seconds, calm)
 
 A slow pad moves through eight chords in D major, two bars each at 66 beats a minute, over a soft
 bass, with a sparse bell-like figure on top and a long reverb. It is written to sit under a
 voice: little happens between 1 and 4 kHz, nothing has a hard attack, and it ends on the home
 chord when the time is up. mux.sh mixes it in, well below the narration.
+
+It needs numpy. Where python3 has none, mux.sh and loop.py run it with `uv run`, which reads
+the dependency from the block at the top of this file.
 
 "upbeat" is a second piece, for the short loop (loop.py): nine bars (or [bars]) to the given length, all but one of
 a driving groove (kick, clap, hats, a bass and a sixteenth-note figure over I vi IV V in D) and a
