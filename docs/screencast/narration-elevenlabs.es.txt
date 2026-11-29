@@ -1,8 +1,8 @@
 Este es Cedar: un asistente de código abierto que funciona en tu computadora y hace trabajo de verdad por ti.
 
-La primera vez que lo abres, Cedar te pregunta en qué idioma quieres trabajar. Después solo necesita una cosa: un modelo con el que pensar.
+La primera vez que lo abres, Cedar necesita una sola cosa: un modelo con el que pensar. Busca uno que ya esté funcionando en esta computadora y aquí encuentra V L L M.
 
-Cedar no está atado a ninguna empresa de IA. En Configuración, Modelos, eliges de dónde viene el modelo. La app de Cedar para Mac y Windows puede descargar uno y ejecutarlo por ti con llama C P P. Puedes usar un proveedor alojado con una clave de API. O puedes indicarle a Cedar un servidor de modelos que ya tengas en marcha. Aquí es V L L M en esta misma máquina. Cedar muestra los modelos que ofrece el servidor. Elige uno, y completa los niveles de razonamiento que acepta el modelo y si puede leer imágenes. Luego comprueba la dirección una vez más y la guarda.
+Cedar no está atado a ninguna empresa de IA. Con Usar otra cosa, pegas la clave de un proveedor alojado o conectas un modelo que funciona en otra computadora. La app de Cedar para Mac y Windows también puede descargar un modelo y ejecutarlo por ti con llama C P P. Aquí, V L L M es justo lo que hace falta. Un clic, y Cedar está listo, con tres primeras tareas para probar.
 
 Ahora, una tarea. Adjunto un año de gastos del hogar y le pido a Cedar que averigüe adónde se va el dinero, que haga un gráfico y que escriba un resumen de una página con tres formas de ahorrar.
 
@@ -19,5 +19,7 @@ Cedar también recuerda lo que le pides que recuerde. En Configuración, Memoria
 Cada habilidad tiene su interruptor. Leer páginas web, el clima, mapas, indicaciones, la bolsa. Activa lo que Cedar puede alcanzar. Todo lo demás queda apagado.
 
 Y cuando una conversación cumplió su propósito, conviértela en un agente. Cedar escribe el prompt a partir de la conversación. Tú eliges el activador: un horario, un cambio que vigila, un correo nuevo, un archivo que llega. Este se ejecutará cada mes.
+
+Todo se reúne en Hoy, donde se abre Cedar. En Antes está lo que hizo, cada cosa con su resultado en una línea. Abre una y ves la respuesta, los archivos que creó y lo que recordó, no una transcripción. Y cada pedido tiene su Cuándo: ahora, más tarde, cada día laborable a las siete o cuando algo cambie. Todo lo que no sea ahora se convierte en un pedido permanente, un agente que funciona por su cuenta.
 
 Cedar es gratuito y de código abierto. Funciona en Mac, Windows y Linux, con apps para iPhone y Android. Tu propio asistente. Vive en tu casa, a tus órdenes.

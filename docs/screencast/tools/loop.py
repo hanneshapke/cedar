@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cut the short loop from a take: the plan appears, Cedar works, the chart, the PDF. 18 seconds.
+"""Cut the short loop from a take: the plan appears, Cedar works, the chart, the PDF, and an ask on Today. 21 seconds.
 
     loop.py [--reel] [lang ...]     (default: every language whose silent take is here;
                                     --reel makes only the films with music,
@@ -19,7 +19,7 @@ From ../cedar-intro.mp4 and ../timeline.json (or ../cedar-intro.<lang>.mp4 and i
                             cropped to what matters with a line of text over it, the music and the
                             closing card
 
-The four parts are found from the scenes' start times, sped up to fit, and cross-faded. Needs
+The five parts are found from the scenes' start times, sped up to fit, and cross-faded. Needs
 ffmpeg, numpy (for the music) and Node with Playwright (for the text cards).
 """
 import json
@@ -33,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 OUT = os.path.join(ROOT, "loop")
 FPS = 30
-LENGTH = 18.0           # the loop
+LENGTH = 21.3           # the loop
 RING = LENGTH / 8       # one more bar for the music's last chord, under the closing card
 FADE = 0.3              # the cross-fade between two parts
 OPENING = 2.0           # the opening card of the films with music
@@ -46,27 +46,28 @@ PARTS = [
     ("work", -0.6, 18.0, 8.4),     # "start", the Python step, the chart, the PDF, the answer
     ("result", 4.5, 10.5, 3.8),    # the pointer across the chart
     ("result", 13.2, 17.2, 2.8),   # the PDF
+    ("today", 24.5, 36.5, 3.6),    # Today: an ask typed, given a When, made standing
 ]
 # The zoomed films (hero, reel) look at the results while Cedar works, where nothing happens until
 # the first step lands: their second part starts later and runs slower.
-ZOOM_PARTS = [PARTS[0], ("work", 2.8, 18.0, 8.4), PARTS[2], PARTS[3]]
+ZOOM_PARTS = [PARTS[0], ("work", 2.8, 18.0, 8.4), PARTS[2], PARTS[3], PARTS[4]]
 # What the reel shows of each part, in the take's 1920x1080 pixels (x, y, width, height): the
 # conversation column for the plan, the results beside it for the rest.
 BOX = (1000, 1140)
-CROPS = [(0, 76, 587, 669), (621, 82, 933, 998), (621, 82, 933, 998), (621, 82, 933, 998)]
+CROPS = [(0, 76, 587, 669), (621, 82, 933, 998), (621, 82, 933, 998), (621, 82, 933, 998), (150, 0, 947, 1080)]
 # The same for the hero film, which is wider than tall.
 HERO_BOX = (1000, 800)
-HERO_CROPS = [(0, 76, 775, 620), (621, 82, 933, 746), (621, 82, 933, 746), (621, 82, 933, 746)]
+HERO_CROPS = [(0, 76, 775, 620), (621, 82, 933, 746), (621, 82, 933, 746), (621, 82, 933, 746), (140, 60, 1250, 1000)]
 LANDING = os.path.join(ROOT, "..", "landing", "shots")
 
 TEXT = {
-    "en": {"steps": ["It shows you its plan first.", "Then does the work<br>in a sealed box.", "A chart you can explore.", "And the finished PDF."],
+    "en": {"steps": ["It shows you its plan first.", "Then does the work<br>in a sealed box.", "A chart you can explore.", "And the finished PDF.", "Then on Today:<br>ask once, it keeps going."],
            "tagline": "Your own assistant.<br>Runs at home, answers to you.", "free": "Free · Open source"},
-    "de": {"steps": ["Erst zeigt es dir seinen Plan.", "Dann arbeitet es<br>in einer abgeschotteten Box.", "Ein Diagramm zum Erkunden.", "Und das fertige PDF."],
+    "de": {"steps": ["Erst zeigt es dir seinen Plan.", "Dann arbeitet es<br>in einer abgeschotteten Box.", "Ein Diagramm zum Erkunden.", "Und das fertige PDF.", "Dann unter „Heute“:<br>einmal bitten, es bleibt dran."],
            "tagline": "Dein eigener Assistent.<br>Läuft zu Hause, hört auf dich.", "free": "Kostenlos · Open Source"},
-    "fr": {"steps": ["D’abord, il vous montre son plan.", "Puis il travaille<br>dans une boîte scellée.", "Un graphique à explorer.", "Et le PDF terminé."],
+    "fr": {"steps": ["D’abord, il vous montre son plan.", "Puis il travaille<br>dans une boîte scellée.", "Un graphique à explorer.", "Et le PDF terminé.", "Puis sur Aujourd’hui :<br>demandez une fois, il s’en charge."],
            "tagline": "Votre propre assistant.<br>Il vit chez vous, à vos ordres.", "free": "Gratuit · Open source"},
-    "es": {"steps": ["Primero te muestra su plan.", "Luego trabaja<br>dentro de una caja sellada.", "Un gráfico para explorar.", "Y el PDF terminado."],
+    "es": {"steps": ["Primero te muestra su plan.", "Luego trabaja<br>dentro de una caja sellada.", "Un gráfico para explorar.", "Y el PDF terminado.", "Luego en Hoy:<br>pídelo una vez y sigue solo."],
            "tagline": "Tu propio asistente.<br>Vive en tu casa, a tus órdenes.", "free": "Gratis · Código abierto"},
 }
 URL = "github.com/hanneshapke/cedar"
@@ -107,6 +108,31 @@ def parts_filter(times, shape, parts=PARTS):
     return ";".join(chains), starts
 
 
+def short_take(film, times, tmp):
+    """Only the stretches of the take the parts use, one after the other, and the scene times
+    moved to match. Cut from the whole take at once, the parts far apart in it (Today comes
+    minutes after the PDF) would have ffmpeg hold every frame in between in memory."""
+    spans = {}
+    for scene, a, b, _ in PARTS + ZOOM_PARTS:
+        lo, hi = spans.get(scene, (a, b))
+        spans[scene] = (min(lo, a), max(hi, b))
+    order = sorted(spans, key=lambda k: times[k]["start"] + spans[k][0])
+    listing, moved, at = os.path.join(tmp, "spans.txt"), {}, 0.0
+    with open(listing, "w") as f:
+        for i, scene in enumerate(order):
+            lo, hi = spans[scene]
+            clip = os.path.join(tmp, f"span{i}.mp4")
+            ffmpeg("-ss", f"{times[scene]['start'] + lo:.3f}", "-i", film, "-t", f"{hi - lo:.3f}", "-an",
+                   "-c:v", "libx264", "-preset", "veryfast", "-crf", "12", "-r", FPS, clip)
+            f.write(f"file '{clip}'\n")
+            moved[scene] = {"start": at - lo}
+            at += float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", clip],
+                                       capture_output=True, text=True, check=True).stdout)
+    short = os.path.join(tmp, "short-take.mp4")
+    ffmpeg("-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", short)
+    return short, moved
+
+
 def build(lang, tmp):
     suffix = "" if lang == "en" else f".{lang}"
     film = os.path.join(ROOT, f"cedar-intro{suffix}.mp4")
@@ -114,6 +140,7 @@ def build(lang, tmp):
     out = lambda name, ext: os.path.join(OUT, f"{name}{suffix}.{ext}")
     cards = os.path.join(tmp, lang)
     os.makedirs(cards)
+    film, times = short_take(film, times, cards)
     run("node", os.path.join(HERE, "loop_cards.js"), cards, json.dumps({**TEXT[lang], "url": URL}))
 
     ends = f"[film]fade=t=in:d=0.25:color={PAPER},fade=t=out:st={LENGTH - 0.25}:d=0.25:color={PAPER}[v]"

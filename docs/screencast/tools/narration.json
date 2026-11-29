@@ -8,14 +8,14 @@
   {
     "id": "first-run",
     "title": "First start",
-    "text": "The first time you open it, Cedar asks which language you'd like to work in. After that it needs just one thing: a model to think with.",
-    "screen": "The chat opens for the first time. The language dialog; the pointer passes over Deutsch, scrolls, and continues with English. The welcome page says no model is registered yet."
+    "text": "The first time you open it, Cedar needs one thing: a model to think with. It looks for one already running on this computer, and here it finds vLLM.",
+    "screen": "Cedar opens for the first time, in the browser's language. \"Getting Cedar ready\" checks for a model server on this computer; \"Found vLLM\" shows its one model and Use this model."
   },
   {
     "id": "models",
     "title": "Adding a model",
-    "text": "Cedar isn't tied to one AI company. Under Settings, Models, you choose where the model comes from. The Cedar app for Mac and Windows can download one and run it for you with llama.cpp. You can use a hosted provider with an API key. Or you can point Cedar at a model server you already run. Here, that's vLLM on this machine. Cedar lists the models the server offers. Pick one, and it fills in the reasoning levels the model takes, and whether it can read images. Then it checks the address once more, and saves it.",
-    "screen": "More → Settings → Models → Add a model. The three choices: run one here with llama.cpp, a hosted provider, a server you already run. The third opens; the vLLM preset fills in the address; List models; the model is chosen and named; the reasoning levels and \"Images: no\" appear; default for new chats; Check and add. The model is listed."
+    "text": "Cedar isn't tied to one AI company. Choose Use something else, and you can paste a key from a hosted provider, or connect a model running on another computer. The Cedar app for Mac and Windows can also download a model and run it for you with llama.cpp. Here, vLLM is just right. One click, and Cedar is ready, with three first tasks to try.",
+    "screen": "Use something else: the cards for a model service with a key and a model running somewhere else. Back; Use this model; \"Cedar is ready\" with three first tasks; the pointer passes over them, then Skip, I'll write my own opens the chat."
   },
   {
     "id": "task",
@@ -64,6 +64,12 @@
     "title": "From conversation to agent",
     "text": "And when a conversation did its job, turn it into an agent. Cedar writes the prompt from the conversation. You choose what starts it: a schedule, a change it watches for, new mail, a file arriving. This one will run every month.",
     "screen": "The \"Make an agent from this chat\" button. The New agent page with the prompt written from the conversation; it is named \"Monthly spending check\"; the pointer passes over what can start it; How often is set to Every month; Create agent. The agent's page shows its next run."
+  },
+  {
+    "id": "today",
+    "title": "Today",
+    "text": "Everything comes together on Today, where Cedar opens. Earlier lists what it did, each with its outcome in a line. Open one, and you get the answer, the files it made and what it remembered, not a transcript. And every ask has a When: now, later, every weekday at seven, or when something changes. Anything but now becomes a standing ask, an agent that runs on its own.",
+    "screen": "Back to the conversation, New, and the Today link. Today opens on Now: the spending task under Earlier, each turn with its outcome in one line, and the monthly agent under Standing asks. The task is opened: the answer, its files. Back on Today, a sentence is typed, Every… On weekdays at 7:00 is picked, and Make it standing; the new agent appears under Standing asks."
   },
   {
     "id": "outro",

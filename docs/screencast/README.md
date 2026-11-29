@@ -1,11 +1,12 @@
 # Cedar: an introduction (screencast)
 
-A four-minute walk through Cedar's chat: the first start, adding a model, a task with a plan, the
-work in the sandbox, an approval, memory, the tool switches, and an agent made from a conversation.
+A four-and-a-half-minute walk through Cedar: the first start, where it finds a model by itself, a
+task with a plan, the work in the sandbox, an approval, memory, the tool switches, an agent made
+from a conversation, and Today, where the day comes together and every ask has a When.
 
 | File | What it is |
 | --- | --- |
-| `cedar-intro.mp4` | The film: 1920×1080, 30 fps, H.264, 3:54, no sound |
+| `cedar-intro.mp4` | The film: 1920×1080, 30 fps, H.264, 4:30, no sound |
 | `cedar-intro-narrated.mp4` | The same film with the English voice, background music and a subtitle track |
 | `script.md` | The script: each scene with its times, what is on screen, and the narration |
 | `narration-elevenlabs.txt` | The narration as one text for a text-to-speech voice |
@@ -14,7 +15,7 @@ work in the sandbox, an approval, memory, the tool switches, and an agent made f
 | `cedar-intro-narrated.<lang>.mp4` | The film in German (`de`), French (`fr`) and Spanish (`es`), recorded in that language, with the voice, background music and a subtitle track |
 | `narration-elevenlabs.<lang>.txt`, `narration/<lang>/`, `captions.<lang>.srt`, `timeline.<lang>.json` | Their narration, captions and scene times |
 | `timeline.json` | When each scene of the take starts and ends, in seconds |
-| `loop/` | The 18-second cut: a silent loop for a web page, the same with upbeat music, and a vertical reel, each in four languages |
+| `loop/` | The 21-second cut: a silent loop for a web page, the same with upbeat music, and a vertical reel, each in four languages |
 | `youtube.md` | A title and a description, with chapters, for uploading each film to YouTube |
 | `tools/` | Everything that makes the above |
 
@@ -33,7 +34,7 @@ and the report's text are that script. The figures in them are the ones the Pyth
 
 ## The voice
 
-The narration is 458 words, about three minutes of speech. Each scene of the film lasts at least
+The narration is 496 words, about three and a half minutes of speech. Each scene of the film lasts at least
 as long as its narration at 150 words a minute plus a second of air, so the simple way to keep
 voice and picture together is one clip a scene:
 
@@ -80,16 +81,16 @@ MUSIC_DB=-14 docs/screencast/tools/mux.sh docs/screencast/audio          # quiet
 
 ## The short loop
 
-`tools/loop.py` cuts 18 seconds from each take: the plan appears, Cedar works, the chart, the
-PDF. The four parts are sped up to fit and cross-faded. It writes three films per language into
+`tools/loop.py` cuts 21 seconds from each take: the plan appears, Cedar works, the chart, the
+PDF, and an ask on Today given a When. The five parts are sped up to fit and cross-faded. It writes three films per language into
 `loop/` (`.de`, `.fr`, `.es` before the extension for the other languages):
 
 | File | What it is for |
 | --- | --- |
-| `loop.mp4`, `loop.webm` | 1280×720, no sound, 20 seconds, about 0.7 and 1.1 MB. An opening card with the mark and the tagline for two seconds, then the loop. Made to repeat: it fades from and to the page's background. For a web page, as `<video autoplay muted loop playsinline>` with the MP4 first and the WebM as the fallback |
+| `loop.mp4`, `loop.webm` | 1280×720, no sound, 23 seconds, about 0.7 and 1.1 MB. An opening card with the mark and the tagline for two seconds, then the loop. Made to repeat: it fades from and to the page's background. For a web page, as `<video autoplay muted loop playsinline>` with the MP4 first and the WebM as the fallback |
 | `hero.mp4`, `hero.webm` | 1000×800, no sound, repeating, zoomed in on the plan and then the results so it reads in a small spot. `loop.py` copies it, with a still picture, to `docs/landing/shots/hero-<lang>.*`, where the landing page's hero plays it in the page's language |
-| `loop-music.mp4` | 1920×1080 with music, 22 seconds: an opening card with the mark and the tagline for two seconds, the loop, and a closing card |
-| `reel.mp4` | 1080×1920 for a reel or a short, 22 seconds: the same opening card, then each part cropped to what matters (the plan, then the results) with a line of text over it, the music and the closing card. Text and film keep clear of the top and bottom strips the apps cover |
+| `loop-music.mp4` | 1920×1080 with music, 26 seconds: an opening card with the mark and the tagline for two seconds, the loop, and a closing card |
+| `reel.mp4` | 1080×1920 for a reel or a short, 26 seconds: the same opening card, then each part cropped to what matters (the plan, then the results, then Today) with a line of text over it, the music and the closing card. Text and film keep clear of the top and bottom strips the apps cover |
 
 The music is the "upbeat" piece of `tools/music.py`: ten bars to the film's length, the first
 under the opening card and the last for the final chord to ring under the closing one. Like the calm piece it is
@@ -104,6 +105,18 @@ docs/screencast/tools/loop.py --silent   # only loop.mp4 and loop.webm
 
 It needs the silent takes (`cedar-intro.mp4`, and `cedar-intro.<lang>.mp4`, which are not kept in
 the repository: see below), numpy, and Node with Playwright for the text cards.
+
+## Screenshots for the landing page
+
+`tools/stage.js` takes the landing page's pictures from the stack a take leaves running, so they
+show what the take made: Today with the day so far and the standing asks, an ask being given a
+When, the tool switches and the models. Each is drawn in a Mac window (Today also in a Windows
+one) and saved as WebP in `docs/landing/shots/`:
+
+```sh
+docs/screencast/tools/take.sh /tmp/cedar-take      # leaves the stack running
+node docs/screencast/tools/stage.js                # today-mac, today-windows, schedule, tools, server .webp
+```
 
 ## Subtitles
 

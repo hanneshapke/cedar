@@ -1,260 +1,281 @@
 1
-00:00:00,765 --> 00:00:04,164
+00:00:00,802 --> 00:00:04,728
 Voici Cedar : un assistant
 open source qui tourne sur
 
 2
-00:00:04,164 --> 00:00:07,885
+00:00:04,728 --> 00:00:09,024
 votre propre ordinateur et fait
 un vrai travail pour vous.
 
 3
-00:00:09,147 --> 00:00:11,368
-Au premier lancement, Cedar vous demande
+00:00:10,299 --> 00:00:12,892
+La première fois que vous l’ouvrez,
 
 4
-00:00:11,368 --> 00:00:13,867
-dans quelle langue vous
-souhaitez travailler.
+00:00:12,892 --> 00:00:17,855
+Cedar n’a besoin que d’une chose :
+un modèle avec lequel réfléchir.
 
 5
-00:00:13,867 --> 00:00:17,421
-Ensuite, il ne lui faut qu’une
-chose : un modèle pour réfléchir.
+00:00:17,855 --> 00:00:20,595
+Il cherche s’il en tourne déjà un sur
 
 6
-00:00:20,320 --> 00:00:23,132
-Cedar n’est lié à aucune entreprise d’IA.
+00:00:20,595 --> 00:00:23,484
+cet ordinateur, et ici, il trouve vLLM.
 
 7
-00:00:23,132 --> 00:00:27,315
-Dans Réglages, Modèles, vous
-choisissez d’où vient le modèle.
+00:00:24,907 --> 00:00:27,944
+Cedar n’est lié à aucune entreprise d’IA.
 
 8
-00:00:27,315 --> 00:00:30,539
-L’application Cedar pour
-Mac et Windows peut en
+00:00:27,944 --> 00:00:33,500
+Avec « Utiliser autre chose », vous
+collez la clé d’un fournisseur hébergé,
 
 9
-00:00:30,539 --> 00:00:33,968
-télécharger un et le faire
-tourner avec llama.cpp.
+00:00:33,500 --> 00:00:38,166
+ou vous connectez un modèle qui
+tourne sur un autre ordinateur.
 
 10
-00:00:33,968 --> 00:00:38,152
-Vous pouvez utiliser un fournisseur
-hébergé avec une clé API.
+00:00:38,166 --> 00:00:42,759
+L’application Cedar pour Mac et
+Windows peut aussi télécharger
 
 11
-00:00:38,152 --> 00:00:42,335
-Ou indiquer à Cedar un serveur
-de modèles que vous avez déjà.
+00:00:42,759 --> 00:00:46,833
+un modèle et le faire tourner
+pour vous avec llama.cpp.
 
 12
-00:00:42,335 --> 00:00:44,667
-Ici, c’est vLLM sur cette machine.
+00:00:46,833 --> 00:00:49,203
+Ici, vLLM convient parfaitement.
 
 13
-00:00:44,667 --> 00:00:47,890
-Cedar liste les modèles
-que le serveur propose.
+00:00:49,203 --> 00:00:54,092
+Un clic, et Cedar est prêt, avec
+trois premières tâches à essayer.
 
 14
-00:00:47,890 --> 00:00:51,937
-Choisissez-en un : il renseigne
-les niveaux de raisonnement
-
-15
-00:00:51,937 --> 00:00:55,434
-que le modèle accepte et
-s’il sait lire les images.
-
-16
-00:00:55,434 --> 00:00:58,452
-Puis il revérifie
-l’adresse et l’enregistre.
-
-17
-00:01:02,928 --> 00:01:04,199
+00:00:55,986 --> 00:00:57,467
 Passons à une tâche.
 
-18
-00:01:04,199 --> 00:01:07,059
+15
+00:00:57,467 --> 00:01:00,801
 Je joins une année de
 dépenses du foyer et je
 
-19
-00:01:07,059 --> 00:01:09,855
+16
+00:01:00,801 --> 00:01:04,060
 demande à Cedar de
 trouver où part l’argent,
 
-20
-00:01:09,855 --> 00:01:12,397
+17
+00:01:04,060 --> 00:01:07,023
 d’en faire un graphique et de rédiger un
 
-21
-00:01:12,397 --> 00:01:15,448
+18
+00:01:07,023 --> 00:01:10,579
 résumé d’une page avec
 trois pistes d’économies.
 
-22
-00:01:18,447 --> 00:01:20,607
+19
+00:01:13,726 --> 00:01:16,393
 Cedar ne se lance pas tout de suite.
 
-23
-00:01:20,607 --> 00:01:24,148
+20
+00:01:16,393 --> 00:01:20,763
 Pour une tâche importante, il
 vous montre d’abord son plan.
 
-24
-00:01:24,148 --> 00:01:28,048
+21
+00:01:20,763 --> 00:01:25,578
 Vous pouvez reformuler une étape,
 en supprimer une ou en ajouter.
 
-25
-00:01:28,048 --> 00:01:30,989
+22
+00:01:25,578 --> 00:01:29,207
 Quand tout vous convient,
 dites-lui de commencer.
 
-26
-00:01:33,543 --> 00:01:37,793
+23
+00:01:31,864 --> 00:01:36,605
 Le travail se fait dans une boîte
 scellée : un conteneur à part,
 
-27
-00:01:37,793 --> 00:01:41,644
+24
+00:01:36,605 --> 00:01:40,901
 sans réseau, qui ne voit pas
 le reste de votre ordinateur.
 
-28
-00:01:41,644 --> 00:01:46,226
+25
+00:01:40,901 --> 00:01:46,012
 Cedar fait les calculs en Python,
 trace le graphique et écrit le PDF.
 
-29
-00:01:46,226 --> 00:01:48,949
+26
+00:01:46,012 --> 00:01:49,049
 Chaque étape reste dans la conversation :
 
-30
-00:01:48,949 --> 00:01:52,000
+27
+00:01:49,049 --> 00:01:53,568
 vous pouvez l’ouvrir et voir
 exactement ce qui a été exécuté.
 
-31
-00:01:58,239 --> 00:02:03,306
+28
+00:01:57,198 --> 00:02:02,605
 Le graphique est interactif : pointez
 un mois pour lire chaque catégorie.
 
-32
-00:02:03,306 --> 00:02:05,874
+29
+00:02:02,605 --> 00:02:05,346
 Le résumé terminé se trouve à droite,
 
-33
-00:02:05,874 --> 00:02:09,414
+30
+00:02:05,346 --> 00:02:09,124
 avec les trois suggestions,
 prêt à être téléchargé.
 
-34
-00:02:09,414 --> 00:02:12,607
+31
+00:02:09,124 --> 00:02:12,531
 Et la version courte est
 dans la conversation.
 
-35
-00:02:23,377 --> 00:02:25,954
+32
+00:02:24,119 --> 00:02:27,452
 Certaines choses, Cedar
 ne les fait pas seul.
 
-36
-00:02:25,954 --> 00:02:29,964
+33
+00:02:27,452 --> 00:02:32,638
 Demandez-lui de supprimer un fichier :
 il s’arrête et demande d’abord.
 
-37
-00:02:29,964 --> 00:02:33,802
+34
+00:02:32,638 --> 00:02:37,600
 De même pour les téléchargements,
 les installations et les e-mails.
 
-38
-00:02:33,802 --> 00:02:35,692
+35
+00:02:37,600 --> 00:02:40,045
 Rien de risqué sans votre accord.
 
-39
-00:02:37,064 --> 00:02:41,316
+36
+00:02:41,469 --> 00:02:45,691
 Cedar mémorise aussi ce que
 vous lui demandez de retenir.
 
-40
-00:02:41,316 --> 00:02:46,613
+37
+00:02:45,691 --> 00:02:50,950
 Dans Réglages, Mémoire, vous voyez
 tout ce qu’il a gardé à votre sujet.
 
-41
-00:02:46,613 --> 00:02:50,791
+38
+00:02:50,950 --> 00:02:55,099
 Épinglez-le, archivez-le ou
 supprimez-le définitivement.
 
-42
-00:02:50,791 --> 00:02:53,924
+39
+00:02:55,099 --> 00:02:58,210
 Cela reste sur votre propre serveur Cedar.
 
-43
-00:02:59,193 --> 00:03:01,822
+40
+00:03:05,018 --> 00:03:07,611
 Chaque capacité a son interrupteur.
 
-44
-00:03:01,822 --> 00:03:06,102
+41
+00:03:07,611 --> 00:03:11,833
 Lecture de pages web, météo,
 cartes, itinéraires, Bourse.
 
-45
-00:03:06,102 --> 00:03:08,806
+42
+00:03:11,833 --> 00:03:14,499
 Activez ce que Cedar peut atteindre.
 
-46
-00:03:08,806 --> 00:03:10,984
+43
+00:03:14,499 --> 00:03:16,648
 Tout le reste demeure éteint.
 
-47
-00:03:14,481 --> 00:03:18,561
+44
+00:03:20,689 --> 00:03:25,430
 Et quand une conversation a rempli
 son rôle, faites-en un agent.
 
-48
-00:03:18,561 --> 00:03:21,812
+45
+00:03:25,430 --> 00:03:29,208
 Cedar rédige le prompt à
 partir de la conversation.
 
-49
-00:03:21,812 --> 00:03:24,617
+46
+00:03:29,208 --> 00:03:32,467
 Vous choisissez le
 déclencheur : un horaire,
 
-50
-00:03:24,617 --> 00:03:29,206
+47
+00:03:32,467 --> 00:03:37,800
 un changement qu’il surveille, un
 nouvel e-mail, l’arrivée d’un fichier.
 
-51
-00:03:29,206 --> 00:03:31,310
+48
+00:03:37,800 --> 00:03:40,245
 Celui-ci s’exécutera chaque mois.
 
+49
+00:03:54,201 --> 00:03:59,312
+Tout se retrouve sur Aujourd’hui,
+la page sur laquelle Cedar s’ouvre.
+
+50
+00:03:59,312 --> 00:04:04,868
+Plus tôt liste ce qu’il a fait, chaque
+fois avec son résultat en une ligne.
+
+51
+00:04:04,868 --> 00:04:07,608
+Ouvrez-en un : vous voyez la réponse,
+
 52
-00:03:37,061 --> 00:03:39,324
-Cedar est gratuit et open source.
+00:04:07,608 --> 00:04:12,868
+les fichiers qu’il a créés et ce qu’il
+a retenu, pas une transcription.
 
 53
-00:03:39,324 --> 00:03:42,067
-Il fonctionne sur Mac, Windows et Linux,
+00:04:12,868 --> 00:04:16,868
+Et chaque demande a son
+Quand : maintenant, plus tard,
 
 54
-00:03:42,067 --> 00:03:44,604
-avec des apps pour iPhone et Android.
+00:04:16,868 --> 00:04:21,905
+chaque jour de semaine à sept heures,
+ou quand quelque chose change.
 
 55
-00:03:44,604 --> 00:03:46,181
-Votre propre assistant.
+00:04:21,905 --> 00:04:25,757
+Tout sauf maintenant devient
+une demande permanente,
 
 56
-00:03:46,181 --> 00:03:48,307
+00:04:25,757 --> 00:04:28,201
+un agent qui s’exécute tout seul.
+
+57
+00:04:33,651 --> 00:04:36,095
+Cedar est gratuit et open source.
+
+58
+00:04:36,095 --> 00:04:39,058
+Il fonctionne sur Mac, Windows et Linux,
+
+59
+00:04:39,058 --> 00:04:41,799
+avec des apps pour iPhone et Android.
+
+60
+00:04:41,799 --> 00:04:43,503
+Votre propre assistant.
+
+61
+00:04:43,503 --> 00:04:45,799
 Il vit chez vous, à vos ordres.

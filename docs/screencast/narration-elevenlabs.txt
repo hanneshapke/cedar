@@ -1,8 +1,8 @@
 This is Cedar: an open source assistant that runs on your own computer, and does real work for you.
 
-The first time you open it, Cedar asks which language you'd like to work in. After that it needs just one thing: a model to think with.
+The first time you open it, Cedar needs one thing: a model to think with. It looks for one already running on this computer, and here it finds V L L M.
 
-Cedar isn't tied to one AI company. Under Settings, Models, you choose where the model comes from. The Cedar app for Mac and Windows can download one and run it for you with llama C P P. You can use a hosted provider with an API key. Or you can point Cedar at a model server you already run. Here, that's V L L M on this machine. Cedar lists the models the server offers. Pick one, and it fills in the reasoning levels the model takes, and whether it can read images. Then it checks the address once more, and saves it.
+Cedar isn't tied to one AI company. Choose Use something else, and you can paste a key from a hosted provider, or connect a model running on another computer. The Cedar app for Mac and Windows can also download a model and run it for you with llama C P P. Here, V L L M is just right. One click, and Cedar is ready, with three first tasks to try.
 
 Now for a task. I'll attach a year of household spending, and ask Cedar to work out where the money goes, chart it, and write a one-page summary with three ways to save.
 
@@ -19,5 +19,7 @@ Cedar also remembers what you ask it to. Under Settings, Memory, you see everyth
 Every ability has a switch. Reading web pages, weather, maps, directions, stocks. Turn on what Cedar may reach. Everything else stays off.
 
 And when a conversation did its job, turn it into an agent. Cedar writes the prompt from the conversation. You choose what starts it: a schedule, a change it watches for, new mail, a file arriving. This one will run every month.
+
+Everything comes together on Today, where Cedar opens. Earlier lists what it did, each with its outcome in a line. Open one, and you get the answer, the files it made and what it remembered, not a transcript. And every ask has a When: now, later, every weekday at seven, or when something changes. Anything but now becomes a standing ask, an agent that runs on its own.
 
 Cedar is free and open source. It runs on Mac, Windows and Linux, with apps for iPhone and Android. Your own assistant. Runs at home, answers to you.

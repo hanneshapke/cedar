@@ -1,7 +1,7 @@
 // Draws the still pictures loop.py lays over the short films: the reel's frame (the Cedar mark, a
 // line of text per part of the loop) and the closing cards. Called by loop.py:
 //
-//   node loop_cards.js <out-dir> '<json: {tagline, steps: [..4], free, url}>'
+//   node loop_cards.js <out-dir> '<json: {tagline, steps: [..5], free, url}>'
 //
 // Writes reel-0.png .. reel-3.png (1080x1920, transparent where the film shows), reel-start.png,
 // reel-end.png, and wide-start.png and wide-end.png (1920x1080). The fonts are the chat's own, read from chat/static/fonts.
