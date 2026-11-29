@@ -137,9 +137,9 @@ const CURSOR = () => {
     }
     mx = x; my = y;
   }
-  async function point(target, { dx = 0, dy = 0, at } = {}) {
+  async function point(target, { dx = 0, dy = 0, at, wait } = {}) {   // wait: ms to wait for an optional target
     const l = loc(target);
-    await l.waitFor({ state: 'visible' });
+    await l.waitFor({ state: 'visible', ...(wait ? { timeout: wait } : {}) });
     await l.scrollIntoViewIfNeeded().catch(() => {});
     await sleep(120);
     const b = await l.boundingBox();
@@ -378,7 +378,7 @@ const CURSOR = () => {
   await click('#home-recents-wrap a[href="/today/"]');   // and on to Today
   await page.locator('#earlier li.row a.what-title').first().waitFor({ timeout: 20000 });
   await sleep(1200);
-  await point('#ahead li.row', { dx: -120 }).catch(() => {});
+  await point('#ahead li.row', { dx: -120, wait: 2000 }).catch(() => {});   // optional: a short wait, so the scene never stalls
   await sleep(700);
   await point('#earlier li.row a.what-title');
   await until(0.14);
@@ -403,9 +403,9 @@ const CURSOR = () => {
   await point('#every-time'); await sleep(500);
   await until(0.8);
   await click('#ask-send');
-  await page.locator('#ahead li.row').nth(1).waitFor({ timeout: 15000 }).catch(() => {});
+  await page.locator('#ahead li.row').nth(1).waitFor({ timeout: 4000 }).catch(() => {});
   await sleep(600);
-  await point('#ahead li.row >> nth=-1', { dx: -100 }).catch(() => {});
+  await point('#ahead li.row >> nth=-1', { dx: -100, wait: 2000 }).catch(() => {});
   await sleep(1200); acted();
   await until(1);
 
