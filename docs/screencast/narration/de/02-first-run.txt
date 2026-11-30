@@ -1,1 +1,1 @@
-Beim ersten Start fragt Cedar, in welcher Sprache du arbeiten möchtest. Danach braucht es nur noch eines: ein Modell zum Denken.
+Wenn du Cedar zum ersten Mal öffnest, braucht es nur eines: ein Modell zum Denken. Es sucht nach einem, das schon auf diesem Computer läuft, und findet hier V L L M.

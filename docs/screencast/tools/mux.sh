@@ -65,8 +65,11 @@ else
     # a file of your own is faded in and out here; the piece from music.py brings its own ending
     fades="afade=t=in:d=2,afade=t=out:st=$(python3 -c "print(max(0, $len - 4))"):d=4"
     if [[ $MUSIC == on ]]; then
-        tmp=$(mktemp --suffix=.wav); MUSIC=$tmp; fades=anull
-        python3 "$HERE/music.py" "$MUSIC" "$len"
+        tmp=$(mktemp -d); MUSIC=$tmp/music.wav; fades=anull   # mktemp -d: macOS has no --suffix
+        # numpy from this python3, or else uv fetches it (music.py names it in its script block)
+        if python3 -c 'import numpy' 2>/dev/null; then python3 "$HERE/music.py" "$MUSIC" "$len"
+        elif command -v uv >/dev/null; then uv run --quiet --script "$HERE/music.py" "$MUSIC" "$len"
+        else echo "music.py needs numpy: pip install numpy, or install uv (or run with MUSIC=off)" >&2; exit 1; fi
     fi
     [[ -f $MUSIC ]] || { echo "no such music file: $MUSIC" >&2; exit 1; }
     # The voice goes to the mix and, as a side chain, to a compressor that turns the music down
@@ -77,6 +80,6 @@ else
 [bed][key]sidechaincompress=threshold=0.015:ratio=3:attack=250:release=1500[ducked];\
 [voice][ducked]amix=inputs=2:normalize=0,alimiter=limit=0.95[a]" \
         -map 0:v -map "[a]" "${subs_out[@]}" -c:v copy -c:a aac -b:a 192k -t "$len" -movflags +faststart "$OUT"
-    [[ -z $tmp ]] || rm -f "$tmp"
+    [[ -z $tmp ]] || rm -rf "$tmp"
 fi
 echo "wrote $OUT"

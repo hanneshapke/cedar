@@ -88,12 +88,13 @@ html{scroll-padding-top:96px}
     <div style="display:inline-flex;align-items:center;gap:8px;align-self:flex-start;background:#FFFFFF;border:1px solid #DDE0EE;border-radius:999px;padding:6px 14px 6px 8px;font-size:13px;font-weight:600;color:#3A4058"><span style="width:10px;height:10px;border-radius:50%;background:#FF7A1A;animation:pulse 2s infinite"></span><span data-i18n="index.hero.badge">Free · Open source · Runs on your Mac, PC or Linux box</span></div>
     <h1 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:clamp(42px,6vw,76px);line-height:.98;letter-spacing:-.035em;text-wrap:balance" data-i18n-html="index.hero.title">Your own assistant.<br>Runs at home,<br><span class="accent">answers to you.</span></h1>
     <p style="margin:0;font-size:19px;line-height:1.5;color:#3A4058;max-width:520px;text-wrap:pretty" data-i18n="index.hero.lead">Give Cedar a task: research, documents, trips, your finances. It plans the work, does it in a sealed box, and shows you where every answer came from. Nothing leaves your computer unless you say so.</p>
+    <a href="#today" style="display:inline-flex;align-items:center;gap:10px;align-self:flex-start;background:#FFFFFF;border:1px solid #C3CCFF;border-radius:999px;padding:5px 14px 5px 5px;font-size:13px;font-weight:600;color:#0D1020;transition:transform .2s,border-color .2s" style-hover="transform:translateY(-2px);border-color:#2438C8;color:#0D1020"><span style="background:#2438C8;color:#FFFFFF;border-radius:999px;padding:3px 10px;font-size:12px;letter-spacing:.04em" data-i18n="index.hero.new">New</span><span data-i18n="index.hero.newToday">Today: your whole day with Cedar, on one page →</span></a>
     <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
       <a href="{{ dl.href }}" style="display:inline-flex;align-items:center;gap:10px;background:#2438C8;color:#FFFFFF;padding:15px 24px;border-radius:999px;font-weight:600;font-size:16px;box-shadow:0 1px 2px rgba(13,16,32,.05),0 8px 24px rgba(36,56,200,.24);transition:transform .2s,box-shadow .2s,background .2s" style-hover="transform:translateY(-3px);background:#1B2B9E;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.28);color:#FFFFFF">{{ dl.label }}</a>
       <a href="install.html" style="display:inline-flex;align-items:center;gap:8px;padding:15px 22px;border-radius:999px;font-weight:600;font-size:16px;border:2px solid #0D1020;color:#0D1020;transition:transform .2s" style-hover="transform:translateY(-3px);border-color:#2438C8;color:#2438C8" data-i18n="index.hero.guide">Step-by-step install guide</a>
     </div>
     <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:center;font-size:15px">
-      <a href="#tour" data-tour-open style="font-weight:600;display:inline-flex;align-items:center;gap:8px"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M8 6.2v7.6l6-3.8z" fill="#FFFFFF"/></svg><span data-i18n="index.hero.tour">Watch the 4-minute tour</span></a>
+      <a href="#tour" data-tour-open style="font-weight:600;display:inline-flex;align-items:center;gap:8px"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M8 6.2v7.6l6-3.8z" fill="#FFFFFF"/></svg><span data-i18n="index.hero.tour">Watch the tour (under 5 min)</span></a>
       <sc-if value="{{ dl.invite }}" hint-placeholder-val="{{ true }}"><a href="#phone" style="font-weight:600" data-i18n="index.hero.phoneApps">iPhone &amp; Android apps →</a></sc-if>
       <a href="#apps" style="font-weight:600">{{ dl.other }}</a>
     </div>
@@ -104,7 +105,7 @@ html{scroll-padding-top:96px}
     <div style="position:absolute;inset:auto -20px -24px auto;width:140px;height:140px;border-radius:22px;background:#FF7A1A;transform:rotate(12deg);animation:floaty 7s ease-in-out infinite;opacity:.9"></div>
     <div style="position:absolute;top:-26px;left:-22px;width:84px;height:84px;border-radius:50%;background:#2438C8;animation:floaty2 6s ease-in-out infinite"></div>
     <!-- Cedar at work, 18 seconds from the tour film in the page's language (docs/screencast/loop/hero.*, made by docs/screencast/tools/loop.py), silent and repeating. tour.js starts it, and leaves it still for visitors who ask for less motion. A click leads to the whole film below. -->
-    <a href="#tour" data-tour-open data-i18n-attr="aria-label:index.hero.loopLabel" aria-label="Cedar at work: a plan, a chart and a finished PDF. Watch the 4-minute tour" style="position:relative;display:block;background:#FFFFFF;border-radius:22px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16);padding:10px">
+    <a href="#tour" data-tour-open data-i18n-attr="aria-label:index.hero.loopLabel" aria-label="Cedar at work: a plan, a chart, a finished PDF and Today. Watch the tour" style="position:relative;display:block;background:#FFFFFF;border-radius:22px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16);padding:10px">
       <video data-hero-loop muted loop playsinline preload="metadata" width="1000" height="800" poster="shots/hero-en.jpg" data-i18n-attr="poster:index.hero.loop.poster" style="display:block;width:100%;height:auto;aspect-ratio:5/4;border-radius:12px;background:#EEF0F9">
         <source src="shots/hero-en.mp4" type="video/mp4" data-i18n-attr="src:index.hero.loop.mp4">
         <source src="shots/hero-en.webm" type="video/webm" data-i18n-attr="src:index.hero.loop.webm">
@@ -116,12 +117,12 @@ html{scroll-padding-top:96px}
 <section id="tour" data-screen-label="The tour" style="max-width:1160px;margin:0 auto;padding:60px 28px 0;display:flex;flex-direction:column;gap:32px;position:relative">
   <div data-reveal style="display:flex;flex-direction:column;gap:14px;max-width:720px">
     <span style="font-size:13px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#B84A00" data-i18n="index.tour.eyebrow">See it work</span>
-    <h2 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:clamp(34px,4.6vw,56px);line-height:1;letter-spacing:-.03em" data-i18n-html="index.tour.title">The whole tour,<br>in four minutes.</h2>
-    <p style="margin:0;font-size:18px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.tour.lead">From the first start to a finished report: adding a model, a task with its plan, the work in a sealed box, and an agent made from the conversation.</p>
+    <h2 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:clamp(34px,4.6vw,56px);line-height:1;letter-spacing:-.03em" data-i18n-html="index.tour.title">The whole tour,<br>in under five minutes.</h2>
+    <p style="margin:0;font-size:18px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.tour.lead">From the first start to a finished report: Cedar finding a model, a task with its plan, the work in a sealed box, an agent made from the conversation, and Today, where every ask has a When.</p>
   </div>
   <!-- The film in the page's language. Only the picture below is on the page: tour.js puts the YouTube player in its place when it is clicked, so nothing is fetched from YouTube before. Without scripts the link opens the film on YouTube. -->
-  <div data-reveal data-tour-frame data-i18n-attr="data-video:index.tour.video" data-video="K0RgSeHgLXc" style="position:relative;aspect-ratio:16/9;border-radius:22px;overflow:hidden;background:#0B0D1A;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)">
-    <a class="tour-play" data-tour href="https://youtu.be/K0RgSeHgLXc" target="_blank" rel="noopener" data-i18n-attr="href:index.tour.url; aria-label:index.tour.play" aria-label="Play the tour" style="position:absolute;inset:0;display:block">
+  <div data-reveal data-tour-frame data-i18n-attr="data-video:index.tour.video" data-video="srpE51kwSV4" style="position:relative;aspect-ratio:16/9;border-radius:22px;overflow:hidden;background:#0B0D1A;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)">
+    <a class="tour-play" data-tour href="https://youtu.be/srpE51kwSV4" target="_blank" rel="noopener" data-i18n-attr="href:index.tour.url; aria-label:index.tour.play" aria-label="Play the tour" style="position:absolute;inset:0;display:block">
       <img src="shots/tour-en.jpg" data-i18n-attr="src:index.tour.poster; alt:index.tour.alt" alt="Cedar's chat with a spending chart and the finished PDF summary" width="1280" height="720" loading="lazy" style="display:block;width:100%;height:100%;object-fit:cover">
       <span class="tour-button" style="position:absolute;left:50%;top:50%;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;background:#2438C8;display:flex;align-items:center;justify-content:center;box-shadow:0 14px 40px rgba(11,13,26,.4);transition:transform .2s"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="#FFFFFF"/></svg></span>
     </a>
@@ -136,13 +137,54 @@ html{scroll-padding-top:96px}
     <p style="margin:0;font-size:18px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.does.lead">Cedar searches the web, reads your files, runs the numbers and writes the result: a report, a spreadsheet, a map, a chart. For bigger tasks you see the plan before the work starts, and the sources when it's done.</p>
   </div>
 
+  <!-- Today, the home screen since 0.13: the day as a river (Earlier, Now, Ahead) and an ask box with a When. The river on the right is drawn here, not a screenshot, so it follows the page's language. -->
+  <div id="today" data-reveal style="scroll-margin-top:96px;background:#FFFFFF;border:1px solid #DDE0EE;border-radius:28px;padding:clamp(24px,4vw,48px);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:clamp(28px,4vw,56px);align-items:center;box-shadow:0 1px 2px rgba(13,16,32,.05),0 8px 24px rgba(36,56,200,.08)">
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <span style="align-self:flex-start;background:#2438C8;color:#FFFFFF;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase" data-i18n="index.today.eyebrow">New · Today</span>
+      <h3 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:clamp(30px,3.6vw,42px);letter-spacing:-.025em;line-height:1.05;text-wrap:balance" data-i18n="index.today.title">Your whole day with Cedar, on one page.</h3>
+      <p style="margin:0;font-size:17px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.today.body">Today is where Cedar opens: what it did earlier, what it is doing now and what comes next, on one timeline. Whatever waits on you, a plan to agree to, a step to allow, a mail an agent held back, is answered right there. On the web, on your desk and on your phone.</p>
+      <ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;font-size:16px;font-weight:500;line-height:1.4">
+        <li style="display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;margin-top:7px;width:8px;height:8px;border-radius:50%;background:#2438C8"></span><span data-i18n="index.today.p1">Earlier, Now and Ahead on one timeline</span></li>
+        <li style="display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;margin-top:7px;width:8px;height:8px;border-radius:50%;background:#2438C8"></span><span data-i18n="index.today.p2">Every ask has a When: now, later, every weekday, or when something changes</span></li>
+        <li style="display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;margin-top:7px;width:8px;height:8px;border-radius:50%;background:#2438C8"></span><span data-i18n="index.today.p3">An outcome, not a transcript: the answer, its files and what Cedar remembered</span></li>
+      </ul>
+      <a href="https://github.com/hanneshapke/cedar/blob/main/CHANGELOG.md" style="font-weight:600;font-size:16px;display:inline-flex;gap:8px;align-items:center"><span data-i18n="index.today.changelog">See everything that's new</span> <span style="transition:transform .2s">→</span></a>
+    </div>
+    <div style="position:relative">
+      <div style="position:absolute;inset:8% -5% -6% 10%;border-radius:22px;background:#C3CCFF;transform:rotate(2deg);animation:floaty2 9s ease-in-out infinite"></div>
+      <div style="position:relative;background:#F5F6FB;border-radius:18px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16);padding:clamp(16px,2.6vw,24px);display:flex;flex-direction:column;gap:14px;font-size:14.5px;line-height:1.35">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <span style="font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:20px;letter-spacing:-.01em" data-i18n="index.today.mock.day">Today</span>
+          <span style="display:inline-flex;align-items:center;gap:7px;background:#FFF1E6;color:#B84A00;border-radius:999px;padding:4px 11px;font-size:13px;font-weight:600"><span aria-hidden="true" style="width:7px;height:7px;border-radius:50%;background:#FF7A1A;animation:pulse 2s infinite"></span><span data-i18n="index.today.mock.needs">1 thing needs you</span></span>
+        </div>
+        <span style="font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#5C6380" data-i18n="index.today.mock.earlier">Earlier</span>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;gap:12px;align-items:baseline;background:#FFFFFF;border-radius:12px;padding:10px 14px"><span style="flex:none;font-family:'JetBrains Mono',monospace;font-size:12.5px;color:#5C6380" data-i18n="index.today.mock.e1.time">7:00 AM</span><span><strong style="font-weight:600" data-i18n="index.today.mock.e1.title">Sailing weather</strong> <span style="color:#5C6380" data-i18n="index.today.mock.e1.outcome">Steady wind after 10, a good morning to go out</span></span></div>
+          <div style="display:flex;gap:12px;align-items:baseline;background:#FFFFFF;border-radius:12px;padding:10px 14px"><span style="flex:none;font-family:'JetBrains Mono',monospace;font-size:12.5px;color:#5C6380" data-i18n="index.today.mock.e2.time">9:41 AM</span><span><strong style="font-weight:600" data-i18n="index.today.mock.e2.title">Household spending</strong> <span style="color:#5C6380" data-i18n="index.today.mock.e2.outcome">A chart and a one-page PDF with three ways to save</span></span></div>
+        </div>
+        <span style="font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#B84A00" data-i18n="index.today.mock.now">Now</span>
+        <div style="background:#FFFFFF;border:2px solid #FF7A1A;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px">
+          <span style="font-size:12.5px;color:#5C6380" data-i18n="index.today.mock.heldFrom">From Weekly report, held for your OK</span>
+          <strong style="font-weight:600;font-size:15px" data-i18n="index.today.mock.held">Email the weekly summary to the team</strong>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><span style="background:#2438C8;color:#FFFFFF;border-radius:999px;padding:6px 14px;font-weight:600;font-size:13px" data-i18n="index.today.mock.send">Send</span><span style="border:1.5px solid #DDE0EE;border-radius:999px;padding:5px 13px;font-weight:600;font-size:13px" data-i18n="index.today.mock.edit">Edit</span><span style="border:1.5px solid #DDE0EE;border-radius:999px;padding:5px 13px;font-weight:600;font-size:13px;color:#5C6380" data-i18n="index.today.mock.discard">Discard</span></div>
+        </div>
+        <div style="background:#FFFFFF;border:1px solid #C3CCFF;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:10px">
+          <span style="color:#5C6380" data-i18n="index.today.mock.ask">Ask Cedar for something…</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:12.5px;font-weight:600"><span style="background:#2438C8;color:#FFFFFF;border-radius:999px;padding:4px 11px" data-i18n="index.today.mock.whenNow">Now</span><span style="background:#EEF0F9;border-radius:999px;padding:4px 11px" data-i18n="index.today.mock.whenLater">Later</span><span style="background:#EEF0F9;border-radius:999px;padding:4px 11px" data-i18n="index.today.mock.whenEvery">Every…</span><span style="background:#EEF0F9;border-radius:999px;padding:4px 11px" data-i18n="index.today.mock.whenWatch">When something changes</span></div>
+        </div>
+        <span style="font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#5C6380" data-i18n="index.today.mock.ahead">Ahead</span>
+        <div style="display:flex;gap:12px;align-items:baseline;background:#FFFFFF;border-radius:12px;padding:10px 14px"><span style="flex:none;font-family:'JetBrains Mono',monospace;font-size:12.5px;color:#5C6380" data-i18n="index.today.mock.a1.time">5:00 PM</span><span><strong style="font-weight:600" data-i18n="index.today.mock.a1.title">My glucose patterns</strong> <span style="color:#5C6380" data-i18n="index.today.mock.a1.when">every day</span></span></div>
+      </div>
+    </div>
+  </div>
+
   <div data-reveal style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:40px;align-items:center">
     <div style="display:flex;flex-direction:column;gap:14px">
       <span style="width:46px;height:46px;border-radius:12px;background:#0D1020;display:inline-flex;align-items:center;justify-content:center;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:18px;color:#FFFFFF">01</span>
       <h3 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:30px;letter-spacing:-.02em;line-height:1.1" data-i18n="index.does.schedule.title">Works on its own, even while you sleep</h3>
-      <p style="margin:0;font-size:17px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.does.schedule.body">Turn any conversation into an agent that runs every morning at 7, or when something happens: a price drops, an email arrives, a meeting is about to start. It tells your desktop or phone when it's done.</p>
+      <p style="margin:0;font-size:17px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.does.schedule.body">Give an ask a When and it becomes an agent that works on its own: later today, every weekday at 7, or when something happens, like a price drop, a new email or a meeting about to start. It tells your desktop or phone when it's done. If it needs something only you know, it asks, and the question waits for you on Today.</p>
     </div>
-    <div style="position:relative"><div style="position:absolute;inset:10% -6% -6% 12%;border-radius:22px;background:#2438C8;transform:rotate(2deg);animation:floaty 10s ease-in-out infinite"></div><img src="shots/schedule.png" alt="Cedar for Mac scheduling a daily sailing weather report for 10:00 AM" data-i18n-attr="alt:index.does.schedule.alt" style="position:relative;width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)"></div>
+    <div style="position:relative"><div style="position:absolute;inset:10% -6% -6% 12%;border-radius:22px;background:#2438C8;transform:rotate(2deg);animation:floaty 10s ease-in-out infinite"></div><img src="shots/schedule.webp" alt="Cedar's Today page: an ask about the sailing weather, set to run every weekday at 7:00 AM" width="2088" height="1528" loading="lazy" data-i18n-attr="alt:index.does.schedule.alt" style="position:relative;width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)"></div>
   </div>
 
   <div data-reveal style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:40px;align-items:center">
@@ -191,14 +233,14 @@ html{scroll-padding-top:96px}
     <div style="display:flex;flex-direction:column;gap:14px">
       <span style="width:46px;height:46px;border-radius:12px;background:#0D1020;display:inline-flex;align-items:center;justify-content:center;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:18px;color:#FFFFFF">05</span>
       <h3 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:30px;letter-spacing:-.02em;line-height:1.1" data-i18n="index.does.tools.title">Every ability has a switch</h3>
-      <p style="margin:0;font-size:17px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.does.tools.body">Weather, maps, recipes, directions and transit, stocks, shopping, your email and calendar. Turn on what you want Cedar to reach. Everything else stays off.</p>
+      <p style="margin:0;font-size:17px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.does.tools.body">Weather, maps, recipes, directions and transit, stocks, shopping, your email, calendar and to-do lists. Cedar can add events to your calendar and tasks to your lists. Turn on what you want Cedar to reach. Everything else stays off.</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
         <sc-for list="{{ abilities }}" as="a" hint-placeholder-count="8">
           <span style="padding:7px 13px;border-radius:999px;background:#FFFFFF;border:1px solid #DDE0EE;font-size:14px;font-weight:500">{{ a }}</span>
         </sc-for>
       </div>
     </div>
-    <div style="position:relative"><div style="position:absolute;inset:-8% 10% 14% -8%;border-radius:22px;background:#C3CCFF;transform:rotate(-3deg);animation:floaty2 8s ease-in-out infinite"></div><img src="shots/tools.png" alt="Cedar settings with a toggle for each tool" data-i18n-attr="alt:index.does.tools.alt" style="position:relative;width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)"></div>
+    <div style="position:relative"><div style="position:absolute;inset:-8% 10% 14% -8%;border-radius:22px;background:#C3CCFF;transform:rotate(-3deg);animation:floaty2 8s ease-in-out infinite"></div><img src="shots/tools.webp" alt="Cedar settings with a switch for each tool" width="2088" height="1528" loading="lazy" data-i18n-attr="alt:index.does.tools.alt" style="position:relative;width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)"></div>
   </div>
 </section>
 
@@ -223,7 +265,7 @@ html{scroll-padding-top:96px}
       <div style="background:#14172A;border:1px solid #262A45;border-radius:16px;padding:26px;display:flex;flex-direction:column;gap:12px;transition:transform .25s,background .25s" style-hover="transform:translateY(-6px);background:#1B1F36">
         <span style="width:44px;height:44px;border-radius:50% 50% 12px 12px;background:#1C2250;border:2px solid #93A0FF"></span>
         <h3 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:22px;letter-spacing:-.01em" data-i18n="index.private.ask.title">Asks before anything risky</h3>
-        <p style="margin:0;font-size:15.5px;line-height:1.5;color:#C9CEE6" data-i18n="index.private.ask.body">Sending an email, downloading a file, deleting something: Cedar stops and asks. You approve once, or always, or never.</p>
+        <p style="margin:0;font-size:15.5px;line-height:1.5;color:#C9CEE6" data-i18n="index.private.ask.body">Sending an email, downloading a file, deleting something: Cedar stops and asks. You approve once, or always, or never. What an agent would send while you're away is held for your OK on Today.</p>
       </div>
     </div>
   </div>
@@ -233,12 +275,58 @@ html{scroll-padding-top:96px}
   <div data-reveal style="display:flex;flex-direction:column;gap:16px">
     <span style="font-size:13px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#B84A00" data-i18n="index.yours.eyebrow">Yours to shape</span>
     <h2 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:clamp(34px,4.6vw,56px);line-height:1;letter-spacing:-.03em" data-i18n-html="index.yours.title">Pick the brain.<br>Add the hands.</h2>
+    <div style="display:flex;flex-direction:column;gap:12px;padding-top:6px">
+    <span style="font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:#5C6380" data-i18n="index.yours.brain">The brain: the model it thinks with</span>
     <p class="rich" style="margin:0;font-size:18px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n-html="index.yours.models">Cedar isn't tied to one AI company. Run a model on your Mac or PC with <strong>Ollama</strong> or <strong>LM Studio</strong>, serve one from a Linux GPU box with <strong>vLLM</strong>, or point it at a server you trust. Switch between them per conversation.</p>
-    <p class="rich" style="margin:0;font-size:18px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.yours.cedarRuns">No model server yet? On your Mac or PC with a capable GPU, Cedar downloads a model and runs it for you with llama.cpp.</p>
+    <p class="rich" style="margin:0;font-size:18px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n-html="index.yours.cedarRuns">No model server yet? On your Mac or PC with a capable GPU, Cedar downloads a model and runs it for you with <strong>llama.cpp</strong>. <a href="#model">How that works ↓</a></p>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px;padding-top:18px;border-top:1px solid #DDE0EE">
+    <span style="font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:#5C6380" data-i18n="index.yours.hands">The hands: tools from the community</span>
     <p style="margin:0;font-size:18px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.yours.tools">Need something specific? Add a tool from the community with one click, after seeing exactly what it asks for. The first one reads an insulin pump and compares your day with your week.</p>
     <a href="https://github.com/hanneshapke/cedar/tree/main/registry/tools" style="font-weight:600;font-size:16px;display:inline-flex;gap:8px;align-items:center"><span data-i18n="index.yours.browse">Browse community tools</span> <span style="transition:transform .2s">→</span></a>
+    </div>
   </div>
-  <div data-reveal style="position:relative"><div style="position:absolute;inset:12% -8% -10% 8%;border-radius:22px;background:#2438C8;transform:rotate(-2deg);animation:floaty2 9s ease-in-out infinite"></div><img src="shots/server.png" alt="Cedar settings listing three models you can switch between" data-i18n-attr="alt:index.yours.alt" style="position:relative;width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)"></div>
+  <div data-reveal style="position:relative"><div style="position:absolute;inset:12% -8% -10% 8%;border-radius:22px;background:#2438C8;transform:rotate(-2deg);animation:floaty2 9s ease-in-out infinite"></div><img src="shots/server.webp" alt="Cedar settings listing the model it thinks with, the default for new conversations" width="2088" height="1528" loading="lazy" data-i18n-attr="alt:index.yours.alt" style="position:relative;width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)"></div>
+</section>
+
+<!-- Getting a model without setting one up: the desktop app's llama.cpp install (llama/src/catalog.rs has the models and the memory each needs) and the hosted providers of chat/static/model-servers.json, the "token factories". -->
+<section id="model" data-screen-label="Your model" style="max-width:1160px;margin:0 auto;padding:90px 28px 40px;display:flex;flex-direction:column;gap:40px;position:relative">
+  <div data-reveal style="display:flex;flex-direction:column;gap:14px;max-width:760px">
+    <span style="font-size:13px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#B84A00" data-i18n="index.model.eyebrow">Your model</span>
+    <h2 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:clamp(34px,4.6vw,56px);line-height:1;letter-spacing:-.03em" data-i18n-html="index.model.title">Fully automatic at home.<br>Or from a token factory.</h2>
+    <p style="margin:0;font-size:18px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.model.lead">Cedar needs a model to think with, and you don't have to know how to run one. On a computer with a capable graphics card, Cedar installs and runs everything itself. Without one, it rents the thinking from a token factory, and the work still happens at home.</p>
+  </div>
+  <div data-reveal style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px;align-items:stretch">
+    <div style="background:#FFFFFF;border-radius:22px;padding:clamp(24px,3.4vw,36px);display:flex;flex-direction:column;gap:18px;box-shadow:0 1px 2px rgba(13,16,32,.05),0 8px 24px rgba(36,56,200,.08);min-width:0">
+      <span style="align-self:flex-start;background:#EEF0F9;color:#2438C8;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase" data-i18n="index.model.llama.eyebrow">On your computer · llama.cpp</span>
+      <h3 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:28px;letter-spacing:-.02em;line-height:1.1" data-i18n="index.model.llama.title">One click, and it runs a model for you</h3>
+      <p style="margin:0;font-size:16.5px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.model.llama.body">The Mac and Windows apps look at your graphics card and offer a model that fits. Say yes, and Cedar does the rest. Nothing to install first, no terminal, and nothing leaves your computer.</p>
+      <ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px;font-size:15.5px;font-weight:500;line-height:1.4">
+        <li style="display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;width:26px;height:26px;border-radius:50%;background:#2438C8;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700">1</span><span style="padding-top:2px" data-i18n="index.model.llama.s1">Checks what your graphics card or Mac can run</span></li>
+        <li style="display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;width:26px;height:26px;border-radius:50%;background:#2438C8;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700">2</span><span style="padding-top:2px" data-i18n="index.model.llama.s2">Downloads a pinned llama.cpp and the model that fits, and checks every file</span></li>
+        <li style="display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;width:26px;height:26px;border-radius:50%;background:#2438C8;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700">3</span><span style="padding-top:2px" data-i18n="index.model.llama.s3">Runs it beside Cedar and starts it again with Cedar</span></li>
+        <li style="display:flex;gap:12px;align-items:flex-start"><span aria-hidden="true" style="flex:none;width:26px;height:26px;border-radius:50%;background:#2438C8;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700">4</span><span style="padding-top:2px" data-i18n="index.model.llama.s4">Stop it to free the memory, start it again, or remove it all</span></li>
+      </ol>
+      <div style="display:flex;flex-direction:column;background:#F5F6FB;border-radius:14px;padding:6px 16px">
+        <div style="display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid #DDE0EE;font-size:15px"><span style="color:#3A4058" data-i18n="index.model.llama.m12">12 or 16 GB graphics card</span><strong style="font-weight:600;text-align:right">Gemma 4 12B</strong></div>
+        <div style="display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid #DDE0EE;font-size:15px"><span style="color:#3A4058" data-i18n="index.model.llama.m20">20 GB, or a 32 GB Mac</span><strong style="font-weight:600;text-align:right">Gemma 4 26B-A4B</strong></div>
+        <div style="display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid #DDE0EE;font-size:15px"><span style="color:#3A4058" data-i18n="index.model.llama.m24">24 GB and more</span><strong style="font-weight:600;text-align:right">Qwen3.6 35B-A3B</strong></div>
+        <div style="display:flex;justify-content:space-between;gap:16px;padding:10px 0;font-size:15px"><span style="color:#3A4058" data-i18n="index.model.llama.m80">80 GB, or a 128 GB Mac</span><strong style="font-weight:600;text-align:right">Qwen3.5 122B-A10B</strong></div>
+      </div>
+      <p style="margin:0;font-size:14px;line-height:1.5;color:#5C6380" class="rich" data-i18n-html="index.model.llama.note">All four read images too. The download can be paused and picks up where it stopped. On Linux, <code>cedar-llama</code> does the same from the terminal: <code>detect</code>, <code>install</code>, <code>serve</code>.</p>
+    </div>
+    <div style="background:#0D1020;color:#FFFFFF;border-radius:22px;padding:clamp(24px,3.4vw,36px);display:flex;flex-direction:column;gap:18px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16);min-width:0">
+      <span style="align-self:flex-start;background:#FF7A1A;color:#0D1020;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase" data-i18n="index.model.factory.eyebrow">No graphics card? · Token factories</span>
+      <h3 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:28px;letter-spacing:-.02em;line-height:1.1" data-i18n="index.model.factory.title">Rent the thinking, keep the work at home</h3>
+      <p style="margin:0;font-size:16.5px;line-height:1.5;color:#C9CEE6;text-wrap:pretty" data-i18n="index.model.factory.body">Token factories run large open models in their data centers and charge for the tokens you use, nothing more. Pick one in Cedar's setup window and paste its API key: Cedar lists its models and suggests one. Any laptop will do.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px"><span style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:13.5px;font-weight:500;color:#FFFFFF">Baseten</span><span style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:13.5px;font-weight:500;color:#FFFFFF">Nebius Token Factory</span><span style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:13.5px;font-weight:500;color:#FFFFFF">Doubleword</span><span style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:13.5px;font-weight:500;color:#FFFFFF">Cerebras</span><span style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:13.5px;font-weight:500;color:#FFFFFF">DeepInfra</span><span style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:13.5px;font-weight:500;color:#FFFFFF">DeepSeek</span><span style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:13.5px;font-weight:500;color:#FFFFFF">Fireworks AI</span><span style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:13.5px;font-weight:500;color:#FFFFFF">Groq</span><span style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:13.5px;font-weight:500;color:#FFFFFF">Hugging Face</span><span style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:13.5px;font-weight:500;color:#FFFFFF">Hyperbolic</span><span style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:13.5px;font-weight:500;color:#FFFFFF">Mistral</span><span style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:13.5px;font-weight:500;color:#FFFFFF">OpenRouter</span><span style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:13.5px;font-weight:500;color:#FFFFFF">SambaNova</span><span style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:13.5px;font-weight:500;color:#FFFFFF">Scaleway</span><span style="padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);font-size:13.5px;font-weight:500;color:#FFFFFF">Together AI</span></div>
+      <div style="display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.45;color:#C9CEE6">
+        <p style="margin:0" data-i18n="index.model.factory.private">The sealed box, your files and Cedar's memory stay on your computer. The provider sees what each conversation sends to the model.</p>
+        <p style="margin:0" data-i18n="index.model.factory.models">Big open models no laptop runs, such as DeepSeek V4.1 Flash, GLM 5.3 and Kimi K2.6, are a key away.</p>
+      </div>
+      <a href="install.html#model-title" style="font-weight:600;font-size:16px;display:inline-flex;gap:8px;align-items:center;color:#C3CCFF;margin-top:auto"><span data-i18n="index.model.guide">Which model for my computer?</span> <span>→</span></a>
+    </div>
+  </div>
 </section>
 
 <section id="apps" data-screen-label="Mac, Windows, Linux and phones" style="max-width:1160px;margin:0 auto;padding:90px 28px 40px;display:flex;flex-direction:column;gap:48px;position:relative">
@@ -255,14 +343,14 @@ html{scroll-padding-top:96px}
           <div style="display:flex;flex-direction:column;gap:6px"><h3 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:26px;letter-spacing:-.02em" data-i18n="index.apps.mac.title">Cedar for Mac</h3><span style="font-size:15px;color:#3A4058" data-i18n="index.apps.mac.sub">Lives in your menu bar. For Apple silicon.</span></div>
           <a href="{{ macHref }}" style="background:#2438C8;color:#FFFFFF;padding:12px 20px;border-radius:999px;font-weight:600;font-size:15px;transition:transform .2s,background .2s;white-space:nowrap" style-hover="transform:translateY(-2px);background:#1B2B9E;color:#FFFFFF" data-i18n="index.apps.download">Download</a>
         </div>
-        <img src="shots/welcome.png" alt="Cedar for Mac, ready for a new task, with recent conversations and a scheduled agent" data-i18n-attr="alt:index.apps.mac.alt" style="width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)">
+        <img src="shots/today-mac.webp" alt="Cedar for Mac on Today: what it did earlier, the box to ask with its When, and the standing asks" width="2088" height="1528" loading="lazy" data-i18n-attr="alt:index.apps.mac.alt" style="width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)">
       </div>
       <div id="windows" style="background:#FFFFFF;border-radius:22px;padding:32px;display:flex;flex-direction:column;gap:18px;box-shadow:0 1px 2px rgba(13,16,32,.05),0 8px 24px rgba(36,56,200,.08);min-width:0">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
           <div style="display:flex;flex-direction:column;gap:6px"><h3 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:26px;letter-spacing:-.02em" data-i18n="index.apps.win.title">Cedar for Windows</h3><span style="font-size:15px;color:#3A4058" data-i18n="index.apps.win.sub">Lives in your tray. Installer for x64 PCs.</span></div>
           <a href="{{ winHref }}" style="background:#2438C8;color:#FFFFFF;padding:12px 20px;border-radius:999px;font-weight:600;font-size:15px;transition:transform .2s,background .2s;white-space:nowrap" style-hover="transform:translateY(-2px);background:#1B2B9E;color:#FFFFFF" data-i18n="index.apps.download">Download</a>
         </div>
-        <img src="shots/windows.png" alt="Cedar for Windows, ready for a new task, with a recent conversation" data-i18n-attr="alt:index.apps.win.alt" style="width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)">
+        <img src="shots/today-windows.webp" alt="Cedar for Windows on Today: what it did earlier, the box to ask with its When, and the standing asks" width="2088" height="1522" loading="lazy" data-i18n-attr="alt:index.apps.win.alt" style="width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)">
         <span style="font-size:13px;line-height:1.45;color:#5C6380" data-i18n-html="index.apps.win.note">Not code-signed yet, so Windows warns the first time: choose <em>More info</em>, then <em>Run anyway</em>.</span>
       </div>
     </div>
@@ -334,9 +422,9 @@ sudo install $F/cedar* /usr/local/bin/
         </div>
         <span style="font-size:15.5px;font-weight:600" data-i18n="index.apps.phone.scan">Then scan the code with your phone. Done.</span>
       </div>
-      <div style="display:flex;align-items:flex-end;justify-content:center;gap:0;min-width:0;position:relative">
-        <img src="shots/pairing.png" alt="Cedar for Mac showing the QR code that pairs the iPhone app" data-i18n-attr="alt:index.apps.phone.pairAlt" style="width:88%;height:auto;display:block;border-radius:12px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16);align-self:center;margin-bottom:24px">
-        <img src="shots/ios.png" alt="Cedar for iPhone showing flower shops on an Apple Maps card" data-i18n-attr="alt:index.apps.phone.iosAlt" style="position:absolute;right:0;bottom:-40px;width:42%;max-width:220px;height:auto;display:block;border-radius:32px;box-shadow:0 2px 4px rgba(13,16,32,.08),0 18px 48px rgba(13,16,32,.28);animation:floaty 8s ease-in-out infinite">
+      <div style="display:flex;align-items:flex-start;justify-content:center;gap:4%;min-width:0;position:relative;padding:8px 0 24px">
+        <img src="shots/iphone-today.webp" alt="Cedar for iPhone on Today: Ask for Something under Now, and the earlier asks with their outcomes" data-i18n-attr="alt:index.apps.phone.iosAlt" width="600" height="1300" loading="lazy" style="width:45%;max-width:240px;height:auto;display:block;filter:drop-shadow(0 18px 30px rgba(13,16,32,.26));animation:floaty2 9s ease-in-out infinite">
+        <img src="shots/iphone-chat.webp" alt="Cedar for iPhone in a chat: a Métro route from Gare de l'Est to Gare de Lyon, step by step" data-i18n-attr="alt:index.apps.phone.chatAlt" width="600" height="1300" loading="lazy" style="width:45%;max-width:240px;height:auto;display:block;margin-top:64px;filter:drop-shadow(0 18px 30px rgba(13,16,32,.22));animation:floaty 8s ease-in-out infinite">
       </div>
     </div>
     <div id="iphone-private" style="background:#FFFFFF;border:1px solid #DDE0EE;border-radius:22px;padding:28px 32px;display:flex;flex-direction:column;gap:16px;scroll-margin-top:90px">
@@ -585,7 +673,7 @@ class Component extends DCLogic {
       ver: this.state.ver || window.CEDAR_VERSION,
       ...this.linux(this.state.linuxArch, this.state.ver || window.CEDAR_VERSION),
       ...this.comparison(cmp),
-      abilities: ['web', 'weather', 'maps', 'recipes', 'directions', 'stocks', 'shopping', 'gmail', 'calendar', 'files', 'charts'].map((a) => tr('index.ability.' + a)),
+      abilities: ['web', 'weather', 'maps', 'recipes', 'directions', 'stocks', 'shopping', 'gmail', 'calendar', 'tasks', 'files', 'charts'].map((a) => tr('index.ability.' + a)),
     };
   }
 }

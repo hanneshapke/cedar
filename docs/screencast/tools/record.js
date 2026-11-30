@@ -137,9 +137,9 @@ const CURSOR = () => {
     }
     mx = x; my = y;
   }
-  async function point(target, { dx = 0, dy = 0, at } = {}) {
+  async function point(target, { dx = 0, dy = 0, at, wait } = {}) {   // wait: ms to wait for an optional target
     const l = loc(target);
-    await l.waitFor({ state: 'visible' });
+    await l.waitFor({ state: 'visible', ...(wait ? { timeout: wait } : {}) });
     await l.scrollIntoViewIfNeeded().catch(() => {});
     await sleep(120);
     const b = await l.boundingBox();
@@ -185,68 +185,42 @@ const CURSOR = () => {
   await sleep(400);
   await scene('title'); acted();
 
-  // 2. First start: the language, then the empty welcome page
+  // 2. First start: no model yet, so Cedar looks for a model server on its computer and finds vLLM
   await scene('first-run');
   hold = true; await sleep(150);
   await page.goto(URL + '/');
   hold = false;
-  await page.locator('.lang-dialog-go').waitFor();
-  await page.evaluate(() => { for (const e of [document.querySelector('.lang-dialog'), ...document.querySelectorAll('.lang-dialog *')]) e.scrollTop = 0; });
+  await page.locator('.cedar-setup-title').waitFor();
   await page.mouse.move(mx, my);
-  await sleep(1800);
-  const option = tag => `.lang-dialog button.ui-option[data-locale="${tag}"]`;
-  await point(option(C.hover_locale)); await sleep(500);
-  if (C.locale === 'en-US') { await point(option(C.locale)); await sleep(400); } else await click(option(C.locale));
-  await wheel(option('fr-FR'), 400, 700);
-  await click('.lang-dialog-go');
-  await page.locator('.lang-dialog').waitFor({ state: 'detached' }).catch(() => {});
-  await page.locator('#input').waitFor();
-  await sleep(700);
-  await page.mouse.move(mx, my);
-  await point('#input'); acted();
-
-  // 3. Settings → Models → Add a model
-  await scene('models');
-  const nav = i => page.locator('.settings-nav-item').nth(i);   // Interface, Language, Tools, Models, Memory, ...
-  await sleep(1500);
-  await click('#more-btn');
-  await click('#settings-btn');
-  await sleep(700);
-  await click(nav(3));
-  await until(0.14);
-  await click('dialog[open] button.primary:not(#settings-save):visible');
-  await sleep(600);
-  const choice = i => page.locator('button.cedar-set-choice').nth(i);   // llama.cpp, hosted, a server you run
-  await point(choice(0), { at: [0.3, 0.5] });
-  await until(0.36);
-  await point(choice(1), { at: [0.3, 0.5] });
-  await until(0.46);
-  await click(choice(2), { at: [0.3, 0.5] });
-  await until(0.56);
-  await click('.cedar-set-presets button:text-is("vLLM")');
+  await page.locator('.cedar-setup-btn.primary').waitFor({ timeout: 20000 });   // Found vLLM: Use this model
   await sleep(900);
-  await click('.cedar-set-server-models button');
-  await sleep(1200);
-  const pick = page.locator('.cedar-set-server-models select');
-  await point(pick); await sleep(300);
-  await pick.selectOption({ index: 1 });
+  await point('.cedar-setup-model', { dx: -60 }); acted();
+  await until(0.9);
+
+  // 3. Where the model comes from: the other ways, then the one found here
+  await scene('models');
+  await sleep(600);
+  await click('.cedar-setup-actions .cedar-setup-link');   // Use something else
+  await page.locator('.cedar-setup-card').first().waitFor();
   await sleep(700);
-  await click(page.locator('.cedar-set-endpoint input[type=text]').nth(1));   // address, label, id
-  await type('DeepSeek V4 Flash', 45);
+  const ways = page.locator('.cedar-setup-card');
+  for (let i = 0; i < await ways.count(); i++) { await point(ways.nth(i), { at: [0.3, 0.4] }); await until(0.18 + 0.16 * (i + 1)); }
+  await click('.cedar-setup-actions .cedar-setup-link');   // Back to vLLM
+  await page.locator('.cedar-setup-btn.primary').waitFor();
+  await sleep(600);
+  await until(0.62);
+  await click('.cedar-setup-btn.primary');                 // Use this model
+  await page.locator('.cedar-setup-card').first().waitFor({ timeout: 20000 });   // Cedar is ready: three first tasks
+  await sleep(800);
+  const firsts = page.locator('.cedar-setup-card');
+  for (let i = 0; i < 3; i++) { await point(firsts.nth(i), { at: [0.3, 0.4] }); await sleep(700); }
+  acted();
+  await until(0.95);
+  await click('.cedar-setup-actions .cedar-setup-link');   // Skip, I'll write my own
+  await page.locator('#input').waitFor();
   await sleep(400);
-  await page.locator('.cedar-set-reasoning').scrollIntoViewIfNeeded();
-  await point('.cedar-set-reasoning span');
-  await until(0.84);
-  await click('.cedar-set-endpoint label.cedar-set-check input[type=checkbox]');
-  await sleep(500);
-  await click('.cedar-set-endpoint button.primary');
-  await page.locator('.cedar-set-endpoint').waitFor({ state: 'detached' });
-  await sleep(500);
-  await page.evaluate(() => { for (const e of document.querySelectorAll('dialog[open] *')) if (e.scrollTop > 0) e.scrollTo({ top: 0, behavior: 'smooth' }); });
-  await point(page.locator('dialog[open]').getByText('DeepSeek V4 Flash', { exact: true }).locator('visible=true').first(), { dx: 120 });
-  await sleep(1600); acted();
-  await until(1);
-  await click('#settings-close');
+
+  const nav = id => page.locator(`.settings-nav-item[data-page="${id}"]`);   // tools, memory, server (the models), ...
 
   // 4. The task: a file and a request
   await scene('task');
@@ -335,16 +309,16 @@ const CURSOR = () => {
   await click('#more-btn');
   await click('#settings-btn');
   await sleep(500);
-  await click(nav(4));
+  await click(nav('memory'));
   await sleep(1200);
-  const kept = page.locator('dialog[open] .cedar-set-integration-side:visible').first().locator('button');   // Pin, Archive, Remove
+  const kept = page.locator('dialog[open] .cedar-set-integration-side:visible:has(button:nth-child(3))').first().locator('button');   // Pin, Archive, Remove
   for (let i = 0; i < 3; i++) { await point(kept.nth(i)); await sleep(650); }
   acted();
   await until(1);
 
   // 10. Tools: a switch each
   await scene('tools');
-  await click(nav(2));
+  await click(nav('tools'));
   await sleep(900);
   const rows = page.locator('dialog[open] .cedar-set-row:visible');   // web search, web pages, weather, maps, recipes, transit, flights, stocks, ...
   for (const i of [1, 2, 3, 5]) { await point(rows.nth(i).locator('.cedar-set-row-name')); await sleep(450); }
@@ -368,12 +342,26 @@ const CURSOR = () => {
   await point('.cedar-ag-form textarea', { at: [0.5, 0.3] });
   await until(0.42);
   const starts = v => `.cedar-ag-pick:has(input[value="${v}"]) b`;
-  for (const v of ['condition', 'email', 'drive', 'schedule']) { await point(starts(v)); await sleep(700); }
+  await point(starts('condition')); await sleep(700);
+  await click('.cedar-ag-more > summary');                 // More ways to start it
+  await sleep(500);
+  for (const v of ['email', 'drive']) { await point(starts(v)); await sleep(700); }
+  await click('.cedar-ag-more > summary');
+  await sleep(300);
+  await point(starts('schedule')); await sleep(500);
   const often = page.locator('.cedar-ag-set select').first();
   await often.scrollIntoViewIfNeeded();
   await point(often); await sleep(300);
   await often.selectOption('monthly');
-  await sleep(1200);
+  await sleep(600);
+  const set = page.locator('.cedar-ag-set').first();
+  await click(set.locator('input[type=number]').first());
+  await page.keyboard.press('Control+A'); await type('1', 60);
+  await click(set.locator('input[type=time]').first(), { at: [0.12, 0.5] });
+  await type('0800', 70);
+  await sleep(600);
+  const holdBox = page.locator('.cedar-ag-form label:has(input[type=checkbox]:checked)').locator('visible=true').first();
+  if (await holdBox.count()) { await holdBox.scrollIntoViewIfNeeded(); await point(holdBox, { at: [0.25, 0.5] }); await sleep(900); }
   const create = page.locator('.cedar-ag-form button.primary').last();
   await create.scrollIntoViewIfNeeded();
   await until(0.85);
@@ -381,7 +369,47 @@ const CURSOR = () => {
   await sleep(2500); acted();
   await until(1);
 
-  // 12. Closing card
+  // 12. Today: the day as a river, an outcome, and an ask with a When
+  await scene('today');
+  await click('.cedar-ag-back:visible');        // back to the conversation,
+  await sleep(500);
+  await click('#new-chat');                      // to the start page,
+  await sleep(700);
+  await click('#home-recents-wrap a[href="/today/"]');   // and on to Today
+  await page.locator('#earlier li.row a.what-title').first().waitFor({ timeout: 20000 });
+  await sleep(1200);
+  await point('#ahead li.row', { dx: -120, wait: 2000 }).catch(() => {});   // optional: a short wait, so the scene never stalls
+  await sleep(700);
+  await point('#earlier li.row a.what-title');
+  await until(0.14);
+  await click('#earlier li.row a.what-title');
+  await page.locator('#outcome .outcome-head').waitFor();
+  await sleep(1600);
+  await wheel('#outcome', 520, 1800);
+  await sleep(900);
+  await until(0.46);
+  await click('#outcome a.back');
+  await page.locator('#ask-input').waitFor({ state: 'visible' });
+  await sleep(500);
+  await click('#ask-input');
+  await type(C.today_ask, 24);
+  await sleep(300);
+  await click('#when label:has(input[value="every"])');
+  await sleep(400);
+  const often2 = page.locator('#every-frequency');
+  await point(often2); await sleep(300);
+  await often2.selectOption('weekdays');
+  await sleep(500);
+  await point('#every-time'); await sleep(500);
+  await until(0.8);
+  await click('#ask-send');
+  await page.locator('#ahead li.row').nth(1).waitFor({ timeout: 4000 }).catch(() => {});
+  await sleep(600);
+  await point('#ahead li.row >> nth=-1', { dx: -100, wait: 2000 }).catch(() => {});
+  await sleep(1200); acted();
+  await until(1);
+
+  // 13. Closing card
   await scene('outro');
   hold = true; await sleep(150);
   await page.goto(`${URL}/__card/outro`);
