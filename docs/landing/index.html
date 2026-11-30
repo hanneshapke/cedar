@@ -94,7 +94,7 @@ html{scroll-padding-top:96px}
       <a href="install.html" style="display:inline-flex;align-items:center;gap:8px;padding:15px 22px;border-radius:999px;font-weight:600;font-size:16px;border:2px solid #0D1020;color:#0D1020;transition:transform .2s" style-hover="transform:translateY(-3px);border-color:#2438C8;color:#2438C8" data-i18n="index.hero.guide">Step-by-step install guide</a>
     </div>
     <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:center;font-size:15px">
-      <a href="#tour" data-tour-open style="font-weight:600;display:inline-flex;align-items:center;gap:8px"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M8 6.2v7.6l6-3.8z" fill="#FFFFFF"/></svg><span data-i18n="index.hero.tour">Watch the 4-minute tour</span></a>
+      <a href="#tour" data-tour-open style="font-weight:600;display:inline-flex;align-items:center;gap:8px"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M8 6.2v7.6l6-3.8z" fill="#FFFFFF"/></svg><span data-i18n="index.hero.tour">Watch the tour (under 5 min)</span></a>
       <sc-if value="{{ dl.invite }}" hint-placeholder-val="{{ true }}"><a href="#phone" style="font-weight:600" data-i18n="index.hero.phoneApps">iPhone &amp; Android apps →</a></sc-if>
       <a href="#apps" style="font-weight:600">{{ dl.other }}</a>
     </div>
@@ -105,7 +105,7 @@ html{scroll-padding-top:96px}
     <div style="position:absolute;inset:auto -20px -24px auto;width:140px;height:140px;border-radius:22px;background:#FF7A1A;transform:rotate(12deg);animation:floaty 7s ease-in-out infinite;opacity:.9"></div>
     <div style="position:absolute;top:-26px;left:-22px;width:84px;height:84px;border-radius:50%;background:#2438C8;animation:floaty2 6s ease-in-out infinite"></div>
     <!-- Cedar at work, 18 seconds from the tour film in the page's language (docs/screencast/loop/hero.*, made by docs/screencast/tools/loop.py), silent and repeating. tour.js starts it, and leaves it still for visitors who ask for less motion. A click leads to the whole film below. -->
-    <a href="#tour" data-tour-open data-i18n-attr="aria-label:index.hero.loopLabel" aria-label="Cedar at work: a plan, a chart and a finished PDF. Watch the 4-minute tour" style="position:relative;display:block;background:#FFFFFF;border-radius:22px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16);padding:10px">
+    <a href="#tour" data-tour-open data-i18n-attr="aria-label:index.hero.loopLabel" aria-label="Cedar at work: a plan, a chart, a finished PDF and Today. Watch the tour" style="position:relative;display:block;background:#FFFFFF;border-radius:22px;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16);padding:10px">
       <video data-hero-loop muted loop playsinline preload="metadata" width="1000" height="800" poster="shots/hero-en.jpg" data-i18n-attr="poster:index.hero.loop.poster" style="display:block;width:100%;height:auto;aspect-ratio:5/4;border-radius:12px;background:#EEF0F9">
         <source src="shots/hero-en.mp4" type="video/mp4" data-i18n-attr="src:index.hero.loop.mp4">
         <source src="shots/hero-en.webm" type="video/webm" data-i18n-attr="src:index.hero.loop.webm">
@@ -117,12 +117,12 @@ html{scroll-padding-top:96px}
 <section id="tour" data-screen-label="The tour" style="max-width:1160px;margin:0 auto;padding:60px 28px 0;display:flex;flex-direction:column;gap:32px;position:relative">
   <div data-reveal style="display:flex;flex-direction:column;gap:14px;max-width:720px">
     <span style="font-size:13px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#B84A00" data-i18n="index.tour.eyebrow">See it work</span>
-    <h2 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:clamp(34px,4.6vw,56px);line-height:1;letter-spacing:-.03em" data-i18n-html="index.tour.title">The whole tour,<br>in four minutes.</h2>
-    <p style="margin:0;font-size:18px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.tour.lead">From the first start to a finished report: adding a model, a task with its plan, the work in a sealed box, and an agent made from the conversation.</p>
+    <h2 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:clamp(34px,4.6vw,56px);line-height:1;letter-spacing:-.03em" data-i18n-html="index.tour.title">The whole tour,<br>in under five minutes.</h2>
+    <p style="margin:0;font-size:18px;line-height:1.5;color:#3A4058;text-wrap:pretty" data-i18n="index.tour.lead">From the first start to a finished report: Cedar finding a model, a task with its plan, the work in a sealed box, an agent made from the conversation, and Today, where every ask has a When.</p>
   </div>
   <!-- The film in the page's language. Only the picture below is on the page: tour.js puts the YouTube player in its place when it is clicked, so nothing is fetched from YouTube before. Without scripts the link opens the film on YouTube. -->
-  <div data-reveal data-tour-frame data-i18n-attr="data-video:index.tour.video" data-video="K0RgSeHgLXc" style="position:relative;aspect-ratio:16/9;border-radius:22px;overflow:hidden;background:#0B0D1A;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)">
-    <a class="tour-play" data-tour href="https://youtu.be/K0RgSeHgLXc" target="_blank" rel="noopener" data-i18n-attr="href:index.tour.url; aria-label:index.tour.play" aria-label="Play the tour" style="position:absolute;inset:0;display:block">
+  <div data-reveal data-tour-frame data-i18n-attr="data-video:index.tour.video" data-video="srpE51kwSV4" style="position:relative;aspect-ratio:16/9;border-radius:22px;overflow:hidden;background:#0B0D1A;box-shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)">
+    <a class="tour-play" data-tour href="https://youtu.be/srpE51kwSV4" target="_blank" rel="noopener" data-i18n-attr="href:index.tour.url; aria-label:index.tour.play" aria-label="Play the tour" style="position:absolute;inset:0;display:block">
       <img src="shots/tour-en.jpg" data-i18n-attr="src:index.tour.poster; alt:index.tour.alt" alt="Cedar's chat with a spending chart and the finished PDF summary" width="1280" height="720" loading="lazy" style="display:block;width:100%;height:100%;object-fit:cover">
       <span class="tour-button" style="position:absolute;left:50%;top:50%;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;background:#2438C8;display:flex;align-items:center;justify-content:center;box-shadow:0 14px 40px rgba(11,13,26,.4);transition:transform .2s"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="#FFFFFF"/></svg></span>
     </a>
