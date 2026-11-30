@@ -90,17 +90,17 @@ In dieser Tour:
 
 Kapitel
 0:00 Der erste Start
-0:22 Ein Modell hinzufügen
-0:52 Eine Aufgabe stellen
-1:11 Der Plan
-1:29 Arbeit in einer abgeschotteten Box
-1:54 Das Ergebnis
-2:19 Fragt, bevor es riskant wird
-2:35 Gedächtnis
-2:58 Ein Schalter für jede Fähigkeit
-3:13 Von der Unterhaltung zum Agenten
-3:46 Heute: dein Tag auf einer Seite
-4:25 Wo du Cedar bekommst
+0:21 Ein Modell hinzufügen
+0:50 Eine Aufgabe stellen
+1:07 Der Plan
+1:25 Arbeit in einer abgeschotteten Box
+1:47 Das Ergebnis
+2:06 Fragt, bevor es riskant wird
+2:21 Gedächtnis
+2:43 Ein Schalter für jede Fähigkeit
+2:57 Von der Unterhaltung zum Agenten
+3:28 Heute: dein Tag auf einer Seite
+4:08 Wo du Cedar bekommst
 
 Cedar läuft auf Mac, Windows und Linux, mit Apps für iPhone und Android. Apache 2.0.
 https://github.com/hanneshapke/cedar
@@ -136,17 +136,17 @@ Dans cette visite :
 
 Chapitres
 0:00 Premier lancement
-0:24 Ajouter un modèle
-0:55 Confier une tâche
-1:13 Le plan
-1:31 Le travail dans une boîte scellée
-1:56 Le résultat
-2:23 Demande avant toute action risquée
-2:41 Mémoire
-3:04 Un interrupteur pour chaque capacité
-3:20 De la conversation à l’agent
-3:53 Aujourd’hui : votre journée sur une page
-4:33 Où trouver Cedar
+0:22 Ajouter un modèle
+0:54 Confier une tâche
+1:09 Le plan
+1:25 Le travail dans une boîte scellée
+1:48 Le résultat
+2:07 Demande avant toute action risquée
+2:22 Mémoire
+2:43 Un interrupteur pour chaque capacité
+2:58 De la conversation à l’agent
+3:28 Aujourd’hui : votre journée sur une page
+4:08 Où trouver Cedar
 
 Cedar fonctionne sur Mac, Windows et Linux, avec des applications pour iPhone et Android. Apache 2.0.
 https://github.com/hanneshapke/cedar
@@ -182,17 +182,17 @@ En este recorrido:
 
 Capítulos
 0:00 El primer inicio
-0:23 Agregar un modelo
-0:51 Darle una tarea
-1:09 El plan
-1:24 El trabajo en una caja sellada
-1:49 El resultado
-2:15 Pregunta antes de cualquier cosa arriesgada
-2:32 Memoria
-2:55 Un interruptor para cada habilidad
-3:11 De la conversación al agente
-3:45 Hoy: tu día en una página
-4:23 Dónde conseguir Cedar
+0:22 Agregar un modelo
+0:52 Darle una tarea
+1:07 El plan
+1:22 El trabajo en una caja sellada
+1:45 El resultado
+2:05 Pregunta antes de cualquier cosa arriesgada
+2:21 Memoria
+2:43 Un interruptor para cada habilidad
+2:59 De la conversación al agente
+3:29 Hoy: tu día en una página
+4:09 Dónde conseguir Cedar
 
 Cedar funciona en Mac, Windows y Linux, con apps para iPhone y Android. Apache 2.0.
 https://github.com/hanneshapke/cedar
