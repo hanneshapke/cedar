@@ -2,6 +2,7 @@
 // Photograph hero.html 30 times a second and hand the pictures to ffmpeg.
 //
 //   render.js [lang] [out.mp4]          the whole film, no sound (default: en, hero.<lang>.silent.mp4 here)
+//   HERO=hero-v2.html render.js ...     the second look
 //   render.js --sheet 2,6,9.5 out.png   only these seconds, side by side: a quick look while working on it
 const { chromium } = require('playwright');
 const { spawn, execFileSync } = require('child_process');
@@ -13,7 +14,7 @@ const FPS = 30;
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1000, height: 800 }, deviceScaleFactor: 1 });
   page.on('pageerror', e => { console.error('page error:', e.message); process.exitCode = 1; });
-  await page.goto('file://' + path.join(__dirname, 'hero.html') + '?lang=' + lang + '#still', { waitUntil: 'networkidle' });
+  await page.goto('file://' + path.join(__dirname, process.env.HERO || 'hero.html') + '?lang=' + lang + '#still', { waitUntil: 'networkidle' });
   await page.evaluate(() => document.fonts.ready);
   const film = page.locator('#film');
   if (sheet) {

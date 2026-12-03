@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Cedar hero film, second look</title>
+<!-- The hero film's second look (hero.html is the first): the same story on the same beats, told
+     differently. One dark sheet that a camera travels across instead of scenes that cut; drawings
+     in line instead of cards; one green on black. render(seconds) shows any moment, and
+     HERO=hero-v2.html render.js photographs it. The words are in TEXT; audio-v2.py is its sound. -->
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07080A;--fg:#F4F5F2;--dim:#8A8F98;--faint:#2A2D34;--line:#1E2127;--panel:#0F1114;--acc:#C8F542;--red:#FF5A4F}
+*{box-sizing:border-box}
+html,body{margin:0;background:#000}
+#film{position:relative;width:1000px;height:800px;overflow:hidden;background:var(--bg);color:var(--fg);font-family:'Geist',sans-serif;-webkit-font-smoothing:antialiased}
+#cam{position:absolute;inset:0;transform-origin:500px 400px}
+#world{position:absolute;left:0;top:0}
+#grid{position:absolute;left:-600px;top:-1500px;width:5600px;height:3900px;background-image:radial-gradient(circle,#23262D 1.2px,transparent 1.6px);background-size:40px 40px}
+.sc{position:absolute;width:1000px;height:800px}
+.abs{position:absolute}
+.mono{font-family:'Geist Mono',monospace;letter-spacing:.06em;text-transform:uppercase}
+.h{position:absolute;left:64px;top:64px;margin:0;font-weight:500;line-height:1.02;letter-spacing:-.045em;white-space:nowrap}
+.h .l{display:block;overflow:hidden;padding-bottom:.1em;margin-bottom:-.1em}.h .i{display:block}
+.h .c{color:var(--acc)}.h .r{color:var(--red)}
+.tok{display:inline-block;background:var(--acc);color:var(--bg);font-weight:500;font-size:20px;padding:9px 16px;border-radius:6px;white-space:nowrap}
+svg{overflow:visible}.n{transform-box:fill-box;transform-origin:center}
+#hud{position:absolute;inset:0;font-size:11.5px;color:var(--dim);z-index:5}
+#hud .t{position:absolute;top:24px}#bar{position:absolute;left:64px;right:64px;bottom:22px;height:1px;background:var(--faint)}
+#bar i{position:absolute;left:0;top:-.5px;height:2px;background:var(--acc)}
+#black{position:absolute;inset:0;background:var(--bg);z-index:9}
+/* 1 */
+#q{position:absolute;left:64px;top:232px;font-size:104px;font-weight:500;line-height:1.0;letter-spacing:-.05em;white-space:pre}
+#q b{display:inline-block;width:.09em;height:.78em;background:var(--acc);margin-left:.06em;vertical-align:-.04em}
+/* 2 */
+.slab{position:absolute;top:350px;width:120px;height:210px;background:var(--panel);border:1px solid var(--faint)}
+.slab:before{content:"";position:absolute;left:14px;top:14px;width:3px;height:70px;background:repeating-linear-gradient(#3A3E47 0 6px,transparent 6px 12px)}
+.slab u{position:absolute;left:14px;right:14px;bottom:14px;height:20px;border:1px solid var(--red);background:rgba(255,90,79,.14)}
+.sname{position:absolute;top:363px;width:90px;margin-left:28px;font-size:11.5px;color:var(--fg)}
+.log{position:absolute;left:75px;font-size:16.5px;color:var(--red);white-space:pre}
+/* 4, 8 */
+.row{position:absolute;left:64px;right:64px;height:96px;display:flex;align-items:center}
+.row .rule{position:absolute;left:0;right:0;top:0;height:1px;background:var(--faint);transform-origin:0 50%}
+.row .ix{width:66px;font-size:13px;color:var(--dim);flex:none}.row .nm{font-size:44px;font-weight:500;letter-spacing:-.035em;white-space:nowrap}
+.row .by{margin-left:auto;font-size:13px;color:var(--dim)}.row .ck{margin-left:28px;flex:none}
+.cl{overflow:hidden;display:block}.cl>*{display:block}
+.tag{border:1px solid var(--acc);color:var(--acc);font-size:12px;padding:6px 10px;white-space:nowrap}
+/* 5 */
+.keep{display:flex;align-items:center;gap:16px;height:84px;padding:0 26px;font-size:30px;font-weight:500;letter-spacing:-.03em;border-top:1px solid rgba(200,245,66,.25)}.keep:first-child{border-top:0}
+/* 6 */
+#g text{font-size:13.5px;fill:var(--fg);paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round;font-family:'Geist',sans-serif}
+#tip{position:absolute;left:372px;top:468px;width:268px;background:#14171C;border:1px solid #33373F;padding:14px 16px;opacity:0;transform-origin:0 50%}
+#tip p{margin:7px 0 12px;font-size:18px;font-weight:500;line-height:1.2;letter-spacing:-.015em}
+#tip .acts{display:flex;gap:6px;font-size:11px}#tip .acts span{padding:5px 9px;border:1px solid #3A3E47}#tip .acts .del{border-color:var(--red);background:var(--red);color:var(--bg)}
+.toast{position:absolute;font-size:11px;padding:5px 9px;border:1px solid var(--acc);color:var(--acc);background:var(--bg);opacity:0}
+#ptr{position:absolute;left:56px;top:250px;opacity:0}
+/* 7 */
+.band{position:absolute;left:64px;right:64px;height:220px;border-top:1px solid var(--faint)}
+.band .h{left:0;top:66px;font-size:78px}
+.band .ctl{position:absolute;left:500px;right:0;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;opacity:0}
+.opt{height:42px;display:flex;align-items:center;padding:0 14px;font-size:19px;font-weight:500;letter-spacing:-.02em}.opt small{margin-left:auto;font-size:11px;color:var(--dim)}
+#sel{position:absolute;left:0;right:0;top:70px;height:42px;border:1px solid var(--acc);background:rgba(200,245,66,.08)}
+.sw{width:74px;height:40px;border:1px solid var(--acc);background:var(--acc);position:relative;margin-left:auto}.sw i{position:absolute;left:3px;top:3px;width:32px;height:32px;background:var(--bg);translate:34px 0}
+#prompt{font-family:'Geist Mono',monospace;font-size:17px;line-height:1.6;border:1px solid var(--faint);background:var(--panel);padding:16px 18px;height:124px}
+#prompt mark{background:var(--acc);color:var(--bg)}#prompt b{display:inline-block;width:9px;height:1em;background:var(--acc);vertical-align:-.14em}
+/* 8 */
+#phone{position:absolute;left:716px;top:250px;width:220px;height:620px;border:1.5px solid var(--fg);border-radius:34px;padding:54px 12px 0;opacity:0}
+#phone:before{content:"";position:absolute;left:50%;top:14px;width:64px;height:18px;margin-left:-32px;border:1.5px solid var(--fg);border-radius:999px}
+#note{border:1px solid var(--acc);background:rgba(200,245,66,.08);padding:12px;opacity:0;font-size:13px;color:var(--dim)}#note b{display:block;color:var(--fg);font-size:17px;font-weight:500;letter-spacing:-.02em;margin:8px 0 2px}
+</style></head><body>
+<div id="film">
+<div id="cam"><div id="world"><div id="grid"></div>
+
+<div class="sc" id="s1"><h1 class="h" data-h="h1" style="font-size:44px;letter-spacing:-.035em"></h1>
+  <div id="q"></div>
+  <div class="abs" style="left:64px;right:64px;top:650px;height:1px;background:var(--faint)"></div>
+  <div class="abs mono" style="left:64px;top:668px;font-size:12px;color:var(--dim)" data-t="ask"></div></div>
+
+<div class="sc" id="s2"><h1 class="h" data-h="h2" style="font-size:112px"></h1>
+  <div id="slabs"></div><svg class="abs" width="1000" height="800" id="copies" fill="none"></svg>
+  <div class="abs" style="left:75px;top:618px"><span class="tok" id="q2"></span></div>
+  <div class="log mono" style="top:682px"></div><div class="log mono" style="top:708px"></div><div class="log mono" style="top:734px"></div></div>
+
+<div class="sc" id="s3"><h1 class="h" data-h="h3" style="font-size:100px"></h1>
+  <svg class="abs" width="1000" height="800" fill="none" id="d3">
+    <g stroke="#5A5F6A" stroke-width="1.5" stroke-dasharray="5 7"><path class="wire" d="M350 470H-60"/><path class="wire" d="M350 620H-60"/><path class="wire" d="M650 470H1060"/><path class="wire" d="M650 620H1060"/></g>
+    <g stroke="#FF5A4F" stroke-width="2.5" stroke-linecap="round"><path class="cut" d="M322 460l16 20M338 460l-16 20"/><path class="cut" d="M322 610l16 20M338 610l-16 20"/><path class="cut" d="M662 460l16 20M678 460l-16 20"/><path class="cut" d="M662 610l16 20M678 610l-16 20"/></g>
+    <rect class="ring n" x="350" y="390" width="300" height="300" stroke="#C8F542" stroke-width="1.5"/><rect class="ring n" x="350" y="390" width="300" height="300" stroke="#C8F542" stroke-width="1.5"/><rect class="ring n" x="350" y="390" width="300" height="300" stroke="#C8F542" stroke-width="1.5"/>
+    <rect id="boxfill" x="350" y="390" width="300" height="300" fill="#C8F542" fill-opacity=".07"/>
+    <rect id="box" x="350" y="390" width="300" height="300" stroke="#C8F542" stroke-width="2.5" pathLength="1" stroke-dasharray="1"/>
+    <g id="lock" class="n" transform="translate(606 404)"><rect x="2" y="11" width="22" height="16" fill="#C8F542"/><path d="M7 11V7.5a6 6 0 0 1 12 0V11" stroke="#C8F542" stroke-width="2.5"/></g>
+  </svg>
+  <div class="abs" style="left:350px;width:300px;top:502px;text-align:center"><span class="tok" id="q3" style="font-size:17px;padding:8px 12px"></span></div>
+  <div class="abs mono" id="run3" style="left:350px;width:300px;top:572px;text-align:center;font-size:11.5px;color:var(--acc)"><span style="display:inline-block;width:7px;height:7px;background:var(--acc);margin-right:8px"></span><span data-t="running"></span></div></div>
+
+<div class="sc" id="s4"><h1 class="h" data-h="h4" style="font-size:100px"></h1><div id="devs"></div>
+  <div class="abs" style="left:64px;right:64px;top:712px;height:1px;background:var(--faint)"></div></div>
+
+<div class="sc" id="s5"><h1 class="h" data-h="h5" style="font-size:100px"></h1>
+  <svg class="abs" width="1000" height="800" fill="none">
+    <rect id="home5" x="64" y="372" width="400" height="253" stroke="#C8F542" stroke-width="2.5" pathLength="1" stroke-dasharray="1"/>
+    <rect id="out5" x="676" y="431" width="260" height="134" stroke="#5A5F6A" stroke-width="1.5" pathLength="1" stroke-dasharray="1"/>
+    <path id="wire5" d="M464 498H676" stroke="#C8F542" stroke-width="1.5" stroke-dasharray="4 6"/>
+    <rect id="dot5" class="n" x="458" y="492" width="12" height="12" fill="#C8F542"/></svg>
+  <div class="abs mono" id="lab5" style="left:64px;top:346px;font-size:11.5px;color:var(--acc)" data-t="stored"></div>
+  <div class="abs" style="left:64px;top:372px;width:400px" id="keeps"></div>
+  <div class="abs mono" id="only" style="left:464px;width:212px;top:469px;text-align:center;font-size:11px;color:var(--acc)" data-t="only"></div>
+  <div class="abs" id="open5" style="left:676px;top:431px;width:260px;height:134px;display:flex;align-items:center;padding:0 24px;font-size:25px;font-weight:500;letter-spacing:-.03em;line-height:1.1" data-t="open"></div></div>
+
+<div class="sc" id="s6"><h1 class="h" data-h="h6a" style="font-size:112px"></h1><h1 class="h" data-h="h6b" style="font-size:112px"></h1>
+  <svg class="abs" id="g" style="left:56px;top:250px" width="888" height="482" viewBox="0 0 888 482"></svg>
+  <div id="tip"><div class="mono" style="font-size:10.5px;color:var(--acc)" data-t="tipKind"></div><p data-t="tipText"></p><div class="acts mono"><span data-t="edit"></span><span data-t="unpin"></span><span class="del" data-t="forget"></span></div></div>
+  <span class="toast mono" id="toast1" style="left:682px;top:340px" data-t="forgotten"></span><span class="toast mono" id="toast2" style="left:734px;top:590px" data-t="pinned"></span>
+  <div id="ptr"><svg width="26" height="34" viewBox="0 0 26 34"><path d="M2 2v26l7-6.5 5 11 5-2.3-5-10.7 9.5-.5z" fill="#F4F5F2" stroke="#07080A" stroke-width="2" stroke-linejoin="round"/></svg></div>
+  <div class="abs mono" id="foot6" style="left:64px;top:742px;font-size:11.5px;color:var(--dim)"></div>
+  <div class="abs mono" id="leg6" style="right:64px;top:742px;font-size:11.5px;color:var(--dim);display:flex;gap:22px"></div></div>
+
+<div class="sc" id="s7">
+  <div class="band" style="top:70px"><h2 class="h" data-h="h7a"></h2><div class="ctl" style="justify-content:flex-start;padding-top:23px"><div class="mono" style="font-size:11px;color:var(--dim);height:47px;display:flex;align-items:center;padding:0 14px" data-t="lModel"></div><div id="sel"></div>
+    <div class="opt">Qwen3.6 35B<small class="mono" data-t="here"></small></div><div class="opt">Gemma 4 12B<small class="mono" data-t="here"></small></div><div class="opt">DeepSeek V4.1 Flash<small class="mono" data-t="rented"></small></div></div></div>
+  <div class="band" style="top:290px"><h2 class="h" data-h="h7b"></h2><div class="ctl"><div style="display:flex;align-items:center;font-size:24px;font-weight:500;letter-spacing:-.025em"><span data-t="remember"></span><div class="sw" id="sw"><i id="knob"></i></div></div>
+    <div class="mono" style="display:flex;gap:8px;margin-top:22px;font-size:11px"><span style="border:1px solid #3A3E47;padding:6px 10px" data-t="edit"></span><span style="border:1px solid #3A3E47;padding:6px 10px" data-t="export"></span><span style="border:1px solid var(--red);color:var(--red);padding:6px 10px" data-t="deleteAll"></span></div></div></div>
+  <div class="band" style="top:510px;border-bottom:1px solid var(--faint)"><h2 class="h" data-h="h7c"></h2><div class="ctl"><div class="mono" style="font-size:11px;color:var(--dim);margin-bottom:10px" data-t="lPrompt"></div><div id="prompt"></div></div></div></div>
+
+<div class="sc" id="s8"><h1 class="h" data-h="h8" style="font-size:124px"></h1><div id="evs"></div>
+  <div class="abs mono" id="whens" style="left:64px;top:630px;display:flex;gap:8px;font-size:11.5px"></div>
+  <div id="phone"><div id="note"><span class="mono" style="font-size:10.5px;display:flex;color:var(--acc)">Cedar<span style="margin-left:auto;color:var(--dim)" data-t="nowS"></span></span><b data-t="e1"></b><span data-t="e1o"></span></div>
+    <div class="mono" id="paired" style="margin-top:14px;font-size:9.5px;color:var(--acc);text-align:center" data-t="paired"></div></div></div>
+
+<div class="sc" id="s9">
+  <div class="abs" id="lockup" style="left:0;right:0;top:232px;display:flex;justify-content:center;align-items:center;gap:26px">
+    <svg id="mark" width="104" height="104" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="6" fill="#F4F5F2"/><rect x="6" y="16" width="12" height="6" fill="#F4F5F2"/><rect x="6" y="26" width="12" height="6" fill="#F4F5F2"/><rect x="6" y="36" width="36" height="6" fill="#F4F5F2"/><rect x="33" y="21" width="9" height="6" fill="#C8F542"/></svg>
+    <span class="cl"><span id="name" style="font-size:124px;font-weight:600;letter-spacing:-.05em;line-height:1.05">Cedar</span></span></div>
+  <h1 class="h" data-h="h9" style="left:0;right:0;top:420px;font-size:72px;text-align:center"></h1></div>
+</div></div>
+<div id="hud" class="mono"><span class="t" style="left:64px;color:var(--fg)">Cedar</span><span class="t" id="beatname" style="left:50%;translate:-50% 0"></span><span class="t" id="beatno" style="right:64px"></span><div id="bar"><i></i></div></div>
+<div id="black"></div>
+</div>
+<script>
+'use strict';
+// The words. A headline is its lines, split by |, with *the part in green* and _the part in red_.
+const TEXT = { en: {
+  h1: 'Ask the real *questions.*', h2: 'Not in|_their cloud._', h3: 'It stays yours.|*Always private.*', h4: 'No GPU tower|*needed.*',
+  h5: 'No GPU?|*Still yours.*', h6a: 'It *remembers.*', h6b: 'You *decide what.*', h7a: 'Your *model.*', h7b: 'Your *memory.*', h7c: 'Your *rules.*',
+  h8: '*Today.*', h9: 'Answers *to you.*',
+  beats: ['Ask', 'Their cloud', 'Yours', 'Hardware', 'No GPU', 'Memory', 'Control', 'Today', 'Cedar'],
+  questions: ['Is this lump\nsomething to\nworry about?', 'Can I afford\nto leave my job?', 'Am I drinking\ntoo much?'],
+  ask: 'Ask Cedar for something…',
+  clouds: ['OpenAI', 'Anthropic', 'Google', 'Meta', 'SpaceX', 'Microsoft'],
+  logs: ['stored on their servers', 'tied to your account', 'their rules'],
+  running: 'Model running here', keeps: ['Memory', 'Files', 'Sealed box'], only: 'only the thinking', open: 'An open model you pick',
+  devices: [['Mac mini', 'Apple silicon'], ['Jetson Orin Nano', 'NVIDIA'], ['DGX Spark', 'NVIDIA'], ['Ryzen AI Max', 'AMD']],
+  count: 'Memories: {n} · Links: {e}', stored: 'Stored on this computer',
+  about: 'About you', convs: 'Conversations', ways: 'Ways of working',
+  tipKind: 'About you · pinned', tipText: 'Sleeps badly after late coffee', edit: 'Edit', unpin: 'Unpin', forget: 'Forget', forgotten: 'Forgotten', pinned: 'Pinned',
+  labels: { a2: 'Tuesday: “Why can’t I sleep?”', a4: 'Answer plainly, no lectures', a5: 'Doctor’s visit, 3 Dec', a3: 'No caffeine after 2 pm', b1: 'Saving for a house', c1: 'Dad’s birthday: 14 March' },
+  rewrite: ['No caffeine after ', '2 pm', 'noon'],
+  lModel: 'Model', here: 'on this computer', rented: 'rented', remember: 'Remember across chats', export: 'Export', deleteAll: 'Delete all',
+  lPrompt: 'System prompt', prompt: ['You are Cedar. ', 'Be warm and thorough.', 'Be blunt. No flattery.'],
+  events: [['7:00 AM', 'Sailing weather', 'every day'], ['9:41 AM', 'Household spending', 'Fridays'], ['5:00 PM', 'My glucose patterns', 'every day']],
+  e1: 'Sailing weather', e1o: 'Steady wind after 10', whens: ['Now', 'Later', 'Every…', 'When something changes'], nowS: 'now', paired: 'Paired with your computer',
+} };
+const T = TEXT[new URLSearchParams(location.search).get('lang')] || TEXT.en;
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+$$('[data-t]').forEach(e => { e.textContent = T[e.dataset.t]; });
+$$('[data-h]').forEach(e => {
+  e.innerHTML = T[e.dataset.h].split('|').map(line => '<span class="l"><span class="i">' + line.replace(/\*([^*]+)\*/g, '<span class="c">$1</span>').replace(/_([^_]+)_/g, '<span class="r">$1</span>') + '</span></span>').join('');
+});
+
+// --- the timeline -------------------------------------------------------------------------------
+const D = 30;
+const OUT = 'cubic-bezier(.16,1,.3,1)', IN = 'cubic-bezier(.6,0,.85,.2)', IO = 'cubic-bezier(.76,0,.24,1)';
+const anims = [], fx = [];
+// tl(el, [[seconds, {css}, easing of the move into this key], ...]): one track for the whole film.
+function tl(el, keys) {
+  const kf = keys.map(k => ({ offset: Math.min(Math.max(k[0] / D, 0), 1), ...k[1], easing: 'linear' }));
+  keys.forEach((k, i) => { if (i) kf[i - 1].easing = k[2] || OUT; });
+  kf.forEach((k, i) => { if (i && k.offset < kf[i - 1].offset) throw new Error('keys out of order at ' + keys[i][0] + 's on ' + (el.id || el.className)); });
+  if (kf[0].offset > 0) kf.unshift({ ...kf[0], offset: 0, easing: 'linear' });
+  if (kf[kf.length - 1].offset < 1) kf.push({ ...kf[kf.length - 1], offset: 1 });
+  const a = el.animate(kf, { duration: D * 1000, fill: 'both' }); a.pause(); anims.push(a); return el;
+}
+const REST = { opacity: 1, translate: '0px 0px', scale: 1 };
+const show = (el, t, from = { translate: '0px 16px' }, dur = .6, then = []) => tl(el, [[t, { ...REST, opacity: 0, ...from }], [t + dur, REST, OUT], ...then]);
+const draw = (el, t, dur = .6, ease = IO) => tl(el, [[t, { strokeDashoffset: 1 }], [t + dur, { strokeDashoffset: 0 }, ease]]);
+// A headline rises line by line from behind its own baseline.
+function rise(h, t, gap = .1, leave) {
+  t = Math.max(.15, t - .2);            // the camera is nearly there; the words are already on their way
+  $$('.i', h).forEach((l, i) => tl(l, [[t + i * gap, { translate: '0px 108%' }], [t + i * gap + .8, { translate: '0px 0%' }, OUT], ...(leave ? [[leave - .4, { translate: '0px 0%' }], [leave, { translate: '0px -108%' }, IN]] : [])]));
+}
+const typed = (text, t, t0, dur) => text.slice(0, Math.max(0, Math.min(text.length, Math.floor((t - t0) / dur * text.length + 1e-6))));
+const clamp = x => Math.max(0, Math.min(1, x));
+
+// One sheet, and a camera that travels over it: where each beat is drawn, and when it begins.
+const BEATS = [0, 4, 8, 11, 14, 17, 23, 26, 28];
+const AT = [[0, 0], [0, -900], [1100, 0], [2200, 0], [3300, 0], [3300, 900], [2200, 900], [1100, 900], [0, 900]];
+AT.forEach(([x, y], i) => { const s = $('#s' + (i + 1)); s.style.left = x + 'px'; s.style.top = y + 'px'; });
+{ const pos = [], zoom = [];
+  AT.forEach(([x, y], i) => { const b = BEATS[i], end = BEATS[i + 1] || D, at = { translate: `${-x}px ${-y}px` };
+    if (i) { pos.push([b + .2, at, IO]); zoom.push([b - .1, { scale: .88 }, 'cubic-bezier(.5,0,.5,1)'], [b + .2, { scale: 1 }, 'cubic-bezier(.3,0,.2,1)']); } else { pos.push([0, at]); zoom.push([0, { scale: 1 }]); }
+    pos.push([end - .4, at, 'linear']); zoom.push([end - .4, { scale: 1.035 }, 'linear']); });
+  tl($('#world'), pos); tl($('#cam'), zoom); }
+// The film starts and ends in the dark, so the last frame runs into the first.
+tl($('#black'), [[0, { opacity: 1 }], [.5, { opacity: 0 }, 'ease-out'], [29.45, { opacity: 0 }], [29.95, { opacity: 1 }, 'ease-in']]);
+fx.push(t => { let i = BEATS.findIndex(b => b > t + .05) - 1; if (i < 0) i = BEATS.length - 1;
+  $('#beatno').textContent = String(i + 1).padStart(2, '0') + ' / 09'; $('#beatname').textContent = T.beats[i]; $('#bar i').style.width = (t / D * 100) + '%'; });
+
+// 1  Ask the real questions (0-4): the questions themselves are the picture
+{ rise($('#s1 .h'), .15);
+  const Q = T.questions, start = [.5, 1.7, 2.9], q = $('#q');
+  fx.push(t => { let i = start.findIndex(s => s > t) - 1; if (i === -2) i = 2; if (i < 0) { q.textContent = ''; return; }
+    const text = typed(Q[i], t, start[i], .77), done = text.length === Q[i].length;
+    q.textContent = text; q.style.opacity = start[i + 1] ? clamp((start[i + 1] - .04 - t) / .14) : 1;
+    if (!done || Math.floor(t * 2.5) % 2 === 0) q.insertAdjacentHTML('beforeend', '<b></b>'); });
+}
+// 2  Not in their cloud (4-8)
+{ const s = $('#s2'); rise($('.h', s), 4.1);
+  T.clouds.forEach((name, i) => { const x = 75 + i * 146, land = 5.0 + i * .07 + .35;
+    $('#slabs').insertAdjacentHTML('beforeend', `<div class="slab" style="left:${x}px"><u></u></div><div class="sname mono" style="left:${x}px">${name}</div>`);
+    $('#copies').insertAdjacentHTML('beforeend', `<path pathLength="1" stroke-dasharray="1" d="M${150 + i * 14} 618V${604 - i * 5}H${x + 60}V560" stroke="#FF5A4F" stroke-width="1.5"/>`);
+    const slab = $$('.slab', s)[i]; show(slab, 4.25 + i * .06, { translate: '0px -40px' }, .7); show($$('.sname', s)[i], 4.45 + i * .06, { translate: '0px 0px' }, .5);
+    draw($$('#copies path')[i], 5.0 + i * .07, .35, 'ease-in');
+    tl($('u', slab), [[land, { opacity: 0 }], [land + .12, { opacity: 1 }]]);
+    tl(slab, [[land, { borderColor: '#2A2D34' }], [land + .1, { borderColor: '#FF5A4F' }], [land + 1.2, { borderColor: '#5A2622' }]]); });
+  $('#q2').textContent = T.questions[2].replace(/\n/g, ' ');
+  tl($('#q2'), [[4.35, { opacity: 0, translate: '0px 20px' }], [4.8, { opacity: 1, translate: '0px 0px' }], [7.5, { opacity: 1, translate: '0px 0px' }], [7.95, { opacity: 1, translate: '300px 700px' }, IN]]);
+  const logs = $$('.log', s), when = [5.5, 6.25, 7.0];
+  fx.push(t => logs.forEach((l, i) => { l.textContent = t < when[i] ? '' : '› ' + typed(T.logs[i], t, when[i], .3); }));
+}
+// 3  It stays yours. Always private. (8-11)
+{ const s = $('#s3'); rise($('.h', s), 8.1);
+  draw($('#box'), 8.25, .7); tl($('#boxfill'), [[8.8, { opacity: 0 }], [9.2, { opacity: 1 }]]);
+  $('#q3').textContent = T.questions[2].replace(/\n/g, ' ');
+  tl($('#q3'), [[8.2, { opacity: 0, translate: '-200px -420px' }], [8.25, { opacity: 1, translate: '-200px -420px' }], [8.7, { opacity: 1, translate: '0px 0px' }, OUT]]);
+  show($('#run3'), 9.0, { translate: '0px 8px' }, .5);
+  tl($('#lock'), [[9.15, { opacity: 0 }], [9.3, { opacity: 1 }]]);
+  $$('.wire', s).forEach((w, i) => tl(w, [[8.3, { opacity: 0, translate: '0px 0px' }], [8.7, { opacity: 1, translate: '0px 0px' }], [9.3, { opacity: 1, translate: '0px 0px' }], [9.9, { opacity: 0, translate: `${i < 2 ? -120 : 120}px 0px` }, IO]]));
+  $$('.cut', s).forEach(c => tl(c, [[9.25, { opacity: 0 }], [9.3, { opacity: 1 }], [10.1, { opacity: 1 }], [10.5, { opacity: 0 }]]));
+  $$('.ring', s).forEach((r, i) => tl(r, [[9.1 + i * .5, { opacity: 0, scale: 1 }], [9.12 + i * .5, { opacity: .55, scale: 1 }], [10.2 + i * .5, { opacity: 0, scale: 1.55 }, OUT]]));
+}
+// 4  No GPU tower needed (11-14): the small computers, as a list
+{ const s = $('#s4'); rise($('.h', s), 11.1);
+  T.devices.forEach(([name, by], i) => { const a = 11.5 + i * .5;
+    $('#devs').insertAdjacentHTML('beforeend', `<div class="row" style="top:${328 + i * 96}px"><i class="rule"></i><span class="ix mono">0${i + 1}</span><span class="cl"><span class="nm">${name}</span></span><span class="by mono">${by}</span><svg class="ck" width="30" height="30" viewBox="0 0 30 30" fill="none"><rect x="1" y="1" width="28" height="28" stroke="#C8F542" stroke-width="1.5"/><path pathLength="1" stroke-dasharray="1" d="M8 15.5l5 5 9.5-11" stroke="#C8F542" stroke-width="2.5"/></svg></div>`);
+    const r = $$('.row', s)[i];
+    tl($('.rule', r), [[a - .1, { scale: '0 1' }], [a + .5, { scale: '1 1' }, IO]]); tl($('.nm', r), [[a, { translate: '0px 108%' }], [a + .6, { translate: '0px 0%' }, OUT]]);
+    show($('.ix', r), a, {}, .4); show($('.by', r), a + .12, {}, .4); show($('.ck', r), a + .15, {}, .2); draw($('.ck path', r), a + .25, .3); });
+}
+// 5  No GPU? Still yours. (14-17)
+{ const s = $('#s5'); rise($('.h', s), 14.1);
+  draw($('#home5'), 14.2, .7); draw($('#out5'), 14.6, .6); show($('#lab5'), 14.5, {}, .4);
+  T.keeps.forEach((k, i) => { $('#keeps').insertAdjacentHTML('beforeend', `<div class="keep"><svg width="22" height="26" viewBox="0 0 26 30" fill="none"><rect x="2" y="12" width="22" height="16" fill="#C8F542"/><path d="M7 12V8.5a6 6 0 0 1 12 0V12" stroke="#C8F542" stroke-width="2.5"/></svg>${k}</div>`);
+    show($$('.keep', s)[i], 14.6 + i * .2, { translate: '-16px 0px' }, .5); });
+  show($('#open5'), 14.9, { translate: '16px 0px' }, .5);
+  tl($('#wire5'), [[15.0, { opacity: 0 }], [15.2, { opacity: 1 }]]); show($('#only'), 15.1, {}, .4);
+  tl($('#dot5'), [[15.1, { opacity: 0, translate: '0px 0px' }], [15.2, { opacity: 1, translate: '0px 0px' }], [15.8, { opacity: 1, translate: '212px 0px' }, IO], [15.95, { opacity: 1, translate: '212px 0px' }], [16.55, { opacity: 1, translate: '0px 0px' }, IO], [16.7, { opacity: 0, translate: '0px 0px' }]]);
+  tl($('#out5'), [[15.8, { stroke: '#5A5F6A' }], [15.9, { stroke: '#C8F542' }], [16.4, { stroke: '#5A5F6A' }]]);
+}
+// 6  It remembers. You decide what. (17-23): the memory graph, across the whole sheet
+{ const s = $('#s6'), [ha, hb] = $$('.h', s); rise(ha, 17.1, .1, 20.05); rise(hb, 20.3);
+  const FG = '#F4F5F2', ACC = '#C8F542', BG = '#07080A', NS = 'http://www.w3.org/2000/svg';
+  const N = { a1: [300, 225, 'a', 14], a2: [212, 150, 'e', 9], a3: [236, 318, 'a', 8], a4: [352, 118, 'p', 9], a5: [334, 350, 'e', 10], a6: [150, 250, 'a', 6],
+    b1: [600, 128, 'a', 11], b2: [694, 84, 'e', 8], b3: [706, 188, 'p', 8], b4: [520, 72, 'e', 6], b5: [668, 262, 'a', 7],
+    c1: [650, 372, 'a', 10], c2: [752, 330, 'e', 8], c3: [744, 424, 'a', 6], c4: [556, 424, 'p', 9], c5: [478, 372, 'e', 7],
+    d1: [108, 372, 'p', 7], d2: [812, 146, 'a', 6], d3: [118, 104, 'e', 6], d4: [826, 280, 'p', 6] };
+  const E = ['a1-a2', 'a1-a3', 'a1-a4', 'a1-a5', 'a2-a6', 'a3-a6', 'a4-b4', 'a5-c5', 'b1-b2', 'b1-b3', 'b1-b4', 'b1-b5', 'b5-c1', 'c1-c2', 'c1-c3', 'c1-c4', 'c1-c5', 'c4-c5', 'b3-d2', 'c2-d4', 'a2-d3', 'a3-d1', 'b2-d2', 'b3-b5'];
+  const L = { a2: ['end', -14, -8], a4: ['start', 14, -10], a5: ['start', 16, 22], a3: ['end', -13, 20], b1: ['start', 16, -10], c1: ['start', 15, 24] };
+  const ORDER = ['a1', 'a2', 'a4', 'a3', 'a5', 'a6', 'b4', 'b1', 'b2', 'b3', 'b5', 'c5', 'c1', 'c4', 'c2', 'c3', 'd3', 'd1', 'd2', 'd4'];
+  const born = {}; ORDER.forEach((k, i) => { born[k] = 17.25 + i * .11; });
+  const HOVER = 19.75, FREE = 20.3, FORGET = 20.75, PIN = 21.5, hot = new Set(['a1', 'a2', 'a3', 'a4', 'a5']);
+  const g = $('#g'), mk = (tag, attrs, parent = g) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+  const edges = mk('g', {}), hotEdges = mk('g', {}), halo = mk('g', {}), nodes = mk('g', {}), labels = mk('g', {});
+  for (const e of E) { const [u, v] = e.split('-'), a = Math.max(born[u], born[v]) + .08, gone = u === 'b1' || v === 'b1', geo = { x1: N[u][0], y1: N[u][1], x2: N[v][0], y2: N[v][1], pathLength: 1, 'stroke-dasharray': 1 };
+    tl(mk('line', { ...geo, stroke: '#4A4F5A', 'stroke-width': 1.2 }, edges), [[a, { strokeDashoffset: 1 }], [a + .4, { strokeDashoffset: 0 }, OUT], ...(gone ? [[FORGET, { strokeDashoffset: 0 }], [FORGET + .4, { strokeDashoffset: u === 'b1' ? -1 : 1 }, IO]] : [])]);
+    if (u === 'a1') tl(mk('line', { ...geo, stroke: ACC, 'stroke-width': 2 }, hotEdges), [[HOVER, { strokeDashoffset: 1, opacity: 1 }], [HOVER + .35, { strokeDashoffset: 0, opacity: 1 }, OUT], [FREE, { strokeDashoffset: 0, opacity: 1 }], [FREE + .3, { strokeDashoffset: 0, opacity: 0 }]]); }
+  tl(edges, [[HOVER, { opacity: 1 }], [HOVER + .2, { opacity: .4 }], [FREE, { opacity: .4 }], [FREE + .3, { opacity: 1 }]]);
+  [0, 1, 2].forEach(i => tl(mk('circle', { cx: 300, cy: 225, r: 22 + i * 16, fill: 'none', stroke: ACC, 'stroke-width': 1, class: 'n' }, halo), [[HOVER + i * .05, { opacity: 0, scale: .6 }], [HOVER + .4 + i * .05, { opacity: .5 - i * .15, scale: 1 }, OUT], [FREE, { opacity: .5 - i * .15, scale: 1 }], [FREE + .3, { opacity: 0, scale: 1.2 }]]));
+  for (const k of ORDER) { const [x, y, t, r] = N[k], grp = mk('g', { class: 'n' }, nodes), a = born[k];
+    if (t === 'a') mk('circle', { cx: x, cy: y, r, fill: ACC, style: 'filter:drop-shadow(0 0 7px rgba(200,245,66,.65))' }, grp);
+    else { const w = r * 1.75; mk('rect', { x: x - w / 2, y: y - w / 2, width: w, height: w, ...(t === 'e' ? { fill: FG } : { fill: BG, stroke: FG, 'stroke-width': 1.5, transform: `rotate(45 ${x} ${y})` }) }, grp); }
+    if (k === 'a1') mk('circle', { cx: x, cy: y, r: r + 6, fill: 'none', stroke: FG, 'stroke-width': 1.5 }, grp);
+    const keys = [[a, { opacity: 0, scale: 0 }], [a + .4, { opacity: 1, scale: 1 }, OUT]];
+    if (!hot.has(k)) keys.push([HOVER, { opacity: 1, scale: 1 }], [HOVER + .2, { opacity: .3, scale: 1 }], [FREE, { opacity: .3, scale: 1 }], [FREE + .3, { opacity: 1, scale: 1 }]);
+    if (k === 'b1') keys.push([FORGET, { opacity: 1, scale: 1 }], [FORGET + .34, { opacity: 0, scale: 0 }, IN]);
+    tl(grp, keys); }
+  tl(mk('circle', { cx: 650, cy: 372, r: 16, fill: 'none', stroke: FG, 'stroke-width': 1.5, class: 'n' }, nodes), [[PIN, { opacity: 0, scale: 2.2 }], [PIN + .45, { opacity: 1, scale: 1 }, OUT]]);
+  tl(mk('rect', { x: 56, y: 320, width: 180, height: 26, fill: 'rgba(200,245,66,.1)', stroke: ACC, 'stroke-width': 1 }, labels), [[22.0, { opacity: 0 }], [22.1, { opacity: 1 }], [22.75, { opacity: 1 }], [22.9, { opacity: 0 }]]);
+  const text = {};
+  for (const k in L) { const [anchor, dx, dy] = L[k], main = hot.has(k);
+    text[k] = mk('text', { x: N[k][0] + dx, y: N[k][1] + dy, 'text-anchor': anchor, ...(main ? {} : { style: 'fill:#8A8F98' }) }, labels); text[k].textContent = T.labels[k];
+    const a = main ? HOVER + .15 + ['a2', 'a4', 'a3', 'a5'].indexOf(k) * .06 : born[k] + .3, keys = [[a, { opacity: 0 }], [a + .3, { opacity: 1 }]];
+    if (!main) keys.push([HOVER, { opacity: 1 }], [HOVER + .2, { opacity: .3 }], [FREE, { opacity: .3 }], [FREE + .3, { opacity: 1 }]);
+    if (k === 'b1') keys.push([FORGET, { opacity: 1 }], [FORGET + .3, { opacity: 0 }]);
+    tl(text[k], keys); }
+  show($('#tip'), HOVER + .08, { translate: '-10px 0px' }, .4, [[FREE - .05, REST], [FREE + .15, { ...REST, opacity: 0 }, IN]]);
+  for (const [id, a] of [['#toast1', FORGET + .1], ['#toast2', PIN + .1]]) show($(id), a, { translate: '0px 8px' }, .35, [[a + .9, REST], [a + 1.15, { ...REST, opacity: 0 }]]);
+  const P = (x, y, o = 1) => ({ opacity: o, translate: `${x}px ${y}px` });
+  tl($('#ptr'), [[19.25, P(720, 520, 0)], [19.35, P(700, 500)], [19.72, P(304, 230), IO], [FREE, P(304, 230)], [FORGET - .05, P(604, 134), IO], [PIN - .5, P(604, 134)], [PIN - .05, P(654, 378), IO], [21.75, P(654, 378)], [22.05, P(226, 342), IO], [22.75, P(226, 342)], [22.9, P(226, 342, 0)]]);
+  show($('#foot6'), 17.4, {}, .5); show($('#leg6'), 17.5, {}, .5);
+  $('#leg6').innerHTML = `<span><svg width="10" height="10" style="margin-right:8px"><circle cx="5" cy="5" r="5" fill="${ACC}"/></svg>${T.about}</span><span><svg width="10" height="10" style="margin-right:8px"><rect width="10" height="10" fill="${FG}"/></svg>${T.convs}</span><span><svg width="12" height="12" style="margin-right:8px"><rect x="2" y="2" width="8" height="8" fill="none" stroke="${FG}" stroke-width="1.5" transform="rotate(45 6 6)"/></svg>${T.ways}</span>`;
+  const [keep, was, now] = T.rewrite;
+  fx.push(t => { let tail = was; const step = .055;
+    if (t >= 22.1) { const k = Math.floor((t - 22.1) / step); tail = k < was.length ? was.slice(0, was.length - 1 - k) : now.slice(0, Math.min(now.length, k - was.length + 1)); }
+    text.a3.textContent = keep + tail + (t >= 22.0 && t < 22.75 ? '|' : '');
+    const born_ = clamp((t - 17.25) / (19 * .11)), f = t >= FORGET + .2, n = f ? 19 : Math.round(1 + 19 * born_), e = f ? 20 : Math.round(24 * clamp((t - 17.4) / 2.1));
+    $('#foot6').textContent = T.stored + '  —  ' + T.count.replace('{n}', String(n).padStart(2, '0')).replace('{e}', String(e).padStart(2, '0')); });
+}
+// 7  Your model. Your memory. Your rules. (23-26)
+{ const s = $('#s7'), bands = $$('.band', s);
+  bands.forEach((b, i) => { rise($('.h', b), 23.05 + i); show($('.ctl', b), 23.2 + i, { translate: '24px 0px' }, .6); tl(b, [[22.6 + i * .1, { borderTopColor: 'transparent' }], [23 + i, { borderTopColor: '#2A2D34' }]]); });
+  tl($('#sel'), [[23.6, { translate: '0px 0px' }], [23.9, { translate: '0px 42px' }, IO]]);
+  tl($('#knob'), [[24.42, { translate: '34px 0px' }], [24.6, { translate: '0px 0px' }, IO], [24.82, { translate: '0px 0px' }], [25, { translate: '34px 0px' }, IO]]);
+  tl($('#sw'), [[24.42, { background: '#C8F542' }], [24.6, { background: '#07080A' }], [24.82, { background: '#07080A' }], [25, { background: '#C8F542' }]]);
+  tl($('#knob'), [[24.42, { background: '#07080A' }], [24.6, { background: '#C8F542' }], [24.82, { background: '#C8F542' }], [25, { background: '#07080A' }]]);
+  const [keep, was, now] = T.prompt, p = $('#prompt');
+  fx.push(t => { if (t < 25.18) p.textContent = keep + was; else if (t < 25.32) p.innerHTML = keep + '<mark>' + was + '</mark>'; else p.innerHTML = keep + typed(now, t, 25.32, .5) + '<b></b>'; });
+}
+// 8  Today (26-28)
+{ const s = $('#s8'); rise($('.h', s), 26.05);
+  T.events.forEach(([time, title, when], i) => { const a = 26.15 + i * .18;
+    $('#evs').insertAdjacentHTML('beforeend', `<div class="row" style="top:${300 + i * 96}px;right:340px"><i class="rule"></i><span class="ix mono" style="width:96px">${time}</span><span class="cl"><span class="nm" style="font-size:32px">${title}</span></span><span class="tag mono" style="margin-left:auto">${when}</span></div>`);
+    const r = $$('.row', s)[i]; tl($('.rule', r), [[a - .1, { scale: '0 1' }], [a + .45, { scale: '1 1' }, IO]]); tl($('.nm', r), [[a, { translate: '0px 108%' }], [a + .55, { translate: '0px 0%' }, OUT]]);
+    show($('.ix', r), a, {}, .4); show($('.tag', r), a + .3, { translate: '10px 0px' }, .4); });
+  T.whens.forEach((w, i) => { $('#whens').insertAdjacentHTML('beforeend', `<span style="border:1px solid #3A3E47;padding:7px 11px">${w}</span>`); });
+  show($('#whens'), 26.6, {}, .4);
+  tl($$('#whens span')[2], [[26.88, { background: 'rgba(200,245,66,0)', color: '#F4F5F2', borderColor: '#3A3E47' }], [27.0, { background: '#C8F542', color: '#07080A', borderColor: '#C8F542' }]]);
+  show($('#phone'), 26.4, { translate: '0px 90px' }, .7); show($('#note'), 27.0, { translate: '0px -24px' }, .45); show($('#paired'), 27.25, {}, .4);
+}
+// 9  Cedar. Answers to you. (28-30)
+{ const s = $('#s9'); show($('#mark'), 28.3, { translate: '0px 0px', scale: .8 }, .6);
+  tl($('#name'), [[28.38, { translate: '0px 108%' }], [29.1, { translate: '0px 0%' }, OUT]]); rise($('.h', s), 28.6);
+}
+
+function render(t) { for (const a of anims) a.currentTime = t * 1000; for (const f of fx) f(t); }
+window.render = render; window.DURATION = D;
+render(0);
+if (!location.hash.includes('still')) document.fonts.ready.then(() => { const t0 = performance.now(); (function tick(now) { render(((now - t0) / 1000) % D); requestAnimationFrame(tick); })(t0); });
+</script></body></html>
