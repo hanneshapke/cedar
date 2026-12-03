@@ -3,91 +3,116 @@
 # requires-python = ">=3.9"
 # dependencies = ["numpy"]
 # ///
-"""The sound of the hero film's second look (hero-v2.html): slow and dark, no drums. A pad holds
-one chord a beat of the film, with a low note under it; a quiet struck figure keeps time; and
-soft bells mark what happens on screen. Built from the voices of ../tools/music.py, so it is the
+"""The sound of the hero film's second look (hero-v2.html): a driving piece in D minor, 15 bars at
+100 beats a minute, 36 seconds. It starts with a hat and a heartbeat, the kick comes in under
+"their cloud", everything opens at "It stays yours", thins out while the memory graph fills, and
+ends on one chord left to ring. Built from the voices of ../tools/music.py, so it is the
 project's own and free to use.
 
     audio-v2.py <out.wav>
 
-The times are those of hero-v2.html; change one and change the other.
+The film runs at SLOW times its own clock (1.2), so a second of hero-v2.html's timeline is two
+beats here and every beat of the film starts on a half bar. Change one and change the other.
 """
 import os, sys, wave
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
-from music import SR, add, bass_note, bell, pad_note, reverb
+from music import SR, add, bell, kick, noise_hit, pluck, reverb, stab, synth_bass
 
-D = 30.0
-rng = np.random.default_rng(23)
-N = int(D * SR)
-pads, bells, low, dry = (np.zeros((N, 2)) for _ in range(4))
+SLOW = 1.2
+D = 30 * SLOW
+SIX = 0.15                                  # a sixteenth; 16 to the bar
+rng = np.random.default_rng(31)
+N = int((D + 0.5) * SR)
+drums, bass, arp, pads, fx = (np.zeros((N, 2)) for _ in range(5))
+film = lambda seconds: seconds * SLOW       # a time on the film's own clock, in real seconds
 
-# One chord a beat: (starts, bass, pad voices). The second, "their cloud", is the only minor
-# colour with a flattened sixth in it; the third opens out again.
-CHORDS = [
-    (0, 38, [57, 62, 66, 69]),            # D
-    (4, 34, [58, 62, 65, 69]),            # Bb maj7, a shadow over the key
-    (8, 38, [57, 62, 66, 69, 74]),        # D, higher
-    (11, 43, [59, 62, 67, 71]),           # G
-    (14, 35, [57, 62, 66, 71]),           # Bm
-    (17, 43, [59, 62, 66, 71, 74]),       # G maj7
-    (20, 40, [59, 64, 67, 71]),           # Em
-    (23, 45, [57, 61, 64, 69]),           # A
-    (26, 45, [57, 62, 64, 69]),           # A sus
-    (28, 38, [57, 62, 66, 69, 74]),       # D, home
-]
-for i, (at, bass, notes) in enumerate(CHORDS):
-    end = CHORDS[i + 1][0] if i + 1 < len(CHORDS) else D
-    for n in notes:
-        add(pads, pad_note(n, end - at + 2.6, rng) * 0.2, max(0, at - 1.1))
-    add(low, bass_note(bass - 12, end - at + 1.2) * 0.5, at)
-    add(low, bass_note(bass, end - at + 1.0) * 0.16, at)
-    # where the chord lands: one bell, an octave and a fifth
-    add(bells, bell(notes[0] + 12, 0.30 if at in (8, 28) else 0.2, 0.5), at)
-    add(bells, bell(notes[2] + 12, 0.12, 0.35), at + 0.02)
-    # the figure that keeps time: two chord notes, on the half seconds, very quiet
-    t = at + 0.5
-    while t < end - 0.05 and t < 28:
-        k = int(round((t - at) * 2))
-        add(bells, bell(notes[k % len(notes)] + 12, 0.05, 0.3 + 0.4 * (k % 2)), t)
-        t += 0.5
+# One chord a beat of the film: (starts, bass, voices).
+CHORDS = [(0, 38, [62, 65, 69, 74]),        # Dm      ask
+          (4, 34, [62, 65, 70, 74]),        # Bb      their cloud
+          (8, 38, [62, 65, 69, 74]),        # Dm      it stays yours
+          (11, 41, [60, 65, 69, 72]),       # F       no GPU tower
+          (14, 36, [60, 64, 67, 72]),       # C       no GPU?
+          (17, 43, [62, 67, 70, 74]),       # Gm      it remembers
+          (20, 34, [62, 65, 70, 74]),       # Bb      you decide what
+          (23, 41, [60, 65, 69, 72]),       # F       model, memory, rules
+          (26, 36, [60, 64, 67, 72])]       # C       today
+END = film(28)                              # the last chord
+chord_at = lambda t: [c for c in CHORDS if film(c[0]) <= t + 1e-6][-1]
 
-def tick(level=1.0):                        # a key: a very short, soft click
+the_kick, hat, clap, crash = kick(), noise_hit(rng, 0.05, 90, True), noise_hit(rng, 0.16, 28, False), noise_hit(rng, 2.6, 1.9, True)
+pump = np.ones(N)
+def thump(at, level):
+    add(drums, level * the_kick, at)
+    i = int(at * SR); duck = 1 - 0.6 * level * np.exp(-np.arange(int(0.24 * SR)) / (0.07 * SR))
+    pump[i:i + len(duck)] = np.minimum(pump[i:i + len(duck)], duck)
+def stereo(tone, pan=0.5): return np.stack([tone * (1 - pan), tone * pan], axis=1)
+def riser(at, seconds):                     # noise that swells into `at`
+    n = int(seconds * SR); x = np.arange(n) / n
+    add(fx, noise_hit(rng, seconds, 0, True) * (x ** 3)[:, None] * 0.16, at - seconds)
+
+UP = [0, 2, 1, 3, 2, 4, 3, 5, 4, 2, 3, 1, 2, 4, 3, 5]
+for s in range(int(round(END / SIX))):
+    t, pos = s * SIX, s % 16
+    start, root, voices = chord_at(t)
+    intro, cloud, quiet = t < film(4), film(4) <= t < film(8), film(17) <= t < film(20)
+    full = not (intro or cloud or quiet)
+    # drums
+    if intro:
+        if pos in (0, 3, 8, 11): thump(t, 0.6)                                  # a heartbeat
+    elif quiet:
+        if pos in (0, 10): thump(t, 0.8)
+    elif pos % 4 == 0: thump(t, 0.95)
+    if full and pos in (4, 12): add(drums, 0.42 * clap, t)
+    if cloud and pos == 12: add(drums, 0.25 * clap, t)
+    if pos % 4 == 2: add(drums, 0.2 * hat, t)
+    elif pos % 2 == 1 and not intro and not cloud: add(drums, (0.1 if full else 0.06) * hat, t)
+    if t >= film(26) and pos % 2 == 0 and s >= round(film(27) / SIX): add(drums, 0.22 * clap * (0.4 + 0.6 * (t - film(27)) / film(1)), t)   # a roll into the end
+    # bass
+    if not intro:
+        if pos % 4 == 2: add(bass, 0.9 * synth_bass(root, 2 * SIX), t)
+        elif pos in (7, 15) and full: add(bass, 0.5 * synth_bass(root + 12, SIX), t)
+        elif pos == 0 and cloud: add(bass, 0.7 * synth_bass(root - 12, 6 * SIX), t)
+    # the figure on top
+    notes = voices + [voices[0] + 12, voices[1] + 12]
+    if (intro and pos % 2 == 0) or full or quiet:
+        level = (0.8 if intro else 0.6 if quiet else 0.9 if pos % 4 == 0 else 0.55)
+        note = notes[UP[pos]] + (24 if quiet and pos % 2 else 12)
+        pan = 0.35 + 0.3 * (pos % 2)
+        add(arp, stereo(pluck(note) * level, pan), t)
+        if not intro: add(arp, stereo(pluck(note) * 0.18, 1 - pan), t + 3 * SIX)
+    # the chord, where it changes and on every bar while the groove is whole
+    if abs(t - film(start)) < 1e-6 or ((full or intro) and pos == 0):
+        add(pads, stab(voices if not cloud else [v - 12 for v in voices], 16 * SIX) * (1.0 if abs(t - film(start)) < 1e-6 else 0.6), t)
+
+for at in (film(8), film(20)):              # the two places it opens
+    riser(at, 1.2); add(drums, 0.3 * crash, at)
+riser(END, 1.8)
+# the end: one chord, a crash, left to ring
+add(pads, 1.3 * stab([50, 57, 62, 65, 69, 74], film(2) + 0.4), END); add(bass, synth_bass(38, film(2)), END)
+thump(END, 0.95); add(drums, 0.32 * crash, END); add(arp, stereo(pluck(86, 1.5) * 0.8), END)
+
+# What happens on screen, all of it on the grid.
+def tick():
     n = int(0.02 * SR); x = np.arange(n) / SR
-    c = np.convolve(rng.standard_normal(n), np.ones(6) / 6, mode="same") * np.exp(-x * 320) * level
-    return np.stack([c, c], axis=1)
+    return stereo(np.convolve(rng.standard_normal(n), np.ones(5) / 5, mode="same") * np.exp(-x * 300))
+for start in (0.5, 1.7, 2.9):               # 1  three questions typed
+    for k in range(14): add(fx, tick() * 0.16, film(start + k * 0.055))
+for at in (5.5, 6.25, 7.0):                 # 2  three lines of the log
+    add(fx, bell(38, 0.5, 0.5), film(at)); add(drums, 0.3 * clap, film(at))
+for k, at in enumerate((11.5, 12.0, 12.5, 13.0)):   # 4  the four small computers
+    add(fx, bell([77, 81, 84, 89][k], 0.22, 0.25 + k * 0.17), film(at))
+add(fx, bell(86, 0.3, 0.5), film(19.75))    # 6  the pointer lights one memory
+add(fx, bell(82, 0.22, 0.6), film(20.75)); add(fx, bell(74, 0.22, 0.6), film(20.875))      # forgotten
+add(fx, bell(89, 0.24, 0.6), film(21.5))                                                   # pinned
+for k in range(10): add(fx, tick() * 0.16, film(22.1 + k * 0.055))                         # rewritten
+add(fx, bell(84, 0.24, 0.7), film(27.0)); add(fx, bell(89, 0.24, 0.7), film(27.125))       # 8  on the phone
 
-# 1  three questions typed
-for start in (0.5, 1.7, 2.9):
-    for k in range(14):
-        add(dry, tick(0.06), start + k * 0.055 + rng.uniform(-0.006, 0.006))
-# 2  three lines of the log: a low, dull pair each
-for at in (5.5, 6.25, 7.0):
-    add(bells, bell(46, 0.22, 0.5), at); add(bells, bell(53, 0.1, 0.5), at)
-# 4  the four small computers
-for k, at in enumerate((11.5, 12.0, 12.5, 13.0)):
-    add(bells, bell([74, 76, 79, 81][k], 0.12, 0.25 + k * 0.17), at)
-# 6  the graph fills: twenty quiet notes rising through the scale, then one for the pointer
-SCALE = [62, 64, 66, 69, 71, 74, 76, 78, 81, 83]
-for k in range(20):
-    add(bells, bell(SCALE[k % 10] + 12 * (k // 10), 0.055, rng.uniform(0.15, 0.85)), 17.25 + k * 0.11)
-add(bells, bell(86, 0.16, 0.5), 19.75)
-add(bells, bell(78, 0.12, 0.6), 20.75); add(bells, bell(71, 0.12, 0.6), 20.9)     # forgotten: a falling pair
-add(bells, bell(83, 0.14, 0.6), 21.5)                                             # pinned
-for k in range(10):
-    add(dry, tick(0.06), 22.1 + k * 0.055)                                        # rewritten
-# 7  model, memory, rules
-for k, at in enumerate((24.0, 25.0)):
-    add(bells, bell(69 + 4 * k, 0.14, 0.5), at)
-# 8  it arrives on the phone
-add(bells, bell(81, 0.14, 0.7), 27.0); add(bells, bell(86, 0.14, 0.7), 27.14)
-
-mix = reverb(pads, rng, 3.2, 0.5) + reverb(bells, rng, 2.6, 0.38) + low * 0.9 + dry
-fade_in, fade_out = int(0.4 * SR), int(1.6 * SR)
-mix[:fade_in] *= np.linspace(0, 1, fade_in)[:, None]
-mix[-fade_out:] *= (np.linspace(1, 0, fade_out) ** 2)[:, None]
-mix = np.tanh(1.3 * mix / np.max(np.abs(mix)))
-mix *= 10 ** (-7 / 20) / np.max(np.abs(mix))        # about as loud as the first look
+mix = 0.72 * drums + (0.32 * bass + 0.38 * arp + 0.16 * pads) * pump[:, None] + reverb(fx, rng, 1.8, 0.3) * 0.9
+mix = mix[: int(D * SR)]
+fade = int(1.0 * SR); mix[-fade:] *= (np.linspace(1, 0, fade) ** 2)[:, None]
+mix = np.tanh(1.6 * mix / np.max(np.abs(mix)))
+mix *= 0.89 / np.max(np.abs(mix))
 with wave.open(sys.argv[1], "wb") as f:
     f.setnchannels(2); f.setsampwidth(2); f.setframerate(SR)
     f.writeframes((mix * 32767).astype("<i2").tobytes())

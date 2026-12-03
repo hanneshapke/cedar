@@ -164,7 +164,8 @@ $$('[data-h]').forEach(e => {
 });
 
 // --- the timeline -------------------------------------------------------------------------------
-const D = 30;
+const D = 30;                                   // seconds on the timeline's own clock
+const SLOW = 1.2;                               // the film takes this many times as long: 36 seconds
 const OUT = 'cubic-bezier(.16,1,.3,1)', IN = 'cubic-bezier(.6,0,.85,.2)', IO = 'cubic-bezier(.76,0,.24,1)';
 const anims = [], fx = [];
 // tl(el, [[seconds, {css}, easing of the move into this key], ...]): one track for the whole film.
@@ -327,8 +328,8 @@ fx.push(t => { let i = BEATS.findIndex(b => b > t + .05) - 1; if (i < 0) i = BEA
   tl($('#name'), [[28.38, { translate: '0px 108%' }], [29.1, { translate: '0px 0%' }, OUT]]); rise($('.h', s), 28.6);
 }
 
-function render(t) { for (const a of anims) a.currentTime = t * 1000; for (const f of fx) f(t); }
-window.render = render; window.DURATION = D;
+function render(seconds) { const t = seconds / SLOW; for (const a of anims) a.currentTime = t * 1000; for (const f of fx) f(t); }
+window.render = render; window.DURATION = D * SLOW;
 render(0);
-if (!location.hash.includes('still')) document.fonts.ready.then(() => { const t0 = performance.now(); (function tick(now) { render(((now - t0) / 1000) % D); requestAnimationFrame(tick); })(t0); });
+if (!location.hash.includes('still')) document.fonts.ready.then(() => { const t0 = performance.now(); (function tick(now) { render(((now - t0) / 1000) % (D * SLOW)); requestAnimationFrame(tick); })(t0); });
 </script></body></html>

@@ -20,7 +20,8 @@ The same story on the same beats, drawn twice, until one is chosen:
 | --- | --- | --- |
 | Files | `hero.html`, `audio.py`, `hero.en.mp4` | `hero-v2.html`, `audio-v2.py`, `hero-v2.en.mp4` |
 | Picture | The page's own look: light paper, cobalt and orange, Bricolage Grotesque, cards that bounce in, cuts between scenes | One dark sheet that a camera travels across, Geist and Geist Mono, a single green, drawings in line, lists instead of cards, nothing bounces |
-| Sound | The upbeat piece of `music.py` with whooshes and thumps | A slow pad, one chord a beat, with soft bells; no drums |
+| Length | 30 seconds | 36 seconds: the same timeline played 1.2 times slower (`SLOW` in `hero-v2.html`) |
+| Sound | The upbeat piece of `music.py`, 120 beats a minute, with whooshes and thumps | Its own piece in D minor, 100 beats a minute: kick, clap, hats, bass and a plucked figure, thinner while the memory graph fills |
 
 `HERO=hero-v2.html node render.js` renders the second.
 
