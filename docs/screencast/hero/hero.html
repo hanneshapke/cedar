@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Cedar hero film</title>
+<!-- The landing page's hero film: 30 seconds of motion graphics, 1000x800, made to repeat.
+     Everything on screen is drawn here and placed on one timeline, so any moment can be shown:
+     render(seconds) draws it, and render.js photographs it 30 times a second. Opened in a browser
+     it simply plays. The words are in TEXT, one set a language (?lang=de). The beats and their
+     times are in README.md, and audio.py puts its accents on the same times. -->
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#F5F6FB;--ink:#0D1020;--cobalt:#2438C8;--resin:#FF7A1A;--muted:#5C6380;--body:#3A4058;--line:#DDE0EE;--soft:#EEF0F9;--warn:#B84A00;
+  --shadow:0 2px 4px rgba(13,16,32,.06),0 18px 48px rgba(36,56,200,.16)}
+*{box-sizing:border-box}
+html,body{margin:0;background:#0B0D1A}
+#film{position:relative;width:1000px;height:800px;overflow:hidden;background:var(--paper);color:var(--ink);font-family:'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased}
+section,.st{position:absolute;inset:0}
+section{opacity:0}
+.h{position:absolute;left:54px;margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;line-height:1;letter-spacing:-.03em;white-space:nowrap}
+.h .l{display:block}.h .w{display:inline-block;opacity:0;position:relative}
+.h .c{color:var(--cobalt)}.h .o{color:var(--warn)}
+.h svg.u{position:absolute;left:0;bottom:-.1em;width:100%;height:.22em;overflow:visible}
+.abs{position:absolute}
+.card{position:absolute;background:#fff;border-radius:22px;box-shadow:var(--shadow)}
+.mono{font-family:'JetBrains Mono',monospace}
+.bri{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;letter-spacing:-.02em}
+.pill{display:inline-flex;align-items:center;gap:8px;border-radius:999px;white-space:nowrap}
+#circle,#square,#wipe{position:absolute;left:0;top:0}
+#circle{width:74px;height:74px;margin:-37px;border-radius:50%;background:var(--cobalt)}
+#square{width:150px;height:150px;margin:-75px;border-radius:24px;background:var(--resin)}
+#wipe{width:2400px;height:2400px;margin:-1200px;border-radius:50%;background:var(--resin);translate:880px 690px;z-index:9}
+#wipe>i{display:block;width:100%;height:100%;border-radius:50%;background:var(--resin)}
+/* 1 */
+.bubble{position:absolute;right:54px;top:440px;background:var(--cobalt);color:#fff;font-size:34px;font-weight:600;padding:22px 30px;border-radius:30px 30px 8px 30px;white-space:nowrap;opacity:0;transform-origin:100% 100%}
+.composer{left:54px;top:600px;width:892px;height:92px;border-radius:999px;display:flex;align-items:center;padding:0 16px 0 34px;font-size:27px}
+.composer .ph{color:#A3A9C7}.composer .send{margin-left:auto;width:62px;height:62px;border-radius:50%;background:var(--cobalt);display:flex;align-items:center;justify-content:center}
+.caret{display:inline-block;width:3px;height:1.05em;background:var(--cobalt);vertical-align:-.16em;margin-left:2px}
+/* 2 */
+.rack{position:absolute;top:186px;width:130px;height:196px;border-radius:16px;background:#C9CEE6;padding:14px 12px;display:flex;flex-direction:column;gap:9px}
+.rack i{display:block;height:20px;border-radius:5px;background:#A3A9C7;position:relative}
+.rack i:after{content:"";position:absolute;right:8px;top:7px;width:6px;height:6px;border-radius:50%;background:#EEF0F9}
+.rack b{position:absolute;left:12px;right:12px;bottom:14px;height:22px;border-radius:999px;background:var(--cobalt);opacity:0}
+.rname{position:absolute;top:394px;width:130px;text-align:center;font-size:18px;font-weight:700}
+.q{background:var(--cobalt);color:#fff;font-size:25px;font-weight:600;padding:15px 28px}
+.ghost{position:absolute;left:330px;top:522px;width:340px;height:60px;border-radius:999px;background:var(--cobalt);opacity:0}
+.stamp{position:absolute;font-family:'JetBrains Mono',monospace;font-weight:700;font-size:20px;letter-spacing:.03em;color:var(--warn);border:3.5px solid var(--warn);border-radius:9px;padding:10px 16px;background:rgba(255,122,26,.08);opacity:0;white-space:nowrap}
+/* 4 */
+.dev{top:292px;width:205px;height:318px;display:flex;flex-direction:column;align-items:center;padding:26px 14px 0;text-align:center;opacity:0}
+.dev svg{width:150px;height:130px}.dev h4{margin:14px 0 4px;font-size:20px;line-height:1.05;white-space:nowrap}.dev span{font-size:15px;color:var(--muted);font-weight:500}
+.ok{position:absolute;right:-12px;top:-12px;width:40px;height:40px;border-radius:50%;background:#1BAF7A;display:flex;align-items:center;justify-content:center;opacity:0;border:3px solid var(--paper)}
+/* 5 */
+.keep{background:#fff;border:1.5px solid var(--line);padding:7px 12px 7px 9px;font-size:15px;font-weight:600;opacity:0}
+.keep svg{width:16px;height:16px}
+/* 6 */
+.head{height:58px;display:flex;align-items:center;gap:14px;padding:0 22px;border-bottom:1px solid var(--line)}
+.head h3{margin:0;font-size:22px}
+.seg{display:flex;background:var(--soft);border-radius:999px;padding:3px;font-size:13px;font-weight:600;color:var(--muted)}
+.seg span{padding:5px 14px;border-radius:999px}.seg .on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(13,16,32,.1)}
+.home{background:var(--soft);padding:6px 13px 6px 10px;font-size:13px;font-weight:600;color:var(--cobalt)}
+.legend{position:absolute;left:22px;bottom:18px;display:flex;gap:8px;font-size:13px;font-weight:600;color:var(--body)}
+.legend span{display:inline-flex;align-items:center;gap:7px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+#g text{font-size:13px;fill:var(--body);paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+#g .n{transform-box:fill-box;transform-origin:center}
+.tip{position:absolute;left:364px;top:226px;width:262px;background:var(--ink);color:#fff;border-radius:16px;padding:14px 16px 12px;box-shadow:0 14px 36px rgba(13,16,32,.28);opacity:0;transform-origin:0 50%}
+.tip .k{display:flex;align-items:center;gap:7px;font-size:12px;color:#A3A9C7;font-weight:600}
+.tip p{margin:6px 0 11px;font-size:17px;font-weight:600;line-height:1.25}
+.tip .acts{display:flex;gap:6px;font-size:12.5px;font-weight:600}
+.tip .acts span{padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.12)}.tip .acts .del{background:var(--resin);color:var(--ink)}
+.toast{position:absolute;background:var(--ink);color:#fff;font-size:13px;font-weight:600;padding:6px 12px;opacity:0}
+#ptr{position:absolute;left:0;top:58px;width:26px;height:34px;opacity:0}
+/* 7 */
+.row h2{left:54px}
+.ctl{left:520px;width:426px;height:196px;padding:18px 20px;opacity:0}
+.ctl .lab{font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:.1em;color:var(--muted);margin-bottom:10px}
+.opt{position:relative;height:42px;display:flex;align-items:center;gap:10px;padding:0 12px;font-size:16px;font-weight:600;z-index:1}
+.opt small{margin-left:auto;font-size:13px;font-weight:500;color:var(--muted)}
+.opt:before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid #A3A9C7}
+#sel{position:absolute;left:20px;top:46px;width:386px;height:42px;border-radius:12px;background:#E4E8FF}
+#seldot{position:absolute;left:36px;top:60px;width:14px;height:14px;border-radius:50%;background:var(--cobalt);border:4px solid #E4E8FF;outline:2px solid var(--cobalt);outline-offset:-2px;z-index:2}
+.sw{width:66px;height:38px;border-radius:999px;background:var(--cobalt);position:relative;margin-left:auto}
+.sw i{position:absolute;left:4px;top:4px;width:30px;height:30px;border-radius:50%;background:#fff;translate:28px 0}
+.btns{display:flex;gap:8px;margin-top:18px}.btns span{border:1.5px solid var(--line);border-radius:999px;padding:7px 14px;font-size:14px;font-weight:600}
+.prompt{background:var(--soft);border-radius:12px;padding:14px 16px;font-family:'JetBrains Mono',monospace;font-size:15.5px;line-height:1.55;height:124px}
+.prompt mark{background:#C3CCFF;color:inherit}
+/* 8 */
+.ev{display:flex;align-items:center;gap:16px;padding:15px 22px;border-bottom:1px solid var(--line);opacity:0}
+.ev time{font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--muted);width:66px;flex:none}
+.ev b{display:block;font-size:19px}.ev small{font-size:14px;color:var(--muted)}
+.when{margin-left:auto;background:#E4E8FF;color:var(--cobalt);font-size:13px;font-weight:700;padding:6px 12px;opacity:0}
+.whens{position:absolute;left:22px;right:22px;bottom:86px;display:flex;gap:8px;font-size:13.5px;font-weight:600}
+.whens span{position:relative;z-index:1;padding:8px 14px;border-radius:999px;border:1.5px solid var(--line);background:#fff}
+.whens span.pick{border-color:var(--cobalt);background:var(--cobalt);color:#fff;opacity:0;position:absolute}
+.ask{position:absolute;left:22px;right:22px;bottom:22px;height:54px;border-radius:999px;background:var(--soft);display:flex;align-items:center;padding:0 22px;font-size:16px;color:#A3A9C7}
+.phone{left:690px;top:240px;width:250px;height:600px;border-radius:42px;background:var(--ink);padding:10px;opacity:0}
+.phone .scr{width:100%;height:100%;border-radius:33px;background:var(--paper);padding:52px 12px 0;position:relative}
+.phone .scr:before{content:"";position:absolute;left:50%;top:12px;width:76px;height:22px;margin-left:-38px;border-radius:999px;background:var(--ink)}
+.note{background:#fff;border-radius:18px;padding:12px 14px;box-shadow:0 6px 20px rgba(13,16,32,.12);opacity:0;font-size:13px;color:var(--muted)}
+.note b{display:block;font-size:16px;color:var(--ink);margin:6px 0 2px}
+</style></head><body>
+<div id="film">
+<div id="circle"></div><div id="square"></div>
+
+<section id="s1"><h1 class="h" data-h="h1" style="top:34px;font-size:112px"></h1><div class="st">
+  <div class="bubble" id="b1"></div><div class="bubble" id="b2"></div><div class="bubble" id="b3"></div>
+  <div class="card composer"><span id="typed"></span><span class="caret" id="car1"></span><span class="ph" id="ph" data-t="ask"></span><span class="send"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+</div></section>
+
+<section id="s2"><h1 class="h" data-h="h2" style="top:42px;font-size:98px"></h1><div class="st">
+  <div id="racks"></div>
+  <div class="abs" style="left:0;right:0;top:522px;display:flex;justify-content:center"><span class="pill q" id="q2"></span></div>
+  <div id="ghosts"></div>
+  <div class="stamp" data-t="stamp1" style="left:58px;top:632px"></div><div class="stamp" data-t="stamp2" style="left:384px;top:690px"></div><div class="stamp" data-t="stamp3" style="left:742px;top:636px"></div>
+</div></section>
+
+<section id="s3"><h1 class="h" data-h="h3" style="top:34px;font-size:96px"></h1><div class="st">
+  <svg class="abs" width="1000" height="800" viewBox="0 0 1000 800" fill="none">
+    <g id="clouds" stroke="#A3A9C7" stroke-width="3" stroke-linecap="round">
+      <path class="wire" pathLength="1" d="M270 520H96" stroke-dasharray=".04 .05"/><path class="wire" pathLength="1" d="M270 660H120" stroke-dasharray=".04 .05"/>
+      <path class="wire" pathLength="1" d="M730 520H904" stroke-dasharray=".04 .05"/><path class="wire" pathLength="1" d="M730 660H880" stroke-dasharray=".04 .05"/>
+      <g class="cl" transform="translate(28 488)"><path d="M18 46h44a16 16 0 0 0 2-32 22 22 0 0 0-42-4A18 18 0 0 0 18 46z" fill="#DDE0EE" stroke="none"/></g>
+      <g class="cl" transform="translate(48 628)"><path d="M18 46h44a16 16 0 0 0 2-32 22 22 0 0 0-42-4A18 18 0 0 0 18 46z" fill="#DDE0EE" stroke="none"/></g>
+      <g class="cl" transform="translate(896 488)"><path d="M18 46h44a16 16 0 0 0 2-32 22 22 0 0 0-42-4A18 18 0 0 0 18 46z" fill="#DDE0EE" stroke="none"/></g>
+      <g class="cl" transform="translate(874 628)"><path d="M18 46h44a16 16 0 0 0 2-32 22 22 0 0 0-42-4A18 18 0 0 0 18 46z" fill="#DDE0EE" stroke="none"/></g>
+    </g>
+    <path id="house3" pathLength="1" stroke-dasharray="1" d="M270 790V440L500 262L730 440V790" stroke="#0D1020" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>
+  <div class="abs" id="mon" style="left:372px;top:500px;width:256px;height:170px;border-radius:18px;background:var(--ink);padding:10px">
+    <div style="width:100%;height:100%;border-radius:10px;background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px">
+      <span class="pill q" id="q3" style="font-size:16px;padding:9px 16px"></span>
+      <span class="pill" id="run3" style="font-size:13px;font-weight:600;color:var(--body);gap:7px"><i style="width:9px;height:9px;border-radius:50%;background:#1BAF7A"></i><span data-t="running"></span></span>
+    </div></div>
+  <div class="abs" id="stand" style="left:470px;top:670px;width:60px;height:26px;background:var(--ink);clip-path:polygon(22% 0,78% 0,100% 100%,0 100%)"></div>
+  <div class="abs" id="lock" style="left:622px;top:416px;width:64px;height:64px;border-radius:50%;background:var(--ink);display:flex;align-items:center;justify-content:center;border:4px solid var(--paper)"><svg width="28" height="28" viewBox="0 0 24 24"><rect x="4" y="10.5" width="16" height="11" rx="3" fill="#fff"/><path d="M7.5 10.5V7.5a4.5 4.5 0 0 1 9 0v3" fill="none" stroke="#fff" stroke-width="2.6"/></svg></div>
+</div></section>
+
+<section id="s4"><h1 class="h" data-h="h4" style="top:48px;font-size:90px"></h1><div class="st">
+  <div class="abs" id="tower" style="left:400px;top:250px;width:200px;height:400px;border-radius:20px;background:var(--ink);padding:26px 0;display:flex;flex-direction:column;align-items:center;gap:20px">
+    <i style="width:104px;height:104px;border-radius:50%;border:9px solid #2438C8;box-shadow:0 0 0 5px #1B2B9E inset,0 0 26px #2438C8"></i><i style="width:104px;height:104px;border-radius:50%;border:9px solid #FF7A1A;box-shadow:0 0 26px #FF7A1A"></i><i style="width:104px;height:104px;border-radius:50%;border:9px solid #2438C8;box-shadow:0 0 26px #2438C8"></i></div>
+  <div class="card dev" style="left:54px"><svg viewBox="0 0 150 130"><ellipse cx="75" cy="100" rx="60" ry="8" fill="#DDE0EE"/><rect x="18" y="52" width="114" height="44" rx="13" fill="#E3E6F2" stroke="#C9CEE6" stroke-width="2"/><rect x="30" y="80" width="26" height="4" rx="2" fill="#C9CEE6"/><circle class="led" cx="118" cy="74" r="4" fill="#A3A9C7"/></svg><h4 class="bri">Mac mini</h4><span>Apple silicon</span><div class="ok"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4.5 10.5l3.6 3.6 7.4-8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
+  <div class="card dev" style="left:275px"><svg viewBox="0 0 150 130"><rect x="14" y="30" width="122" height="84" rx="8" fill="#1F7A52"/><rect x="38" y="42" width="74" height="54" rx="5" fill="#0D1020"/><path d="M46 50v38M56 50v38M66 50v38M84 50v38M94 50v38M104 50v38" stroke="#3A4058" stroke-width="4"/><circle cx="75" cy="69" r="15" fill="#3A4058" stroke="#5C6380" stroke-width="3"/><path d="M22 106h106" stroke="#F0C674" stroke-width="5" stroke-dasharray="3 3"/><circle class="led" cx="26" cy="42" r="4" fill="#A3A9C7"/></svg><h4 class="bri">Jetson Orin Nano</h4><span>NVIDIA</span><div class="ok"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4.5 10.5l3.6 3.6 7.4-8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
+  <div class="card dev" style="left:496px"><svg viewBox="0 0 150 130"><defs><pattern id="mesh" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.7" fill="#8C7A4B"/></pattern></defs><ellipse cx="75" cy="104" rx="58" ry="8" fill="#DDE0EE"/><rect x="20" y="40" width="110" height="60" rx="10" fill="#D8C79A"/><rect x="28" y="48" width="94" height="44" rx="5" fill="url(#mesh)"/><circle class="led" cx="120" cy="96" r="3.5" fill="#A3A9C7"/></svg><h4 class="bri">DGX Spark</h4><span>NVIDIA</span><div class="ok"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4.5 10.5l3.6 3.6 7.4-8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
+  <div class="card dev" style="left:717px"><svg viewBox="0 0 150 130"><ellipse cx="75" cy="106" rx="54" ry="8" fill="#DDE0EE"/><rect x="26" y="30" width="98" height="72" rx="12" fill="#0D1020"/><path d="M40 48h50M40 58h50M40 68h50" stroke="#3A4058" stroke-width="4" stroke-linecap="round"/><circle cx="106" cy="86" r="7" fill="none" stroke="#FF7A1A" stroke-width="3"/><circle class="led" cx="106" cy="86" r="2.5" fill="#A3A9C7"/></svg><h4 class="bri">Ryzen AI Max</h4><span>AMD</span><div class="ok"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M4.5 10.5l3.6 3.6 7.4-8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
+</div></section>
+
+<section id="s5"><h1 class="h" data-h="h5" style="top:34px;font-size:108px"></h1><div class="st">
+  <svg class="abs" width="1000" height="800" viewBox="0 0 1000 800" fill="none">
+    <path id="house5" pathLength="1" stroke-dasharray="1" d="M80 790V470L270 320L460 470V790" stroke="#0D1020" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+    <path id="wire5" pathLength="1" d="M460 560H668" stroke="#2438C8" stroke-width="3.5" stroke-dasharray=".035 .035" stroke-linecap="round"/>
+    <circle id="dot5" cx="460" cy="560" r="10" fill="#2438C8" stroke="#F5F6FB" stroke-width="4"/>
+  </svg>
+  <div class="abs" id="lap" style="left:186px;top:478px;width:168px"><div style="height:104px;border-radius:12px 12px 0 0;background:var(--ink);padding:8px 8px 0"><div style="height:100%;border-radius:6px 6px 0 0;background:var(--paper);display:flex;align-items:center;justify-content:center"><svg width="44" height="44" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="6" rx="2" fill="#2438c8"/><rect x="6" y="16" width="12" height="6" rx="2" fill="#2438c8"/><rect x="6" y="26" width="12" height="6" rx="2" fill="#2438c8"/><rect x="6" y="36" width="36" height="6" rx="2" fill="#2438c8"/><rect x="33" y="21" width="9" height="6" rx="2" fill="#ff7a1a"/></svg></div></div><div style="height:12px;margin:0 -18px;border-radius:0 0 10px 10px;background:#3A4058"></div></div>
+  <div class="abs" style="left:80px;width:380px;top:664px;display:flex;justify-content:center;gap:7px">
+    <span class="pill keep"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#1BAF7A"/><path d="M4.6 8.3l2.3 2.3 4.5-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="keep1"></span></span>
+    <span class="pill keep"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#1BAF7A"/><path d="M4.6 8.3l2.3 2.3 4.5-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="keep2"></span></span>
+    <span class="pill keep"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#1BAF7A"/><path d="M4.6 8.3l2.3 2.3 4.5-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="keep3"></span></span></div>
+  <div class="abs" id="only" style="left:460px;width:208px;top:518px;text-align:center;font-size:16px;font-weight:600;color:var(--cobalt)" data-t="only"></div>
+  <div class="card" id="open5" style="left:668px;top:496px;width:278px;height:128px;padding:20px 22px;display:flex;align-items:center;gap:16px">
+    <svg width="54" height="54" viewBox="0 0 54 54" style="flex:none"><rect x="11" y="11" width="32" height="32" rx="7" fill="#0D1020"/><rect x="20" y="20" width="14" height="14" rx="3" fill="#FF7A1A"/><path d="M19 4v7M27 4v7M35 4v7M19 43v7M27 43v7M35 43v7M4 19h7M4 27h7M4 35h7M43 19h7M43 27h7M43 35h7" stroke="#0D1020" stroke-width="3" stroke-linecap="round"/></svg>
+    <b class="bri" style="font-size:23px;line-height:1.08" data-t="open"></b></div>
+</div></section>
+
+<section id="s6"><h1 class="h" data-h="h6a" style="top:34px;font-size:124px"></h1><h1 class="h" data-h="h6b" style="top:44px;font-size:108px"></h1><div class="st">
+  <div class="card" id="mem" style="left:56px;top:222px;width:888px;height:540px;overflow:hidden">
+    <div class="head"><h3 class="bri" data-t="memory"></h3><div class="seg"><span data-t="list"></span><span class="on" data-t="graph"></span></div>
+      <span id="count" style="margin-left:auto;font-size:13px;color:var(--muted)"></span>
+      <span class="pill home"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M2 7.5 8 2l6 5.5V14H2z" fill="#2438C8"/></svg><span data-t="stored"></span></span></div>
+    <svg id="g" width="888" height="482" viewBox="0 0 888 482"></svg>
+    <div class="tip" id="tip"><div class="k"><svg width="11" height="11"><circle cx="5.5" cy="5.5" r="5.5" fill="#5BA0F0"/></svg><span data-t="tipKind"></span></div><p data-t="tipText"></p><div class="acts"><span data-t="edit"></span><span data-t="unpin"></span><span class="del" data-t="forget"></span></div></div>
+    <span class="pill toast" id="toast1" style="left:622px;top:142px" data-t="forgotten"></span><span class="pill toast" id="toast2" style="left:672px;top:384px" data-t="pinned"></span>
+    <div id="ptr"><svg width="26" height="34" viewBox="0 0 26 34"><path d="M2 2v26l7-6.5 5 11 5-2.3-5-10.7 9.5-.5z" fill="#0D1020" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>
+    <div class="legend"><span><svg width="11" height="11"><circle cx="5.5" cy="5.5" r="5.5" fill="#2a78d6"/></svg><span data-t="about"></span></span><span><svg width="11" height="11"><rect width="11" height="11" rx="2" fill="#eb6834"/></svg><span data-t="convs"></span></span><span><svg width="12" height="12"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5" fill="#1baf7a" transform="rotate(45 6 6)"/></svg><span data-t="ways"></span></span></div>
+  </div>
+</div></section>
+
+<section id="s7"><div class="st">
+  <div class="row"><h2 class="h" data-h="h7a" style="top:104px;font-size:74px"></h2>
+    <div class="card ctl" style="top:46px"><div class="lab" data-t="lModel"></div><div id="sel"></div><div id="seldot"></div>
+      <div class="opt">Qwen3.6 35B<small data-t="here"></small></div><div class="opt">Gemma 4 12B<small data-t="here"></small></div><div class="opt">DeepSeek V4.1 Flash<small data-t="rented"></small></div></div></div>
+  <div class="row"><h2 class="h" data-h="h7b" style="top:362px;font-size:74px"></h2>
+    <div class="card ctl" style="top:302px"><div class="lab" data-t="lMemory"></div>
+      <div style="display:flex;align-items:center;font-size:19px;font-weight:600"><span data-t="remember"></span><div class="sw" id="sw"><i id="knob"></i></div></div>
+      <div class="btns"><span data-t="edit"></span><span data-t="export"></span><span style="color:var(--warn);border-color:#F3C9A8" data-t="deleteAll"></span></div></div></div>
+  <div class="row"><h2 class="h" data-h="h7c" style="top:620px;font-size:74px"></h2>
+    <div class="card ctl" style="top:558px"><div class="lab" data-t="lPrompt"></div><div class="prompt" id="prompt"></div></div></div>
+</div></section>
+
+<section id="s8"><h1 class="h" data-h="h8" style="top:34px;font-size:124px"></h1><div class="st" id="st8">
+  <div class="card" id="today" style="left:56px;top:222px;width:596px;height:540px;overflow:hidden">
+    <div class="head"><h3 class="bri" data-t="today"></h3><span class="pill" style="margin-left:auto;background:#FFE9D6;color:var(--warn);font-size:13px;font-weight:700;padding:6px 12px" data-t="needs"></span></div>
+    <div class="ev"><time>7:00 AM</time><div><b data-t="e1"></b><small data-t="e1o"></small></div><span class="pill when" data-t="everyDay"></span></div>
+    <div class="ev"><time>9:41 AM</time><div><b data-t="e2"></b><small data-t="e2o"></small></div><span class="pill when" data-t="fridays"></span></div>
+    <div class="ev"><time>5:00 PM</time><div><b data-t="e3"></b><small data-t="e3o"></small></div><span class="pill when" data-t="everyDay"></span></div>
+    <div class="whens"><span data-t="wNow"></span><span data-t="wLater"></span><span id="wEvery" data-t="wEvery"></span><span data-t="wWatch"></span><span class="pick" id="pick" data-t="wEvery"></span></div>
+    <div class="ask" data-t="ask"></div>
+  </div>
+  <div class="abs phone" id="phone"><div class="scr"><div class="note" id="note"><span style="display:flex;align-items:center;gap:6px;font-weight:700;color:var(--ink)"><svg width="16" height="16" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="6" rx="2" fill="#2438c8"/><rect x="6" y="16" width="12" height="6" rx="2" fill="#2438c8"/><rect x="6" y="26" width="12" height="6" rx="2" fill="#2438c8"/><rect x="6" y="36" width="36" height="6" rx="2" fill="#2438c8"/><rect x="33" y="21" width="9" height="6" rx="2" fill="#ff7a1a"/></svg>Cedar<span style="margin-left:auto;font-weight:500;color:var(--muted)" data-t="nowS"></span></span><b data-t="e1"></b><span data-t="e1o"></span></div>
+    <div class="pill" id="paired" style="position:absolute;left:12px;right:12px;top:216px;justify-content:center;background:#E4E8FF;color:var(--cobalt);font-size:12.5px;font-weight:700;padding:9px 0"><svg width="13" height="13" viewBox="0 0 16 16"><path d="M2 7.5 8 2l6 5.5V14H2z" fill="#2438C8"/></svg><span data-t="paired"></span></div></div></div>
+</div></section>
+
+<section id="s9"><div class="st">
+  <div class="abs" id="lockup" style="left:0;right:0;top:190px;display:flex;justify-content:center;align-items:center;gap:26px">
+    <svg id="mark" width="120" height="120" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="6" rx="2" fill="#2438c8"/><rect x="6" y="16" width="12" height="6" rx="2" fill="#2438c8"/><rect x="6" y="26" width="12" height="6" rx="2" fill="#2438c8"/><rect x="6" y="36" width="36" height="6" rx="2" fill="#2438c8"/><rect x="33" y="21" width="9" height="6" rx="2" fill="#ff7a1a"/></svg>
+    <span class="bri" id="name" style="font-size:112px;letter-spacing:-.03em;line-height:1">Cedar</span></div>
+  <h1 class="h" data-h="h9" style="left:0;right:0;top:400px;font-size:98px;text-align:center"></h1>
+</div></section>
+<div id="wipe"></div>
+</div>
+<script>
+'use strict';
+// The words. A headline is its lines, split by |, with *the part in the accent colour*.
+const TEXT = { en: {
+  h1: 'Ask the real|*questions.*', h2: 'Not in *their cloud.*', h3: 'It stays yours.|*Always private.*', h4: 'No GPU tower *needed.*',
+  h5: 'No GPU?|*Still yours.*', h6a: 'It *remembers.*', h6b: 'You *decide what.*', h7a: 'Your *model.*', h7b: 'Your *memory.*', h7c: 'Your *rules.*',
+  h8: '*Today.*', h9: 'Answers *to you.*',
+  questions: ['Is this lump something to worry about?', 'Can I afford to leave my job?', 'Am I drinking too much?'],
+  ask: 'Ask Cedar for something…',
+  clouds: ['OpenAI', 'Anthropic', 'Google', 'Meta', 'SpaceX', 'Microsoft'],
+  stamp1: 'STORED ON THEIR SERVERS', stamp2: 'TIED TO YOUR ACCOUNT', stamp3: 'THEIR RULES',
+  running: 'Model running here', keep1: 'Memory', keep2: 'Files', keep3: 'Sealed box', only: 'only the thinking', open: 'An open model you pick',
+  memory: 'Memory', list: 'List', graph: 'Graph', count: 'Memories: {n} · Links: {e}', stored: 'Stored on this computer',
+  about: 'About you', convs: 'Conversations', ways: 'Ways of working',
+  tipKind: 'About you · pinned', tipText: 'Sleeps badly after late coffee', edit: 'Edit', unpin: 'Unpin', forget: 'Forget', forgotten: 'Forgotten', pinned: 'Pinned',
+  labels: { a2: 'Tuesday: “Why can’t I sleep?”', a4: 'Answer plainly, no lectures', a5: 'Doctor’s visit, 3 Dec', a3: 'No caffeine after 2 pm', b1: 'Saving for a house', c1: 'Dad’s birthday: 14 March' },
+  rewrite: ['No caffeine after ', '2 pm', 'noon'],
+  lModel: 'MODEL', here: 'on this computer', rented: 'rented', lMemory: 'MEMORY', remember: 'Remember across chats', export: 'Export', deleteAll: 'Delete all',
+  lPrompt: 'SYSTEM PROMPT', prompt: ['You are Cedar. ', 'Be warm and thorough.', 'Be blunt. No flattery.'],
+  today: 'Today', needs: '1 thing needs you', e1: 'Sailing weather', e1o: 'Steady wind after 10', e2: 'Household spending', e2o: 'A chart and a one-page PDF',
+  e3: 'My glucose patterns', e3o: 'Ahead', everyDay: 'every day', fridays: 'Fridays', wNow: 'Now', wLater: 'Later', wEvery: 'Every…', wWatch: 'When something changes',
+  nowS: 'now', paired: 'Paired with your computer',
+} };
+const T = TEXT[new URLSearchParams(location.search).get('lang')] || TEXT.en;
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+$$('[data-t]').forEach(e => { e.textContent = T[e.dataset.t]; });
+$$('[data-h]').forEach(e => {
+  e.innerHTML = T[e.dataset.h].split('|').map(line => '<span class="l">' + line.split(/(\*[^*]+\*)/).filter(Boolean).map(part => {
+    const accent = part[0] === '*', words = part.replace(/\*/g, '').trim().split(' ');
+    return words.map(w => `<span class="w${accent ? ' c' : ''}">${w}</span>`).join(' ');
+  }).join(' ') + '</span>').join('');
+});
+$$('#s2 .h .c').forEach(w => { w.className = 'w o'; });
+
+// --- the timeline -------------------------------------------------------------------------------
+const D = 30;                                   // seconds
+const OUT = 'cubic-bezier(.16,1,.3,1)', BACK = 'cubic-bezier(.34,1.56,.64,1)', IN = 'cubic-bezier(.6,0,.85,.2)', IO = 'cubic-bezier(.65,0,.35,1)', SOFT = 'cubic-bezier(.3,1.3,.4,1)';
+const anims = [], fx = [];
+// tl(el, [[seconds, {css}, easing of the move into this key], ...]): one track for the whole film.
+function tl(el, keys) {
+  const kf = keys.map(k => ({ offset: Math.min(Math.max(k[0] / D, 0), 1), ...k[1], easing: 'linear' }));
+  keys.forEach((k, i) => { if (i) kf[i - 1].easing = k[2] || OUT; });
+  kf.forEach((k, i) => { if (i && k.offset < kf[i - 1].offset) throw new Error('keys out of order at ' + keys[i][0] + 's on ' + (el.id || el.className)); });
+  if (kf[0].offset > 0) kf.unshift({ ...kf[0], offset: 0, easing: 'linear' });
+  if (kf[kf.length - 1].offset < 1) kf.push({ ...kf[kf.length - 1], offset: 1 });
+  const a = el.animate(kf, { duration: D * 1000, fill: 'both' }); a.pause(); anims.push(a); return el;
+}
+const REST = { opacity: 1, translate: '0px 0px', scale: 1, rotate: '0deg' };
+// An element arrives: from `from` to rest, then whatever `then` says.
+function pop(el, t, from = {}, dur = .5, ease = BACK, then = []) {
+  return tl(el, [[t, { ...REST, opacity: 0, ...from }], [t + dur, REST, ease], ...then]);
+}
+function scene(id, t0, t1, exit = { scale: .97, translate: '0px -14px' }) {
+  const s = $('#' + id);
+  tl(s, [[t0 - .001, { opacity: 0 }], [t0, { opacity: 1 }], [t1 - .22, { opacity: 1 }], [t1, { opacity: 0 }, 'ease-in']]);
+  tl($('.st', s), [[t1 - .25, { scale: 1, translate: '0px 0px' }], [t1, exit, IN]]);
+  return s;
+}
+function headline(h, t0, t1, gap = .07) {
+  $$('.w', h).forEach((w, i) => {
+    const a = t0 + i * gap;
+    tl(w, [[a, { opacity: 0, translate: '0px 70px', rotate: '4deg' }], [a + .5, { opacity: 1, translate: '0px 0px', rotate: '0deg' }, BACK],
+      [t1 - .27, { opacity: 1, translate: '0px 0px', rotate: '0deg' }], [t1 - .03, { opacity: 0, translate: '0px -44px', rotate: '0deg' }, IN]]);
+  });
+}
+function underline(h, t) {                      // the orange stroke under the accent word
+  const w = $$('.c', h).pop();
+  w.insertAdjacentHTML('beforeend', '<svg class="u" viewBox="0 0 600 26" preserveAspectRatio="none"><path pathLength="1" stroke-dasharray="1" d="M4 16C150 2 380 24 590 8" fill="none" stroke="#FF7A1A" stroke-width="9" stroke-linecap="round"/></svg>');
+  tl($('path', w), [[t, { strokeDashoffset: 1 }], [t + .45, { strokeDashoffset: 0 }, IO]]);
+}
+const typed = (text, t, t0, dur) => text.slice(0, Math.max(0, Math.min(text.length, Math.floor((t - t0) / dur * text.length + 1e-6))));
+const at = (x, y, more = {}) => ({ translate: `${x}px ${y}px`, ...more });
+
+// The two shapes of the page keep the film company: where they sit in each beat.
+tl($('#circle'), [[0.25, at(120, 318, { scale: 0 })], [0.75, at(120, 318, { scale: 1 }), BACK], [4, at(120, 318, { scale: 1 })], [4.6, at(950, 470, { scale: .7 }), SOFT],
+  [8, at(950, 470, { scale: .7 })], [8.6, at(120, 300, { scale: 1 }), SOFT], [11, at(120, 300, { scale: 1 })], [11.6, at(930, 700, { scale: 1 }), SOFT],
+  [14, at(930, 700, { scale: 1 })], [14.6, at(900, 340, { scale: .8 }), SOFT], [17, at(900, 340, { scale: .8 })], [17.6, at(59, 233, { scale: 1 }), SOFT],
+  [23, at(59, 233, { scale: 1 })], [23.5, at(486, 42, { scale: .55 }), SOFT], [26, at(486, 42, { scale: .55 })], [26.6, at(59, 233, { scale: 1 }), SOFT],
+  [27.75, at(59, 233, { scale: 1 })], [28.05, at(440, 250, { scale: 0 }), IN]]);
+tl($('#square'), [[0.2, at(880, 690, { scale: 1, rotate: '12deg' })], [4, at(880, 690, { scale: 1, rotate: '12deg' })], [4.6, at(60, 770, { scale: .8, rotate: '-10deg' }), SOFT],
+  [8.55, at(60, 770, { scale: .8, rotate: '-10deg' })], [9.1, at(500, 592, { scale: 2.25, rotate: '0deg' }), BACK], [10.75, at(500, 592, { scale: 2.25, rotate: '0deg' })],
+  [11.5, at(90, 716, { scale: 1, rotate: '12deg' }), SOFT], [14, at(90, 716, { scale: 1, rotate: '12deg' })], [14.6, at(270, 548, { scale: 1.42, rotate: '0deg' }), BACK],
+  [16.8, at(270, 548, { scale: 1.42, rotate: '0deg' })], [17.6, at(903, 707, { scale: 1, rotate: '12deg' }), SOFT], [23, at(903, 707, { scale: 1, rotate: '12deg' })],
+  [23.5, at(486, 770, { scale: .6, rotate: '-14deg' }), SOFT], [26, at(486, 770, { scale: .6, rotate: '-14deg' })], [26.6, at(920, 180, { scale: .8, rotate: '12deg' }), SOFT],
+  [27.75, at(920, 180, { scale: .8, rotate: '12deg' })], [28.05, at(440, 250, { scale: 0, rotate: '0deg' }), IN]]);
+// The film starts and ends covered in orange, so the last frame runs into the first.
+tl($('#wipe'), [[0, at(880, 690, { scale: 1 })], [.5, at(880, 690, { scale: .06 }), IO], [.5001, at(880, 690, { scale: 0 })], [29.4, at(880, 690, { scale: 0 })],
+  [29.4001, at(385.75, 250, { scale: .004 })], [29.93, at(385.75, 250, { scale: 1 }), 'cubic-bezier(.7,0,.6,1)']]);
+
+// 1  Ask the real questions (0-4)
+{ const s = scene('s1', 0, 4); headline($('.h', s), .15, 4);
+  const Q = T.questions, start = [.5, 1.7, 2.9], send = [1.35, 2.55, 3.72], A = { ...REST }, B = { opacity: .35, translate: '0px -108px', scale: .9, rotate: '0deg' }, GONE = { opacity: 0, translate: '0px -190px', scale: .84, rotate: '0deg' };
+  pop($('.composer', s), .2, { translate: '0px 60px' }, .55);
+  Q.forEach((q, i) => { const b = $('#b' + (i + 1)); b.textContent = q;
+    const k = [[send[i], { opacity: 0, translate: '0px 130px', scale: .7, rotate: '0deg' }], [send[i] + .38, A, BACK]];
+    if (send[i + 1]) k.push([send[i + 1], A], [send[i + 1] + .4, B, OUT]);
+    if (send[i + 2]) k.push([send[i + 2], B], [send[i + 2] + .35, GONE, OUT]);
+    tl(b, k); });
+  tl($('.send', s), send.flatMap(t => [[t - .06, { scale: 1 }], [t, { scale: .78 }], [t + .3, { scale: 1 }, BACK]]));
+  fx.push(t => { let text = ''; Q.forEach((q, i) => { if (t >= start[i] && t < send[i]) text = typed(q, t, start[i], .77); });
+    $('#typed').textContent = text; $('#ph').style.display = text ? 'none' : ''; $('#car1').style.display = text ? '' : 'none'; });
+}
+// 2  Not in their cloud (4-8)
+{ const s = scene('s2', 4, 8, { scale: 1, translate: '0px -30px' }); headline($('.h', s), 4, 8);
+  T.clouds.forEach((name, i) => { const x = 62 + i * 146;
+    $('#racks').insertAdjacentHTML('beforeend', `<div class="rack" style="left:${x}px"><i></i><i></i><i></i><i></i><b></b></div><div class="rname" style="left:${x}px">${name}</div>`);
+    $('#ghosts').insertAdjacentHTML('beforeend', '<div class="ghost"></div>'); });
+  $$('.rack', s).forEach((r, i) => { pop(r, 4.05 + i * .06, { translate: '0px -90px' }, .5);
+    const land = 5.0 + i * .07 + .38;
+    tl($('b', r), [[land - .05, { opacity: 0, scale: .4 }], [land + .2, { opacity: 1, scale: 1 }, BACK]]);
+    tl(r, [[land - .05, { background: '#C9CEE6' }], [land + .05, { background: '#AEB8F5' }], [land + .5, { background: '#C9CEE6' }]]); });
+  $$('.rname', s).forEach((r, i) => pop(r, 4.25 + i * .06, { translate: '0px 16px' }, .4, OUT));
+  $$('.ghost', s).forEach((gh, i) => { const a = 5.0 + i * .07, dx = 62 + i * 146 + 65 - 500, dy = 350 - 552;
+    tl(gh, [[a, { opacity: 0, translate: '0px 0px', scale: 1 }], [a + .02, { opacity: .7, translate: '0px 0px', scale: 1 }], [a + .36, { opacity: .7, translate: `${dx}px ${dy}px`, scale: .3 }, IO], [a + .42, { opacity: 0, translate: `${dx}px ${dy}px`, scale: .25 }]]); });
+  $('#q2').textContent = T.questions[2];
+  tl($('#q2'), [[4.05, { opacity: 0, translate: '0px -60px', scale: .8 }], [4.5, { opacity: 1, translate: '0px 0px', scale: 1 }, BACK], [7.45, { opacity: 1, translate: '0px 0px', scale: 1 }], [7.55, { opacity: 1, translate: '0px -16px', scale: 1.04 }, OUT], [7.9, { opacity: 1, translate: '0px 330px', scale: 1 }, IN]]);
+  $$('.stamp', s).forEach((st, i) => { const a = [5.5, 6.25, 7.0][i], r = ['-5deg', '3deg', '-3deg'][i];
+    tl(st, [[a - .12, { opacity: 0, scale: 2.4, rotate: '0deg' }], [a, { opacity: 1, scale: .94, rotate: r }, IN], [a + .16, { opacity: 1, scale: 1, rotate: r }, BACK]]); });
+  // each stamp shakes the whole picture a little
+  tl($('#racks'), [5.5, 6.25, 7.0].flatMap(a => [[a, { translate: '0px 0px' }], [a + .04, { translate: '0px 7px' }], [a + .22, { translate: '0px 0px' }, BACK]]));
+}
+// 3  It stays yours. Always private. (8-11)
+{ const s = scene('s3', 8, 11); headline($('.h', s), 8, 11);
+  tl($('#house3'), [[8, { strokeDashoffset: 1 }], [8.55, { strokeDashoffset: 0 }, IO]]);
+  pop($('#mon'), 8.1, { translate: '0px 50px', scale: .8 }, .5); pop($('#stand'), 8.1, { translate: '0px 50px' }, .5);
+  $('#q3').textContent = T.questions[2];
+  tl($('#q3'), [[8.15, { opacity: 0, translate: '0px -330px', scale: 1.5 }], [8.2, { opacity: 1, translate: '0px -330px', scale: 1.5 }], [8.6, { opacity: 1, translate: '0px 0px', scale: 1 }, 'cubic-bezier(.5,0,.6,1.35)']]);
+  pop($('#run3'), 9.0, { translate: '0px 10px' }, .4, OUT);
+  pop($('#lock'), 9.2, { scale: 0, rotate: '-40deg' }, .5, BACK, [[10.0, REST], [10.15, { ...REST, scale: 1.18 }], [10.45, REST, BACK]]);
+  $$('.wire', s).forEach((w, i) => tl(w, [[8.3, { strokeDashoffset: 1, opacity: 1 }], [8.3, { strokeDashoffset: 1 }], [8.75, { strokeDashoffset: 0, opacity: 1 }, OUT], [9.35 + i * .05, { strokeDashoffset: 0, opacity: 1 }], [9.7 + i * .05, { strokeDashoffset: -1, opacity: 1 }, IN], [9.75 + i * .05, { strokeDashoffset: -1, opacity: 0 }]]));
+  // the wires are drawn from the house outwards, and let go at the house first
+  $$('.cl', s).forEach((c, i) => { const left = i < 2;
+    tl(c, [[8.3, { opacity: 0, translate: '0px 0px' }], [8.7, { opacity: 1, translate: '0px 0px' }], [9.6 + i * .05, { opacity: 1, translate: '0px 0px' }], [10.2 + i * .05, { opacity: 0, translate: `${left ? -90 : 90}px -30px` }, IN]]); });
+}
+// 4  No GPU tower needed (11-14)
+{ const s = scene('s4', 11, 14); headline($('.h', s), 11, 14);
+  tl($('#tower'), [[11, { opacity: 0, translate: '0px 80px', rotate: '0deg' }], [11.3, { opacity: 1, translate: '0px 0px', rotate: '0deg' }, BACK], [11.38, { opacity: 1, translate: '-14px 0px', rotate: '-4deg' }, 'ease-out'], [11.8, { opacity: 1, translate: '900px -260px', rotate: '70deg' }, IN]]);
+  $$('.dev', s).forEach((d, i) => { const a = 11.5 + i * .5;
+    pop(d, a - .12, { translate: '0px 120px', scale: .86, rotate: (i % 2 ? 5 : -5) + 'deg' }, .5);
+    tl($('.led', d), [[a + .22, { fill: '#A3A9C7' }], [a + .3, { fill: '#1BAF7A' }]]);
+    pop($('.ok', d), a + .25, { scale: 0 }, .4); });
+}
+// 5  No GPU? Still yours. (14-17)
+{ const s = scene('s5', 14, 17); headline($('.h', s), 14, 17);
+  tl($('#house5'), [[14, { strokeDashoffset: 1 }], [14.5, { strokeDashoffset: 0 }, IO]]);
+  pop($('#lap'), 14.15, { translate: '0px 50px', scale: .8 }, .5);
+  $$('.keep', s).forEach((k, i) => pop(k, 14.6 + i * .2, { translate: '0px 18px', scale: .7 }, .4));
+  pop($('#open5'), 14.7, { translate: '90px 0px', scale: .9 }, .55);
+  tl($('#wire5'), [[14.9, { opacity: 0 }], [15.15, { opacity: 1 }]]);
+  pop($('#only'), 15.1, { translate: '0px 10px' }, .4, OUT);
+  tl($('#dot5'), [[15.1, { opacity: 0, translate: '0px 0px', scale: 0 }], [15.2, { opacity: 1, translate: '0px 0px', scale: 1 }], [15.8, { opacity: 1, translate: '208px 0px', scale: 1 }, IO], [15.95, { opacity: 1, translate: '208px 0px', scale: 1.4 }], [16.55, { opacity: 1, translate: '0px 0px', scale: 1 }, IO], [16.7, { opacity: 0, translate: '-20px 0px', scale: .4 }]]);
+  tl($('#open5'), [[15.8, { boxShadow: '0 0 0 0px rgba(36,56,200,.35)' }], [15.9, { boxShadow: '0 0 0 10px rgba(36,56,200,.2)' }], [16.3, { boxShadow: '0 0 0 22px rgba(36,56,200,0)' }]]);
+}
+// 6  It remembers. You decide what. (17-23)
+{ const s = scene('s6', 17, 23); const [ha, hb] = $$('.h', s);
+  headline(ha, 17, 20.05); underline(ha, 17.45); headline(hb, 20, 23);
+  pop($('#mem'), 17, { translate: '0px 70px', scale: .96 }, .6, OUT);
+  const C = { a: '#2a78d6', e: '#eb6834', p: '#1baf7a' }, NS = 'http://www.w3.org/2000/svg';
+  const N = { a1: [300, 225, 'a', 14], a2: [212, 150, 'e', 9], a3: [236, 318, 'a', 8], a4: [352, 118, 'p', 9], a5: [334, 350, 'e', 10], a6: [150, 250, 'a', 6],
+    b1: [600, 128, 'a', 11], b2: [694, 84, 'e', 8], b3: [706, 188, 'p', 8], b4: [520, 72, 'e', 6], b5: [668, 262, 'a', 7],
+    c1: [650, 372, 'a', 10], c2: [752, 330, 'e', 8], c3: [744, 424, 'a', 6], c4: [556, 424, 'p', 9], c5: [478, 372, 'e', 7],
+    d1: [108, 372, 'p', 7, 1], d2: [812, 146, 'a', 6], d3: [118, 104, 'e', 6], d4: [826, 280, 'p', 6] };
+  const E = ['a1-a2', 'a1-a3', 'a1-a4', 'a1-a5', 'a2-a6', 'a3-a6', 'a4-b4', 'a5-c5', 'b1-b2', 'b1-b3', 'b1-b4', 'b1-b5', 'b5-c1:d', 'c1-c2', 'c1-c3', 'c1-c4', 'c1-c5', 'c4-c5', 'b3-d2', 'c2-d4', 'a2-d3', 'a3-d1', 'b2-d2', 'b3-b5'];
+  const L = { a2: ['end', -14, -8], a4: ['start', 14, -10], a5: ['start', 16, 22], a3: ['end', -13, 20], b1: ['start', 16, -10], c1: ['start', 15, 24] };
+  const ORDER = ['a1', 'a2', 'a4', 'a3', 'a5', 'a6', 'b4', 'b1', 'b2', 'b3', 'b5', 'c5', 'c1', 'c4', 'c2', 'c3', 'd3', 'd1', 'd2', 'd4'];
+  const born = {}; ORDER.forEach((k, i) => { born[k] = 17.25 + i * .11; });
+  const HOVER = 19.75, FREE = 20.3, FORGET = 20.75, PIN = 21.5, hot = new Set(['a1', 'a2', 'a3', 'a4', 'a5']);
+  const g = $('#g'), mk = (tag, attrs, parent = g) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+  const edges = mk('g', {}), hotEdges = mk('g', {}), halo = mk('g', {}), nodes = mk('g', {}), labels = mk('g', {});
+  for (const e of E) { const [p, dash] = e.split(':'), [u, v] = p.split('-'), a = Math.max(born[u], born[v]) + .08, gone = u === 'b1' || v === 'b1';
+    const line = mk('line', { x1: N[u][0], y1: N[u][1], x2: N[v][0], y2: N[v][1], stroke: '#8A8FA8', 'stroke-opacity': .34, 'stroke-width': 1.4, 'stroke-linecap': 'round', ...(dash ? { 'stroke-dasharray': '5 4' } : { pathLength: 1, 'stroke-dasharray': 1 }) }, edges);
+    if (dash) tl(line, [[a, { opacity: 0 }], [a + .3, { opacity: 1 }]]);
+    else tl(line, [[a, { strokeDashoffset: 1 }], [a + .32, { strokeDashoffset: 0 }, OUT], ...(gone ? [[FORGET, { strokeDashoffset: 0 }], [FORGET + .35, { strokeDashoffset: u === 'b1' ? -1 : 1 }, IO]] : [])]);
+    if (u === 'a1') { const h = mk('line', { x1: N[u][0], y1: N[u][1], x2: N[v][0], y2: N[v][1], stroke: '#2438C8', 'stroke-width': 2.2, 'stroke-linecap': 'round', pathLength: 1, 'stroke-dasharray': 1 }, hotEdges);
+      tl(h, [[HOVER, { strokeDashoffset: 1, opacity: 1 }], [HOVER + .3, { strokeDashoffset: 0, opacity: 1 }, OUT], [FREE, { strokeDashoffset: 0, opacity: 1 }], [FREE + .3, { strokeDashoffset: 0, opacity: 0 }]]); } }
+  tl(edges, [[HOVER, { opacity: 1 }], [HOVER + .2, { opacity: .45 }], [FREE, { opacity: .45 }], [FREE + .3, { opacity: 1 }]]);
+  const h1 = mk('circle', { cx: 300, cy: 225, r: 34, fill: '#2a78d6', 'fill-opacity': .14, class: 'n' }, halo), h2 = mk('circle', { cx: 300, cy: 225, r: 24, fill: 'none', stroke: '#2a78d6', 'stroke-opacity': .35, 'stroke-width': 1.5, class: 'n' }, halo);
+  [h1, h2].forEach((h, i) => tl(h, [[HOVER + i * .05, { opacity: 0, scale: .3 }], [HOVER + .35 + i * .05, { opacity: 1, scale: 1 }, BACK], [FREE, { opacity: 1, scale: 1 }], [FREE + .25, { opacity: 0, scale: 1.3 }]]));
+  for (const k of ORDER) { const [x, y, t, r, hollow] = N[k], grp = mk('g', { class: 'n' }, nodes), f = hollow ? '#fff' : C[t], st = hollow ? C[t] : '#fff', a = born[k];
+    if (t === 'a') mk('circle', { cx: x, cy: y, r, fill: f, stroke: st, 'stroke-width': 2 }, grp);
+    else { const w = r * 1.75; mk('rect', { x: x - w / 2, y: y - w / 2, width: w, height: w, rx: t === 'e' ? 3 : 2, fill: f, stroke: st, 'stroke-width': 2, ...(t === 'p' ? { transform: `rotate(45 ${x} ${y})` } : {}) }, grp); }
+    if (k === 'a1') mk('circle', { cx: x, cy: y, r: r + 5, fill: 'none', stroke: '#0D1020', 'stroke-width': 1.5 }, grp);
+    const keys = [[a, { opacity: 0, scale: 0 }], [a + .36, { opacity: 1, scale: 1 }, BACK]];
+    if (!hot.has(k)) keys.push([HOVER, { opacity: 1, scale: 1 }], [HOVER + .2, { opacity: .4, scale: 1 }], [FREE, { opacity: .4, scale: 1 }], [FREE + .3, { opacity: 1, scale: 1 }]);
+    else if (k !== 'a1') keys.push([HOVER + .12, { opacity: 1, scale: 1 }], [HOVER + .24, { opacity: 1, scale: 1.45 }], [HOVER + .55, { opacity: 1, scale: 1 }, BACK]);
+    if (k === 'b1') keys.push([FORGET, { opacity: 1, scale: 1 }], [FORGET + .1, { opacity: 1, scale: 1.5 }], [FORGET + .34, { opacity: 0, scale: 0 }, IN]);
+    if (k === 'c1') keys.push([PIN, { opacity: 1, scale: 1 }], [PIN + .1, { opacity: 1, scale: 1.4 }], [PIN + .45, { opacity: 1, scale: 1 }, BACK]);
+    tl(grp, keys); }
+  const ring = mk('circle', { cx: 650, cy: 372, r: 15, fill: 'none', stroke: '#0D1020', 'stroke-width': 1.5, class: 'n' }, nodes);
+  tl(ring, [[PIN, { opacity: 0, scale: 2.6 }], [PIN + .4, { opacity: 1, scale: 1 }, BACK]]);
+  const edit = mk('rect', { x: 62, y: 322, width: 172, height: 24, rx: 7, fill: '#2438C8', 'fill-opacity': .12, stroke: '#2438C8', 'stroke-width': 1.5 }, labels);
+  tl(edit, [[22.0, { opacity: 0 }], [22.1, { opacity: 1 }], [22.75, { opacity: 1 }], [22.9, { opacity: 0 }]]);
+  const text = {};
+  for (const k in L) { const [anchor, dx, dy] = L[k], main = hot.has(k);
+    text[k] = mk('text', { x: N[k][0] + dx, y: N[k][1] + dy, 'text-anchor': anchor, ...(main ? { 'font-weight': 600, style: 'fill:#0D1020' } : {}) }, labels); text[k].textContent = T.labels[k];
+    const a = main ? HOVER + .15 + ['a2', 'a4', 'a3', 'a5'].indexOf(k) * .06 : born[k] + .3;
+    const keys = [[a, { opacity: 0 }], [a + .3, { opacity: main ? 1 : .75 }]];
+    if (!main) keys.push([HOVER, { opacity: .75 }], [HOVER + .2, { opacity: .3 }], [FREE, { opacity: .3 }], [FREE + .3, { opacity: .85 }]);
+    if (k === 'b1') keys.push([FORGET, { opacity: .85 }], [FORGET + .3, { opacity: 0 }]);
+    tl(text[k], keys); }
+  pop($('#tip'), HOVER + .08, { scale: .7, translate: '-16px 0px' }, .4, BACK, [[FREE - .05, REST], [FREE + .15, { ...REST, opacity: 0, scale: .9 }, IN]]);
+  for (const [id, a] of [['#toast1', FORGET + .1], ['#toast2', PIN + .1]]) pop($(id), a, { translate: '0px 12px', scale: .7 }, .35, BACK, [[a + .9, REST], [a + 1.15, { ...REST, opacity: 0, translate: '0px -10px' }]]);
+  const P = (x, y, o = 1, sc = 1) => ({ opacity: o, translate: `${x}px ${y}px`, scale: sc });
+  tl($('#ptr'), [[19.25, P(720, 520, 0)], [19.35, P(700, 500)], [19.72, P(304, 230), IO], [FREE, P(304, 230)], [FORGET - .1, P(604, 134), IO], [FORGET, P(604, 134, 1, .8)], [FORGET + .15, P(604, 134), BACK],
+    [PIN - .5, P(604, 134)], [PIN - .08, P(654, 378), IO], [PIN, P(654, 378, 1, .8)], [PIN + .15, P(654, 378), BACK], [21.75, P(654, 378)], [22.05, P(226, 342), IO], [22.75, P(226, 342)], [22.9, P(226, 342, 0)]]);
+  const [keep, was, now] = T.rewrite;
+  fx.push(t => { let tail = was; const step = .055;
+    if (t >= 22.1) { const k = Math.floor((t - 22.1) / step); tail = k < was.length ? was.slice(0, was.length - 1 - k) : now.slice(0, Math.min(now.length, k - was.length + 1)); }
+    text.a3.textContent = keep + tail + (t >= 22.0 && t < 22.75 ? '|' : '');
+    const f = t >= FORGET + .2; $('#count').textContent = T.count.replace('{n}', f ? 19 : 20).replace('{e}', f ? 20 : 24); });
+}
+// 7  Your model. Your memory. Your rules. (23-26)
+{ const s = scene('s7', 23, 26); const H = $$('.h', s), cards = $$('.ctl', s);
+  H.forEach((h, i) => { headline(h, 23 + i, 26, .09); pop(cards[i], 23.08 + i, { translate: '140px 0px', scale: .92, rotate: '3deg' }, .55); });
+  tl($('#sel'), [[23.55, { translate: '0px 0px' }], [23.85, { translate: '0px 42px' }, BACK]]); tl($('#seldot'), [[23.55, { translate: '0px 0px' }], [23.85, { translate: '0px 42px' }, BACK]]);
+  tl($('#knob'), [[24.42, { translate: '28px 0px' }], [24.58, { translate: '0px 0px' }, BACK], [24.82, { translate: '0px 0px' }], [24.98, { translate: '28px 0px' }, BACK]]);
+  tl($('#sw'), [[24.42, { background: '#2438C8' }], [24.58, { background: '#A3A9C7' }], [24.82, { background: '#A3A9C7' }], [24.98, { background: '#2438C8' }]]);
+  const [keep, was, now] = T.prompt, p = $('#prompt');
+  fx.push(t => { if (t < 25.18) p.textContent = keep + was; else if (t < 25.32) p.innerHTML = keep + '<mark>' + was + '</mark>';
+    else p.innerHTML = keep + typed(now, t, 25.32, .5) + '<span class="caret" style="height:1em"></span>'; });
+}
+// 8  Today (26-28)
+{ const s = scene('s8', 26, 28, { scale: .25, translate: '-60px -150px' }); const h = $('.h', s); headline(h, 26, 28); underline(h, 26.35);
+  pop($('#today'), 26, { translate: '0px 70px', scale: .96 }, .55, OUT);
+  $$('.ev', s).forEach((e, i) => { pop(e, 26.1 + i * .18, { translate: '-40px 0px' }, .4, OUT); pop($('.when', e), 26.4 + i * .18, { scale: 0 }, .35); });
+  const every = $('#wEvery'), pick = $('#pick'); pick.style.left = every.offsetLeft + 'px'; pop(pick, 26.9, { scale: .6 }, .3);
+  pop($('#phone'), 26.4, { translate: '330px 60px', rotate: '10deg' }, .6, SOFT);
+  pop($('#note'), 27.0, { translate: '0px -70px', scale: .8 }, .4, BACK, [[27.45, REST], [27.55, { ...REST, scale: 1.06 }], [27.75, REST, BACK]]);
+  pop($('#paired'), 27.25, { translate: '0px 14px', scale: .8 }, .35);
+}
+// 9  Cedar. Answers to you. (28-30)
+{ const s = $('#s9'); tl(s, [[27.999, { opacity: 0 }], [28, { opacity: 1 }]]);
+  pop($('#mark'), 28, { scale: 0, rotate: '-90deg' }, .55); pop($('#name'), 28.12, { translate: '-50px 0px' }, .5, OUT);
+  $$('.w', $('.h', s)).forEach((w, i) => tl(w, [[28.35 + i * .09, { opacity: 0, translate: '0px 70px', rotate: '4deg' }], [28.85 + i * .09, { opacity: 1, translate: '0px 0px', rotate: '0deg' }, BACK]]));
+}
+
+function render(t) { for (const a of anims) a.currentTime = t * 1000; for (const f of fx) f(t); }
+window.render = render; window.DURATION = D;
+render(0);
+if (!location.hash.includes('still')) document.fonts.ready.then(() => { const t0 = performance.now(); (function tick(now) { render(((now - t0) / 1000) % D); requestAnimationFrame(tick); })(t0); });
+</script></body></html>
