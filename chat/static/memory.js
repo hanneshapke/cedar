@@ -1,6 +1,6 @@
 'use strict';
 
-// Settings → Memory: what Cedar remembers about the user across conversations (cedar's
+// What Cedar knows → Memory and Graph (knows.js): what Cedar remembers about the user across conversations (cedar's
 // `/v1/memory`, through `/api/memory`). At the top, the profile: the short summary of the user
 // that Cedar reads before every conversation, written by its background pass unless the user
 // writes it themselves. Below, the memories by kind: facts, preferences and standing
@@ -10,15 +10,14 @@
 // pinned (always shown to Cedar), archived or restored, and removed for good. The Graph view
 // draws the same memories as a network (`/api/memory/graph`, with memory-graph.js, when that is
 // loaded): what came from one conversation, shares a topic, was used together or replaced
-// another, with the chosen memory and what it is linked to listed below the picture. The page
-// draws its own section, like the Language page, and needs only its script tag after
-// settings-shell.js.
+// another, with the chosen memory and what it is linked to listed beside the picture. knows.js
+// hands it a section to draw in: cedarMemoryPage.render(section, { graph }), the lists or the graph.
 
-(() => {
+const cedarMemoryPage = (() => {
   let data = null;      // the last GET /api/memory: { supported, items, profile, limits }
-  let total = null;     // how many active memories there are of every kind, for the menu summary
   let tools = undefined; // the saved default tool selection (null: every group)
-  let view = 'about';    // 'about' | 'episodes' | 'procedures' | 'archived' | 'graph'
+  let view = 'about';    // 'about' | 'episodes' | 'procedures' | 'archived'
+  let showGraph = false; // the Graph tab instead of the lists
   let graph = null;      // the last GET /api/memory/graph, in the graph view
   let graphArchived = false; // whether the graph includes the archive
   let graphSelected = null;  // the id of the memory chosen in the graph
@@ -29,9 +28,6 @@
     procedures: { kinds: ['procedure'], archived: false },
     archived: { kinds: [], archived: true },
   };
-  // Every active kind: the menu counts all memories, not just the ones the open view lists.
-  const ALL_KINDS = [...new Set(Object.values(VIEWS).flatMap((v) => v.kinds))];
-  const hasGraph = () => typeof cedarMemoryGraph !== 'undefined';
 
   function el(tag, className, text) {
     const e = document.createElement(tag);
@@ -46,8 +42,6 @@
     b.addEventListener('click', onClick);
     return b;
   }
-
-  const shell = () => (typeof cedarSettingsShell === 'undefined' ? null : cedarSettingsShell);
 
   async function api(method, path, body) {
     const headers = {};
@@ -73,16 +67,11 @@
     return Array.isArray(tools) && !tools.includes('*') && !tools.includes('memory');
   }
 
-  function closeSettings() {
-    document.getElementById('settings-dialog')?.close();
-  }
-
   /** Where a memory came from: a link to its conversation, or why there is none. */
   function source(item) {
     if (item.conversation_id) {
       const a = el('a', 'settings-link', item.title || tr('memory.untitled'));
       a.href = `#/c/${item.conversation_id}`;
-      a.addEventListener('click', closeSettings);
       return a;
     }
     if (item.source === 'consolidation') return el('span', '', tr('memory.fromConsolidation'));
@@ -91,7 +80,7 @@
   }
 
   function fail(err) {
-    shell()?.setStatus('memory', err.message, 'error');
+    cedarKnows.notice(err.message);
   }
 
   async function change(item, body, section) {
@@ -260,17 +249,18 @@
       }
       detail.replaceChildren(list, el('span', 'settings-eyebrow', tr('memory.graph.linkedTo', { count: linked.length })), links);
     };
-    parts.push(cedarMemoryGraph.element(graph, {
+    // The picture takes the page; the chosen memory and its links sit beside it (under it on a phone).
+    const split = el('div', 'cedar-knows-graph');
+    split.append(cedarMemoryGraph.element(graph, {
       selected: graphSelected,
       onSelect: (id) => { graphSelected = id; showDetail(); },
-    }));
+    }), detail);
     showDetail();
-    parts.push(detail);
+    parts.push(split);
     return parts;
   }
 
   function draw(section) {
-    shell()?.refresh('memory');
     if (!data) return;
     if (!data.supported) {
       section.replaceChildren(el('p', 'cedar-set-note', tr('memory.unsupported')));
@@ -279,15 +269,23 @@
     const parts = [];
     if (offInTools()) {
       const warn = el('p', 'cedar-set-warn', tr('memory.offInTools'));
-      warn.append(' ', button(tr('memory.openTools'), () => shell()?.go('tools'), 'settings-link'));
+      warn.append(' ', button(tr('memory.openTools'), () => cedarKnows.openTools(), 'settings-link'));
       parts.push(warn);
+    }
+    if (showGraph) {
+      if (typeof cedarMemoryGraph === 'undefined') return;
+      const block = el('div', 'cedar-set-block');
+      block.append(...graphParts(section));
+      parts.push(block, el('p', 'cedar-set-note', tr('memory.privacy')));
+      section.replaceChildren(...parts);
+      return;
     }
     parts.push(profileBlock(section));
 
     const block = el('div', 'cedar-set-block');
     const tabs = el('div', 'cedar-set-block-head');
     const chips = el('div', '');
-    for (const id of [...Object.keys(VIEWS), ...(hasGraph() ? ['graph'] : [])]) {
+    for (const id of Object.keys(VIEWS)) {
       const chip = button(tr(`memory.view.${id}`), () => { view = id; reload(section); }, 'settings-ghost');
       if (id === view) chip.setAttribute('aria-pressed', 'true');
       chips.append(chip, ' ');
@@ -296,12 +294,6 @@
     actions.append(button(tr('memory.export'), exportAll, 'settings-ghost'), ' ', button(tr('memory.forgetAll'), () => forgetAll(section), 'settings-ghost'));
     tabs.append(chips, actions);
     block.append(tabs);
-    if (view === 'graph') {
-      block.append(...graphParts(section));
-      parts.push(block, el('p', 'cedar-set-note', tr('memory.privacy')));
-      section.replaceChildren(...parts);
-      return;
-    }
     const head = el('div', 'cedar-set-block-head');
     head.append(el('span', 'settings-eyebrow', tr('memory.count', { count: data.items.length })));
     block.append(head);
@@ -318,22 +310,20 @@
   }
 
   async function reload(section) {
-    // The graph view lists nothing itself; it keeps the rows about the user for the profile and "Forget all".
-    const v = VIEWS[view] || VIEWS.about;
+    // The graph lists nothing itself; it keeps the rows about the user, which say whether memory is supported.
+    const v = showGraph ? VIEWS.about : VIEWS[view] || VIEWS.about;
     const params = new URLSearchParams();
     if (v.kinds.length) params.set('kind', v.kinds.join(','));
     if (v.archived) params.set('archived', 'true');
     try {
-      const [memory, all, prefs, net] = await Promise.all([
+      const [memory, prefs, net] = await Promise.all([
         api('GET', `/memory?${params}`),
-        api('GET', `/memory?${new URLSearchParams({ kind: ALL_KINDS.join(',') })}`).catch(() => null),
         api('GET', '/settings').catch(() => null),
         // A chat server from before the graph has no such route.
-        view === 'graph' ? api('GET', `/memory/graph${graphArchived ? '?archived=true' : ''}`).catch(() => ({ supported: false })) : null,
+        showGraph ? api('GET', `/memory/graph${graphArchived ? '?archived=true' : ''}`).catch(() => ({ supported: false })) : null,
       ]);
       graph = net;
       data = memory;
-      total = all && all.supported ? all.items.length : null;
       tools = prefs ? prefs.tools : undefined;
     } catch (err) {
       section.replaceChildren(el('p', 'cedar-set-error', tr('memory.loadFailed', { error: err.message })));
@@ -342,42 +332,12 @@
     draw(section);
   }
 
-  async function render(section) {
-    shell()?.setStatus('memory', '');
+  /** Draw the lists, or with `graph` the network, into `section`. */
+  async function render(section, opts = {}) {
+    showGraph = Boolean(opts.graph);
     if (!data) section.replaceChildren(el('p', 'cedar-set-note', tr('memory.loading')));
     await reload(section);
   }
 
-  function summary() {
-    if (!data) return null;
-    if (!data.supported) return tr('memory.summaryUnsupported');
-    if (offInTools()) return { text: tr('memory.summaryOff'), kind: 'warn' };
-    return data.profile ? tr('memory.summaryProfile') : tr('memory.summary', { count: total ?? data.items.length });
-  }
-
-  function bind() {
-    if (!shell()) return;
-    const body = document.getElementById('settings-body');
-    if (!body) return;
-    let section = body.querySelector('.settings-page[data-page="memory"]');
-    if (!section) {
-      section = el('section', 'settings-page');
-      section.dataset.page = 'memory';
-      section.id = 'memory-section';
-      section.hidden = true;
-      body.append(section);
-    }
-    shell().register({
-      id: 'memory',
-      label: tr('memory.title'),
-      title: tr('memory.title'),
-      description: tr('memory.description'),
-      render,
-      summary,
-      footer: false,
-    });
-  }
-
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
-  else bind();
+  return { render };
 })();

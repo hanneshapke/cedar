@@ -1,14 +1,13 @@
 'use strict';
 
-// Settings → Records: the data Cedar keeps for the user across conversations (cedar's
+// What Cedar knows → Records (knows.js): the data Cedar keeps for the user across conversations (cedar's
 // `/v1/records`, through `/api/records`). Each set is listed with its description, size, columns,
 // key and when it was last saved; Show rows loads the set's records into a table, newest first,
 // and Delete removes the set after a confirmation. Delete all clears every set. What is listed is
 // exactly what the agent is told about, and a deletion applies from the next message on, so there
-// is nothing to save. The page draws its own section, like the Memory page, and needs only its
-// script tag after settings-shell.js.
+// is nothing to save. knows.js hands it a section to draw in: cedarRecordsPage.render(section).
 
-(() => {
+const cedarRecordsPage = (() => {
   const SHOW_ROWS = 50; // how many of a set's records the table shows at first
 
   let data = null;      // the last GET /api/records: { supported, sets, limits }
@@ -28,8 +27,6 @@
     b.addEventListener('click', onClick);
     return b;
   }
-
-  const shell = () => (typeof cedarSettingsShell === 'undefined' ? null : cedarSettingsShell);
 
   async function api(method, path) {
     const headers = {};
@@ -54,10 +51,6 @@
     return Array.isArray(tools) && !tools.includes('*') && !tools.includes('records');
   }
 
-  function closeSettings() {
-    document.getElementById('settings-dialog')?.close();
-  }
-
   /** A cell's text: strings as they are, anything else as JSON. */
   function cell(value) {
     if (value === null || value === undefined) return '';
@@ -69,7 +62,6 @@
     if (record.conversation_id) {
       const a = el('a', 'settings-link', record.title || tr('records.untitled'));
       a.href = `#/c/${record.conversation_id}`;
-      a.addEventListener('click', closeSettings);
       return a;
     }
     return el('span', '', record.run_id ? tr('records.fromElsewhere') : tr('records.noSource'));
@@ -115,7 +107,7 @@
       const body = await api('GET', `/records/${encodeURIComponent(set.name)}`);
       open.set(set.name, { records: body.records || [], shown: SHOW_ROWS });
     } catch (err) {
-      shell()?.setStatus('records', err.message, 'error');
+      cedarKnows.notice(err.message);
     }
     draw(section);
   }
@@ -127,7 +119,7 @@
       data.sets = data.sets.filter((s) => s.name !== set.name);
       open.delete(set.name);
     } catch (err) {
-      shell()?.setStatus('records', err.message, 'error');
+      cedarKnows.notice(err.message);
     }
     draw(section);
   }
@@ -141,7 +133,7 @@
       data.sets = [];
       open.clear();
     } catch (err) {
-      shell()?.setStatus('records', err.message, 'error');
+      cedarKnows.notice(err.message);
     }
     draw(section);
   }
@@ -179,7 +171,6 @@
   }
 
   function draw(section) {
-    shell()?.refresh('records');
     if (!data) return;
     if (!data.supported) {
       section.replaceChildren(el('p', 'cedar-set-note', tr('records.unsupported')));
@@ -188,7 +179,7 @@
     const parts = [];
     if (offInTools()) {
       const warn = el('p', 'cedar-set-warn', tr('records.offInTools'));
-      warn.append(' ', button(tr('records.openTools'), () => shell()?.go('tools'), 'settings-link'));
+      warn.append(' ', button(tr('records.openTools'), () => cedarKnows.openTools(), 'settings-link'));
       parts.push(warn);
     }
     const block = el('div', 'cedar-set-block');
@@ -213,7 +204,6 @@
   }
 
   async function render(section) {
-    shell()?.setStatus('records', '');
     if (!data) section.replaceChildren(el('p', 'cedar-set-note', tr('records.loading')));
     try {
       const [records, prefs] = await Promise.all([api('GET', '/records'), api('GET', '/settings').catch(() => null)]);
@@ -226,36 +216,5 @@
     draw(section);
   }
 
-  function summary() {
-    if (!data) return null;
-    if (!data.supported) return tr('records.summaryUnsupported');
-    if (offInTools()) return { text: tr('records.summaryOff'), kind: 'warn' };
-    return tr('records.summary', { count: data.sets.length });
-  }
-
-  function bind() {
-    if (!shell()) return;
-    const body = document.getElementById('settings-body');
-    if (!body) return;
-    let section = body.querySelector('.settings-page[data-page="records"]');
-    if (!section) {
-      section = el('section', 'settings-page');
-      section.dataset.page = 'records';
-      section.id = 'records-section';
-      section.hidden = true;
-      body.append(section);
-    }
-    shell().register({
-      id: 'records',
-      label: tr('records.title'),
-      title: tr('records.title'),
-      description: tr('records.description'),
-      render,
-      summary,
-      footer: false,
-    });
-  }
-
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
-  else bind();
+  return { render };
 })();

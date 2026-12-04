@@ -1223,8 +1223,9 @@ document.addEventListener('cedar-models-changed', loadModels);
 function route() {
   closeDrawer();
   // The Agents page has the hash to itself (agents.js); everything else is a conversation.
-  // (So has the Actions page, actions.js; both are asked, so each can close when it isn't its turn.)
-  if ([cedarAgents.route(), cedarActions.route()].some(Boolean)) return;
+  // (So have the Actions page, actions.js, and What Cedar knows, knows.js; all are asked, so each
+  // can close when it isn't its turn.)
+  if ([cedarAgents.route(), cedarActions.route(), cedarKnows.route()].some(Boolean)) return;
   const m = location.hash.match(/^#\/c\/([0-9a-f-]{36})$/i);
   if (m) { if (state.current?.id !== m[1]) openConversation(m[1]); } else showNewChat();
 }
@@ -1516,15 +1517,6 @@ document.addEventListener('click', (e) => {
   els.greeting.textContent = cut < 0 ? greeting : greeting.slice(0, cut + 1);
   if (cut >= 0) els.greeting.append(document.createElement('br'), greeting.slice(cut + 1).trim());
 }
-// "What Cedar knows", beside Agents and Actions, opens Settings on that page.
-document.addEventListener('click', (e) => {
-  const link = e.target.closest('[data-settings-page]');
-  if (!link) return;
-  closeDrawer();
-  const open = $('settings-btn');
-  open.dataset.page = link.dataset.settingsPage;
-  open.click();
-});
 els.setupResume.addEventListener('click', () => cedarSetup.open());
 els.drawerClose.addEventListener('click', closeDrawer);
 els.backdrop.addEventListener('click', closeDrawer);

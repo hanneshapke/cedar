@@ -110,6 +110,7 @@ const STRINGS: &[(&str, [&str; 4])] = &[
     ("tray.copy_token", ["Copy Access Token", "Zugriffstoken kopieren", "Copier le jeton d’accès", "Copiar token de acceso"]),
     ("tray.phone", ["Phone Access…", "Zugriff vom Smartphone…", "Accès depuis le téléphone…", "Acceso desde el celular…"]),
     ("tray.settings", ["Settings…", "Einstellungen…", "Réglages…", "Ajustes…"]),
+    ("tray.knows", ["What Cedar Knows", "Was Cedar weiß", "Ce que Cedar sait", "Lo que Cedar sabe"]),
     ("tray.setup", ["Model Server & Setup…", "Modellserver & Einrichtung…", "Serveur de modèles et configuration…", "Servidor de modelos y configuración…"]),
     ("tray.restart", ["Restart Services", "Dienste neu starten", "Redémarrer les services", "Reiniciar servicios"]),
     ("tray.logs", ["Open Logs Folder", "Protokollordner öffnen", "Ouvrir le dossier des journaux", "Abrir carpeta de registros"]),
