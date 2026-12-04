@@ -26,7 +26,8 @@
     "externalBin": ["binaries/cedar", "binaries/cedar-chat"],
     "macOS": {
       "minimumSystemVersion": "12.3",
-      "hardenedRuntime": true
+      "hardenedRuntime": true,
+      "entitlements": "Entitlements.plist"
     }
   },
   "plugins": {

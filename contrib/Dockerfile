@@ -8,6 +8,7 @@ COPY contrib-schema ./contrib-schema
 COPY contrib ./contrib
 COPY pairing ./pairing
 COPY llama ./llama
+COPY voice ./voice
 COPY chat ./chat
 COPY src ./src
 COPY migrations ./migrations

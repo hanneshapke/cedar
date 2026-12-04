@@ -1559,6 +1559,8 @@ async function init() {
     before: els.input,
     toast,
   });
+  // The microphone sits beside the send button, once voice input is on (Settings -> Voice).
+  cedarVoice.init({ api, toast, authHeaders, textarea: els.input, before: els.send });
   // The Private button goes after the paperclip; its note sits above the message box.
   cedarPrivate.init({ api, toast, form: els.composer, anchor: els.reasoning, before: els.input });
   bindLayout();

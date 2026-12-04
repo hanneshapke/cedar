@@ -111,7 +111,7 @@ async fn file_len(path: &Path) -> Option<u64> {
 }
 
 /// The bytes of a file that are on the disk already: all of it, or what an earlier try left.
-async fn have(dest: &Path, size: u64) -> u64 {
+pub async fn have(dest: &Path, size: u64) -> u64 {
     if file_len(dest).await == Some(size) {
         return size;
     }
@@ -322,7 +322,9 @@ fn free_space(dir: &Path) -> Option<u64> {
     fs4::available_space(existing).ok()
 }
 
-fn need_space(dir: &Path, need: u64) -> Result<(), Error> {
+/// Refuses when the disk `dir` is (or will be) on has less than `need` bytes free; a disk that
+/// cannot be asked is taken to have room.
+pub fn need_space(dir: &Path, need: u64) -> Result<(), Error> {
     match free_space(dir) {
         Some(free) if free < need => Err(Error::NoSpace { need, free }),
         _ => Ok(()),

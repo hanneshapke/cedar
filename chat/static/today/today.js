@@ -1052,6 +1052,8 @@ function start() {
     if (q) location.hash = `#/q/${encodeURIComponent(q)}`;
   });
   cedarFollowUp.init({ api, toast });
+  // The microphone sits beside the button that sends, once voice input is on (Settings -> Voice).
+  cedarVoice.init({ api, toast, authHeaders: () => (memoryToken ? { Authorization: `Bearer ${memoryToken}` } : {}), textarea: $('ask-input'), before: $('ask-send') });
   listen();
   // A Cedar with no model yet is set up on the main page, which opens its setup by itself.
   api('GET', '/models').then((m) => { if (Array.isArray(m?.models) && !m.models.length) location.replace('/chat/'); }).catch(() => {});
