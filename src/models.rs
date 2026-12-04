@@ -228,6 +228,9 @@ pub struct ModelEntry {
     pub service: Option<String>,
     /// Where the user sees their balance and tops up, for a service's entry.
     pub account_url: Option<String>,
+    /// How the server is verified before a prompt is sent: `aci` for an attested gateway (see
+    /// [`crate::aci`]), `None` for an ordinary model server.
+    pub attestation: Option<String>,
 }
 
 /// `ModelEntry::service` for the models Cedar Private Inference registers.
@@ -254,6 +257,7 @@ impl ModelEntry {
             "price": self.price,
             "service": self.service,
             "account_url": self.account_url,
+            "attestation": self.attestation,
         })
     }
 

@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "services": [
+    {
+      "name": "RedPill / Phala private AI gateway (Stable)",
+      "hosts": [
+        "api.redpill.ai",
+        "tee.redpill.ai",
+        "inference.phala.com"
+      ],
+      "provenance": {
+        "release": "gateway-stable-2026-12-02-2",
+        "source": "https://github.com/Dstack-TEE/private-ai-gateway/tree/9bbd127fae1de738e591ee78b6cf2b68e7bd5845",
+        "measurements": "https://github.com/Dstack-TEE/private-ai-gateway/releases/tag/gateway-stable-2026-12-02-2 (measurements.json)",
+        "checked": [
+          "2026-12-04: compose hash, app id and KMS root recovered by cedar's own verifier from a live api.redpill.ai report whose TDX quote verified to Intel's root (TCB UpToDate); fixture in tests/fixtures/aci",
+          "the measured compose pins the gateway source at commit 9bbd127 (the release tag) by content hash, and the launcher and ingress images by digest",
+          "app id and KMS root match the gateway repository's own release notes for gateway-stable-2026-12-01 (tests/fixtures/gateway-release-notes)",
+          "TO DO before release: compare compose hash with the release's measurements.json asset (not reachable from the session that wrote this)"
+        ]
+      },
+      "accepted_compose_hashes": [
+        "e9d893dc8e30a91fab7bda1563419301fe625b85309f34c1ee4363c100c99ace"
+      ],
+      "accepted_app_ids": [
+        "89c51ab856bee41efe78c40309a4deb277a02a0f"
+      ],
+      "accepted_kms_roots": [
+        "02a335aea3df11d46ae0a373d3f26fbd1d208572ecc87e630e618dac693b7af721"
+      ],
+      "accepted_tcb_statuses": [
+        "UpToDate"
+      ],
+      "max_keyset_lifetime_secs": 7776000,
+      "require_zdr": true
+    }
+  ]
+}
