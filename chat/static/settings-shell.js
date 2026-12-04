@@ -8,7 +8,7 @@
 // register here:
 //
 //   cedarSettingsShell.register({
-//     id, label,            // 'tools' | 'slack' | 'feedback' | 'model' | 'iphone' | 'notify' | 'language' | 'advanced' | 'server', and the nav name
+//     id, label,            // 'tools' | 'slack' | 'feedback' | 'model' | 'voice' | 'iphone' | 'notify' | 'language' | 'advanced' | 'server', and the nav name
 //     title, description,   // the page head
 //     render(sectionEl),    // draw the page; called every time the dialog opens
 //     summary() -> string | {text, kind} | null   the nav's second line (null: none yet, shows "…")
@@ -26,7 +26,7 @@
 const cedarSettingsShell = (() => {
   const GROUPS = [
     { label: 'shell.group.does', pages: ['tools', 'slack', 'feedback'] },
-    { label: 'shell.group.here', pages: ['model', 'iphone', 'notify', 'language'] },
+    { label: 'shell.group.here', pages: ['model', 'voice', 'iphone', 'notify', 'language'] },
     { label: 'shell.group.expert', pages: ['advanced', 'server'] },
   ];
   /** The page the dialog opens on when nothing asks for another. */

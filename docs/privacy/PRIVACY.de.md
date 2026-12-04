@@ -1,4 +1,4 @@
-<!-- translated-from: PRIVACY.md 3c80f87a1240 -->
+<!-- translated-from: PRIVACY.md ead594991653 -->
 # Datenschutzerklärung
 
 _Stand: 31. Oktober 2026_
@@ -22,6 +22,8 @@ cedar wird selbst gehostet. Die Apps sprechen nur mit dem cedar-Server, den **du
 Um herauszufinden, ob eine neuere Version erschienen ist, fragen die Mac- und Windows-App und der Web-Chat alle paar Stunden bei GitHub nach, wo cedars Releases veröffentlicht werden. Die Anfrage enthält die installierte Version und nichts über dich oder deine Unterhaltungen; GitHub sieht sie wie jeden Besuch einer öffentlichen Seite. Die Einrichtungsseite (Desktop) oder `CHAT_UPDATE_CHECK=off` (Chat-Server) schaltet das ab.
 
 Nur wenn du auf *Docker für mich einrichten* oder *Tailscale für mich einrichten* klickst, lädt die Mac- und Windows-App das Installationsprogramm dieses Programms von seinem Hersteller herunter (Docker Desktop von desktop.docker.com, Tailscale von pkgs.tailscale.com) und installiert es. Wie jeder Download enthält die Anfrage nichts über dich oder deine Unterhaltungen. `scripts/cedar-stack.sh` macht unter Linux dasselbe (get.docker.com, tailscale.com), wenn du mit Ja antwortest. Für Docker und Tailscale gelten dann deren eigene Datenschutzerklärungen.
+
+Erst wenn jemand in den Einstellungen die Spracheingabe einschaltet, lädt der Chat-Server das Programm und das Modell herunter, die Gesprochenes aufschreiben (sherpa-onnx von PyPI, Parakeet von Hugging Face). Wie bei jedem Download enthält die Anfrage nichts über dich oder deine Unterhaltungen. Was du diktierst, wird dann auf deinem eigenen cedar-Server aufgeschrieben; Aufnahmen werden gelöscht, sobald das geschehen ist, und verlassen ihn nie.
 
 Für alles, womit du cedar verbindest (zum Beispiel deinen LLM-Server oder ein Werkzeug eines Drittanbieters, das du aus der Community-Registry installierst), gilt die Datenschutzerklärung dieses Dienstes, nicht unsere.
 
@@ -53,6 +55,7 @@ Die Apps fragen nach einigen Berechtigungen, die nur auf deinem Gerät und nur f
 
 - **Kamera** – um den QR-Code zu scannen, der die App mit deinem cedar-Server koppelt. Bilder werden nie gespeichert oder irgendwohin gesendet.
 - **Lokales Netzwerk / Internet** – um deinen eigenen cedar-Server zu erreichen.
+- **Mikrofon** (Mac- und Windows-App, Web-Chat) – nur wenn die Spracheingabe eingeschaltet ist und du die Mikrofontaste drückst, um aufzunehmen, was du diktierst. Die Aufnahme geht an deinen eigenen cedar-Server und wird gelöscht, sobald sie aufgeschrieben ist.
 - **Benachrichtigungen** (Android) – um dir mitzuteilen, wenn ein Lauf fertig ist.
 
 

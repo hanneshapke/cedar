@@ -20,6 +20,8 @@ To find out whether a newer version is out, the Mac and Windows app and the web 
 
 Only when you click *Set up Docker for me* or *Set up Tailscale for me*, the Mac and Windows app downloads that program's installer from its maker (Docker Desktop from desktop.docker.com, Tailscale from pkgs.tailscale.com) and installs it. Like any download, the request carries nothing about you or your conversations. `scripts/cedar-stack.sh` does the same on Linux (get.docker.com, tailscale.com) when you answer yes. Docker and Tailscale are then governed by their own privacy policies.
 
+Only when someone turns on voice input in Settings, the chat server downloads the program and the model that write speech down (sherpa-onnx from PyPI, Parakeet from Hugging Face). Like any download, the request carries nothing about you or your conversations. What you dictate is then written down on your own cedar server; recordings are deleted as soon as that is done and never leave it.
+
 Anything you choose to connect cedar to (for example your LLM server, or a third-party tool you install from the community registry) is governed by that service's own privacy policy, not by us.
 
 ## Memory
@@ -50,6 +52,7 @@ The apps ask for a few permissions, used only on your device and only for the fo
 
 - **Camera** – to scan the QR code that pairs the app with your cedar server. Images are never stored or sent anywhere.
 - **Local network / internet** – to reach your own cedar server.
+- **Microphone** (Mac and Windows app, web chat) – only if voice input is turned on and you press the microphone button, to record what you dictate. The recording goes to your own cedar server and is deleted once it is written down.
 - **Notifications** (Android) – to tell you when a run finishes.
 
 ## Children

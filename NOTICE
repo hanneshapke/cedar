@@ -18,6 +18,21 @@ License: chat/static/vendor/leaflet/LICENSE
 
 --------------------------------------------------------------------------------
 
+Voice input is not bundled: when someone turns it on, cedar-chat downloads the
+following to the computer it runs on. Each remains under its own license.
+
+sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx)
+Copyright (c) Xiaomi Corporation and the k2-fsa authors
+Licensed under the Apache License, Version 2.0. Its builds include ONNX Runtime
+(https://github.com/microsoft/onnxruntime), Copyright (c) Microsoft Corporation,
+licensed under the MIT License.
+
+Parakeet TDT 0.6B v3 (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
+by NVIDIA, licensed under CC-BY-4.0, in the ONNX conversion published at
+https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
+
+--------------------------------------------------------------------------------
+
 The following fonts are licensed under the SIL Open Font License, Version 1.1.
 Files: chat/static/fonts/
 

@@ -646,6 +646,7 @@ Tauri derives both folders from the bundle identifier, `io.github.hanneshapke.ce
 | cedar-chat's database (the sidebar, schedules) | `…/cedar-chat.db` |
 | Logs | `~/Library/Logs/io.github.hanneshapke.cedar/cedar.log` and `cedar-chat.log` (*Open Logs Folder* in the menu) |
 | llama.cpp and its model, if the app set them up | `…/llama/` and `…/models/` beside `config.json`; `llama-server.log` in the logs folder |
+| The speech program and model, if [voice input](../chat/README.md#voice-input) was turned on | `…/voice/` beside `cedar-chat.db` |
 | The app and the two servers | `/Applications/Cedar.app` (the servers are in `Contents/MacOS/`) |
 | Agent workspaces | Docker volumes named `cedar-ws-*`, removed after `WORKSPACE_TTL_SECS` |
 
@@ -659,6 +660,7 @@ Tauri derives both folders from the bundle identifier, `io.github.hanneshapke.ce
 | Logs | `%LOCALAPPDATA%\io.github.hanneshapke.cedar\logs\cedar.log` and `cedar-chat.log` (*Open Logs Folder* in the menu) |
 | The Docker setup's script and log | `docker-setup.ps1` and `docker-setup.log` in the logs folder |
 | llama.cpp and its model, if the app set them up | `%APPDATA%\io.github.hanneshapke.cedar\llama\` and `…\models\`; `llama-server.log` in the logs folder |
+| The speech program and model, if [voice input](../chat/README.md#voice-input) was turned on | `%APPDATA%\io.github.hanneshapke.cedar\voice\` |
 | The app and the two servers | `C:\Program Files\Cedar\` (`Cedar.exe`, `cedar.exe`, `cedar-chat.exe`) |
 | Agent workspaces | Docker volumes named `cedar-ws-*`, removed after `WORKSPACE_TTL_SECS` |
 
@@ -799,7 +801,9 @@ by `make-icons.py` (needs Pillow) from the brand assets in `docs/assets/`: `ceda
 with the margin a macOS icon carries itself (and full bleed for `icon.ico` and the Windows tray
 icon), and `cedar-mark-mono.svg` as a black-on-transparent template image for the Mac's menu bar.
 Rerun it after the assets change. `Info.plist` is merged into the Mac bundle's: it declares the
-app a menu bar app and allows the loopback HTTP the window uses.
+app a menu bar app, allows the loopback HTTP the window uses, and says why the app asks for the
+microphone. `Entitlements.plist` is what the app is signed with: the microphone, for
+[voice input](../chat/README.md#voice-input), which the hardened runtime withholds otherwise.
 
 ## Releasing
 

@@ -71,6 +71,13 @@ pub struct Config {
     /// The root of Slack's Web API (`CHAT_SLACK_API_URL`), for an app set in the environment or
     /// in Settings -> Slack; overridable so tests can point at a mock.
     pub slack_api_url: String,
+    /// Where voice input keeps what it downloads (`CHAT_VOICE_DIR`, see `voice`): a `voice`
+    /// folder beside the database unless another is named.
+    pub voice_dir: std::path::PathBuf,
+    /// A program of the owner's own that writes recordings down (`CHAT_VOICE_COMMAND`), run
+    /// with the recording's WAV file as its only argument, in place of what Settings -> Voice
+    /// would download.
+    pub voice_command: Option<std::path::PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -133,11 +140,14 @@ impl Config {
             .map(|u| u.trim().trim_end_matches('/').to_string())
             .unwrap_or_else(|| DEFAULT_SLACK_API_URL.into());
         let bind_addr: SocketAddr = parse("CHAT_BIND_ADDR", get("CHAT_BIND_ADDR"), "127.0.0.1:3000".parse().unwrap())?;
+        let database_url = get("CHAT_DATABASE_URL").unwrap_or_else(|| "sqlite://cedar-chat.db".into());
         let cfg = Config {
             cedar_url: get("CEDAR_URL").unwrap_or_else(|| "http://127.0.0.1:8080".into()),
             cedar_api_key: get("CEDAR_API_KEY").ok_or_else(|| anyhow!("CEDAR_API_KEY must be set"))?,
             bind_addr,
-            database_url: get("CHAT_DATABASE_URL").unwrap_or_else(|| "sqlite://cedar-chat.db".into()),
+            voice_dir: get("CHAT_VOICE_DIR").map(|d| std::path::PathBuf::from(d.trim())).unwrap_or_else(|| crate::voice::default_dir(&database_url)),
+            voice_command: get("CHAT_VOICE_COMMAND").map(|p| std::path::PathBuf::from(p.trim())),
+            database_url,
             access_token: get("CHAT_ACCESS_TOKEN").map(|t| t.trim().to_string()),
             admin_token: get("CHAT_ADMIN_TOKEN").map(|t| t.trim().to_string()),
             models_access: match get("CHAT_MODELS_ACCESS").as_deref().map(|v| v.trim().to_ascii_lowercase()).as_deref() {

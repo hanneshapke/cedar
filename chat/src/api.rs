@@ -45,6 +45,7 @@ mod timeline;
 mod handover;
 mod slack;
 mod users;
+mod voice;
 use users::{create_user, delete_user, get_me, list_users, rename_user, rotate_user_token};
 pub mod hooks;
 
@@ -159,7 +160,12 @@ const I18N_CATALOGS: &[(&str, &str)] = &[
     ("actions.js", include_str!("../static/i18n/actions.js")),
     ("v3.js", include_str!("../static/i18n/v3.js")),
     ("today.js", include_str!("../static/i18n/today.js")),
+    ("voice.js", include_str!("../static/i18n/voice.js")),
 ];
+/// Voice input: the microphone button of the message boxes and the Voice page of Settings;
+/// every page with a message box loads it.
+const VOICE_JS: &str = include_str!("../static/voice.js");
+const VOICE_CSS: &str = include_str!("../static/voice.css");
 const ATTACH_JS: &str = include_str!("../static/attach.js");
 const ATTACH_CSS: &str = include_str!("../static/attach.css");
 /// The Agents page (every agent and its runs, the activity feed, the form that makes one), the link
@@ -326,6 +332,8 @@ pub struct AppState {
     google_in_browser: Arc<std::sync::Mutex<Vec<String>>>,
     /// The Slack app people talk to Cedar through, when one is set up (`slack`).
     pub slack: Arc<crate::slack::SlackHub>,
+    /// Voice input: whether it is on and what writes recordings down (`voice`).
+    pub voice: Arc<crate::voice::Voice>,
 }
 
 /// How many "Connect Google" sign-ins started in the browser are remembered at once.
@@ -342,7 +350,8 @@ impl AppState {
         let apns = Arc::new(channels::Apns::new(cfg.apns_url.clone())?);
         let primary = store.user();
         let slack = Arc::new(crate::slack::SlackHub::new(cfg.slack.clone(), cfg.slack_api_url.clone())?);
-        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), google_in_browser: Arc::default(), slack })
+        let voice = Arc::new(crate::voice::Voice::open(cfg.voice_dir.clone(), cfg.voice_command.clone()));
+        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), google_in_browser: Arc::default(), slack, voice })
     }
 }
 
@@ -453,6 +462,8 @@ pub fn router(state: AppState) -> Router {
         .route("/pairing", get(get_pairing))
         .route("/update", get(get_update).post(install_update))
         .route("/update/check", post(check_update))
+        .route("/voice", get(voice::get).put(voice::put).delete(voice::remove))
+        .route("/voice/transcribe", post(voice::transcribe).layer(DefaultBodyLimit::max(voice::MAX_RECORDING_BYTES)))
         .route("/tools", get(list_tools))
         .route("/models", get(list_models))
         .route("/memory", get(list_memory).post(add_memory).delete(delete_all_memory))
@@ -547,6 +558,8 @@ pub fn router(state: AppState) -> Router {
         .route("/settings.css", get(|| async { asset(CSS, SETTINGS_CSS) }))
         .route("/attach.js", get(|| async { asset(JS, ATTACH_JS) }))
         .route("/attach.css", get(|| async { asset(CSS, ATTACH_CSS) }))
+        .route("/voice.js", get(|| async { asset(JS, VOICE_JS) }))
+        .route("/voice.css", get(|| async { asset(CSS, VOICE_CSS) }))
         .route("/agents.js", get(|| async { asset(JS, AGENTS_JS) }))
         .route("/agents.css", get(|| async { asset(CSS, AGENTS_CSS) }))
         .route("/actions.js", get(|| async { asset(JS, ACTIONS_JS) }))
@@ -769,6 +782,10 @@ async fn client_config(State(state): State<AppState>) -> Json<serde_json::Value>
         // Where the page opens an issue for a report the person wants the project to see
         // (CHAT_FEEDBACK_ISSUES_URL); null when that isn't offered. They file it themselves.
         "feedback_issues_url": state.cfg.feedback_issues_url,
+        // This chat server has the /api/voice routes: a recording can be written down here once
+        // voice input is on (GET /api/voice says whether it is). On an older server the apps
+        // offer no microphone.
+        "voice": true,
     }))
 }
 
@@ -2111,7 +2128,7 @@ fn require_admin(state: &AppState, headers: &HeaderMap) -> Result<(), AppError> 
 /// The model routes: by default the access token is enough (a personal setup, where whoever chats
 /// also picks the models); with `CHAT_MODELS_ACCESS=admins` they need the admin token like the
 /// rest of Settings -> Server.
-fn require_models_access(state: &AppState, headers: &HeaderMap) -> Result<(), AppError> {
+pub(crate) fn require_models_access(state: &AppState, headers: &HeaderMap) -> Result<(), AppError> {
     match state.cfg.models_access {
         ModelsAccess::Users => Ok(()),
         ModelsAccess::Admins => require_admin(state, headers),

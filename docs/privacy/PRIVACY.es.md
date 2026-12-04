@@ -1,4 +1,4 @@
-<!-- translated-from: PRIVACY.md 3c80f87a1240 -->
+<!-- translated-from: PRIVACY.md ead594991653 -->
 # Política de privacidad
 
 _Última actualización: 31 de octubre de 2026_
@@ -22,6 +22,8 @@ cedar se aloja por cuenta propia. Las apps hablan solo con el servidor de cedar 
 Para saber si hay una versión nueva, la app de Mac y Windows y el chat web le preguntan a GitHub, donde se publican las versiones de cedar, cada pocas horas. La solicitud lleva la versión instalada y nada sobre ti ni sobre tus conversaciones; GitHub la ve como cualquier visita a una página pública. La página de configuración (escritorio) o `CHAT_UPDATE_CHECK=off` (servidor de chat) la desactiva.
 
 Solo cuando haces clic en *Configurar Docker automáticamente* o *Configurar Tailscale automáticamente*, la app de Mac y Windows descarga el instalador de ese programa desde su fabricante (Docker Desktop desde desktop.docker.com, Tailscale desde pkgs.tailscale.com) y lo instala. Como cualquier descarga, la solicitud no lleva nada sobre ti ni sobre tus conversaciones. `scripts/cedar-stack.sh` hace lo mismo en Linux (get.docker.com, tailscale.com) cuando respondes que sí. Docker y Tailscale se rigen entonces por sus propias políticas de privacidad.
+
+Solo cuando alguien activa la entrada de voz en los ajustes, el servidor de chat descarga el programa y el modelo que transcriben lo hablado (sherpa-onnx desde PyPI, Parakeet desde Hugging Face). Como en cualquier descarga, la solicitud no lleva nada sobre ti ni sobre tus conversaciones. Lo que dictas se transcribe entonces en tu propio servidor de cedar; las grabaciones se borran en cuanto termina y nunca salen de él.
 
 Todo aquello con lo que decidas conectar cedar (por ejemplo, tu servidor de LLM o una herramienta de terceros que instales desde el registro de la comunidad) se rige por la política de privacidad de ese servicio, no por la nuestra.
 
@@ -53,6 +55,7 @@ Las apps piden algunos permisos, que se usan solo en tu dispositivo y solo para 
 
 - **Cámara** – para escanear el código QR que vincula la app con tu servidor de cedar. Las imágenes nunca se guardan ni se envían a ningún lado.
 - **Red local / internet** – para llegar a tu propio servidor de cedar.
+- **Micrófono** (app para Mac y Windows, chat web) – solo si la entrada de voz está activada y pulsas el botón del micrófono, para grabar lo que dictas. La grabación va a tu propio servidor de cedar y se borra en cuanto se ha transcrito.
 - **Notificaciones** (Android) – para avisarte cuando termina una ejecución.
 
 ## Menores

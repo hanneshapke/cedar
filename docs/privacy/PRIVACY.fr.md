@@ -1,4 +1,4 @@
-<!-- translated-from: PRIVACY.md 3c80f87a1240 -->
+<!-- translated-from: PRIVACY.md ead594991653 -->
 # Politique de confidentialité
 
 _Dernière mise à jour : 31 octobre 2026_
@@ -22,6 +22,8 @@ cedar est auto-hébergé. Les applications ne communiquent qu'avec le serveur ce
 Pour savoir si une nouvelle version est sortie, l'application Mac et Windows et le chat web interrogent GitHub, où sont publiées les versions de cedar, toutes les quelques heures. La requête contient la version installée et rien sur vous ni sur vos conversations ; GitHub la voit comme n'importe quelle visite d'une page publique. La page de configuration (ordinateur) ou `CHAT_UPDATE_CHECK=off` (serveur de chat) la désactive.
 
 Uniquement lorsque vous cliquez sur *Configurer Docker pour moi* ou *Configurer Tailscale pour moi*, l'application Mac et Windows télécharge le programme d'installation de ce logiciel auprès de son éditeur (Docker Desktop depuis desktop.docker.com, Tailscale depuis pkgs.tailscale.com) et l'installe. Comme tout téléchargement, la requête ne contient rien sur vous ni sur vos conversations. `scripts/cedar-stack.sh` fait de même sous Linux (get.docker.com, tailscale.com) lorsque vous répondez oui. Docker et Tailscale sont ensuite régis par leurs propres politiques de confidentialité.
+
+Ce n'est que lorsque quelqu'un active la saisie vocale dans les réglages que le serveur de chat télécharge le programme et le modèle qui transcrivent la parole (sherpa-onnx depuis PyPI, Parakeet depuis Hugging Face). Comme pour tout téléchargement, la requête ne contient rien sur vous ni sur vos conversations. Ce que vous dictez est alors transcrit sur votre propre serveur cedar ; les enregistrements sont supprimés dès que c'est fait et ne le quittent jamais.
 
 Tout ce à quoi vous choisissez de connecter cedar (par exemple votre serveur LLM, ou un outil tiers que vous installez depuis le registre de la communauté) est régi par la politique de confidentialité de ce service, et non par la nôtre.
 
@@ -53,6 +55,7 @@ Les applications demandent quelques autorisations, utilisées uniquement sur vot
 
 - **Appareil photo** – pour scanner le code QR qui associe l'application à votre serveur cedar. Les images ne sont jamais stockées ni envoyées nulle part.
 - **Réseau local / Internet** – pour joindre votre propre serveur cedar.
+- **Microphone** (application Mac et Windows, chat web) – uniquement si la saisie vocale est activée et que vous appuyez sur le bouton du microphone, pour enregistrer ce que vous dictez. L'enregistrement va à votre propre serveur cedar et est supprimé dès qu'il est transcrit.
 - **Notifications** (Android) – pour vous prévenir quand une exécution est terminée.
 
 ## Enfants

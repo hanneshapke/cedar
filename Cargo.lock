@@ -407,6 +407,7 @@ dependencies = [
  "base64 0.22.1",
  "cedar-contrib-schema",
  "cedar-pairing",
+ "cedar-voice",
  "chrono",
  "chrono-tz",
  "futures-util",
@@ -431,6 +432,7 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "web-push",
+ "zip",
 ]
 
 [[package]]
@@ -498,6 +500,20 @@ dependencies = [
  "serde",
  "serde_json",
  "url",
+]
+
+[[package]]
+name = "cedar-voice"
+version = "0.14.0"
+dependencies = [
+ "cedar-llama",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-util",
+ "zip",
 ]
 
 [[package]]

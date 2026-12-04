@@ -1,0 +1,21 @@
+/* Voice input (voice.js), shared by every page with a message box. Like attach.css it relies
+   only on --accent and --muted plus translucent greys, so it reads the same in either theme. */
+
+.cedar-voice-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid rgba(128, 128, 128, .35); border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 12px; line-height: 1; cursor: pointer; }
+.cedar-voice-btn[hidden] { display: none; }
+.cedar-voice-btn:hover { background: rgba(128, 128, 128, .12); color: inherit; }
+.cedar-voice-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cedar-voice-time { font-variant-numeric: tabular-nums; }
+/* Recording: red, with a slow pulse, so it is never on without being seen. */
+.cedar-voice-btn.recording { border-color: #c4264b; background: rgba(196, 38, 75, .1); color: #c4264b; }
+.cedar-voice-btn.recording svg { animation: cedar-voice-pulse 1.4s ease-in-out infinite; }
+.cedar-voice-btn.writing { cursor: progress; opacity: .7; }
+@keyframes cedar-voice-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .cedar-voice-btn.recording svg { animation: none; } }
+/* In the main page's composer row the buttons are 36px high. */
+.composer-row .cedar-voice-btn { height: 36px; }
+
+/* the Voice page of Settings */
+.cedar-voice-progress { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.cedar-voice-progress progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.cedar-voice-notes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }

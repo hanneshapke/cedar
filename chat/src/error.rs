@@ -26,6 +26,9 @@ pub enum AppError {
     /// cedar answered with an error; relay it.
     #[error("{message}")]
     Upstream { status: StatusCode, code: String, message: String },
+    /// Something this server runs itself failed (the speech program); the text is for the person.
+    #[error("{0}")]
+    Unavailable(String),
     /// cedar could not be reached or answered with something unreadable.
     #[error("{0}")]
     BadGateway(String),
@@ -64,6 +67,7 @@ impl IntoResponse for AppError {
             AppError::NotFound(m) => (StatusCode::NOT_FOUND, "not_found".into(), m.to_string()),
             AppError::Conflict(m) => (StatusCode::CONFLICT, "conflict".into(), m),
             AppError::PayloadTooLarge(m) => (StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large".into(), m),
+            AppError::Unavailable(m) => (StatusCode::SERVICE_UNAVAILABLE, "unavailable".into(), m),
             AppError::Upstream { status, code, message } => (status, code, message),
             AppError::BadGateway(m) => {
                 tracing::warn!(error = %m, "cedar request failed");

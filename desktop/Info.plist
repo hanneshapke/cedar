@@ -9,5 +9,8 @@
     <key>NSAllowsLocalNetworking</key>
     <true/>
   </dict>
+  <!-- Voice input (Settings → Voice input): what macOS shows when the microphone is first used. -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Cedar records what you dictate and writes it down on this Mac. Recordings are not kept.</string>
 </dict>
 </plist>
