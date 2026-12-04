@@ -1504,6 +1504,16 @@ async fn an_admin_registers_a_model_with_its_server_and_key() {
             "gpu",
             json!({ "base_url": server_url, "model": "m-1", "account_url": "http://plain.example/top-up" }),
         ),
+        // Verified private inference only for a gateway this release has a policy for, and
+        // only over https.
+        (
+            "gpu",
+            json!({ "base_url": server_url, "model": "m-1", "attestation": "aci" }),
+        ),
+        (
+            "gpu",
+            json!({ "base_url": server_url, "model": "m-1", "attestation": "sgx-maybe" }),
+        ),
     ] {
         let (code, resp) = put_model(&app, id, body.clone()).await;
         assert_eq!(code, StatusCode::BAD_REQUEST, "{body} -> {resp}");
@@ -1541,7 +1551,7 @@ async fn an_admin_registers_a_model_with_its_server_and_key() {
         json!({ "id": "gpu", "label": "GPU box", "model": "m-1", "is_default": true,
                 "reasoning_levels": ["none", "high"], "default_reasoning": null, "multimodal": true, "video": false,
                 "max_tokens": 16384, "context_window": null, "price": null,
-                "service": null, "account_url": null })
+                "service": null, "account_url": null, "attestation": null })
     );
 
     // The next run talks to the server, with its key and the level asked for.

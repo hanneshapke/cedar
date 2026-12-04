@@ -737,6 +737,7 @@ pub async fn register_model(store: &Store, id: &str, name: &str, levels: &[&str]
             updated_at: now,
             service: None,
             account_url: None,
+            attestation: None,
         })
         .await
         .unwrap()

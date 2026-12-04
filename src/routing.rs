@@ -287,6 +287,7 @@ mod tests {
             updated_at: Utc::now(),
             service: None,
             account_url: None,
+            attestation: None,
         }
     }
 

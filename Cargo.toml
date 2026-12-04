@@ -37,6 +37,20 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 
+# Verified private inference (src/aci/): the RedPill / Phala gateway proves itself with an Intel TDX
+# quote under the Attested Confidential Inference protocol. `dcap-qvl` verifies the quote to
+# Intel's root; the gateway's own `aci-protocol` and `aci-verify` crates hold the binding rules
+# (keyset digest, report data, event-log replay, key custody), pinned to a reviewed commit.
+dcap-qvl = { version = "0.7.1", default-features = false, features = ["std", "report", "rustcrypto"] }
+aci-protocol = { git = "https://github.com/Dstack-TEE/private-ai-gateway", rev = "9bbd127fae1de738e591ee78b6cf2b68e7bd5845" }
+aci-verify = { git = "https://github.com/Dstack-TEE/private-ai-gateway", rev = "9bbd127fae1de738e591ee78b6cf2b68e7bd5845" }
+ed25519-dalek = "2"
+# The connection to an attested gateway is pinned to the TLS key its attestation names.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-webpki = { version = "0.103", default-features = false, features = ["ring", "std"] }
+webpki-roots = "1"
+rand = "0.8"
+
 # The driver of the user's own screen, mouse and keyboard (`COMPUTER_RUNTIME=native`, see
 # src/native.rs). Optional, since on Linux these link X11 libraries a server doesn't have.
 enigo = { version = "0.6", optional = true }
@@ -45,6 +59,10 @@ xcap = { version = "0.9", optional = true }
 [dev-dependencies]
 http-body-util = "0.1"
 tower = { version = "0.5", features = ["util"] }
+# A local HTTPS gateway for the attested client's tests (src/aci/client.rs).
+rcgen = "0.13"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+hyper-util = { version = "0.1", features = ["server-auto", "service", "tokio"] }
 
 [features]
 # `cedar computer ...`: screenshots of, and input to, the computer cedar runs on. Built into the

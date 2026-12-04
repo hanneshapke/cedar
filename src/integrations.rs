@@ -140,6 +140,11 @@ pub struct ModelSpec {
     /// empty clears it.
     #[serde(default)]
     pub account_url: Option<String>,
+    /// How cedar verifies the server before sending a prompt: `aci` for an Attested Confidential
+    /// Inference gateway this release has a policy for (see `crate::aci`). Absent keeps the saved
+    /// value; empty clears it.
+    #[serde(default)]
+    pub attestation: Option<String>,
 }
 
 /// What an admin sends to see which models a server lists before registering one
@@ -526,10 +531,17 @@ impl Integrations {
             let mut clients: HashMap<String, Arc<dyn LlmClient>> = HashMap::new();
             for entry in &entries {
                 let key = self.model_api_key(&entry.id).await;
-                let client = ChatCompletionsClient::new(entry.base_url.clone(), key)
-                    .with_context(|| format!("model {}", entry.id))?
-                    .with_activation_grace(entry.activation_grace());
-                clients.insert(entry.id.clone(), Arc::new(client));
+                // An attested gateway gets the verifying client; it never falls back to this one.
+                let client: Arc<dyn LlmClient> = if entry.attestation.as_deref() == Some(crate::aci::ATTESTATION_ACI) {
+                    Arc::new(crate::aci::AciClient::new(entry.base_url.clone(), key).with_context(|| format!("model {}", entry.id))?)
+                } else {
+                    Arc::new(
+                        ChatCompletionsClient::new(entry.base_url.clone(), key)
+                            .with_context(|| format!("model {}", entry.id))?
+                            .with_activation_grace(entry.activation_grace()),
+                    )
+                };
+                clients.insert(entry.id.clone(), client);
             }
             router.replace_all(clients);
         }
@@ -601,6 +613,7 @@ impl Integrations {
                 updated_at: now,
                 service: None,
                 account_url: None,
+                attestation: None,
             };
             self.store.upsert_model(&entry).await?;
             if let Some(key) = &api_key {
@@ -713,6 +726,17 @@ impl Integrations {
             },
             None => existing.as_ref().and_then(|e| e.account_url.clone()),
         };
+        let attestation = match spec.attestation.as_deref().map(str::trim) {
+            Some("") => None,
+            Some(crate::aci::ATTESTATION_ACI) => {
+                // Refused at once when this release has no policy for the host, rather than at
+                // the first run.
+                crate::aci::policy::for_base_url(&url).map_err(|e| AppError::BadRequest(e.to_string()))?;
+                Some(crate::aci::ATTESTATION_ACI.to_string())
+            }
+            Some(other) => return Err(AppError::BadRequest(format!("unknown attestation {other:?}"))),
+            None => existing.as_ref().and_then(|e| e.attestation.clone()),
+        };
 
         let key_name = secrets::model_api_key(&id);
         let key = match spec.api_key.as_deref().map(str::trim) {
@@ -740,6 +764,9 @@ impl Integrations {
                 images_checked = Some("list");
                 spec.images_hint == Some(true)
             }
+            // A probe would send a request outside the attested client: an attested model is
+            // text only unless told or listed otherwise.
+            (None, Some(true), None) if attestation.is_some() => false,
             (None, Some(true), None) => {
                 let probe = accepts_images(&url, key.as_deref(), &model, REQUEST_TIMEOUT).await;
                 images_checked = Some(if probe == ImageProbe::Unknown { "failed" } else { "tested" });
@@ -783,6 +810,7 @@ impl Integrations {
             updated_at: now,
             service,
             account_url,
+            attestation,
         };
         let saved = self.store.upsert_model(&entry).await?;
         match (spec.api_key.as_deref(), &key) {

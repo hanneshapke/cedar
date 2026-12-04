@@ -89,15 +89,20 @@ impl ApiError {
         err.chain().find_map(|e| e.downcast_ref::<ApiError>())
     }
 
-    /// The provider refused because the key's spending cap is reached: 402 with
-    /// `spend_cap_exceeded`. A 403 is never this.
+    /// The provider refused because the key's credit or spending cap is used up: 402 with
+    /// `spend_cap_exceeded` (Doubleword) or `insufficient_quota` (RedPill, Phala, OpenAI). A 403
+    /// is never this.
     pub fn is_out_of_credit(&self) -> bool {
-        self.status == 402 && self.code.as_deref() == Some("spend_cap_exceeded")
+        self.status == 402
+            && matches!(self.code.as_deref(), Some("spend_cap_exceeded" | "insufficient_quota"))
     }
 }
 
 /// What a failed model call means to the user, as the `error_code` of `run.failed`.
 pub fn failure_code(err: &anyhow::Error) -> Option<&'static str> {
+    if err.chain().any(|e| e.is::<crate::aci::AttestationError>()) {
+        return Some("attestation_failed");
+    }
     let api = ApiError::find(err)?;
     if api.is_out_of_credit() {
         Some("out_of_credit")
@@ -240,7 +245,7 @@ impl LlmClient for ChatCompletionsClient {
 /// `max_tokens` for its reasoning models (GPT-5, o-series) and wants `max_completion_tokens`,
 /// which every model there accepts; other servers keep `max_tokens`, which not all of them know
 /// by the newer name.
-fn token_limit_field(base_url: &str) -> &'static str {
+pub(crate) fn token_limit_field(base_url: &str) -> &'static str {
     let host = reqwest::Url::parse(base_url)
         .ok()
         .and_then(|u| u.host_str().map(str::to_ascii_lowercase));
@@ -251,7 +256,7 @@ fn token_limit_field(base_url: &str) -> &'static str {
     }
 }
 
-fn build_request(req: &MessageRequest<'_>, token_limit: &str) -> Value {
+pub(crate) fn build_request(req: &MessageRequest<'_>, token_limit: &str) -> Value {
     let mut messages = Vec::with_capacity(req.messages.len() + 1);
     if !req.system.is_empty() {
         messages.push(json!({ "role": "system", "content": req.system }));
@@ -436,7 +441,7 @@ fn error_code(body: &str) -> Option<String> {
         .map(String::from)
 }
 
-fn parse_response(body: &str) -> Result<LlmResponse> {
+pub(crate) fn parse_response(body: &str) -> Result<LlmResponse> {
     let v: Value = serde_json::from_str(body).context("API returned invalid JSON")?;
     let choice = v["choices"]
         .get(0)
