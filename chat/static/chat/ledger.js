@@ -406,7 +406,7 @@
   /** The welcome screen's rail: the latest conversations, with when they were started. */
   function renderHomeRecents() {
     els.homeRecents.textContent = '';
-    // Nothing to list yet: the rail gives its room back, and its links sit under the examples.
+    // Nothing to list yet: the rail gives its room back, and its links sit under the composer.
     els.app.classList.toggle('no-recents', !state.conversations.length);
     if (!state.conversations.length) return;
     for (const c of state.conversations.slice(0, 6)) {

@@ -121,23 +121,19 @@
               <select id="model" class="cedar-picker-state" aria-label="Model" data-i18n-attr="aria-label:v3.model" hidden></select>
               <select id="reasoning" class="cedar-picker-state" aria-label="Reasoning level" data-i18n-attr="aria-label:v3.reasoningLevel" hidden></select>
               <span class="grow"></span>
+              <!-- A private chat is offered by name on the home screen, beside the send button; what
+                   private means is said when the pointer or focus is on it. -->
+              <button class="private-offer" type="button" data-private-toggle aria-pressed="false" aria-describedby="private-offer-tip">
+                <span class="private-offer-switch" aria-hidden="true"></span>
+                <span class="private-offer-label" data-i18n="private.button">Private</span>
+                <span class="private-offer-tip" id="private-offer-tip" role="tooltip" data-i18n="private.offerText">Not kept, not remembered, and deleted when you leave it.</span>
+              </button>
               <button class="send" id="send" type="submit" aria-label="Send message" data-i18n-attr="aria-label:v3.sendMessage" disabled>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
               </button>
             </div>
           </form>
-          <!-- A private chat is offered by name on the home screen, not as one more composer button. -->
-          <button class="private-offer" type="button" data-private-toggle aria-pressed="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.5 6.2A9.6 9.6 0 0 1 12 6c5 0 8.5 4 9.5 6a13 13 0 0 1-2.7 3.5M6.4 7.7A13.5 13.5 0 0 0 2.5 12c1 2 4.5 6 9.5 6a9.4 9.4 0 0 0 3.8-.8M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
-            <span class="private-offer-text"><strong data-i18n="private.title">Private chat</strong><span data-i18n="private.offerText">Not kept, not remembered, and deleted when you leave it.</span></span>
-            <span class="private-offer-switch" aria-hidden="true"></span>
-          </button>
         </footer>
-        <div class="examples" id="examples" aria-label="Example tasks" data-i18n-attr="aria-label:v3.exampleTasks">
-          <button type="button" class="example" data-prompt="" data-i18n-attr="data-prompt:setup.task.savings.prompt"><span class="kind" data-i18n="v3.example1.kind"></span><span data-i18n="setup.task.savings.text"></span></button>
-          <button type="button" class="example" data-prompt="" data-i18n-attr="data-prompt:v3.example2.prompt"><span class="kind" data-i18n="v3.example2.kind"></span><span data-i18n="v3.example2.text"></span></button>
-          <button type="button" class="example" data-prompt="" data-i18n-attr="data-prompt:setup.task.dinners.prompt"><span class="kind" data-i18n="v3.example3.kind"></span><span data-i18n="setup.task.dinners.text"></span></button>
-        </div>
         <aside class="home-recents" id="home-recents-wrap" aria-label="Recent conversations" data-i18n-attr="aria-label:v3.recentConversations">
           <div class="home-recents-head"><span class="label" data-i18n="v3.recent">Recent</span><button class="linkish" id="all-chats" type="button" data-i18n="v3.allConversations">All conversations</button></div>
           <div id="home-recents"></div>
