@@ -144,7 +144,7 @@ const cedarActions = (() => {
     return { root, body, top };
   }
 
-  const ownHash = (hash) => /^#\/(actions|agents)(\/|\?|$)/.test(hash || '');
+  const ownHash = (hash) => /^#\/(actions|agents|knows)(\/|\?|$)/.test(hash || '');
 
   /** Back to the chat that was open (or a new one). */
   function leave() {

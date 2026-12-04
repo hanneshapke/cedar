@@ -312,7 +312,7 @@ const cedarAgents = (() => {
 
   /** Back to the chat that was open (or a new one). */
   function leave() {
-    location.hash = lastChat && !lastChat.startsWith('#/agents') ? lastChat : '#/';
+    location.hash = lastChat && !/^#\/(agents|actions|knows)(\/|\?|$)/.test(lastChat) ? lastChat : '#/';
   }
 
   function show() {

@@ -136,6 +136,8 @@ const MEMORY_JS: &str = include_str!("../static/memory.js");
 const MEMORY_GRAPH_JS: &str = include_str!("../static/memory-graph.js");
 const MEMORY_GRAPH_CSS: &str = include_str!("../static/memory-graph.css");
 const RECORDS_JS: &str = include_str!("../static/records.js");
+const KNOWS_JS: &str = include_str!("../static/knows.js");
+const KNOWS_CSS: &str = include_str!("../static/knows.css");
 const TRACE_VIEW_JS: &str = include_str!("../static/trace-view.js");
 const TRACE_VIEW_CSS: &str = include_str!("../static/trace-view.css");
 /// Contributing a conversation (contrib.rs): the review dialog and Settings → Contribute.
@@ -535,6 +537,8 @@ pub fn router(state: AppState) -> Router {
         .route("/memory-graph.js", get(|| async { asset(JS, MEMORY_GRAPH_JS) }))
         .route("/memory-graph.css", get(|| async { asset(CSS, MEMORY_GRAPH_CSS) }))
         .route("/records.js", get(|| async { asset(JS, RECORDS_JS) }))
+        .route("/knows.js", get(|| async { asset(JS, KNOWS_JS) }))
+        .route("/knows.css", get(|| async { asset(CSS, KNOWS_CSS) }))
         .route("/trace-view.js", get(|| async { asset(JS, TRACE_VIEW_JS) }))
         .route("/trace-view.css", get(|| async { asset(CSS, TRACE_VIEW_CSS) }))
         .route("/contrib-view.js", get(|| async { asset(JS, CONTRIB_VIEW_JS) }))

@@ -321,18 +321,43 @@ pub fn show_conversation(app: &AppHandle, conversation: Option<&str>) -> Result<
     let Some(id) = conversation else {
         return show_chat(app);
     };
+    show_route(app, &format!("#/c/{id}"))
+}
+
+/// Opens one of the chat's pages by its hash (`#/knows`, `#/c/<id>`) and brings the window
+/// forward. On the chat already, only the hash changes, so the page keeps its state.
+pub fn show_route(app: &AppHandle, hash: &str) -> Result<()> {
     let win = main_window(app)?;
     let chat = app.state::<AppState>().config().chat_url();
-    let hash = format!("#/c/{id}");
     let on_chat = win
         .url()
         .map(|u| u.origin().ascii_serialization() == chat)
         .unwrap_or(false);
     if on_chat {
-        let hash = serde_json::to_string(&hash)?;
+        let hash = serde_json::to_string(hash)?;
         win.eval(format!("window.location.hash = {hash};"))?;
     } else {
-        win.navigate(chat_address(&chat, &app.state::<AppState>().config().locale, &hash)?)?;
+        win.navigate(chat_address(&chat, &app.state::<AppState>().config().locale, hash)?)?;
+    }
+    present(&win)
+}
+
+/// Opens the chat's Settings dialog and brings the window forward. On the chat already, the
+/// page's own Settings button is clicked, so the page keeps its state; otherwise the chat is
+/// loaded with `?app-settings=1`, which settings.js takes as the same request.
+pub fn show_settings(app: &AppHandle) -> Result<()> {
+    let win = main_window(app)?;
+    let chat = app.state::<AppState>().config().chat_url();
+    let on_chat = win
+        .url()
+        .map(|u| u.origin().ascii_serialization() == chat)
+        .unwrap_or(false);
+    if on_chat {
+        win.eval("document.getElementById('settings-btn')?.click();")?;
+    } else {
+        let mut url = chat_address(&chat, &app.state::<AppState>().config().locale, "")?;
+        url.query_pairs_mut().append_pair("app-settings", "1");
+        win.navigate(url)?;
     }
     present(&win)
 }

@@ -1611,7 +1611,8 @@ async fn the_ui_is_served() {
             // Setting up comes before the chat when there is no model yet.
             assert!(page.contains("href=\"/setup.css\"") && page.find("src=\"/settings.js\"") < page.find("src=\"/setup.js\""), "{uri} loads the setup after the settings it works through");
             assert!(page.find("src=\"/setup.js\"") < page.find("src=\"/chat/app.js\""), "{uri} loads the setup before the script that opens it");
-            assert!(page.contains("data-settings-page=\"memory\""), "{uri} links to what Cedar knows");
+            assert!(page.contains("href=\"#/knows\""), "{uri} links to what Cedar knows");
+            assert!(page.contains("id=\"knows-btn\""), "{uri} has What Cedar knows beside Settings in the top bar");
             assert!(page.contains("<script src=\"/file-viewer.js\">"), "{uri} loads the file viewer");
             assert!(page.contains("<script src=\"/image-view.js\">"), "{uri} loads the image view");
             assert!(page.contains("href=\"/image-view.css\""), "{uri} loads the image styles");
@@ -1653,8 +1654,10 @@ async fn the_ui_is_served() {
                 "{uri} loads the language picker after the Settings frame it registers with"
             );
             assert!(
-                page.find("src=\"/settings-shell.js\"") < page.find("src=\"/memory.js\""),
-                "{uri} loads the Memory page after the Settings frame it registers with"
+                page.find("src=\"/memory.js\"") < page.find("src=\"/knows.js\"")
+                    && page.find("src=\"/records.js\"") < page.find("src=\"/knows.js\"")
+                    && page.contains("href=\"/knows.css\""),
+                "{uri} loads the Memory and Records pages before the What Cedar knows page that shows them"
             );
             assert!(
                 page.find("src=\"/memory-graph.js\"") < page.find("src=\"/memory.js\"") && page.contains("href=\"/memory-graph.css\""),
@@ -1766,7 +1769,10 @@ async fn the_ui_is_served() {
         ("/star.js", "text/javascript; charset=utf-8", "cedarStar"),
         ("/star.css", "text/css; charset=utf-8", ".cedar-star"),
         ("/settings-shell.js", "text/javascript; charset=utf-8", "cedarSettingsShell"),
-        ("/memory.js", "text/javascript; charset=utf-8", "id: 'memory'"),
+        ("/memory.js", "text/javascript; charset=utf-8", "cedarMemoryPage"),
+        ("/records.js", "text/javascript; charset=utf-8", "cedarRecordsPage"),
+        ("/knows.js", "text/javascript; charset=utf-8", "cedarKnows"),
+        ("/knows.css", "text/css; charset=utf-8", ".cedar-knows-graph"),
         ("/memory-graph.js", "text/javascript; charset=utf-8", "cedarMemoryGraph"),
         ("/memory-graph.css", "text/css; charset=utf-8", ".cedar-mgraph"),
         ("/settings.js", "text/javascript; charset=utf-8", "cedarSettings"),

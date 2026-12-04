@@ -2557,6 +2557,17 @@ const cedarSettings = (() => {
   function start() {
     deps.api('GET', '/settings').then((p) => { prefs = p; updateChip(); }).catch(() => {});
     reportRedirect();
+    openFromApp();
+  }
+
+  /** The Mac app's "Settings…" menu item loads the chat with ?app-settings=1: open the dialog. */
+  function openFromApp() {
+    const params = new URLSearchParams(location.search);
+    if (!params.has('app-settings')) return;
+    params.delete('app-settings');
+    const query = params.toString();
+    history.replaceState(null, '', location.pathname + (query ? `?${query}` : '') + location.hash);
+    document.getElementById('settings-btn')?.click();
   }
 
   // -- setting Cedar up the first time (setup.js) -------------------------------------------------

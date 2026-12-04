@@ -9,7 +9,7 @@
 //     redaction wrote marked, lets the person include reasoning or fetched pages, redact more
 //     phrases (each by a replacement of their choosing), rate each response, say how it went, download the JSON, and Send: the document in
 //     the "Exactly what is sent" tab is what goes (`POST .../contribution`).
-//   - Settings → Contribute: the one-time choices (license, pseudonym, defaults), the switch
+//   - What Cedar knows → Contribute (knows.js, through cedarContrib.renderSettings): the one-time choices (license, pseudonym, defaults), the switch
 //     that turns contributing on, and the receipts with Withdraw.
 //
 // Each app hands over its helpers through cedarContrib.init():
@@ -111,9 +111,6 @@ const cedarContrib = (() => {
     return d;
   }
 
-  function shell() {
-    return typeof cedarSettingsShell === 'undefined' ? null : cedarSettingsShell;
-  }
 
   function expert() {
     return typeof cedarTrace !== 'undefined' && cedarTrace.enabled();
@@ -295,7 +292,7 @@ const cedarContrib = (() => {
     if (!p.can_send) out.push(note(tr('contrib.exportOnly')));
     else if (!p.accepted) {
       const n = note(tr('contrib.turnOn'));
-      n.append(' ', btn(tr('contrib.openSettings'), () => { dialog.close(); shell()?.go('contribute'); }, 'cedar-trace-btn small'));
+      n.append(' ', btn(tr('contrib.openSettings'), () => { dialog.close(); location.hash = '#/knows/contribute'; }, 'cedar-trace-btn small'));
       out.push(n);
     }
     out.push(note(tr('contrib.intro')));
@@ -501,7 +498,7 @@ const cedarContrib = (() => {
     refreshMenu();
   }
 
-  // -- Settings → Contribute ---------------------------------------------------------------------
+  // -- What Cedar knows → Contribute -----------------------------------------------------------------
 
   async function saveSettings(section, patch) {
     try {
@@ -510,7 +507,6 @@ const cedarContrib = (() => {
       deps.toast(tr('contrib.settings.saveFailed', { error: err.message }));
     }
     drawSettings(section);
-    shell()?.refresh('contribute');
   }
 
   function switchRow(title, desc, on, onChange) {
@@ -612,7 +608,6 @@ const cedarContrib = (() => {
           deps.toast(tr('contrib.settings.saveFailed', { error: err.message }));
         }
         drawSettings(section);
-        shell()?.refresh('contribute');
       }, 'settings-ghost'));
       row.append(main, side);
       rec.append(row);
@@ -632,43 +627,10 @@ const cedarContrib = (() => {
     drawSettings(section);
   }
 
-  function settingsSummary() {
-    if (!settingsData) return null;
-    if (!settingsData.available) return tr('contrib.settings.summaryUnavailable');
-    if (!settingsData.accepted_at) return tr('contrib.settings.summaryOff');
-    const sent = (receipts?.contributions || []).filter((c) => !c.withdrawn_at).length;
-    return { text: tr('contrib.settings.summaryOn', { count: sent }), kind: 'ok' };
-  }
-
-  function bindSettings() {
-    const s = shell();
-    if (!s) return;
-    const body = document.getElementById('settings-body');
-    if (!body) return;
-    let section = body.querySelector('.settings-page[data-page="contribute"]');
-    if (!section) {
-      section = el('section', 'settings-page');
-      section.dataset.page = 'contribute';
-      section.id = 'contribute-section';
-      section.hidden = true;
-      body.append(section);
-    }
-    s.register({
-      id: 'contribute',
-      label: tr('contrib.settings.title'),
-      title: tr('contrib.settings.title'),
-      description: tr('contrib.settings.description'),
-      render: renderSettings,
-      summary: settingsSummary,
-      footer: false,
-    });
-  }
-
   function init(d) {
     deps = d;
     bindMenu();
-    bindSettings();
   }
 
-  return { init, open, refreshMenu };
+  return { init, open, refreshMenu, renderSettings };
 })();

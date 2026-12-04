@@ -3,12 +3,12 @@
 // The Settings dialog's frame: a left nav with one entry per page, each showing its current
 // value, one page at a time on the right, and a footer with Save for the pages that have
 // something to save. The nav is in three places a person would look, not one per subsystem:
-// what Cedar can do, what Cedar knows, and this computer; what only the person who runs the
+// what Cedar can do and this computer (what Cedar knows is a page of its own, knows.js); what only the person who runs the
 // server changes sits under a fourth heading at the end. The pages themselves come from the other modules, which
 // register here:
 //
 //   cedarSettingsShell.register({
-//     id, label,            // 'tools' | 'slack' | 'feedback' | 'memory' | 'records' | 'contribute' | 'model' | 'iphone' | 'notify' | 'language' | 'advanced' | 'server', and the nav name
+//     id, label,            // 'tools' | 'slack' | 'feedback' | 'model' | 'iphone' | 'notify' | 'language' | 'advanced' | 'server', and the nav name
 //     title, description,   // the page head
 //     render(sectionEl),    // draw the page; called every time the dialog opens
 //     summary() -> string | {text, kind} | null   the nav's second line (null: none yet, shows "…")
@@ -21,12 +21,11 @@
 // Pages report their state with setDirty(id, count) and setStatus(id, text, kind), and call
 // refresh(id) when their summary changed. A click on #settings-btn opens the dialog on the page
 // last used in this session, or on the one named in the button's data-page (the inbox's "Change
-// in Settings" asks for 'notify', the Google redirect for 'server', the Memory link for 'memory').
+// in Settings" asks for 'notify', the Google redirect for 'server', What Cedar knows for 'tools').
 
 const cedarSettingsShell = (() => {
   const GROUPS = [
     { label: 'shell.group.does', pages: ['tools', 'slack', 'feedback'] },
-    { label: 'shell.group.knows', pages: ['memory', 'records', 'contribute'] },
     { label: 'shell.group.here', pages: ['model', 'iphone', 'notify', 'language'] },
     { label: 'shell.group.expert', pages: ['advanced', 'server'] },
   ];

@@ -12,6 +12,8 @@ const OPEN: &str = "open";
 const BROWSER: &str = "browser";
 const COPY_TOKEN: &str = "copy_token";
 const IPHONE: &str = "iphone";
+const SETTINGS: &str = "settings";
+const KNOWS: &str = "knows";
 const SETUP: &str = "setup";
 const RESTART: &str = "restart";
 const LOGS: &str = "logs";
@@ -36,6 +38,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let browser = item(BROWSER, "tray.browser")?;
     let copy_token = item(COPY_TOKEN, "tray.copy_token")?;
     let iphone = item(IPHONE, "tray.phone")?;
+    let settings = item(SETTINGS, "tray.settings")?;
+    let knows = item(KNOWS, "tray.knows")?;
     let setup = item(SETUP, "tray.setup")?;
     let restart = item(RESTART, "tray.restart")?;
     let logs = item(LOGS, "tray.logs")?;
@@ -49,6 +53,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             &copy_token,
             &iphone,
             &PredefinedMenuItem::separator(app)?,
+            &settings,
+            &knows,
             &setup,
             &restart,
             &logs,
@@ -172,7 +178,11 @@ fn handle(app: &AppHandle, id: &str) {
         OPEN => crate::window::show(app),
         BROWSER => open::that(state.config().chat_url()).map_err(Into::into),
         COPY_TOKEN => copy_to_clipboard(state.config().chat_token()),
-        SETUP | IPHONE => crate::window::show_setup(app),
+        // The chat's Settings dialog; until the chat runs, the setup page is where things are set.
+        SETTINGS if state.chat_ready() => crate::window::show_settings(app),
+        // What Cedar knows, the chat's page of memories and records.
+        KNOWS if state.chat_ready() => crate::window::show_route(app, "#/knows"),
+        SETUP | IPHONE | SETTINGS | KNOWS => crate::window::show_setup(app),
         LOGS => open::that(&state.paths.logs).map_err(Into::into),
         UPDATE => {
             if state.update().version.is_none() {

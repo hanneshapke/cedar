@@ -29,7 +29,7 @@ const els = {
   sheetHandle: $('sheet-handle'), sheetLine: $('sheet-line'), sheetToggle: $('sheet-toggle'), stageBadge: $('stage-badge'),
   setupResume: $('setup-resume'),
   cost: $('cost'), costFull: $('cost-full'), runDetails: $('run-details'),
-  renameItem: $('rename-item'), examples: $('examples'), homeRecents: $('home-recents'), allChats: $('all-chats'), greeting: $('greeting'),
+  renameItem: $('rename-item'), homeRecents: $('home-recents'), allChats: $('all-chats'), greeting: $('greeting'),
   // The two panes.
   talk: $('talk'), notes: $('notes'), splitter: $('splitter'),
   stage: $('stage'), stageBody: $('stage-body'), stageEmpty: $('stage-empty'),
@@ -1080,8 +1080,11 @@ function updateChrome() {
   els.statusText.textContent = busy ? tr('v3.status.working', { doing: `${doing[0].toLocaleLowerCase(cedarI18n.locale)}${doing.slice(1)}` })
     : latest?.lastEvent === 'run.failed' ? tr('v3.status.failed') : '';
   els.send.disabled = state.sending || busy || state.noModels || !els.input.value.trim();
-  els.input.placeholder = state.noModels ? NO_MODELS()
-    : busy ? tr('v3.placeholder.busy') : tr(layout.key(c ? 'placeholder.reply' : 'placeholder.new'));
+  // On the home screen, with nothing typed yet, the message box shows example tasks being typed.
+  if (!typewriter.sync(!c && !busy && !state.noModels && !els.input.value)) {
+    els.input.placeholder = state.noModels ? NO_MODELS()
+      : busy ? tr('v3.placeholder.busy') : tr(layout.key(c ? 'placeholder.reply' : 'placeholder.new'));
+  }
   const total = { input: 0, output: 0 };
   for (const view of state.views.values()) {
     total.input += view.usage.input; total.output += view.usage.output;
@@ -1220,8 +1223,9 @@ document.addEventListener('cedar-models-changed', loadModels);
 function route() {
   closeDrawer();
   // The Agents page has the hash to itself (agents.js); everything else is a conversation.
-  // (So has the Actions page, actions.js; both are asked, so each can close when it isn't its turn.)
-  if ([cedarAgents.route(), cedarActions.route()].some(Boolean)) return;
+  // (So have the Actions page, actions.js, and What Cedar knows, knows.js; all are asked, so each
+  // can close when it isn't its turn.)
+  if ([cedarAgents.route(), cedarActions.route(), cedarKnows.route()].some(Boolean)) return;
   const m = location.hash.match(/^#\/c\/([0-9a-f-]{36})$/i);
   if (m) { if (state.current?.id !== m[1]) openConversation(m[1]); } else showNewChat();
 }
@@ -1316,6 +1320,58 @@ async function downloadFile(path, button) {
 }
 
 // -- composer, rename, delete ------------------------------------------------------------------
+
+/** The home screen's example tasks, typed into the empty message box's placeholder one after
+ *  another, then erased. sync(on) starts or stops it and says whether it is running; prompt() is
+ *  the full task behind the example on show, which Tab puts in the box. With reduced motion the
+ *  examples are swapped whole instead of typed. */
+const typewriter = (() => {
+  const EXAMPLES = [
+    ['setup.task.savings.text', 'setup.task.savings.prompt'],
+    ['v3.example2.text', 'v3.example2.prompt'],
+    ['setup.task.dinners.text', 'setup.task.dinners.prompt'],
+  ];
+  const TYPE = 38, ERASE = 16, HOLD = 2400, GAP = 450, STILL = 4200;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let running = false, timer = 0, index = 0, length = 0, erasing = false;
+
+  function step() {
+    const text = tr(EXAMPLES[index][0]);
+    if (reduced.matches) {
+      els.input.placeholder = text;
+      index = (index + 1) % EXAMPLES.length;
+      timer = setTimeout(() => { step(); }, STILL);
+      return;
+    }
+    let wait;
+    if (!erasing) {
+      length = Math.min(length + 1, text.length);
+      if (length === text.length) { erasing = true; wait = HOLD; } else wait = TYPE;
+    } else {
+      length = Math.max(length - 1, 0);
+      if (!length) { erasing = false; index = (index + 1) % EXAMPLES.length; wait = GAP; } else wait = ERASE;
+    }
+    els.input.placeholder = text.slice(0, length);
+    timer = setTimeout(step, wait);
+  }
+
+  function sync(on) {
+    if (on === running) return running;
+    running = on;
+    clearTimeout(timer);
+    if (on) { length = 0; erasing = false; step(); }
+    return running;
+  }
+
+  function prompt() {
+    if (!running) return '';
+    // With reduced motion `index` has already moved on to the next one.
+    const shown = reduced.matches ? (index + EXAMPLES.length - 1) % EXAMPLES.length : index;
+    return tr(EXAMPLES[shown][1]);
+  }
+
+  return { sync, prompt };
+})();
 
 function autosize() {
   els.input.style.height = 'auto';
@@ -1422,8 +1478,8 @@ async function finishRename(save) {
 }
 
 // -- the More menu ---------------------------------------------------------------------------
-// Rename, Settings, the run's details and Delete live in the More menu (more-menu.js opens and
-// closes it). Settings and Delete keep their ids, so the code that opens or deletes still finds them.
+// Rename, the run's details and Delete live in the More menu (more-menu.js opens and closes it);
+// Settings is its own button in the top bar, on the home screen and in a conversation alike.
 
 els.renameItem.addEventListener('click', startRename);
 
@@ -1432,6 +1488,9 @@ els.renameItem.addEventListener('click', startRename);
 els.composer.addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
 els.input.addEventListener('input', () => { autosize(); updateChrome(); });
 els.input.addEventListener('keydown', (e) => {
+  // Tab takes the example task being shown into the message box, in full.
+  const example = e.key === 'Tab' && !e.shiftKey && !els.input.value && typewriter.prompt();
+  if (example) { e.preventDefault(); els.input.value = example; autosize(); updateChrome(); return; }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
 });
 els.stop.addEventListener('click', stopActive);
@@ -1442,17 +1501,6 @@ els.agentBtn.addEventListener('click', () => state.current && cedarAgents.newFro
 $('files-refresh').addEventListener('click', loadFiles);
 $('files-close').addEventListener('click', () => els.filesDialog.close());
 els.chatsBtn.addEventListener('click', () => (drawerOpen() ? closeDrawer() : openDrawer()));
-els.examples.addEventListener('click', (e) => {
-  const ex = e.target.closest('.example');
-  if (!ex) return;
-  els.input.value = ex.dataset.prompt;
-  autosize();
-  updateChrome();
-  // An example carries everything it needs, so one click runs it. Where it can't be sent (no
-  // model yet), it waits in the message box.
-  if (els.send.disabled) els.input.focus();
-  else sendMessage();
-});
 // "New private chat" in the conversations drawer.
 document.addEventListener('click', (e) => {
   if (!e.target.closest('[data-private-new]')) return;
@@ -1463,17 +1511,12 @@ document.addEventListener('click', (e) => {
 });
 {
   const hour = new Date().getHours();
-  els.greeting.textContent = tr(layout.key(hour < 12 ? 'greeting.morning' : hour < 18 ? 'greeting.afternoon' : 'greeting.evening'));
+  const greeting = tr(layout.key(hour < 12 ? 'greeting.morning' : hour < 18 ? 'greeting.afternoon' : 'greeting.evening'));
+  // "Good morning." on its own line, the question under it.
+  const cut = greeting.search(/[.!。]\s/);
+  els.greeting.textContent = cut < 0 ? greeting : greeting.slice(0, cut + 1);
+  if (cut >= 0) els.greeting.append(document.createElement('br'), greeting.slice(cut + 1).trim());
 }
-// "What Cedar knows", beside Agents and Actions, opens Settings on that page.
-document.addEventListener('click', (e) => {
-  const link = e.target.closest('[data-settings-page]');
-  if (!link) return;
-  closeDrawer();
-  const open = $('settings-btn');
-  open.dataset.page = link.dataset.settingsPage;
-  open.click();
-});
 els.setupResume.addEventListener('click', () => cedarSetup.open());
 els.drawerClose.addEventListener('click', closeDrawer);
 els.backdrop.addEventListener('click', closeDrawer);
