@@ -1477,8 +1477,8 @@ async function finishRename(save) {
 }
 
 // -- the More menu ---------------------------------------------------------------------------
-// Rename, Settings, the run's details and Delete live in the More menu (more-menu.js opens and
-// closes it). Settings and Delete keep their ids, so the code that opens or deletes still finds them.
+// Rename, the run's details and Delete live in the More menu (more-menu.js opens and closes it);
+// Settings is its own button in the top bar, on the home screen and in a conversation alike.
 
 els.renameItem.addEventListener('click', startRename);
 
