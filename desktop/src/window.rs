@@ -337,6 +337,26 @@ pub fn show_conversation(app: &AppHandle, conversation: Option<&str>) -> Result<
     present(&win)
 }
 
+/// Opens the chat's Settings dialog and brings the window forward. On the chat already, the
+/// page's own Settings button is clicked, so the page keeps its state; otherwise the chat is
+/// loaded with `?app-settings=1`, which settings.js takes as the same request.
+pub fn show_settings(app: &AppHandle) -> Result<()> {
+    let win = main_window(app)?;
+    let chat = app.state::<AppState>().config().chat_url();
+    let on_chat = win
+        .url()
+        .map(|u| u.origin().ascii_serialization() == chat)
+        .unwrap_or(false);
+    if on_chat {
+        win.eval("document.getElementById('settings-btn')?.click();")?;
+    } else {
+        let mut url = chat_address(&chat, &app.state::<AppState>().config().locale, "")?;
+        url.query_pairs_mut().append_pair("app-settings", "1");
+        win.navigate(url)?;
+    }
+    present(&win)
+}
+
 /// The chat's address as the window loads it: with the language picked on the setup page
 /// (`?app-locale=de-CH`), which the chat takes when its page has none of its own yet (see
 /// chat/static/i18n.js), so it doesn't ask again what the setup already did. `hash` is the chat's
