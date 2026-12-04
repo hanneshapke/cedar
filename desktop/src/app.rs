@@ -1014,7 +1014,7 @@ mod tests {
         assert_eq!((offer.model.as_str(), offer.experimental), ("Qwen3.6 35B-A3B", false));
         assert!(!llama.experimental);
         let fit: Vec<_> = llama.experimental_models.iter().map(|m| m.label.as_str()).collect();
-        assert_eq!(fit, ["Inkling 2 Mini", "Qwen3.8 27B"]);
+        assert_eq!(fit, ["Inkling 2 Mini", "Qwen4 35B-A3B"]);
 
         // The test has no folder to save to; the setting itself is changed all the same.
         app.update_config(|c| c.llama_experimental = true).ok();
@@ -1025,9 +1025,9 @@ mod tests {
         assert_eq!(app.llama_for_chat()["model"], "Inkling 2 Mini");
 
         // Another of them, picked on the page.
-        app.update_config(|c| c.llama_experimental_model = "qwen3.8-27b".into()).ok();
+        app.update_config(|c| c.llama_experimental_model = "qwen4-35b-a3b".into()).ok();
         let offer = app.status().llama.offer.unwrap();
-        assert_eq!((offer.model_id.as_str(), offer.experimental), ("qwen3.8-27b", true));
+        assert_eq!((offer.model_id.as_str(), offer.experimental), ("qwen4-35b-a3b", true));
         // The pick is kept while the box is off, and counts for nothing then.
         app.update_config(|c| c.llama_experimental = false).ok();
         assert_eq!(app.status().llama.offer.unwrap().model, "Qwen3.6 35B-A3B");
