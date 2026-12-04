@@ -7,6 +7,8 @@
 //   #/knows/graph      Graph: the same memories as a network, as large as the window (memory.js
 //                      with memory-graph.js)
 //   #/knows/records    Records: the data sets Cedar keeps (records.js)
+//   #/knows/contribute Contribute: giving conversations to a training corpus, its one-time
+//                      choices and the receipts (contrib-view.js)
 //
 // It is reached from the top bar (beside Settings), the home screen's rail, the conversations
 // drawer and the Mac app's menu. Each app asks cedarKnows.route() in its router, beside
@@ -19,8 +21,9 @@ const cedarKnows = (() => {
     { id: '', key: 'memory.title' },
     { id: 'graph', key: 'memory.view.graph' },
     { id: 'records', key: 'records.title' },
+    { id: 'contribute', key: 'contrib.settings.title' },
   ];
-  const DESCRIPTIONS = { '': 'memory.description', graph: 'memory.description', records: 'records.description' };
+  const DESCRIPTIONS = { '': 'memory.description', graph: 'memory.description', records: 'records.description', contribute: 'contrib.settings.description' };
   const BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>';
 
   let page = null;      // { root, wrap, tabs, note, desc, body } once built
@@ -82,7 +85,7 @@ const cedarKnows = (() => {
    * this, and shows its own view only when none of the pages took the hash.
    */
   function route() {
-    const m = location.hash.match(/^#\/knows(?:\/(graph|records))?\/?$/);
+    const m = location.hash.match(/^#\/knows(?:\/(graph|records|contribute))?\/?$/);
     if (!m) {
       if (page) page.root.hidden = true;
       if (!ownHash(location.hash)) lastChat = location.hash;
@@ -106,6 +109,7 @@ const cedarKnows = (() => {
     page.body.replaceWith(body);
     page.body = body;
     if (tab === 'records') cedarRecordsPage.render(body);
+    else if (tab === 'contribute') cedarContrib.renderSettings(body);
     else cedarMemoryPage.render(body, { graph: tab === 'graph' });
     return true;
   }
