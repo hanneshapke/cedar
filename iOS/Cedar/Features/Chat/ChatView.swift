@@ -410,7 +410,10 @@ private struct Composer: View {
                 .lineLimit(FoldLayout.composerLineLimit(verticalSizeClass: verticalSizeClass))
                 .focused(focused)
                 .foregroundStyle(Theme.ink)
-                .padding(.vertical, 9)
+                // A single line is exactly as tall as the 36pt buttons, so they sit centred on it;
+                // as the draft grows they stay pinned to the last line.
+                .padding(.vertical, 7)
+                .frame(minHeight: 36)
                 .padding(.horizontal, 2)
             if chat.isActive {
                 Button {
