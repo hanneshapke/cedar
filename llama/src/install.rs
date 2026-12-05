@@ -810,6 +810,7 @@ mod tests {
             commit: model.commit,
             weights: weights.leak(),
             mmproj: sized(&model.mmproj, 2000),
+            disk_only: 0,
             min_budget_mb: model.min_budget_mb,
             max_tokens: model.max_tokens,
             reasoning_levels: model.reasoning_levels,

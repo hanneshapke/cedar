@@ -351,14 +351,16 @@ provider. Where both fit, a list beside the box picks one; Inkling 2 Mini is the
 | GPU memory | Experimental model | Download |
 | --- | --- | --- |
 | 21 to 80 GB (a Mac with 32 to 96 GB) | Inkling 2 Mini | 18 GB |
-| 21.5 to 80 GB (a Mac with 32 to 96 GB) | Qwen3.8 27B | 17.5 GB |
+| 24 to 80 GB (a Mac with 36 to 96 GB) | Qwen4 35B-A3B | 33.5 GB |
 
 Inkling 2 Mini is a looped model: half of its layers run three times for each word. Its makers
 say it can get stuck in long reasoning and may delete or overwrite files without asking.
-Qwen3.8 27B is a dense model, which the tested list avoids: all of it works on every word, so it
-answers several times slower than the others of its size, and on a Mac without a Max or Ultra
-chip a long reply can run into cedar's 300 seconds. The memory of both at Cedar's context has
-been worked out from their configuration, not measured, so neither is offered on a 20 GB card.
+Qwen4 35B-A3B came out in December 2026 and is built like Qwen3.6 35B-A3B, with a table of
+n-grams beside it: a third of the download (11.5 GB), which llama.cpp reads from disk as it needs
+it and never loads, so the model asks for little more memory than Qwen3.6 does. llama.cpp has run
+this design for days, and its memory at Cedar's context has been measured on a CPU only (22.5 GB),
+so it is not offered on a 32 GB Mac. Inkling 2 Mini's has been worked out from its configuration,
+not measured, so it is not offered on a 20 GB card.
 Where Qwen3.5 122B-A10B fits, that stays the offer. The box only changes what is offered: a model
 that is installed stays until you remove it.
 

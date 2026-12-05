@@ -112,7 +112,7 @@ mod tests {
         assert_eq!(mac(64).unwrap().model.id, "inkling-2-mini");
         assert_eq!(mac(128).unwrap().model.id, "qwen3.5-122b-a10b");
         let gpus = [Gpu::apple(64 << 30)];
-        let named = plan(Os::Macos, Arch::Arm64, &gpus, Model("qwen3.8-27b"));
-        assert_eq!(named.unwrap().model.id, "qwen3.8-27b");
+        let named = plan(Os::Macos, Arch::Arm64, &gpus, Model("qwen4-35b-a3b"));
+        assert_eq!(named.unwrap().model.id, "qwen4-35b-a3b");
     }
 }

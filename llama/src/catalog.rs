@@ -46,7 +46,12 @@ pub struct Model {
     pub weights: &'static [File],
     /// The vision projector, which lets the model read images.
     pub mmproj: File,
-    /// The least GPU memory, in MiB, that holds all of it and a context of [`CONTEXT`] tokens.
+    /// The bytes of the weights that llama.cpp leaves on disk and reads row by row as it needs
+    /// them (`--lazy-mode auto`, its default, for a table of more than 4 GiB): downloaded, but
+    /// never held in memory. None for most models.
+    pub disk_only: u64,
+    /// The least GPU memory, in MiB, that holds what of it is loaded and a context of
+    /// [`CONTEXT`] tokens.
     pub min_budget_mb: u64,
     /// The most tokens of one reply. cedar gives up on a reply after 300 seconds, so this stays
     /// below its default of 16384, which only a fast GPU writes in that time.
@@ -110,6 +115,7 @@ pub static MODELS: [Model; 4] = [
             size: 158_987_648,
             sha256: "6b1088334bda27d7f293dcf426c0efaf1f1f20b65415ea354b695dbed9a0d65d",
         },
+        disk_only: 0,
         min_budget_mb: 11_500,
         max_tokens: 8192,
         reasoning_levels: &[],
@@ -132,6 +138,7 @@ pub static MODELS: [Model; 4] = [
             size: 806_408_320,
             sha256: "cc4e855736da450bf1e162d8cccfe0ad685727d0c9e04ef7dd8d884f3121039b",
         },
+        disk_only: 0,
         min_budget_mb: 19_500,
         max_tokens: 8192,
         reasoning_levels: &[],
@@ -154,6 +161,7 @@ pub static MODELS: [Model; 4] = [
             size: 614_194_304,
             sha256: "904cbf8c8e876220066ab3bf676c7efa40f3da372276fdaf8b01d2fb2a37a51d",
         },
+        disk_only: 0,
         min_budget_mb: 23_500,
         max_tokens: 8192,
         reasoning_levels: &[],
@@ -189,6 +197,7 @@ pub static MODELS: [Model; 4] = [
             size: 908_724_960,
             sha256: "691af71bd41d437ce4a1d989f589c4b492237d702b33819ed8f897f9fae6e725",
         },
+        disk_only: 0,
         min_budget_mb: 81_000,
         max_tokens: 8192,
         reasoning_levels: &[],
@@ -199,8 +208,7 @@ pub static MODELS: [Model; 4] = [
 ];
 
 /// The experimental models, from the one that needs the least memory to the one that needs the
-/// most. Where several fit, the first is the one chosen unless another is asked for by name: a
-/// mixture of experts before a dense model, as among the tested ones.
+/// most. Where several fit, the first is the one chosen unless another is asked for by name.
 pub static EXPERIMENTAL: [Model; 2] = [
     Model {
         id: "inkling-2-mini",
@@ -218,6 +226,7 @@ pub static EXPERIMENTAL: [Model; 2] = [
             size: 345_910_944,
             sha256: "233287272ec5ac39b4168677aba54a4c024f202410f5629fac1830e1059f8abb",
         },
+        disk_only: 0,
         // Not measured, which is one reason it is experimental. It is a looped model: 12 of its 24
         // layers run three times for each token and every pass keeps a cache of its own. By its
         // configuration that is 8 caches of the whole context and 40 of a 1024-token window, some
@@ -233,30 +242,46 @@ pub static EXPERIMENTAL: [Model; 2] = [
         experimental: true,
     },
     Model {
-        id: "qwen3.8-27b",
-        label: "Qwen3.8 27B",
-        // llama.cpp's own organization has no GGUF of this one.
-        repo: "unsloth/Qwen3.8-27B-GGUF",
-        commit: "4af51b3542f775b0a8e4b310bfb3f17e01c306c9",
-        weights: &[File {
-            path: "Qwen3.8-27B-UD-Q4_K_M.gguf",
-            size: 16_564_259_744,
-            sha256: "1bce504dfecd84153666928a41d8a66706f0158d3a317bc5196b72819d7dc529",
-        }],
+        id: "qwen4-35b-a3b",
+        label: "Qwen4 35B-A3B",
+        repo: "ggml-org/Qwen4-35B-A3B-GGUF",
+        commit: "06c1bf24df22f0045948928730f4ac8169a81f30",
+        // The table of n-grams (below) is in the second file, at IQ4_NL.
+        weights: &[
+            File {
+                path: "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+                size: 10_948_032,
+                sha256: "3541f3a49fa532033534566924d059f408365636fb0bb7e43743e3a1868e972c",
+            },
+            File {
+                path: "Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf",
+                size: 27_989_660_224,
+                sha256: "5adee87dac6970b651dae0221d822f8ffbe99f3dbd49b9f654c750ae091a0634",
+            },
+            File {
+                path: "Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf",
+                size: 4_897_230_240,
+                sha256: "70d8ede707bb6c36bdd91c3d728b76378e61a991177cdcc7b65bee70dde5f5e7",
+            },
+        ],
         mmproj: File {
-            path: "mmproj-F16.gguf",
-            size: 927_607_488,
-            sha256: "cbb841a9ee0636b2ec172f5bb8df2ea8dfeb01e90fe7c6126581d662a0b4e43e",
+            path: "mmproj-Qwen4-35B-A3B-Q8_0.gguf",
+            size: 614_194_208,
+            sha256: "a9a7a9f782a7865bf7df063814d0c7914d4c726979c397f9bcad7bd8a79cc491",
         },
-        // Not measured either. A dense model, which the catalog otherwise avoids: all of it works
-        // on every token, so it answers several times slower than a mixture of experts of its
-        // size, and on a Mac without a Max or Ultra chip a long reply can run into cedar's 300
-        // seconds. 16 of its 64 layers keep a cache of the whole context, some 2 GB at CONTEXT,
-        // on top of 17.5 GB of files; this leaves about 2 GB beyond that.
-        min_budget_mb: 21_500,
+        // Beside its 35 billion parameters the model has a table of n-grams
+        // (`per_layer_token_embd.weight`, 128 x 160,003,584 values): a third of the download,
+        // which llama.cpp looks rows up in on disk and never loads.
+        disk_only: 11_520_258_048,
+        // Measured only on a CPU, where llama.cpp b12986 reports 20.4 GiB of weights loaded (the
+        // table apart), 0.9 GiB of caches at CONTEXT and 1.2 GiB for the projector and its
+        // working memory: 22.5 GiB. This leaves 1 GiB beyond that, 1.5 on a 24 GB card, and leaves
+        // out a 32 GB Mac. It is experimental because nobody has run it on a GPU with Cedar,
+        // and because llama.cpp has run this design for days, not months.
+        min_budget_mb: 24_000,
         max_tokens: 8192,
-        // All its template takes. It thinks at `xhigh` when none is asked for.
-        reasoning_levels: &["low", "medium", "xhigh"],
+        // All its template takes but `off`. It thinks at `high` when none is asked for.
+        reasoning_levels: &["low", "high", "xhigh"],
         license: "Apache-2.0",
         small: false,
         experimental: true,
@@ -357,13 +382,13 @@ mod tests {
                 .map(|m| m.id)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(ids(24_564), ["inkling-2-mini", "qwen3.8-27b"]);
-        assert_eq!(named(24_564, "qwen3.8-27b"), Some("qwen3.8-27b"));
+        assert_eq!(ids(24_564), ["inkling-2-mini", "qwen4-35b-a3b"]);
+        assert_eq!(named(24_564, "qwen4-35b-a3b"), Some("qwen4-35b-a3b"));
         assert_eq!(named(24_564, "inkling-2-mini"), Some("inkling-2-mini"));
         assert_eq!(named(24_564, "gemma-4-12b"), Some("inkling-2-mini"));
         assert_eq!(ids(21_200), ["inkling-2-mini"]);
-        assert_eq!(named(21_200, "qwen3.8-27b"), Some("inkling-2-mini"));
-        assert_eq!(named(20_470, "qwen3.8-27b"), Some("gemma-4-26b-a4b"));
+        assert_eq!(named(21_200, "qwen4-35b-a3b"), Some("inkling-2-mini"));
+        assert_eq!(named(20_470, "qwen4-35b-a3b"), Some("gemma-4-26b-a4b"));
         assert!(EXPERIMENTAL.iter().all(|m| m.experimental && !m.small));
         assert!(MODELS.iter().all(|m| !m.experimental));
     }
@@ -415,8 +440,13 @@ mod tests {
                 "{}: two files would be saved under one name",
                 m.id
             );
-            // All of it and some context fit in the memory the model asks for.
-            assert!(m.size() + (2 << 30) <= m.min_budget_mb << 20, "{}", m.id);
+            // What is loaded of it and some context fit in the memory the model asks for.
+            assert!(m.disk_only < m.size());
+            assert!(
+                m.size() - m.disk_only + (2 << 30) <= m.min_budget_mb << 20,
+                "{}",
+                m.id
+            );
             assert!(m.max_tokens < CONTEXT);
             if i > 0 {
                 assert!(
