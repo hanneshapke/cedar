@@ -34,25 +34,16 @@ https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
 --------------------------------------------------------------------------------
 
 The following fonts are licensed under the SIL Open Font License, Version 1.1.
-Files: chat/static/fonts/
+Files: chat/static/fonts/, desktop/ui/fonts/, iOS/Cedar/Fonts/, android/app/src/main/res/font/
 
-Figtree
-Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
-License: chat/static/fonts/OFL-figtree.txt
+Bricolage Grotesque
+Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
+License: chat/static/fonts/OFL-bricolagegrotesque.txt
 
 Instrument Sans
 Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)
 License: chat/static/fonts/OFL-instrumentsans.txt
 
-Instrument Serif
-Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
-License: chat/static/fonts/OFL-instrumentserif.txt
-
 JetBrains Mono
 Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 License: chat/static/fonts/OFL-jetbrainsmono.txt
-
-Lora
-Copyright 2011 The Lora Project Authors (https://github.com/cyrealtype/Lora-Cyrillic),
-with Reserved Font Name "Lora".
-License: chat/static/fonts/OFL-lora.txt

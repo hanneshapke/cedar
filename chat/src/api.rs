@@ -209,20 +209,12 @@ const FONTS_CSS: &str = include_str!("../static/fonts/fonts.css");
 const FONTS: &[(&str, &[u8])] = &[
     ("bricolage-grotesque-latin-ext.woff2", include_bytes!("../static/fonts/bricolage-grotesque-latin-ext.woff2")),
     ("bricolage-grotesque-latin.woff2", include_bytes!("../static/fonts/bricolage-grotesque-latin.woff2")),
-    ("figtree-latin-ext.woff2", include_bytes!("../static/fonts/figtree-latin-ext.woff2")),
-    ("figtree-latin.woff2", include_bytes!("../static/fonts/figtree-latin.woff2")),
+    ("instrument-sans-italic-latin-ext.woff2", include_bytes!("../static/fonts/instrument-sans-italic-latin-ext.woff2")),
+    ("instrument-sans-italic-latin.woff2", include_bytes!("../static/fonts/instrument-sans-italic-latin.woff2")),
     ("instrument-sans-latin-ext.woff2", include_bytes!("../static/fonts/instrument-sans-latin-ext.woff2")),
     ("instrument-sans-latin.woff2", include_bytes!("../static/fonts/instrument-sans-latin.woff2")),
-    ("instrument-serif-italic-latin-ext.woff2", include_bytes!("../static/fonts/instrument-serif-italic-latin-ext.woff2")),
-    ("instrument-serif-italic-latin.woff2", include_bytes!("../static/fonts/instrument-serif-italic-latin.woff2")),
-    ("instrument-serif-latin-ext.woff2", include_bytes!("../static/fonts/instrument-serif-latin-ext.woff2")),
-    ("instrument-serif-latin.woff2", include_bytes!("../static/fonts/instrument-serif-latin.woff2")),
     ("jetbrains-mono-latin-ext.woff2", include_bytes!("../static/fonts/jetbrains-mono-latin-ext.woff2")),
     ("jetbrains-mono-latin.woff2", include_bytes!("../static/fonts/jetbrains-mono-latin.woff2")),
-    ("lora-italic-latin-ext.woff2", include_bytes!("../static/fonts/lora-italic-latin-ext.woff2")),
-    ("lora-italic-latin.woff2", include_bytes!("../static/fonts/lora-italic-latin.woff2")),
-    ("lora-latin-ext.woff2", include_bytes!("../static/fonts/lora-latin-ext.woff2")),
-    ("lora-latin.woff2", include_bytes!("../static/fonts/lora-latin.woff2")),
 ];
 /// The logo and icons, shared with the README and the landing page in `docs/assets`. The mark has a
 /// light and a dark variant; the pages pick one with `prefers-color-scheme`.
