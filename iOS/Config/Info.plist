@@ -8,5 +8,11 @@
 	<array>
 		<string>tailscale</string>
 	</array>
+	<!-- The display face of an answer's headings (Cedar/Fonts, SIL OFL 1.1). -->
+	<key>UIAppFonts</key>
+	<array>
+		<string>BricolageGrotesque-SemiBold.ttf</string>
+		<string>BricolageGrotesque-Bold.ttf</string>
+	</array>
 </dict>
 </plist>

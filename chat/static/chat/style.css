@@ -138,24 +138,34 @@ a { color: var(--accent); }
 
 /* -- markdown (the conversation and the document card) -------------------------------------- */
 
-.md { font-size: 14px; line-height: 1.6; overflow-wrap: break-word; }
-.md p { margin: 0 0 12px; }
-.md h1, .md h2, .md h3, .md h4 { margin: 20px 0 8px; font-weight: 600; line-height: 1.25; letter-spacing: -.02em; }
-.md h1 { font-size: 1.6em; } .md h2 { font-size: 1.3em; } .md h3 { font-size: 1.1em; } .md h4 { font-size: 1em; }
+.md { font-size: 15px; line-height: 1.6; overflow-wrap: break-word; }
+.md p { margin: 0 0 .85em; text-wrap: pretty; }
+/* A heading belongs to the text under it: more room above than below. */
+.md h1, .md h2, .md h3, .md h4 { margin: 1.5em 0 .4em; font-weight: 600; line-height: 1.2; letter-spacing: -.015em; text-wrap: balance; }
+.md h1, .md h2, .md h3 { font-family: var(--display); }
+.md h1 { font-size: 1.5em; font-weight: 700; } .md h2 { font-size: 1.3em; font-weight: 650; } .md h3 { font-size: 1.1em; } .md h4 { font-size: 1em; }
 .md > h1:first-child, .md > h2:first-child { margin-top: 0; }
-.md ul, .md ol { margin: 0 0 12px; padding-left: 22px; }
-.md li { margin: 3px 0; }
-.md blockquote { margin: 0 0 12px; padding: 2px 0 2px 14px; border-left: 2px solid var(--line); color: var(--muted); }
-.md hr { margin: 18px 0; border: 0; border-top: 1px solid var(--line-soft); }
+.md strong, .md b { font-weight: 650; }
+.md ul, .md ol { margin: 0 0 .85em; padding-left: 1.5em; }
+.md li { margin: .4em 0; padding-left: .15em; }
+.md li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
+.md li > ul, .md li > ol { margin: .2em 0 0; }
+.md li > p:last-child { margin-bottom: 0; }
+.md blockquote { margin: 0 0 .85em; padding: 2px 0 2px 14px; border-left: 3px solid var(--accent-line); color: var(--ink-2); }
+.md blockquote > :last-child { margin-bottom: 0; }
+.md hr { margin: 1.4em 0; border: 0; border-top: 1px solid var(--line-soft); }
 .md code { padding: 1px 4px; border-radius: 3px; background: var(--wash); font: .9em var(--mono); }
-.md .code { margin: 12px 0; background: var(--wash); border: 1px solid var(--line-soft); border-radius: 8px; overflow: hidden; }
-.md .code-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 4px 12px; font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line-soft); }
-.md pre { margin: 0; padding: 10px 12px; overflow-x: auto; font: 12.5px/1.55 var(--mono); }
+.md .code { margin: 0 0 .85em; background: var(--wash); border: 1px solid var(--line-soft); border-radius: 8px; overflow: hidden; }
+.md .code-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 4px 14px; font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--line-soft); }
+.md pre { margin: 0; padding: 12px 14px; overflow-x: auto; font: 13px/1.6 var(--mono); }
 .md pre code { padding: 0; background: none; font: inherit; }
-.md .table-wrap { margin: 0 0 12px; overflow-x: auto; }
-.md table { border-collapse: collapse; font-size: .93em; }
-.md th, .md td { padding: 6px 10px; border-top: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
-.md th { font-weight: 600; }
+.md .table-wrap { margin: 0 0 .85em; overflow-x: auto; }
+/* A table starts on the text's left edge, with one rule under its header; figures line up. */
+.md table { border-collapse: collapse; font-size: .93em; font-variant-numeric: tabular-nums; }
+.md th, .md td { padding: 7px 18px 7px 0; border-top: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
+.md th:last-child, .md td:last-child { padding-right: 0; }
+.md th { border-top: 0; border-bottom: 1px solid var(--line); font-size: .92em; font-weight: 600; color: var(--muted); }
+.md tbody tr:first-child td { border-top: 0; }
 .copy-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 12px; }
 .copy-btn:hover { background: var(--line-soft); color: var(--ink); }
 .primary { padding: 8px 16px; border: 0; border-radius: 6px; background: var(--primary-bg, var(--ink)); color: var(--primary-ink, var(--on-ink, #fff)); font-weight: 500; }

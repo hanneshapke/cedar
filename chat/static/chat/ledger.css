@@ -168,12 +168,15 @@ button.drawer-new { width: 100%; border: 0; background: none; font: inherit; fon
 button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .setup-resume { align-self: flex-start; margin-top: 10px; font-size: 14px; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
-.notes { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 20px 20px 16px 24px; font-size: 13.5px; line-height: 1.55; scroll-behavior: smooth; }
+.notes { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 22px; padding: 20px 20px 16px 24px; font-size: 13.5px; line-height: 1.55; scroll-behavior: smooth; }
 .notes > * { flex: none; }
-.note.user { padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--accent); border: 0; color: var(--on-accent); font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The person's message hugs its text on the right; Cedar's answer is the page's own text, in ink,
+   on a measure of about 75 characters however wide the column is dragged. */
+.note.user { align-self: flex-end; max-width: 88%; font-size: 15px; line-height: 1.45; padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--accent); border: 0; color: var(--on-accent); font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note.user .who { font-weight: 400; color: inherit; opacity: .85; }
 .note.user a { color: inherit; }
-.note.cedar { color: var(--ink-2); }
+.note.cedar { color: var(--ink); }
+.note.cedar .md { max-width: 38em; }
 .note.error { padding: 8px 12px; border-radius: 8px; background: var(--error-wash); color: var(--error); }
 .note.usage { font-size: 11.5px; color: var(--faint); font-family: var(--mono); }
 
@@ -297,6 +300,9 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
   /* only the status dot stays visible; its text is still read out */
   #status-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .notes { padding: 16px 16px 12px; }
+  /* A phone's text size: 16px for what is read. */
+  .note.cedar .md, .note.user { font-size: 16px; }
+  .note.cedar .md { line-height: 1.55; }
   .slip { padding: 8px 12px 12px; }
   .stage-body { padding: 12px 12px 32px; gap: 18px; }
   .turn-head { margin: -12px -12px 0; padding: 10px 12px 6px; }
