@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.1
+
+- **Voice input.** Turn it on in Settings → Voice input, and a microphone button sits beside Send in the message box and in Today's: press it, speak, press it again, and what you said is put into the box at the cursor for you to correct before you send it. The speech is written down on the computer cedar-chat runs on, by Parakeet TDT 0.6B v3 (25 European languages, found out by itself); turning it on downloads about 700 MB (sherpa-onnx and the model), each file checked against a size and SHA-256 compiled in. Recordings are deleted once written down and never leave your server. `CHAT_VOICE_COMMAND` puts a program of your own in the model's place. The Mac and Windows apps ask for the microphone. See [Voice input](chat/README.md#voice-input).
+- **Take a photo to attach.** The iPhone and Android apps attach from a plus button that now offers *Take Photo* beside the photo library and files. The photo goes only to your own cedar server, with the message, and is not saved to your library.
+- **A simpler home screen.** The greeting runs the full width, and the example tasks are typed one after another into the empty message box (Tab takes the one on show) instead of sitting in cards. A private chat is a *Private* switch beside Send.
+- **Settings and What Cedar knows, one click away.** Settings is its own button in the top bar, in a conversation too, and the Mac app's menu has *Settings…*. Memory, the graph and Records leave the Settings dialog for a page of their own, *What Cedar knows* (`#/knows`), with Contribute as its fourth tab; the graph takes the whole window.
+- **Qwen4 35B-A3B as an experimental model.** The desktop app offers it on 24 to 80 GB of GPU memory (a Mac with 36 to 96 GB) in place of Qwen3.8 27B. A third of its download is a table of n-grams that llama.cpp reads from disk and never loads. llama.cpp moves to b12987.
+- **iPhone: *Keep going from here* looks like the message box.** The field under an outcome on Today is styled like the chat's composer.
+
 ## 0.14.0
 
 - **A new look: Cobalt & Resin.** Cedar leaves its sage green and lime for a cool, near-white page (blue-black in the dark), one cobalt blue for everything you can act on (buttons, links, focus, your own messages) and a resin orange that only appears while Cedar is working or waiting on you. Headings are set in Bricolage Grotesque and text in Instrument Sans; cards, buttons and the message box have rounder corners. The mark keeps its shape in the new colours, with new app icons, favicons and lockups. The conversations page, Today, the desktop app's setup page, the landing site and the iPhone and Android apps all follow.
