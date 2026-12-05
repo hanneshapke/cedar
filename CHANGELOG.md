@@ -7,6 +7,7 @@
 - **A simpler home screen.** The greeting runs the full width, and the example tasks are typed one after another into the empty message box (Tab takes the one on show) instead of sitting in cards. A private chat is a *Private* switch beside Send.
 - **Settings and What Cedar knows, one click away.** Settings is its own button in the top bar, in a conversation too, and the Mac app's menu has *Settings…*. Memory, the graph and Records leave the Settings dialog for a page of their own, *What Cedar knows* (`#/knows`), with Contribute as its fourth tab; the graph takes the whole window.
 - **Qwen4 35B-A3B as an experimental model.** The desktop app offers it on 24 to 80 GB of GPU memory (a Mac with 36 to 96 GB) in place of Qwen3.8 27B. A third of its download is a table of n-grams that llama.cpp reads from disk and never loads. llama.cpp moves to b12987.
+- **Answers are easier to read.** On the web, in the desktop app and in the phone apps, an answer's text is a little larger, headings are set in the display face (Bricolage Grotesque, now bundled with the iPhone and Android apps) with more room above than below, list markers line up in a gutter, quotes get an accent rule, and tables start on the text's left edge with one rule under the header and figures that line up. The web no longer ships Figtree, Lora or Instrument Serif.
 - **iPhone: *Keep going from here* looks like the message box.** The field under an outcome on Today is styled like the chat's composer.
 
 ## 0.14.0
