@@ -1,4 +1,6 @@
 import Foundation
+import PhotosUI
+import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
@@ -22,6 +24,11 @@ struct OutgoingAttachment: Identifiable, Hashable, Sendable {
 
     var isImage: Bool { mediaType != Self.pdf }
     var info: AttachmentInfo { AttachmentInfo(name: name, mediaType: mediaType, size: data.count) }
+
+    /// The file as it goes to the server, its bytes in base64.
+    var upload: ChatClient.SendMessage.Upload {
+        .init(name: name, mediaType: mediaType, data: data.base64EncodedString())
+    }
 
     /// The file as it goes to the server, or nil when it is neither a PDF nor an image. Images
     /// in a type the server doesn't take (HEIC, TIFF, …) are re-encoded as JPEG.
@@ -63,5 +70,86 @@ struct OutgoingAttachment: Identifiable, Hashable, Sendable {
 
     static func format(_ bytes: Int) -> String {
         Int64(bytes).formatted(.byteCount(style: .file).locale(L10n.locale))
+    }
+}
+
+// MARK: Reading picked files
+
+/// Reading what was picked (the photo library, the camera, Files) into attachments, for the chat's
+/// composer and the ask's sheet alike.
+@MainActor
+extension OutgoingAttachment {
+    /// Reads one picked file: its name, type and bytes, or nil when there's nothing to read.
+    typealias Reader = () async throws -> (name: String, type: UTType?, data: Data)?
+
+    /// Photos picked from the library.
+    static func readers(photos items: [PhotosPickerItem]) -> [Reader] {
+        items.enumerated().map { index, item -> Reader in
+            {
+                guard let data = try await item.loadTransferable(type: Data.self) else { return nil }
+                let type = item.supportedContentTypes.first { $0.conforms(to: .image) } ?? .image
+                let ext = type.preferredFilenameExtension ?? "jpg"
+                return (items.count == 1 ? "photo.\(ext)" : "photo-\(index + 1).\(ext)", type, data)
+            }
+        }
+    }
+
+    /// A photo just taken with the camera, as a JPEG, named apart from the photos in `existing`.
+    static func reader(camera image: UIImage, besides existing: [OutgoingAttachment]) -> Reader {
+        // Photos taken one after another need names of their own.
+        var name = "photo.jpg"
+        var number = 2
+        while existing.contains(where: { $0.name == name }) {
+            name = "photo-\(number).jpg"
+            number += 1
+        }
+        return { [name] in
+            // Encoding a photo takes a moment; keep it off the main thread.
+            guard let data = await Task.detached(operation: { OutgoingAttachment.jpeg(image) }).value else { return nil }
+            return (name, .jpeg, data)
+        }
+    }
+
+    /// Files picked in the Files app.
+    static func readers(files urls: [URL]) -> [Reader] {
+        urls.map { url -> Reader in
+            {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let data = try Data(contentsOf: url)
+                return (url.lastPathComponent, UTType(filenameExtension: url.pathExtension), data)
+            }
+        }
+    }
+
+    /// Reads each file and adds the ones that fit to `existing`: the files then, and the first
+    /// reason one didn't fit.
+    static func add(_ readers: [Reader], to existing: [OutgoingAttachment],
+                    imagesAllowed: Bool) async -> (files: [OutgoingAttachment], problem: String?) {
+        var files = existing
+        var problems: [String] = []
+        for read in readers {
+            do {
+                guard let picked = try await read() else {
+                    problems.append(L10n.string("A picked file could not be read"))
+                    continue
+                }
+                let (name, type, data) = picked
+                // Re-encoding a photo takes a moment; keep it off the main thread.
+                let file = await Task.detached { OutgoingAttachment.make(name: name, type: type, data: data) }.value
+                guard let file else {
+                    problems.append(L10n.format("%@: only PNG, JPEG, GIF, WebP and PDF files can be attached", name))
+                    continue
+                }
+                if let reason = Self.problem(adding: file, to: files, imagesAllowed: imagesAllowed) {
+                    problems.append(reason)
+                    continue
+                }
+                files.append(file)
+            } catch {
+                problems.append(error.localizedDescription)
+            }
+        }
+        return (files, problems.first)
     }
 }

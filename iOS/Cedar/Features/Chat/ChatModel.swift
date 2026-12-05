@@ -53,14 +53,7 @@ final class ChatModel {
     /// Whether the model new messages go to takes images: the one picked in Settings, or the
     /// server's default; while the server picks the model, whether any model does (an image then
     /// goes to one that takes it). PDFs go with any model.
-    var acceptsImages: Bool {
-        guard let app else { return false }
-        guard app.modelSelection else { return app.models.contains(where: \.multimodal) }
-        let model = app.settings.model.isEmpty
-            ? app.models.first(where: \.isDefault)
-            : app.models.first(where: { $0.id == app.settings.model })
-        return model?.multimodal ?? false
-    }
+    var acceptsImages: Bool { app?.acceptsImages ?? false }
 
     /// The questions the last turn asked, until a later turn answers them.
     var openQuestions: Questions? {
@@ -206,77 +199,28 @@ final class ChatModel {
 
     // MARK: Attachments
 
-    /// Reads one picked file: its name, type and bytes, or nil when there's nothing to read.
-    private typealias FileReader = () async throws -> (name: String, type: UTType?, data: Data)?
-
     /// Adds photos picked from the library.
     func addPhotos(_ items: [PhotosPickerItem]) async {
-        await addFiles(items.enumerated().map { index, item -> FileReader in
-            {
-                guard let data = try await item.loadTransferable(type: Data.self) else { return nil }
-                let type = item.supportedContentTypes.first { $0.conforms(to: .image) } ?? .image
-                let ext = type.preferredFilenameExtension ?? "jpg"
-                return (items.count == 1 ? "photo.\(ext)" : "photo-\(index + 1).\(ext)", type, data)
-            }
-        })
+        await addFiles(OutgoingAttachment.readers(photos: items))
     }
 
     /// Adds a photo just taken with the camera, as a JPEG.
     func addPhoto(_ image: UIImage) async {
-        // Photos taken one after another need names of their own.
-        var name = "photo.jpg"
-        var number = 2
-        while attachments.contains(where: { $0.name == name }) {
-            name = "photo-\(number).jpg"
-            number += 1
-        }
-        await addFiles([{
-            // Encoding a photo takes a moment; keep it off the main thread.
-            guard let data = await Task.detached(operation: { OutgoingAttachment.jpeg(image) }).value else { return nil }
-            return (name, .jpeg, data)
-        }])
+        await addFiles([OutgoingAttachment.reader(camera: image, besides: attachments)])
     }
 
     /// Adds files picked in the Files app.
     func addFiles(at urls: [URL]) async {
-        await addFiles(urls.map { url -> FileReader in
-            {
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                let data = try Data(contentsOf: url)
-                return (url.lastPathComponent, UTType(filenameExtension: url.pathExtension), data)
-            }
-        })
+        await addFiles(OutgoingAttachment.readers(files: urls))
     }
 
     /// Reads each file and adds the ones that fit, reporting the first that doesn't.
-    private func addFiles(_ readers: [FileReader]) async {
+    private func addFiles(_ readers: [OutgoingAttachment.Reader]) async {
         isAddingAttachments = true
         defer { isAddingAttachments = false }
-        var problems: [String] = []
-        for read in readers {
-            do {
-                guard let picked = try await read() else {
-                    problems.append(L10n.string("A picked file could not be read"))
-                    continue
-                }
-                let (name, type, data) = picked
-                // Re-encoding a photo takes a moment; keep it off the main thread.
-                let file = await Task.detached { OutgoingAttachment.make(name: name, type: type, data: data) }.value
-                guard let file else {
-                    problems.append(L10n.format("%@: only PNG, JPEG, GIF, WebP and PDF files can be attached", name))
-                    continue
-                }
-                if let problem = OutgoingAttachment.problem(adding: file, to: attachments, imagesAllowed: acceptsImages) {
-                    problems.append(problem)
-                    continue
-                }
-                attachments.append(file)
-            } catch {
-                problems.append(error.localizedDescription)
-            }
-        }
-        if let problem = problems.first { errorMessage = problem }
+        let (files, problem) = await OutgoingAttachment.add(readers, to: attachments, imagesAllowed: acceptsImages)
+        attachments = files
+        if let problem { errorMessage = problem }
     }
 
     func removeAttachment(_ file: OutgoingAttachment) {
@@ -329,9 +273,7 @@ final class ChatModel {
                 // While the server picks the model, a pick saved earlier is not sent.
                 model: settings.model.isEmpty || !app.modelSelection ? nil : settings.model,
                 reasoning: settings.reasoning.isEmpty || !app.modelSelection ? nil : settings.reasoning,
-                attachments: attachments.isEmpty ? nil : attachments.map {
-                    .init(name: $0.name, mediaType: $0.mediaType, data: $0.data.base64EncodedString())
-                },
+                attachments: attachments.isEmpty ? nil : attachments.map(\.upload),
                 plan: settings.plan.isEmpty ? nil : settings.plan,
                 // The reply comes in the interface language.
                 locale: LanguageStore.shared.effectiveTag,

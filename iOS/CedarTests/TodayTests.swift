@@ -302,6 +302,24 @@ final class TodayTests: XCTestCase {
         XCTAssertEqual(outcome[2].values(), [])
     }
 
+    func testFilesGoWithAnAskThatRunsNowOnly() throws {
+        var draft = AskDraft()
+        draft.text = "What does this letter want from me?"
+        XCTAssertNil(try json(draft.body())["attachments"], "sent only when there are files")
+
+        draft.attachments = [OutgoingAttachment(name: "letter.pdf", mediaType: "application/pdf", data: Data("%PDF".utf8))]
+        XCTAssertNil(draft.problem())
+        let files = try XCTUnwrap(json(draft.body())["attachments"] as? [[String: String]])
+        XCTAssertEqual(files, [["name": "letter.pdf", "media_type": "application/pdf", "data": "JVBERg=="]])
+
+        // An agent's runs take none: the sheet says so rather than drop them.
+        draft.when = .every
+        XCTAssertNotNil(draft.problem())
+        XCTAssertNil(try json(draft.body())["attachments"])
+        draft.attachments = []
+        XCTAssertNil(draft.problem())
+    }
+
     func testAReadingFillsTheSheetOrIsKeptAsRead() throws {
         let zone = "Europe/Zurich"
         let now = try XCTUnwrap(CedarDate.parse("2026-11-27T09:42:10Z"))

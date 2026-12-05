@@ -688,6 +688,8 @@ struct AskDraft: Hashable, Sendable {
     var when: AskWhen = .now
     /// Off the record: a private chat. Only with `now`.
     var offTheRecord = false
+    /// Photos and PDFs to go with the sentence. Only with `now`: an agent's runs take none.
+    var attachments: [OutgoingAttachment] = []
     /// Later: the instant it runs.
     var laterAt: Date
     var frequency: AskFrequency = .daily
@@ -805,6 +807,9 @@ struct AskDraft: Hashable, Sendable {
     /// Why it can't be sent yet, for the sheet to say; `nil` when it can.
     func problem(now: Date = Date()) -> String? {
         if content.isEmpty { return L10n.string("Say what Cedar should do.") }
+        if when != .now && !attachments.isEmpty {
+            return L10n.string("Files go only with an ask that runs now. Pick Now, or remove them.")
+        }
         // A trigger kept as it was read was checked by the server.
         if keptTrigger != nil { return nil }
         switch when {
@@ -823,7 +828,8 @@ struct AskDraft: Hashable, Sendable {
               checkMinutes: Int = 5) -> AskBody {
         if when == .now {
             return AskBody(content: content, isPrivate: offTheRecord ? true : nil, model: model, reasoning: reasoning,
-                           plan: plan, locale: locale, timezone: timezone)
+                           plan: plan, locale: locale, timezone: timezone,
+                           attachments: attachments.isEmpty ? nil : attachments.map(\.upload))
         }
         return AskBody(content: content, when: when.rawValue, trigger: trigger(checkMinutes: checkMinutes), timezone: timezone)
     }
@@ -831,7 +837,7 @@ struct AskDraft: Hashable, Sendable {
 
 /// The body of `POST /api/asks`. The server refuses fields it doesn't know, so only what is set
 /// is written: `when` and `trigger` for an ask that becomes an agent, `private` for one off the
-/// record.
+/// record, `attachments` for one that runs now with files.
 struct AskBody: Encodable, Hashable, Sendable {
     var content: String
     var when: String?
@@ -842,9 +848,11 @@ struct AskBody: Encodable, Hashable, Sendable {
     var plan: String?
     var locale: String?
     var timezone: String?
+    /// Photos and PDFs, with an ask that runs now.
+    var attachments: [ChatClient.SendMessage.Upload]?
 
     enum CodingKeys: String, CodingKey {
-        case content, when, trigger, model, reasoning, plan, locale, timezone
+        case content, when, trigger, model, reasoning, plan, locale, timezone, attachments
         case isPrivate = "private"
     }
 }

@@ -2824,6 +2824,50 @@
         }
       }
     },
+    "Add PDFs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDFs hinzufügen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir PDF"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter des PDF"
+          }
+        }
+      }
+    },
+    "Add Photos or Files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos oder Dateien hinzufügen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir fotos o archivos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter des photos ou des fichiers"
+          }
+        }
+      }
+    },
     "Add a note (optional)" : {
       "localizations" : {
         "de" : {
@@ -8378,6 +8422,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les fichiers que Cedar écrit dans cette conversation apparaissent ici."
+          }
+        }
+      }
+    },
+    "Files go only with an ask that runs now. Pick Now, or remove them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien gehen nur mit einer Anfrage mit, die jetzt läuft. Wähle Jetzt oder entferne sie."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los archivos solo van con una petición que se ejecuta ahora. Elige Ahora o quítalos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fichiers ne partent qu’avec une demande exécutée maintenant. Choisissez Maintenant ou retirez-les."
           }
         }
       }
@@ -17774,6 +17840,34 @@
         }
       }
     },
+    "Take Photo" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto aufnehmen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomar foto"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hacer foto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prendre une photo"
+          }
+        }
+      }
+    },
     "Take drive: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17799,34 +17893,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prenez la voiture : %@"
-          }
-        }
-      }
-    },
-    "Take Photo" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Foto aufnehmen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tomar foto"
-          }
-        },
-        "es-ES" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hacer foto"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prendre une photo"
           }
         }
       }
