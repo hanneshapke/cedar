@@ -216,6 +216,22 @@ class TodayTest {
     }
 
     @Test
+    fun filesGoWithAnAskThatRunsNowOnly() {
+        val letter = OutgoingAttachment("letter.pdf", OutgoingAttachment.PDF, "%PDF".toByteArray())
+        val draft = AskDraft(attachments = listOf(letter))
+        assertNull(draft.problem("What does this letter want?"))
+        assertEquals(
+            j("""{"content":"Hi","timezone":"UTC","attachments":[{"name":"letter.pdf","media_type":"application/pdf","data":"JVBERg=="}]}"""),
+            j(draft.body("Hi", "UTC").toJson().toString()),
+        )
+        // An agent's runs take none: the sheet says so rather than drop them.
+        val later = draft.copy(whenKind = AskWhen.EVERY)
+        assertEquals(AskProblem.FILES_NOT_NOW, later.problem("Hi"))
+        assertNull(later.body("Hi", "UTC").toJson()["attachments"])
+        assertNull(later.copy(attachments = emptyList()).problem("Hi"))
+    }
+
+    @Test
     fun anAskForLaterBecomesAnAgent() = runBlocking {
         server.enqueue(json("""{"when":"later","agent":{"id":"a1","title":"Call the dentist","prompt":"Call the dentist","enabled":true,
           "trigger":{"kind":"once","at":"2026-12-03T09:00","timezone":"Europe/Zurich"},"next_run_at":"2026-12-03T08:00:00Z"}}""", 201))

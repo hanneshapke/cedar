@@ -9,6 +9,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.DayOfWeek
@@ -341,7 +343,7 @@ enum class AskFrequency(val id: String) { DAILY("daily"), WEEKDAYS("weekdays"), 
 enum class AskWatch { EMAIL, CALENDAR, DEVICE }
 
 /** Why an ask can't be sent yet; the app words each in the user's language. */
-enum class AskProblem { NO_TEXT, NO_TIME, TIME_PASSED, NO_QUERY, BAD_MINUTES }
+enum class AskProblem { NO_TEXT, NO_TIME, TIME_PASSED, NO_QUERY, BAD_MINUTES, FILES_NOT_NOW }
 
 /**
  * `POST /api/asks`, checked: one sentence and a When. With [AskWhen.NOW] there is no trigger and
@@ -356,6 +358,8 @@ data class AskBody(
     val locale: String? = null,
     /** The device's IANA time zone. */
     val timezone: String? = null,
+    /** Photos and PDFs; only an ask that runs now takes them. */
+    val attachments: List<ChatClient.SendMessage.Upload> = emptyList(),
 ) {
     /** Exactly what the server takes: it refuses fields it doesn't know, and a trigger with now. */
     fun toJson(): JsonObject = buildJsonObject {
@@ -363,6 +367,17 @@ data class AskBody(
         if (whenKind == AskWhen.NOW) {
             if (private) put("private", true)
             locale?.let { put("locale", it) }
+            if (attachments.isNotEmpty()) {
+                put("attachments", buildJsonArray {
+                    attachments.forEach { file ->
+                        addJsonObject {
+                            put("name", file.name)
+                            put("media_type", file.mediaType)
+                            put("data", file.data)
+                        }
+                    }
+                })
+            }
         } else {
             put("when", whenKind.id)
             trigger?.let { put("trigger", it.toJson()) }
@@ -406,6 +421,8 @@ data class AskDraft(
      * how often clears it (see [edited]).
      */
     val kept: Trigger? = null,
+    /** Photos and PDFs to go with the sentence; only an ask that runs now takes them. */
+    val attachments: List<OutgoingAttachment> = emptyList(),
 ) {
     /** The draft after the person changed Every's own fields: what was read no longer stands. */
     fun edited(): AskDraft = copy(kept = null)
@@ -428,6 +445,7 @@ data class AskDraft(
     /** What keeps `content` from being sent now, if anything. `now` is the device's local time. */
     fun problem(content: String, now: LocalDateTime = LocalDateTime.now()): AskProblem? = when {
         content.isBlank() -> AskProblem.NO_TEXT
+        whenKind != AskWhen.NOW && attachments.isNotEmpty() -> AskProblem.FILES_NOT_NOW
         whenKind == AskWhen.LATER && laterAt == null -> AskProblem.NO_TIME
         whenKind == AskWhen.LATER && laterAt?.isAfter(now) != true -> AskProblem.TIME_PASSED
         whenKind == AskWhen.WATCH && watch == AskWatch.EMAIL && query.isBlank() -> AskProblem.NO_QUERY
@@ -437,7 +455,10 @@ data class AskDraft(
 
     /** The ask as it is sent. Call once [problem] is `null`. */
     fun body(content: String, timezone: String, locale: String? = null): AskBody =
-        AskBody(content.trim(), whenKind, trigger(timezone), isPrivate, locale, timezone)
+        AskBody(
+            content.trim(), whenKind, trigger(timezone), isPrivate, locale, timezone,
+            attachments = if (whenKind == AskWhen.NOW) attachments.map { it.upload } else emptyList(),
+        )
 
     companion object {
         /** The server's `2026-12-03T09:00`. */

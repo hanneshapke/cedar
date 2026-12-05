@@ -1081,6 +1081,9 @@
     <string name="today_problem_time_passed">Diese Zeit ist vorbei. Wähle eine spätere.</string>
     <string name="today_problem_no_query">Sag, auf welche Mail Cedar achten soll, so wie du in Gmail danach suchen würdest.</string>
     <string name="today_problem_bad_minutes">Minuten vorher muss zwischen 1 und 1440 liegen.</string>
+    <string name="today_add_photos_or_files">Fotos oder Dateien hinzufügen</string>
+    <string name="today_add_pdfs">PDFs hinzufügen</string>
+    <string name="today_problem_files_not_now">Dateien gehen nur mit einer Anfrage mit, die jetzt läuft. Wähle Jetzt oder entferne sie.</string>
     <string name="today_pill_waiting">Wartet auf dich</string>
     <string name="today_pill_asking">Cedar fragt</string>
     <string name="today_pill_working">Läuft</string>

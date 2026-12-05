@@ -1,5 +1,6 @@
 package dev.cedar.core
 
+import java.util.Base64
 import java.util.UUID
 
 /**
@@ -16,6 +17,9 @@ class OutgoingAttachment(
 ) {
     val isImage: Boolean get() = mediaType != PDF
     val info: AttachmentInfo get() = AttachmentInfo(name, mediaType, data.size)
+
+    /** The file as it goes to the server, its bytes in base64. */
+    val upload: ChatClient.SendMessage.Upload get() = ChatClient.SendMessage.Upload(name, mediaType, Base64.getEncoder().encodeToString(data))
 
     override fun equals(other: Any?) = other is OutgoingAttachment && other.id == id
     override fun hashCode() = id.hashCode()

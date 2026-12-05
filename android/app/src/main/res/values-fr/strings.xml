@@ -1096,6 +1096,9 @@
     <string name="today_problem_time_passed">Cette heure est passée. Choisissez-en une plus tard.</string>
     <string name="today_problem_no_query">Indiquez quels e-mails surveiller, comme vous les chercheriez dans Gmail.</string>
     <string name="today_problem_bad_minutes">Les minutes avant doivent être entre 1 et 1440.</string>
+    <string name="today_add_photos_or_files">Ajouter des photos ou des fichiers</string>
+    <string name="today_add_pdfs">Ajouter des PDF</string>
+    <string name="today_problem_files_not_now">Les fichiers ne partent qu\'avec une demande exécutée maintenant. Choisissez Maintenant ou retirez-les.</string>
     <string name="today_pill_waiting">Vous attend</string>
     <string name="today_pill_asking">Cedar demande</string>
     <string name="today_pill_working">En cours</string>

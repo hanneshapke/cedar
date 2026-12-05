@@ -753,6 +753,17 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
     }
 
     /**
+     * Whether the model new messages go to takes images: the one picked in Settings, or the server's default; while the
+     * server picks the model, whether any model does (an image then goes to one that takes it). PDFs go with any model.
+     */
+    val acceptsImages: Boolean
+        get() {
+            if (!modelSelection) return models.any { it.multimodal }
+            val model = if (settings.model.isEmpty()) models.firstOrNull { it.isDefault } else models.firstOrNull { it.id == settings.model }
+            return model?.multimodal ?: false
+        }
+
+    /**
      * Asks with a When. Now opens the new conversation, where the response streams; any other
      * When made an agent, which the lists take in.
      */

@@ -2,12 +2,10 @@ package dev.cedar.cedar
 
 import android.content.Context
 import android.net.Uri
-import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.cedar.cedar.ui.Attachments
-import dev.cedar.cedar.ui.attachmentProblem
+import dev.cedar.cedar.ui.readAttachments
 import dev.cedar.core.AgentRef
 import dev.cedar.core.Approval
 import dev.cedar.core.AttachmentInfo
@@ -30,11 +28,9 @@ import dev.cedar.core.Turn
 import dev.cedar.core.TurnStatus
 import dev.cedar.core.TurnTranscript
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.TimeZone
 import java.util.UUID
 import kotlin.math.min
@@ -104,12 +100,7 @@ class ChatModel(private val app: AppModel, conversationId: String? = null) {
      * Whether the model new messages go to takes images: the one picked in Settings, or the server's default; while the
      * server picks the model, whether any model does (an image then goes to one that takes it). PDFs go with any model.
      */
-    val acceptsImages: Boolean
-        get() {
-            if (!app.modelSelection) return app.models.any { it.multimodal }
-            val model = if (app.settings.model.isEmpty()) app.models.firstOrNull { it.isDefault } else app.models.firstOrNull { it.id == app.settings.model }
-            return model?.multimodal ?: false
-        }
+    val acceptsImages: Boolean get() = app.acceptsImages
 
     /** The questions the last turn asked, until a later turn answers them. */
     val openQuestions: Questions?
@@ -257,30 +248,11 @@ class ChatModel(private val app: AppModel, conversationId: String? = null) {
         if (uris.isEmpty()) return
         isAddingAttachments = true
         app.scope.launch {
-            val problems = mutableListOf<String>()
-            for ((index, uri) in uris.withIndex()) {
-                // Reading and re-encoding a photo takes a moment; keep it off the main thread.
-                val read = withContext(Dispatchers.IO) { runCatching { Attachments.read(context, uri, index, uris.size) } }
-                if (read.isFailure) {
-                    problems += read.exceptionOrNull()?.message ?: context.getString(R.string.file_unreadable)
-                    continue
-                }
-                val file = read.getOrNull()
-                if (file == null) {
-                    val name = withContext(Dispatchers.IO) { runCatching { Attachments.name(context, uri) }.getOrNull() }
-                    problems += context.getString(R.string.file_type_unsupported, name ?: context.getString(R.string.a_file))
-                    continue
-                }
-                val problem = OutgoingAttachment.check(file, attachments, acceptsImages)
-                if (problem != null) {
-                    problems += context.attachmentProblem(problem)
-                    continue
-                }
-                attachments = attachments + file
-            }
+            val (files, problem) = readAttachments(context, uris, attachments, acceptsImages)
+            attachments = files
             isAddingAttachments = false
             done()
-            problems.firstOrNull()?.let { errorMessage = it }
+            problem?.let { errorMessage = it }
         }
     }
 
@@ -333,9 +305,7 @@ class ChatModel(private val app: AppModel, conversationId: String? = null) {
                 locale = app.locale,
                 // "Today" and "tomorrow" are the user's, not the server's.
                 timezone = java.util.TimeZone.getDefault().id,
-                attachments = files.takeIf { it.isNotEmpty() }?.map {
-                    ChatClient.SendMessage.Upload(it.name, it.mediaType, Base64.encodeToString(it.data, Base64.NO_WRAP))
-                },
+                attachments = files.takeIf { it.isNotEmpty() }?.map { it.upload },
             ))
             turns = turns + TurnTranscript(turn)
             follow(turn.id)

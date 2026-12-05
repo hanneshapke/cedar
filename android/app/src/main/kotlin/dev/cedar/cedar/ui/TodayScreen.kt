@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.AlertDialog
@@ -34,6 +35,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -78,6 +80,7 @@ import dev.cedar.core.AskProblem
 import dev.cedar.core.AskWatch
 import dev.cedar.core.AskWhen
 import dev.cedar.core.OutboxItem
+import dev.cedar.core.OutgoingAttachment
 import dev.cedar.core.TimelineTurn
 import dev.cedar.core.TurnState
 import kotlinx.coroutines.CancellationException
@@ -557,6 +560,29 @@ private fun AskSheet(app: AppModel, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val noText = stringResource(R.string.today_problem_no_text)
     val readNow = stringResource(R.string.today_read_now)
+    // Photos and files, for an ask that runs now.
+    var addingFiles by remember { mutableStateOf(false) }
+    var attachMenu by remember { mutableStateOf(false) }
+    val pickers = rememberAttachPickers(
+        onPicked = { uris, done ->
+            if (uris.isEmpty()) {
+                done()
+            } else {
+                addingFiles = true
+                scope.launch {
+                    try {
+                        val (files, problem) = readAttachments(context, uris, draft.attachments, app.acceptsImages)
+                        draft = draft.copy(attachments = files)
+                        error = problem
+                    } finally {
+                        addingFiles = false
+                        done()
+                    }
+                }
+            }
+        },
+        onError = { error = it },
+    )
 
     fun workOut() {
         if (text.isBlank()) {
@@ -594,6 +620,7 @@ private fun AskSheet(app: AppModel, onDismiss: () -> Unit) {
         AskProblem.TIME_PASSED to stringResource(R.string.today_problem_time_passed),
         AskProblem.NO_QUERY to stringResource(R.string.today_problem_no_query),
         AskProblem.BAD_MINUTES to stringResource(R.string.today_problem_bad_minutes),
+        AskProblem.FILES_NOT_NOW to stringResource(R.string.today_problem_files_not_now),
     )
 
     fun send() {
@@ -631,6 +658,37 @@ private fun AskSheet(app: AppModel, onDismiss: () -> Unit) {
                 maxLines = 6,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (draft.attachments.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    draft.attachments.forEach { file ->
+                        AttachmentChip(file) {
+                            draft = draft.copy(attachments = draft.attachments.filter { it.id != file.id })
+                            if (draft.problem(text) != AskProblem.FILES_NOT_NOW && error == problemTexts[AskProblem.FILES_NOT_NOW]) error = null
+                        }
+                    }
+                }
+            }
+            if (draft.whenKind == AskWhen.NOW) {
+                Box {
+                    TextButton(
+                        onClick = { attachMenu = true },
+                        enabled = !sending && !addingFiles && draft.attachments.size < OutgoingAttachment.MAX_FILES,
+                    ) {
+                        if (addingFiles) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Outlined.AttachFile, null, Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.size(8.dp))
+                        Text(stringResource(if (app.acceptsImages) R.string.today_add_photos_or_files else R.string.today_add_pdfs))
+                    }
+                    DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
+                        pickers.MenuItems(app.acceptsImages) { attachMenu = false }
+                    }
+                }
+            } else if (draft.attachments.isNotEmpty()) {
+                Text(stringResource(R.string.today_problem_files_not_now), style = MaterialTheme.typography.bodySmall, color = CedarColors.secondaryText)
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.today_when), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = CedarColors.secondaryText)
                 if (reading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -735,7 +793,7 @@ private fun AskSheet(app: AppModel, onDismiss: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 if (sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-                Button(onClick = { send() }, enabled = !sending && !reading) {
+                Button(onClick = { send() }, enabled = !sending && !reading && !addingFiles) {
                     Text(
                         stringResource(
                             when (draft.whenKind) {
