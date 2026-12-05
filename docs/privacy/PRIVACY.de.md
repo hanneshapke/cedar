@@ -1,4 +1,4 @@
-<!-- translated-from: PRIVACY.md ead594991653 -->
+<!-- translated-from: PRIVACY.md 743283394fb7 -->
 # Datenschutzerklärung
 
 _Stand: 31. Oktober 2026_
@@ -53,7 +53,7 @@ Mit cedar kannst du eine Unterhaltung einem gemeinsamen Korpus *schenken*, mit d
 
 Die Apps fragen nach einigen Berechtigungen, die nur auf deinem Gerät und nur für Folgendes verwendet werden:
 
-- **Kamera** – um den QR-Code zu scannen, der die App mit deinem cedar-Server koppelt. Bilder werden nie gespeichert oder irgendwohin gesendet.
+- **Kamera** – um den QR-Code zu scannen, der die App mit deinem cedar-Server koppelt, und um ein Foto aufzunehmen, wenn du *Foto aufnehmen* wählst, um eines an eine Nachricht anzuhängen. Die Bilder des Scanners werden nie gespeichert oder irgendwohin gesendet; ein Foto, das du aufnimmst, geht mit der Nachricht nur an deinen eigenen cedar-Server und wird nicht in deiner Fotomediathek gespeichert.
 - **Lokales Netzwerk / Internet** – um deinen eigenen cedar-Server zu erreichen.
 - **Mikrofon** (Mac- und Windows-App, Web-Chat) – nur wenn die Spracheingabe eingeschaltet ist und du die Mikrofontaste drückst, um aufzunehmen, was du diktierst. Die Aufnahme geht an deinen eigenen cedar-Server und wird gelöscht, sobald sie aufgeschrieben ist.
 - **Benachrichtigungen** (Android) – um dir mitzuteilen, wenn ein Lauf fertig ist.
