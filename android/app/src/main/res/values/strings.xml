@@ -1085,6 +1085,9 @@
     <string name="today_problem_time_passed">That time has passed. Pick a later one.</string>
     <string name="today_problem_no_query">Say which mail to watch for, as you would search for it in Gmail.</string>
     <string name="today_problem_bad_minutes">Minutes before must be between 1 and 1440.</string>
+    <string name="today_add_photos_or_files">Add photos or files</string>
+    <string name="today_add_pdfs">Add PDFs</string>
+    <string name="today_problem_files_not_now">Files go only with an ask that runs now. Pick Now, or remove them.</string>
     <string name="today_pill_waiting">Waiting for you</string>
     <string name="today_pill_asking">Cedar asks</string>
     <string name="today_pill_working">Working</string>

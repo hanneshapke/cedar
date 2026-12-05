@@ -1097,6 +1097,9 @@
     <string name="today_problem_time_passed">Esa hora ya pasó. Elige una posterior.</string>
     <string name="today_problem_no_query">Di qué correo vigilar, como lo buscarías en Gmail.</string>
     <string name="today_problem_bad_minutes">Los minutos antes deben estar entre 1 y 1440.</string>
+    <string name="today_add_photos_or_files">Añadir fotos o archivos</string>
+    <string name="today_add_pdfs">Añadir PDF</string>
+    <string name="today_problem_files_not_now">Los archivos solo van con una petición que se ejecuta ahora. Elige Ahora o quítalos.</string>
     <string name="today_pill_waiting">Te espera</string>
     <string name="today_pill_asking">Cedar pregunta</string>
     <string name="today_pill_working">En curso</string>

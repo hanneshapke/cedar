@@ -1,12 +1,5 @@
 package dev.cedar.cedar.ui
 
-import android.Manifest
-import android.content.ActivityNotFoundException
-import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,13 +33,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.OpenInBrowser
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.StarBorder
@@ -75,24 +65,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import dev.cedar.cedar.AppModel
 import dev.cedar.cedar.ChatModel
 import dev.cedar.cedar.R
@@ -100,14 +84,8 @@ import dev.cedar.core.AgentRef
 import dev.cedar.core.AttachmentInfo
 import dev.cedar.core.OutgoingAttachment
 import dev.cedar.core.TurnStatus
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** A conversation: its turns as they stream in, and the composer (iOS/Cedar/Features/Chat/ChatView.swift). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -427,40 +405,10 @@ private fun ErrorBanner(message: String, dismiss: () -> Unit) {
 private fun Composer(chat: ChatModel) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
-    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(OutgoingAttachment.MAX_FILES)) { uris ->
-        chat.addFiles(context, uris)
-    }
-    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        chat.addFiles(context, uris)
-    }
-    // The camera app writes the photo into a cache file of ours, which is deleted once it is read.
-    var shot by rememberSaveable { mutableStateOf<String?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        val file = shot?.let { File(it) } ?: return@rememberLauncherForActivityResult
-        shot = null
-        if (taken) {
-            chat.addFiles(context, listOf(FileProvider.getUriForFile(context, "${context.packageName}.files", file))) { file.delete() }
-        } else {
-            file.delete()
-        }
-    }
-    fun takePhoto() {
-        val dir = File(context.cacheDir, "shared/camera").apply { mkdirs() }
-        val file = File(dir, "photo-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.jpg")
-        shot = file.path
-        try {
-            camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file))
-        } catch (_: ActivityNotFoundException) {
-            shot = null
-            chat.errorMessage = context.getString(R.string.no_camera_app)
-        }
-    }
-    // The manifest declares CAMERA (for the QR scanner), and an app that declares it may only start
-    // the camera app once it has been granted.
-    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) takePhoto() else chat.errorMessage = context.getString(R.string.camera_permission_needed)
-    }
-    val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
+    val pickers = rememberAttachPickers(
+        onPicked = { uris, done -> chat.addFiles(context, uris, done) },
+        onError = { chat.errorMessage = it },
+    )
     Surface(color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
@@ -498,39 +446,7 @@ private fun Composer(chat: ChatModel) {
                         }
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        // The camera and photos only for a model that takes images; PDFs for any.
-                        if (chat.acceptsImages && hasCamera) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.take_photo)) },
-                                leadingIcon = { Icon(Icons.Outlined.PhotoCamera, null) },
-                                onClick = {
-                                    menu = false
-                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                                        takePhoto()
-                                    } else {
-                                        cameraPermission.launch(Manifest.permission.CAMERA)
-                                    }
-                                },
-                            )
-                        }
-                        if (chat.acceptsImages) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.photos)) },
-                                leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, null) },
-                                onClick = {
-                                    menu = false
-                                    photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(if (chat.acceptsImages) R.string.choose_files else R.string.choose_pdfs)) },
-                            leadingIcon = { Icon(Icons.Outlined.Folder, null) },
-                            onClick = {
-                                menu = false
-                                files.launch(if (chat.acceptsImages) arrayOf(OutgoingAttachment.PDF, "image/*") else arrayOf(OutgoingAttachment.PDF))
-                            },
-                        )
+                        pickers.MenuItems(chat.acceptsImages) { menu = false }
                     }
                 }
                 val placeholder = stringResource(if (chat.openQuestions == null) R.string.message_placeholder else R.string.answer_placeholder)
@@ -579,36 +495,3 @@ private fun Composer(chat: ChatModel) {
     }
 }
 
-/** A file picked for the next message, with a thumbnail for images and a remove button. */
-@Composable
-private fun AttachmentChip(file: OutgoingAttachment, remove: () -> Unit) {
-    val context = LocalContext.current
-    var thumbnail by remember(file.id) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(file.id) {
-        if (file.isImage) {
-            thumbnail = withContext(Dispatchers.Default) {
-                val options = BitmapFactory.Options().apply { inSampleSize = 8 }
-                BitmapFactory.decodeByteArray(file.data, 0, file.data.size, options)?.asImageBitmap()
-            }
-        }
-    }
-    Row(
-        Modifier.surfaceCard(radius = 50.dp).padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val image = thumbnail
-        if (image != null) {
-            Image(image, null, Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Crop)
-        } else {
-            Icon(if (file.isImage) Icons.Outlined.Image else Icons.Outlined.Description, null, Modifier.size(28.dp).padding(4.dp), tint = CedarColors.secondaryText)
-        }
-        Spacer(Modifier.size(6.dp))
-        Column(Modifier.widthIn(max = 140.dp)) {
-            Text(file.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(context.fileSize(file.data.size.toLong()), style = MaterialTheme.typography.labelSmall, color = CedarColors.secondaryText)
-        }
-        IconButton(onClick = remove, modifier = Modifier.size(28.dp)) {
-            Icon(Icons.Outlined.Cancel, stringResource(R.string.remove_file, file.name), tint = CedarColors.secondaryText)
-        }
-    }
-}

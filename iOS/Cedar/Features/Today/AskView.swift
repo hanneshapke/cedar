@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// Asking with a When, in a sheet: one sentence, and when it should run. Now starts a
@@ -5,7 +6,8 @@ import SwiftUI
 /// changes make an agent of the sentence, with the trigger the choices describe; anything a
 /// trigger needs beyond that is in the agent form. Work Out the When has Cedar read the When
 /// out of the sentence: it fills the choices in (or keeps a trigger they can't show, as read),
-/// and nothing is sent until the person sends it.
+/// and nothing is sent until the person sends it. An ask that runs now can take photos and PDFs,
+/// as a message does.
 struct AskView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -16,6 +18,12 @@ struct AskView: View {
     @State private var reading = false
     @State private var readNote: String?
     @FocusState private var typing: Bool
+    /// Picking photos and files to go with an ask that runs now.
+    @State private var showingPhotos = false
+    @State private var showingFiles = false
+    @State private var showingCamera = false
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var addingFiles = false
 
     /// Monday first, as the server counts weekdays.
     private static let weekdays = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"]
@@ -28,9 +36,17 @@ struct AskView: View {
                               text: $draft.text, axis: .vertical)
                         .lineLimit(3...8)
                         .focused($typing)
+                    if !draft.attachments.isEmpty {
+                        attachmentChips
+                    }
+                    if draft.when == .now {
+                        attachMenu
+                    }
                     readButton
                 } footer: {
-                    if let readNote {
+                    if draft.when != .now && !draft.attachments.isEmpty {
+                        Text("Files go only with an ask that runs now. Pick Now, or remove them.")
+                    } else if let readNote {
                         Text(verbatim: readNote)
                     }
                 }
@@ -77,11 +93,35 @@ struct AskView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(TodayColors.primaryFill)
-                        .disabled(draft.content.isEmpty)
+                        .disabled(draft.content.isEmpty || addingFiles)
                     }
                 }
             }
             .onAppear { typing = true }
+            .photosPicker(isPresented: $showingPhotos, selection: $photos,
+                          maxSelectionCount: OutgoingAttachment.maxFiles, matching: .images)
+            .onChange(of: photos) {
+                guard !photos.isEmpty else { return }
+                let picked = photos
+                photos = []
+                add(OutgoingAttachment.readers(photos: picked))
+            }
+            .fullScreenCover(isPresented: $showingCamera) {
+                CameraPicker { image in
+                    add([OutgoingAttachment.reader(camera: image, besides: draft.attachments)])
+                }
+                .ignoresSafeArea()
+            }
+            .fileImporter(isPresented: $showingFiles,
+                          allowedContentTypes: app.acceptsImages ? [.pdf, .image] : [.pdf],
+                          allowsMultipleSelection: true) { result in
+                switch result {
+                case .success(let urls):
+                    add(OutgoingAttachment.readers(files: urls))
+                case .failure(let error):
+                    self.error = error.localizedDescription
+                }
+            }
             .onChange(of: draft.when) { _, when in
                 // Nothing of an ask off the record is kept for later.
                 if when != .now { draft.offTheRecord = false }
@@ -92,6 +132,69 @@ struct AskView: View {
                 }
                 error = nil
             }
+        }
+    }
+
+    /// The photos and files picked so far, each with a remove button.
+    private var attachmentChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(draft.attachments) { file in
+                    AttachmentChip(file: file) {
+                        draft.attachments.removeAll { $0.id == file.id }
+                        if draft.problem() == nil { error = nil }
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    /// The camera and the photo library (when the model takes images) and PDFs or images from
+    /// Files, as in a conversation's composer.
+    private var attachMenu: some View {
+        Menu {
+            if app.acceptsImages {
+                if CameraPicker.isAvailable {
+                    Button {
+                        showingCamera = true
+                    } label: {
+                        Label("Take Photo", systemImage: "camera")
+                    }
+                }
+                Button {
+                    showingPhotos = true
+                } label: {
+                    Label("Photo Library", systemImage: "photo.on.rectangle")
+                }
+            }
+            Button {
+                showingFiles = true
+            } label: {
+                Label(app.acceptsImages ? "Choose Files" : "Choose PDFs", systemImage: "folder")
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Label(app.acceptsImages ? "Add Photos or Files" : "Add PDFs", systemImage: "paperclip")
+                if addingFiles {
+                    Spacer(minLength: 4)
+                    ProgressView().controlSize(.small)
+                }
+            }
+        }
+        .accessibilityLabel(app.acceptsImages ? "Attach images or PDFs" : "Attach PDFs")
+        .disabled(busy || addingFiles || draft.attachments.count >= OutgoingAttachment.maxFiles)
+    }
+
+    /// Reads picked files into the draft, saying why one didn't fit.
+    private func add(_ readers: [OutgoingAttachment.Reader]) {
+        addingFiles = true
+        Task {
+            defer { addingFiles = false }
+            let (files, problem) = await OutgoingAttachment.add(readers, to: draft.attachments,
+                                                                imagesAllowed: app.acceptsImages)
+            draft.attachments = files
+            error = problem
         }
     }
 

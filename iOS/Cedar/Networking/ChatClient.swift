@@ -409,7 +409,7 @@ struct ChatClient: Sendable {
         /// user's, not the server's.
         var timezone: String? = nil
 
-        struct Upload: Encodable {
+        struct Upload: Encodable, Hashable, Sendable {
             var name: String
             var mediaType: String
             /// The file's bytes, base64.

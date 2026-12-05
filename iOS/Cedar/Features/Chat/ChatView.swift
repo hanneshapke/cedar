@@ -491,7 +491,7 @@ private struct Composer: View {
 }
 
 /// A file picked for the next message, with a thumbnail for images and a remove button.
-private struct AttachmentChip: View {
+struct AttachmentChip: View {
     let file: OutgoingAttachment
     let remove: () -> Void
     @State private var thumbnail: UIImage?
