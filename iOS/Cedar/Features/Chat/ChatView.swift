@@ -349,6 +349,7 @@ private struct Composer: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var showingPhotos = false
     @State private var showingFiles = false
+    @State private var showingCamera = false
     @State private var photos: [PhotosPickerItem] = []
 
     var body: some View {
@@ -383,6 +384,12 @@ private struct Composer: View {
             let picked = photos
             photos = []
             Task { await chat.addPhotos(picked) }
+        }
+        .fullScreenCover(isPresented: $showingCamera) {
+            CameraPicker { image in
+                Task { await chat.addPhoto(image) }
+            }
+            .ignoresSafeArea()
         }
         .fileImporter(isPresented: $showingFiles,
                       allowedContentTypes: chat.acceptsImages ? [.pdf, .image] : [.pdf],
@@ -440,10 +447,17 @@ private struct Composer: View {
         .shadow(color: Theme.shadow.opacity(0.08), radius: 16, y: 4)
     }
 
-    /// Photos (when the model takes images) and PDFs or images from Files.
+    /// The camera and the photo library (when the model takes images) and PDFs or images from Files.
     private var attachMenu: some View {
         Menu {
             if chat.acceptsImages {
+                if CameraPicker.isAvailable {
+                    Button {
+                        showingCamera = true
+                    } label: {
+                        Label("Take Photo", systemImage: "camera")
+                    }
+                }
                 Button {
                     showingPhotos = true
                 } label: {

@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- The QR scanner (ZXing) asks for it when it opens. -->
+    <!-- The QR scanner (ZXing) asks for it when it opens, and so does "Take Photo" in a chat. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
@@ -113,7 +113,7 @@
                 android:value="true" />
         </service>
 
-        <!-- Shares the agent's images with other apps. -->
+        <!-- Shares the agent's images with other apps, and gives the camera app a file to write a photo to. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

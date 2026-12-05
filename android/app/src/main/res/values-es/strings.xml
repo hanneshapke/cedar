@@ -463,6 +463,9 @@
     <string name="greeting_text">Puede buscar en la web, trabajar con tus archivos y hacer los cálculos, en un espacio aislado propio. Las preguntas siguientes continúan donde lo dejó.</string>
     <string name="attach_images_or_pdfs">Adjuntar imágenes o PDF</string>
     <string name="attach_pdfs">Adjuntar PDF</string>
+    <string name="take_photo">Tomar foto</string>
+    <string name="camera_permission_needed">Permite que Cedar use la cámara en los ajustes del sistema para tomar una foto</string>
+    <string name="no_camera_app">No se encontró ninguna app de cámara en este teléfono</string>
     <string name="photos">Fotos</string>
     <string name="choose_files">Elegir archivos</string>
     <string name="choose_pdfs">Elegir PDF</string>

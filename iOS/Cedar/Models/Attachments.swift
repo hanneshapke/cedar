@@ -35,7 +35,8 @@ struct OutgoingAttachment: Identifiable, Hashable, Sendable {
         return OutgoingAttachment(name: (base.isEmpty ? "photo" : base) + ".jpg", mediaType: "image/jpeg", data: jpeg)
     }
 
-    private static func jpeg(_ image: UIImage) -> Data? {
+    /// `image` as a JPEG, at most `maxConvertedSide` on the longer side.
+    static func jpeg(_ image: UIImage) -> Data? {
         let side = max(image.size.width, image.size.height)
         guard side > maxConvertedSide else { return image.jpegData(compressionQuality: 0.85) }
         let scale = maxConvertedSide / side

@@ -48,25 +48,25 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "cedar scannt den QR-Code, den die Cedar-App für den Mac zeigt, um sich damit zu verbinden."
+            "value" : "cedar scannt den QR-Code, den die Cedar-App für den Mac zeigt, um sich damit zu verbinden, und nimmt die Fotos auf, die du an eine Nachricht anhängst."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "cedar scans the QR code the Cedar Mac app shows, to connect to it."
+            "value" : "cedar scans the QR code the Cedar Mac app shows, to connect to it, and takes the photos you attach to a message."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "cedar escanea el código QR que muestra la app Cedar para Mac, para conectarse a ella."
+            "value" : "cedar escanea el código QR que muestra la app Cedar para Mac, para conectarse a ella, y toma las fotos que adjuntas a un mensaje."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "cedar scanne le code QR affiché par l'app Cedar pour Mac afin de s'y connecter."
+            "value" : "cedar scanne le code QR affiché par l'app Cedar pour Mac afin de s'y connecter, et prend les photos que vous joignez à un message."
           }
         }
       }

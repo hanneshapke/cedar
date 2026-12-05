@@ -26,6 +26,21 @@ final class AttachmentsTests: XCTestCase {
         XCTAssertNil(OutgoingAttachment.make(name: "x", type: nil, data: Data("hi".utf8)))
     }
 
+    func testCameraPhotoIsScaledDownAsJPEG() throws {
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let side = OutgoingAttachment.maxConvertedSide * 2
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: side, height: side / 2), format: format).image { ctx in
+            UIColor.blue.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: side, height: side / 2))
+        }
+        let data = try XCTUnwrap(OutgoingAttachment.jpeg(photo))
+        let file = try XCTUnwrap(OutgoingAttachment.make(name: "photo.jpg", type: .jpeg, data: data))
+        XCTAssertEqual(file.mediaType, "image/jpeg")
+        let size = try XCTUnwrap(UIImage(data: data)).size
+        XCTAssertEqual(max(size.width, size.height), OutgoingAttachment.maxConvertedSide)
+    }
+
     func testLimits() {
         let pdf = OutgoingAttachment(name: "a.pdf", mediaType: "application/pdf", data: Data(count: 10))
         let image = OutgoingAttachment(name: "a.png", mediaType: "image/png", data: Data(count: 10))

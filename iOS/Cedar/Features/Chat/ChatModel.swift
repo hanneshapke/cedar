@@ -221,6 +221,22 @@ final class ChatModel {
         })
     }
 
+    /// Adds a photo just taken with the camera, as a JPEG.
+    func addPhoto(_ image: UIImage) async {
+        // Photos taken one after another need names of their own.
+        var name = "photo.jpg"
+        var number = 2
+        while attachments.contains(where: { $0.name == name }) {
+            name = "photo-\(number).jpg"
+            number += 1
+        }
+        await addFiles([{
+            // Encoding a photo takes a moment; keep it off the main thread.
+            guard let data = await Task.detached(operation: { OutgoingAttachment.jpeg(image) }).value else { return nil }
+            return (name, .jpeg, data)
+        }])
+    }
+
     /// Adds files picked in the Files app.
     func addFiles(at urls: [URL]) async {
         await addFiles(urls.map { url -> FileReader in

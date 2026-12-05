@@ -50,7 +50,7 @@ cedar can let you *give* one conversation to a shared corpus used to train open-
 
 The apps ask for a few permissions, used only on your device and only for the following:
 
-- **Camera** – to scan the QR code that pairs the app with your cedar server. Images are never stored or sent anywhere.
+- **Camera** – to scan the QR code that pairs the app with your cedar server, and to take a photo when you choose *Take Photo* to attach one to a message. The scanner's images are never stored or sent anywhere; a photo you take goes only to your own cedar server, with the message, and is not saved to your photo library.
 - **Local network / internet** – to reach your own cedar server.
 - **Microphone** (Mac and Windows app, web chat) – only if voice input is turned on and you press the microphone button, to record what you dictate. The recording goes to your own cedar server and is deleted once it is written down.
 - **Notifications** (Android) – to tell you when a run finishes.

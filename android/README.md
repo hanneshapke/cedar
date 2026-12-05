@@ -100,8 +100,9 @@ The same as the iOS app:
   and news, product searches, and the weather (current conditions, tiles for humidity, wind and
   daylight, a row per day with a low-to-high temperature bar that opens to its details). Anything
   the app can't draw opens on the web
-- Attach PDFs (any model) and photos (models registered as multimodal) from the paperclip. Photos
-  in a type cedar doesn't take, such as HEIC, are sent as JPEG; the limits are the server's (10
+- Attach PDFs (any model) and photos (models registered as multimodal) from the plus button: the
+  camera app (*Take Photo*, which asks for the camera permission), the photo picker or a file.
+  Photos in a type cedar doesn't take, such as HEIC, are sent as JPEG; the limits are the server's (10
   files, 20 MB each, 32 MB in all)
 - Markdown: headings, lists, quotes, tables, code blocks with a copy button
 - Live notices while the app is in front, and push notifications when a response ends while you

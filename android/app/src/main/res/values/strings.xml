@@ -461,6 +461,9 @@
     <string name="greeting_text">It can search the web, work with your files and run the numbers, in a sealed space of its own. Follow-ups pick up where it left off.</string>
     <string name="attach_images_or_pdfs">Attach images or PDFs</string>
     <string name="attach_pdfs">Attach PDFs</string>
+    <string name="take_photo">Take Photo</string>
+    <string name="camera_permission_needed">Allow Cedar to use the camera in the system settings to take a photo</string>
+    <string name="no_camera_app">No camera app was found on this phone</string>
     <string name="photos">Photos</string>
     <string name="choose_files">Choose Files</string>
     <string name="choose_pdfs">Choose PDFs</string>
