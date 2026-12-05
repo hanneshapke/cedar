@@ -51,8 +51,9 @@ iPhone  ──/api (Bearer CHAT_ACCESS_TOKEN)──▶  cedar-chat  ──/v1─
   read from the same report the model gets
 - Follow-ups continue the conversation; a stop button cancels the running response
 - Attach PDFs (any model) and photos or images (models registered as multimodal) to a
-  message from the paperclip: the photo library or Files. Photos in a type cedar doesn't take,
-  such as HEIC, are sent as JPEG; the limits are the server's (10 files, 20 MB each, 32 MB in all)
+  message from the plus button: the camera (*Take Photo*, on a device that has one), the photo
+  library or Files. A photo you take, and photos in a type cedar doesn't take such as HEIC, are
+  sent as JPEG; the limits are the server's (10 files, 20 MB each, 32 MB in all)
 - Private chats: the crossed-out eye in a new chat's top bar makes it a
   [private chat](../chat/README.md#private-chats), which is in no list, is not remembered, sends
   no notifications and is deleted when you leave it

@@ -37,4 +37,5 @@
     <string name="notifications_footnote">Las notificaciones las envía tu Cedar: elige Push de Android en Configuración → Notificaciones en el chat de tu ordenador. Con Google, esa página necesita una clave de Firebase; con ntfy no necesita nada. Una notificación solo dice qué conversación terminó: el texto se obtiene de tu Cedar.</string>
     <string name="today_unsupported_text">Actualiza Cedar en tu ordenador para ver tu día aquí: lo que hizo, lo que te necesita y lo que viene.</string>
     <string name="today_watch_device">Cuando mi móvil lo pida</string>
+    <string name="take_photo">Hacer foto</string>
 </resources>

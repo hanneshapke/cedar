@@ -458,6 +458,9 @@
     <string name="greeting_text">Es kann im Web suchen, mit deinen Dateien arbeiten und rechnen, in einem eigenen abgeschotteten Bereich. Folgefragen machen dort weiter, wo es aufgehört hat.</string>
     <string name="attach_images_or_pdfs">Bilder oder PDFs anhängen</string>
     <string name="attach_pdfs">PDFs anhängen</string>
+    <string name="take_photo">Foto aufnehmen</string>
+    <string name="camera_permission_needed">Erlaube Cedar in den Systemeinstellungen, die Kamera zu verwenden, um ein Foto aufzunehmen</string>
+    <string name="no_camera_app">Auf diesem Handy wurde keine Kamera-App gefunden</string>
     <string name="photos">Fotos</string>
     <string name="choose_files">Dateien auswählen</string>
     <string name="choose_pdfs">PDFs auswählen</string>

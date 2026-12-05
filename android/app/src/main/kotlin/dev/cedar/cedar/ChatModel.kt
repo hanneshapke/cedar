@@ -249,8 +249,11 @@ class ChatModel(private val app: AppModel, conversationId: String? = null) {
 
     // Attachments
 
-    /** Reads picked files (photos or documents) and adds the ones that fit, reporting the first that doesn't. */
-    fun addFiles(context: Context, uris: List<Uri>) {
+    /**
+     * Reads picked files (photos or documents) and adds the ones that fit, reporting the first that doesn't.
+     * [done] runs once they are read (the camera's photo is deleted then).
+     */
+    fun addFiles(context: Context, uris: List<Uri>, done: () -> Unit = {}) {
         if (uris.isEmpty()) return
         isAddingAttachments = true
         app.scope.launch {
@@ -276,6 +279,7 @@ class ChatModel(private val app: AppModel, conversationId: String? = null) {
                 attachments = attachments + file
             }
             isAddingAttachments = false
+            done()
             problems.firstOrNull()?.let { errorMessage = it }
         }
     }
