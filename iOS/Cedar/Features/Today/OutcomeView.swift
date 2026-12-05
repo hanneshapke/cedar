@@ -310,26 +310,40 @@ struct OutcomeView: View {
         let asking = outcome.state == .asking
         let text = next.trimmingCharacters(in: .whitespacesAndNewlines)
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .bottom, spacing: 8) {
+            // The chat composer's look: a surface pill with a round send button inside it.
+            HStack(alignment: .bottom, spacing: 4) {
                 TextField(L10n.string(asking ? "Your answer" : "Keep going from here"), text: $next, axis: .vertical)
                     .lineLimit(1...5)
-                    .textFieldStyle(.roundedBorder)
+                    .foregroundStyle(Theme.ink)
+                    .padding(.vertical, 9)
+                    .padding(.leading, 10)
                     .disabled(sending)
-                if sending {
-                    ProgressView()
-                } else {
-                    Button {
-                        keepGoing(outcome.conversation.id, text)
-                    } label: {
-                        Text(verbatim: L10n.string(asking ? "Answer" : "Send"))
-                            .foregroundStyle(TodayColors.primaryInk)
+                // A response still going takes no new message.
+                let canSend = !text.isEmpty && outcome.state != .working && !sending
+                Button {
+                    keepGoing(outcome.conversation.id, text)
+                } label: {
+                    Group {
+                        if sending {
+                            ProgressView().tint(Theme.muted)
+                        } else {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(canSend ? Theme.onAccent : Theme.muted)
+                        }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(TodayColors.primaryFill)
-                    // A response still going takes no new message.
-                    .disabled(text.isEmpty || outcome.state == .working)
+                    .frame(width: 36, height: 36)
+                    .background(canSend ? Theme.accent : Theme.raised, in: Circle())
+                    .animation(.snappy(duration: 0.15), value: canSend)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: L10n.string(asking ? "Answer" : "Send")))
+                .disabled(!canSend)
             }
+            .padding(5)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.line))
+            .shadow(color: Theme.shadow.opacity(0.08), radius: 16, y: 4)
             Button("Open the Whole Conversation") { open(outcome.conversation.id) }
                 .buttonStyle(.borderless)
                 .font(.footnote)
