@@ -171,6 +171,30 @@ pub struct ToolCallRecord {
 }
 
 impl FakeSandbox {
+    /// `mkdir -p -- 'DIR' && ffmpeg ... -i './PATH' ... 'DIR'/%05d.wav && ls -1 -- 'DIR'`, as
+    /// `transcribe_audio` sends it: a workspace file that is a WAV file becomes the one part
+    /// `DIR/00000.wav`; anything else is not a recording.
+    fn ffmpeg(&self, command: &str) -> ExecOutput {
+        let quoted = |after: &str| {
+            let rest = &command[command.find(after).unwrap() + after.len()..];
+            rest[..rest.find('\'').unwrap()].to_string()
+        };
+        let dir = quoted("mkdir -p -- '");
+        let path = quoted(" -i '");
+        let path = path.strip_prefix("./").unwrap_or(&path);
+        let mut files = self.files.lock().unwrap();
+        match files.get(path).filter(|bytes| bytes.starts_with(b"RIFF")).cloned() {
+            Some(bytes) => {
+                files.insert(format!("{dir}/00000.wav"), bytes);
+                ExecOutput { stdout: b"00000.wav\n".to_vec(), stdout_total: 10, exit_code: Some(0), ..Default::default() }
+            }
+            None => {
+                let err = format!("{path}: Invalid data found when processing input");
+                ExecOutput { stderr_total: err.len(), stderr: err.into_bytes(), exit_code: Some(1), ..Default::default() }
+            }
+        }
+    }
+
     /// `cedar-render-pages --pages N --max-side PX --out 'DIR' -- 'PATH'`, as cedar sends it.
     fn render_pages(&self, command: &str) -> ExecOutput {
         let words: Vec<&str> = command.split_whitespace().collect();
@@ -277,6 +301,7 @@ impl Sandbox for FakeSandbox {
                 ..Default::default()
             }),
             render if render.starts_with("cedar-render-pages ") => Ok(self.render_pages(render)),
+            decode if decode.contains(" ffmpeg -nostdin ") => Ok(self.ffmpeg(decode)),
             listing if listing.contains(" -newer ") => {
                 let out = self.changed.lock().unwrap().join("\n");
                 Ok(ExecOutput {
@@ -398,6 +423,8 @@ pub struct FakeFactory {
     pub store: std::sync::OnceLock<Store>,
     /// Make switching to OpenShell fail, as without a gateway.
     pub openshell_down: AtomicBool,
+    /// Files every new workspace starts with (see [`FakeFactory::seed`]).
+    pub seeds: Mutex<HashMap<String, Vec<u8>>>,
 }
 
 impl FakeFactory {
@@ -413,7 +440,13 @@ impl FakeFactory {
             removed_tool_envs: Mutex::default(),
             store: std::sync::OnceLock::new(),
             openshell_down: AtomicBool::new(false),
+            seeds: Mutex::default(),
         })
+    }
+
+    /// Put a file into every workspace created from now on, as if it had been attached.
+    pub fn seed(&self, path: &str, content: Vec<u8>) {
+        self.seeds.lock().unwrap().insert(path.to_string(), content);
     }
 
     pub fn sandbox(&self, index: usize) -> Arc<FakeSandbox> {
@@ -453,6 +486,9 @@ impl SandboxFactory for FakeFactory {
             .entry(workspace_id)
             .or_default()
             .clone();
+        for (path, content) in self.seeds.lock().unwrap().iter() {
+            files.lock().unwrap().entry(path.clone()).or_insert_with(|| content.clone());
+        }
         let sandbox = Arc::new(FakeSandbox {
             files,
             openshell: self.runtime().await == Runtime::OpenShell,

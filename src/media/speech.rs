@@ -1,19 +1,17 @@
-//! Voice input (Settings -> Voice): what a person says into the microphone is written down on
-//! this computer and put into the message box. Off until someone turns it on. Turning it on
-//! downloads sherpa-onnx and NVIDIA's Parakeet TDT 0.6B v3 (about 700 MB, pinned by size and
-//! SHA-256, see the `cedar-voice` crate) into `CHAT_VOICE_DIR`; after that a recording a page or
-//! an app posts to `/api/voice/transcribe` is written down by running that program on it. The
-//! recording goes nowhere else, is kept only while the program runs, and neither it nor the text
-//! is logged or stored here.
+//! Speech to text on this computer (the `cedar-voice` crate): what a person dictates into a
+//! message box, and the recordings the agent is asked to write down (`transcribe_audio`). Off
+//! until someone turns it on. Turning it on downloads sherpa-onnx and NVIDIA's Parakeet TDT 0.6B
+//! v3 (about 700 MB, pinned by size and SHA-256) into `VOICE_DIR`; after that a recording is
+//! written down by running that program on it. A recording goes nowhere else, is kept only
+//! while the program runs, and neither it nor the text is logged here.
 //!
 //! The choice is the server's, not one person's: it is kept in `state.json` in that folder, and
-//! whoever may manage the models may change it (`CHAT_MODELS_ACCESS`). With `CHAT_VOICE_COMMAND`
-//! the server's owner names a program of their own instead; nothing is downloaded then.
+//! an admin changes it (`PUT /v1/admin/speech`). With `VOICE_COMMAND` the server's owner names a
+//! program of their own instead; nothing is downloaded then.
 
-use crate::api::AppState;
 use cedar_voice::install::{self, Event};
 use cedar_voice::release::{self, Manifest, Platform};
-use cedar_voice::transcribe::{self, Engine};
+use cedar_voice::transcribe::{self, Engine, Sentence};
 use cedar_voice::wav;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -98,17 +96,19 @@ struct Inner {
 /// Why a recording was not written down, as the API answers it.
 #[derive(Debug)]
 pub enum Refusal {
-    /// Voice is off, still downloading, or not available here.
+    /// Speech to text is off, or not available here.
     NotReady,
+    /// It is on, and its program and model are still being downloaded.
+    Installing,
     /// The recording was not one Cedar reads.
     Audio(wav::Error),
     /// The program failed; the text is for the person.
     Failed(String),
 }
 
-/// The server's voice input: whether it is on, what is installed, and the one recording being
-/// written down. Kept in [`AppState`].
-pub struct Voice {
+/// The server's speech to text: whether it is on, what is installed, and the one recording
+/// being written down.
+pub struct Speech {
     root: PathBuf,
     command: Option<PathBuf>,
     manifest: Manifest,
@@ -121,13 +121,13 @@ pub struct Voice {
     downloading: tokio::sync::Mutex<()>,
 }
 
-impl Voice {
+impl Speech {
     /// The voice input kept under `root`, as it was left: on or off.
     pub fn open(root: PathBuf, command: Option<PathBuf>) -> Self {
         Self::with_manifest(root, command, Manifest::pinned(), Platform::current())
     }
 
-    /// As [`Voice::open`], with what is installed and for which kind of computer named (tests).
+    /// As [`Speech::open`], with what is installed and for which kind of computer named (tests).
     pub fn with_manifest(root: PathBuf, command: Option<PathBuf>, manifest: Manifest, platform: Option<Platform>) -> Self {
         let enabled = std::fs::read_to_string(root.join(STATE_FILE))
             .ok()
@@ -275,15 +275,36 @@ impl Voice {
         Ok(())
     }
 
-    /// Writes down what is said in a WAV recording. Returns the text, empty for silence.
+    /// What writes recordings down right now, or why nothing does.
+    fn ready_engine(&self) -> Result<Engine, Refusal> {
+        let (enabled, installing) = {
+            let inner = self.lock();
+            (inner.enabled, inner.installing.is_some())
+        };
+        if !enabled {
+            return Err(Refusal::NotReady);
+        }
+        match self.engine() {
+            Some(engine) => Ok(engine),
+            None if installing => Err(Refusal::Installing),
+            None => Err(Refusal::NotReady),
+        }
+    }
+
+    /// Whether it is turned on (it may still be downloading).
+    pub fn enabled(&self) -> bool {
+        self.supported() && self.lock().enabled
+    }
+
+    /// Writes down what is said in a dictated WAV recording. Returns the text, empty for silence.
     pub async fn transcribe(&self, recording: &[u8]) -> Result<String, Refusal> {
         if !self.lock().enabled {
             return Err(Refusal::NotReady);
         }
         let audio = wav::parse(recording).map_err(Refusal::Audio)?;
         let _busy = self.busy.lock().await;
-        // Looked up only now: voice may have been removed while this recording waited its turn.
-        let engine = self.engine().filter(|_| self.lock().enabled).ok_or(Refusal::NotReady)?;
+        // Looked up only now: it may have been removed while this recording waited its turn.
+        let engine = self.ready_engine()?;
         let id = uuid::Uuid::new_v4().to_string();
         match transcribe::transcribe(&engine, &audio, &self.root.join(SCRATCH_DIR), &id).await {
             Ok(text) => Ok(text),
@@ -293,33 +314,58 @@ impl Voice {
             }
         }
     }
+
+    /// Writes down a longer recording, such as a part of a file the agent was given: it is cut
+    /// at its pauses and written down piece by piece. Each sentence comes with the second it
+    /// starts at, counted from `offset`.
+    pub async fn transcribe_long(&self, audio: &wav::Audio, offset: f32) -> Result<Vec<Sentence>, Refusal> {
+        let _busy = self.busy.lock().await;
+        let engine = self.ready_engine()?;
+        let pieces: Vec<wav::Piece> = wav::split(audio)
+            .into_iter()
+            .map(|mut piece| {
+                piece.start += offset;
+                piece
+            })
+            .collect();
+        let id = uuid::Uuid::new_v4().to_string();
+        match transcribe::transcribe_pieces(&engine, &pieces, &self.root.join(SCRATCH_DIR), &id, |_| {}).await {
+            Ok(sentences) => Ok(sentences),
+            Err(e) => {
+                tracing::warn!(error = %e, seconds = audio.seconds(), "writing a recording down failed");
+                Err(Refusal::Failed(e.to_string()))
+            }
+        }
+    }
 }
 
-/// Where voice input keeps its files unless `CHAT_VOICE_DIR` says: a `voice` folder beside the
-/// database, which is the desktop app's own data folder there.
-pub fn default_dir(database_url: &str) -> PathBuf {
+/// A folder beside the database, where what is downloaded is kept unless the environment
+/// names another place. Beside the desktop app's databases that is the app's own data folder.
+pub fn dir_beside(database_url: &str, name: &str) -> PathBuf {
     let path = database_url.strip_prefix("sqlite://").or_else(|| database_url.strip_prefix("sqlite:")).unwrap_or(database_url);
     let path = path.split('?').next().unwrap_or(path);
     let beside = if path.is_empty() || path.starts_with(':') { None } else { Path::new(path).parent() };
-    beside.filter(|dir| !dir.as_os_str().is_empty()).unwrap_or(Path::new(".")).join("voice")
+    beside.filter(|dir| !dir.as_os_str().is_empty()).unwrap_or(Path::new(".")).join(name)
 }
 
-/// When the server starts: a voice input that is on but lacks files gets them. That is the case
-/// after an update of Cedar that pins a newer sherpa-onnx, and after a download the last run
-/// did not finish.
-pub fn start(state: AppState, stop: CancellationToken) -> JoinHandle<()> {
-    tokio::spawn(async move {
-        let Some(install) = state.voice.ensure_installed() else { return };
-        tokio::select! {
-            _ = stop.cancelled() => {
-                // Stops the download; what arrived stays for the next start.
-                if let Some(cancel) = state.voice.lock().installing.clone() {
-                    cancel.cancel();
+impl Speech {
+    /// When the server starts: speech to text that is on but lacks files gets them. That is the
+    /// case after an update of Cedar that pins a newer sherpa-onnx, and after a download the
+    /// last run did not finish. The download stops with `stop`; what arrived stays.
+    pub fn start(self: &Arc<Self>, stop: CancellationToken) -> JoinHandle<()> {
+        let speech = self.clone();
+        tokio::spawn(async move {
+            let Some(install) = speech.ensure_installed() else { return };
+            tokio::select! {
+                _ = stop.cancelled() => {
+                    if let Some(cancel) = speech.lock().installing.clone() {
+                        cancel.cancel();
+                    }
                 }
+                _ = install => {}
             }
-            _ = install => {}
-        }
-    })
+        })
+    }
 }
 
 #[cfg(test)]
@@ -328,19 +374,19 @@ mod tests {
 
     #[test]
     fn the_folder_beside_the_database() {
-        assert_eq!(default_dir("sqlite://cedar-chat.db"), Path::new("./voice"));
-        assert_eq!(default_dir("sqlite:///var/lib/cedar/chat.db"), Path::new("/var/lib/cedar/voice"));
-        assert_eq!(default_dir("sqlite:///var/lib/cedar/chat.db?mode=rwc"), Path::new("/var/lib/cedar/voice"));
-        assert_eq!(default_dir("sqlite:data/chat.db"), Path::new("data/voice"));
-        assert_eq!(default_dir("sqlite::memory:"), Path::new("./voice"));
-        assert_eq!(default_dir("/srv/chat.db"), Path::new("/srv/voice"));
+        assert_eq!(dir_beside("sqlite://cedar-chat.db", "voice"), Path::new("./voice"));
+        assert_eq!(dir_beside("sqlite:///var/lib/cedar/chat.db", "voice"), Path::new("/var/lib/cedar/voice"));
+        assert_eq!(dir_beside("sqlite:///var/lib/cedar/chat.db?mode=rwc", "voice"), Path::new("/var/lib/cedar/voice"));
+        assert_eq!(dir_beside("sqlite:data/chat.db", "voice"), Path::new("data/voice"));
+        assert_eq!(dir_beside("sqlite::memory:", "voice"), Path::new("./voice"));
+        assert_eq!(dir_beside("/srv/chat.db", "voice"), Path::new("/srv/voice"));
     }
 
     #[test]
     fn off_until_turned_on_and_remembered() {
-        let root = std::env::temp_dir().join(format!("cedar-chat-voice-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("cedar-speech-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let voice = Voice::with_manifest(root.clone(), None, Manifest::pinned(), Some(Platform::LinuxX64));
+        let voice = Speech::with_manifest(root.clone(), None, Manifest::pinned(), Some(Platform::LinuxX64));
         let status = voice.status();
         assert_eq!((status.state, status.enabled, status.installed), (State::Off, false, false));
         assert!(status.download_bytes > 600_000_000);
@@ -349,14 +395,14 @@ mod tests {
 
         std::fs::create_dir_all(root.join(SCRATCH_DIR)).unwrap();
         std::fs::write(root.join(STATE_FILE), r#"{"enabled": true}"#).unwrap();
-        let voice = Voice::with_manifest(root.clone(), None, Manifest::pinned(), Some(Platform::LinuxX64));
+        let voice = Speech::with_manifest(root.clone(), None, Manifest::pinned(), Some(Platform::LinuxX64));
         // On, with nothing on the disk and no download running: it says so rather than "ready".
         assert_eq!(voice.status().state, State::Failed);
         assert!(!root.join(SCRATCH_DIR).exists(), "recordings a crash left are deleted");
 
         // A computer Cedar installs nothing on, unless its owner names a program.
-        assert_eq!(Voice::with_manifest(root.clone(), None, Manifest::pinned(), None).status().state, State::Unsupported);
-        let own = Voice::with_manifest(root.clone(), Some("/usr/local/bin/speech".into()), Manifest::pinned(), None);
+        assert_eq!(Speech::with_manifest(root.clone(), None, Manifest::pinned(), None).status().state, State::Unsupported);
+        let own = Speech::with_manifest(root.clone(), Some("/usr/local/bin/speech".into()), Manifest::pinned(), None);
         let status = own.status();
         assert_eq!((status.state, status.custom, status.installed), (State::Ready, true, true));
         let _ = std::fs::remove_dir_all(root);

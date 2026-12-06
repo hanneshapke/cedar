@@ -43,6 +43,7 @@ mod recipe;
 mod stocks;
 mod tasks;
 mod transit;
+mod transcribe;
 mod weather;
 mod web_search;
 
@@ -74,6 +75,7 @@ pub use recipe::ShowRecipe;
 pub use slack::SlackApi;
 pub use stocks::CompareStocks;
 pub use transit::PlanTrip;
+pub use transcribe::{TranscribeAudio, MAX_SECONDS as TRANSCRIBE_MAX_SECONDS, NAME as TRANSCRIBE_AUDIO};
 pub use weather::WeatherForecast;
 pub use web_search::BraveSearch;
 
@@ -480,6 +482,13 @@ impl ToolSet {
         if cfg.computer.enabled {
             set.tools.push(Arc::new(ComputerTool::new(&cfg.computer)));
         }
+        // Offered once an admin turned speech to text on; while it still downloads, the tool
+        // says so.
+        if let Some(media) = overrides.media.as_ref().filter(|_| cfg.transcription) {
+            if media.speech.enabled() {
+                set.tools.push(Arc::new(TranscribeAudio(media.speech.clone())));
+            }
+        }
         // The client from the environment wins over a saved one, as elsewhere; a refresh token
         // from the environment only ever belongs to the environment's client.
         let oauth = cfg
@@ -723,6 +732,7 @@ const GROUP_WORDS: &[(&str, &[&str])] = &[
     ("products", &["buy", "purchase", "shop", "shopping", "product", "gift", "cheapest", "deal", "price"]),
     ("browser", &["browser", "click", "javascript", "button", "form", "login", "website"]),
     ("computer", &["computer", "desktop", "screen", "screenshot", "gui", "mouse", "window", "application", "app", "libreoffice", "firefox"]),
+    ("transcription", &["transcribe", "transcript", "transcription", "recording", "audio", "podcast", "voice", "memo", "interview", "subtitle", "mp3", "m4a", "wav"]),
     ("gmail", &["email", "mail", "gmail", "inbox", "newsletter", "draft"]),
     ("calendar", &["calendar", "meeting", "schedule", "appointment", "agenda", "availability", "event", "busy", "free"]),
     ("drive", &["drive", "doc", "docs", "gdoc", "folder", "google"]),
@@ -763,6 +773,8 @@ pub struct Overrides {
     pub google_client: Option<crate::config::GoogleClientConfig>,
     /// The secrets saved for personal tools.
     pub tool_secrets: custom::SavedSecrets,
+    /// The server's speech and image models, whose tools are offered while they are turned on.
+    pub media: Option<crate::media::Media>,
 }
 
 /// At most this many entries in a run's tool selection.
@@ -789,6 +801,7 @@ pub const GROUPS: &[(&str, &str)] = &[
     ("actions", "Saved actions"),
     ("browser", "Browser"),
     ("computer", "Computer use"),
+    ("transcription", "Transcription"),
     ("gmail", "Gmail"),
     ("calendar", "Calendar"),
     ("drive", "Google Drive & Docs"),
@@ -827,6 +840,7 @@ pub fn group_of(name: &str) -> &'static str {
         SAVED_ACTIONS => "actions",
         "browser" => "browser",
         "computer" => "computer",
+        TRANSCRIBE_AUDIO => "transcription",
         n if n.starts_with("gmail_") => "gmail",
         n if n.starts_with("calendar_") => "calendar",
         n if n.starts_with("drive_") => "drive",

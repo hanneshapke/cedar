@@ -39,6 +39,8 @@ pub struct CedarClient {
 pub const USER_HEADER: &str = "x-cedar-user";
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// A dictated recording: the wait for the one before it, and its own three minutes at most.
+const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(400);
 /// A tool called outside a run may start a container first, and may have to wait for a slot.
 const TOOL_CALL_TIMEOUT: Duration = Duration::from_secs(300);
 /// Starting a run with attachments sends up to tens of MB that cedar decodes before answering.
@@ -321,6 +323,47 @@ impl CedarClient {
     pub async fn delete_action(&self, id: Uuid) -> Result<(), AppError> {
         self.send(self.http.delete(self.url(&format!("/actions/{id}"))).timeout(REQUEST_TIMEOUT)).await?;
         Ok(())
+    }
+
+    // -- speech to text (cedar runs it; see cedar's src/media/speech.rs) --------------------------
+
+    /// Whether speech to text is on, and how far its download is.
+    pub async fn speech(&self) -> Result<Value, AppError> {
+        self.json(self.http.get(self.url("/speech"))).await
+    }
+
+    /// Turns it on or off; the status says whether a download was started (`202`).
+    pub async fn set_speech(&self, enabled: bool) -> Result<(StatusCode, Value), AppError> {
+        let req = self.http.put(self.url("/admin/speech")).json(&json!({ "enabled": enabled }));
+        let resp = admin(self.send(req.timeout(REQUEST_TIMEOUT)).await)?;
+        let status = resp.status();
+        let body = resp.json().await.map_err(|e| AppError::BadGateway(format!("unreadable response from cedar: {e}")))?;
+        Ok((status, body))
+    }
+
+    /// Turns it off and deletes what was downloaded.
+    pub async fn remove_speech(&self) -> Result<Value, AppError> {
+        admin(self.json(self.http.delete(self.url("/admin/speech"))).await)
+    }
+
+    /// Has a dictated WAV recording written down. A recording waits its turn and the model is
+    /// loaded for each, hence the long limit.
+    pub async fn transcribe(&self, recording: Vec<u8>) -> Result<Value, AppError> {
+        let req = self.http.post(self.url("/speech/transcribe")).header("content-type", "audio/wav").body(recording).timeout(TRANSCRIBE_TIMEOUT);
+        let req = match self.user {
+            Some(user) => req.header(USER_HEADER, user.to_string()),
+            None => req,
+        };
+        let resp = req.bearer_auth(&self.api_key).send().await.map_err(|e| AppError::BadGateway(format!("could not reach cedar: {e}")))?;
+        if resp.status() == StatusCode::BAD_GATEWAY {
+            // The speech program failed; cedar says why, for the person.
+            let body: Value = resp.json().await.unwrap_or(Value::Null);
+            return Err(AppError::Unavailable(body["error"]["message"].as_str().unwrap_or("the speech program failed").to_string()));
+        }
+        if !resp.status().is_success() {
+            return Err(upstream_error(resp).await);
+        }
+        resp.json().await.map_err(|e| AppError::BadGateway(format!("unreadable response from cedar: {e}")))
     }
 
     // -- admin: integrations (needs CEDAR_API_KEY to be one of cedar's CEDAR_ADMIN_KEYS) --------

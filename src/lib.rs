@@ -24,6 +24,7 @@ pub mod llm;
 pub mod locale;
 pub mod manager;
 pub mod marketplace;
+pub mod media;
 pub mod memory;
 pub mod records;
 pub mod routing;

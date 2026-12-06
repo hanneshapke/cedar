@@ -24,7 +24,7 @@ use crate::polls::{self, Polls};
 use crate::models::{
     Attachment, CreateRunRequest, HeldCall, ModelEntry, NewRun, Rating, Run, RunStatus,
     StoredMessage,
-    ALLOWED_ATTACHMENT_TYPES,
+    ALLOWED_ATTACHMENT_TYPES, AUDIO_ATTACHMENT_TYPES,
 };
 use crate::sandbox::{
     self, check_workspace_path, SandboxFactory, WorkspaceListing, WorkspaceMissing,
@@ -306,6 +306,15 @@ pub fn router_with(
                 .layer(DefaultBodyLimit::max(MAX_ACTION_BODY_BYTES)),
         )
         .route("/actions/{id}/frames", get(action_frames))
+        .route("/speech", get(get_speech))
+        .route(
+            "/speech/transcribe",
+            post(transcribe_recording).layer(DefaultBodyLimit::max(cedar_voice::wav::MAX_BYTES)),
+        )
+        .route(
+            "/admin/speech",
+            axum::routing::put(put_speech).delete(delete_speech),
+        )
         .route("/admin/integrations", get(get_integrations))
         .route("/admin/models", get(get_models))
         .route("/admin/server-models", post(list_server_models))
@@ -515,9 +524,25 @@ async fn leaves_model_to_cedar(
     Ok(!named(model) && !named(reasoning) && !routing::selection_on(&state.store).await?)
 }
 
+/// The media types a prompt's files may have: recordings too while the agent can write them
+/// down (`audio`, see [`takes_audio`]).
+fn attachment_types(audio: bool) -> Vec<&'static str> {
+    let mut types = ALLOWED_ATTACHMENT_TYPES.to_vec();
+    if audio {
+        types.extend(AUDIO_ATTACHMENT_TYPES);
+    }
+    types
+}
+
+/// Whether recordings can be attached: `transcribe_audio` is offered, which takes speech to
+/// text to be turned on (and `TRANSCRIPTION` not to be off).
+fn takes_audio(state: &AppState) -> bool {
+    state.cfg.transcription && state.integrations.media().speech.enabled()
+}
+
 /// Check the files sent with a prompt: count, name, media type, that `data` is real base64, and
 /// the decoded sizes. The base64 is kept as sent; decoding here only validates it.
-fn validate_attachments(attachments: &[Attachment]) -> Result<(), AppError> {
+fn validate_attachments(attachments: &[Attachment], audio: bool) -> Result<(), AppError> {
     if attachments.len() > MAX_ATTACHMENTS {
         return Err(AppError::BadRequest(format!(
             "at most {MAX_ATTACHMENTS} attachments per run"
@@ -538,11 +563,18 @@ fn validate_attachments(attachments: &[Attachment]) -> Result<(), AppError> {
         if name.chars().count() > MAX_ATTACHMENT_NAME_CHARS || name.chars().any(char::is_control) {
             return Err(which("name is malformed"));
         }
-        if !ALLOWED_ATTACHMENT_TYPES.contains(&a.media_type.as_str()) {
+        let is_audio = AUDIO_ATTACHMENT_TYPES.contains(&a.media_type.as_str());
+        if is_audio && !audio {
+            return Err(which(
+                "a recording can be attached once speech to text is turned on, which lets the \
+                 agent write it down (Settings, Voice input)",
+            ));
+        }
+        if !is_audio && !ALLOWED_ATTACHMENT_TYPES.contains(&a.media_type.as_str()) {
             return Err(which(&format!(
                 "media type {:?} is not supported (use one of {})",
                 a.media_type,
-                ALLOWED_ATTACHMENT_TYPES.join(", ")
+                attachment_types(audio).join(", ")
             )));
         }
         if a.data.is_empty() {
@@ -587,7 +619,7 @@ async fn create_run(
         )));
     }
     let attachments = req.attachments.unwrap_or_default();
-    validate_attachments(&attachments)?;
+    validate_attachments(&attachments, takes_audio(&state))?;
 
     // A continuation inherits its parent's model and system prompt unless the request overrides them.
     let parent = match req.parent_id {
@@ -850,7 +882,7 @@ async fn defaults(State(state): State<AppState>) -> Result<Json<serde_json::Valu
             "max_count": MAX_ATTACHMENTS,
             "max_bytes": MAX_ATTACHMENT_BYTES,
             "max_total_bytes": MAX_ATTACHMENTS_TOTAL_BYTES,
-            "media_types": ALLOWED_ATTACHMENT_TYPES,
+            "media_types": attachment_types(takes_audio(&state)),
             "max_image_side": images::max_side(&state.store).await?,
         },
         "memory": cfg.memory.then(|| state.memories.limits_json()),
@@ -1421,6 +1453,78 @@ async fn get_integrations(
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_admin(admin)?;
     Ok(Json(state.integrations.status().await?))
+}
+
+/// Speech to text (see [`crate::media::speech`]): whether it is on, how far its download is,
+/// and whether the agent may use it (`tool`). Any key may ask: clients show the microphone by it.
+async fn get_speech(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(speech_status(&state))
+}
+
+fn speech_status(state: &AppState) -> serde_json::Value {
+    let mut status = serde_json::to_value(state.integrations.media().speech.status())
+        .unwrap_or_else(|_| json!({}));
+    status["tool"] = json!(state.cfg.transcription);
+    status["tool_max_seconds"] = json!(crate::tools::TRANSCRIBE_MAX_SECONDS);
+    status
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SpeechBody {
+    enabled: bool,
+}
+
+/// Turn speech to text on (the download then runs in the background and `GET /v1/speech` says
+/// how far it is; `202` until it is there) or off.
+async fn put_speech(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<SpeechBody>,
+) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
+    use crate::media::speech::State as Speech;
+    require_admin(admin)?;
+    let speech = &state.integrations.media().speech;
+    if body.enabled && speech.status().state == Speech::Unsupported {
+        return Err(AppError::Conflict(
+            "Cedar has no speech program for this kind of computer (VOICE_COMMAND can name one)".into(),
+        ));
+    }
+    state.integrations.set_speech(body.enabled).await?;
+    let code = match speech.status().state {
+        Speech::Installing => StatusCode::ACCEPTED,
+        _ => StatusCode::OK,
+    };
+    Ok((code, Json(speech_status(&state))))
+}
+
+/// Turn speech to text off and delete what was downloaded for it.
+async fn delete_speech(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_speech().await?;
+    Ok(Json(speech_status(&state)))
+}
+
+/// Write a dictated recording down. The body is the recording itself, a WAV file (16-bit PCM or
+/// 32-bit float, at most two minutes; 16,000 samples a second on one channel is what the model
+/// takes); the answer is `{"text"}`, empty when nothing was said. Neither is stored or logged.
+async fn transcribe_recording(
+    State(state): State<AppState>,
+    recording: axum::body::Bytes,
+) -> Result<Json<serde_json::Value>, AppError> {
+    use crate::media::speech::Refusal;
+    match state.integrations.media().speech.transcribe(&recording).await {
+        Ok(text) => Ok(Json(json!({ "text": text }))),
+        Err(Refusal::NotReady) => Err(AppError::Conflict("speech to text is not turned on".into())),
+        Err(Refusal::Installing) => Err(AppError::Conflict(
+            "the speech model is still being downloaded".into(),
+        )),
+        Err(Refusal::Audio(e)) => Err(AppError::BadRequest(e.to_string())),
+        Err(Refusal::Failed(e)) => Err(AppError::BadGateway(e)),
+    }
 }
 
 /// The server-wide settings an admin can change (`GET`/`PUT /v1/admin/settings`). A field left
@@ -2579,13 +2683,13 @@ mod tests {
     #[test]
     fn attachments_are_validated() {
         let ok = att("a.png", "image/png", "iVBORw0KGgo=");
-        assert!(validate_attachments(&[]).is_ok());
+        assert!(validate_attachments(&[], false).is_ok());
         assert!(
-            validate_attachments(&[ok.clone(), att("b.pdf", "application/pdf", "JVBERi0=")])
+            validate_attachments(&[ok.clone(), att("b.pdf", "application/pdf", "JVBERi0=")], false)
                 .is_ok()
         );
 
-        let message = |atts: &[Attachment]| match validate_attachments(atts) {
+        let message = |atts: &[Attachment]| match validate_attachments(atts, false) {
             Err(AppError::BadRequest(m)) => m,
             other => panic!("expected a bad request, got {other:?}"),
         };
@@ -2594,6 +2698,12 @@ mod tests {
         assert!(message(&[att("a\nb", "image/png", "aGk=")]).contains("name is malformed"));
         assert!(message(&[att("a.txt", "text/plain", "aGk=")]).contains("not supported"));
         assert!(message(&[att("a.png", "image/png", "")]).contains("data is empty"));
+        // A recording is taken only while the agent can write it down.
+        let memo = att("memo.m4a", "audio/mp4", "AAAA");
+        assert!(message(&[memo.clone()]).contains("once speech to text is turned on"));
+        assert!(validate_attachments(&[memo], true).is_ok());
+        assert!(!attachment_types(false).contains(&"audio/mpeg") && attachment_types(true).contains(&"audio/mpeg"));
+        assert!(validate_attachments(&[att("clip.mov", "video/quicktime", "AAAA")], true).is_err());
         assert!(message(&[att("a.png", "image/png", "not base64!")]).contains("not valid base64"));
         let huge = "A".repeat(base64::encoded_len(MAX_ATTACHMENT_BYTES + 3, true).unwrap());
         assert!(message(&[att("a.png", "image/png", &huge)]).contains("larger than"));

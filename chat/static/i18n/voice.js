@@ -6,7 +6,7 @@
 cedarI18n.add({
   en: {
     'voice.checking': "Checking…",
-    'voice.custom': "Recordings are written down by a program this server's owner set up (CHAT_VOICE_COMMAND).",
+    'voice.custom': "Recordings are written down by a program this server's owner set up (VOICE_COMMAND).",
     'voice.description': "Speak instead of typing. What you say is written down on the computer Cedar runs on and put into the message box.",
     'voice.failed': "Couldn’t write that down: {error}",
     'voice.howTo': "Press the microphone in the message box, speak, and press it again. The text appears in the box for you to read before you send it. Esc discards a recording; one may be up to {seconds} seconds long.",
@@ -17,6 +17,7 @@ cedarI18n.add({
     'voice.micRefusedApp': "Cedar may not use the microphone. Allow it in your computer's privacy settings under Microphone, then open Cedar again.",
     'voice.needsHttps': "Voice input is on, but this browser can't use the microphone here: that takes HTTPS, or the computer Cedar runs on itself.",
     'voice.noMic': "No microphone could be used.",
+    'voice.note.agent': "While it is on, the agent can also write down recordings you attach or it finds in its files (a voice memo, a meeting), up to two hours each.",
     'voice.note.languages': "It writes down {count} European languages, English, German, French and Spanish among them, and finds out by itself which one you speak.",
     'voice.note.license': "{model} is by {author}, under the {license} license, and is run by {runtime}.",
     'voice.note.local': "Recordings go to the computer Cedar runs on and nowhere else. They are deleted as soon as they are written down.",
@@ -47,7 +48,7 @@ cedarI18n.add({
   },
   de: {
     'voice.checking': "Wird geprüft …",
-    'voice.custom': "Aufnahmen schreibt ein Programm mit, das die Person eingerichtet hat, die diesen Server betreibt (CHAT_VOICE_COMMAND).",
+    'voice.custom': "Aufnahmen schreibt ein Programm mit, das die Person eingerichtet hat, die diesen Server betreibt (VOICE_COMMAND).",
     'voice.description': "Sprechen statt tippen. Was du sagst, wird auf dem Computer mitgeschrieben, auf dem Cedar läuft, und ins Nachrichtenfeld gesetzt.",
     'voice.failed': "Das ließ sich nicht mitschreiben: {error}",
     'voice.howTo': "Drück auf das Mikrofon im Nachrichtenfeld, sprich und drück noch einmal. Der Text erscheint im Feld, und du liest ihn, bevor du ihn sendest. Esc verwirft eine Aufnahme; sie darf bis zu {seconds} Sekunden lang sein.",
@@ -58,6 +59,7 @@ cedarI18n.add({
     'voice.micRefusedApp': "Cedar darf das Mikrofon nicht benutzen. Erlaube es in den Datenschutzeinstellungen deines Computers unter Mikrofon und öffne Cedar dann neu.",
     'voice.needsHttps': "Die Spracheingabe ist an, aber dieser Browser kann das Mikrofon hier nicht benutzen: Dafür braucht es HTTPS oder den Computer selbst, auf dem Cedar läuft.",
     'voice.noMic': "Es ließ sich kein Mikrofon benutzen.",
+    'voice.note.agent': "Solange sie eingeschaltet ist, kann der Agent auch Aufnahmen mitschreiben, die du anhängst oder die er in seinen Dateien findet (eine Sprachnotiz, eine Besprechung), jeweils bis zu zwei Stunden.",
     'voice.note.languages': "Es schreibt {count} europäische Sprachen mit, darunter Deutsch, Englisch, Französisch und Spanisch, und erkennt selbst, welche du sprichst.",
     'voice.note.license': "{model} stammt von {author}, steht unter der Lizenz {license} und wird von {runtime} ausgeführt.",
     'voice.note.local': "Aufnahmen gehen an den Computer, auf dem Cedar läuft, und sonst nirgendwohin. Sie werden gelöscht, sobald sie mitgeschrieben sind.",
@@ -88,7 +90,7 @@ cedarI18n.add({
   },
   es: {
     'voice.checking': "Comprobando…",
-    'voice.custom': "Las grabaciones las transcribe un programa que configuró quien administra este servidor (CHAT_VOICE_COMMAND).",
+    'voice.custom': "Las grabaciones las transcribe un programa que configuró quien administra este servidor (VOICE_COMMAND).",
     'voice.description': "Habla en lugar de escribir. Lo que dices se transcribe en la computadora donde funciona Cedar y se pone en el cuadro de mensaje.",
     'voice.failed': "No se pudo transcribir: {error}",
     'voice.howTo': "Pulsa el micrófono del cuadro de mensaje, habla y púlsalo de nuevo. El texto aparece en el cuadro para que lo leas antes de enviarlo. Esc descarta una grabación; puede durar hasta {seconds} segundos.",
@@ -99,6 +101,7 @@ cedarI18n.add({
     'voice.micRefusedApp': "Cedar no puede usar el micrófono. Permítelo en los ajustes de privacidad de tu computadora, en Micrófono, y vuelve a abrir Cedar.",
     'voice.needsHttps': "La entrada de voz está activada, pero este navegador no puede usar el micrófono aquí: hace falta HTTPS, o la propia computadora donde funciona Cedar.",
     'voice.noMic': "No se pudo usar ningún micrófono.",
+    'voice.note.agent': "Mientras está activada, el agente también puede transcribir las grabaciones que adjuntes o que encuentre en sus archivos (una nota de voz, una reunión), de hasta dos horas cada una.",
     'voice.note.languages': "Transcribe {count} idiomas europeos, entre ellos español, inglés, alemán y francés, y detecta por sí mismo cuál hablas.",
     'voice.note.license': "{model} es de {author}, tiene la licencia {license} y lo ejecuta {runtime}.",
     'voice.note.local': "Las grabaciones van a la computadora donde funciona Cedar y a ningún otro lugar. Se borran en cuanto se transcriben.",
@@ -129,7 +132,7 @@ cedarI18n.add({
   },
   fr: {
     'voice.checking': "Vérification…",
-    'voice.custom': "Les enregistrements sont transcrits par un programme que la personne qui gère ce serveur a configuré (CHAT_VOICE_COMMAND).",
+    'voice.custom': "Les enregistrements sont transcrits par un programme que la personne qui gère ce serveur a configuré (VOICE_COMMAND).",
     'voice.description': "Parlez au lieu de taper. Ce que vous dites est transcrit sur l’ordinateur où Cedar fonctionne, puis placé dans la zone de message.",
     'voice.failed': "Impossible de transcrire : {error}",
     'voice.howTo': "Appuyez sur le micro de la zone de message, parlez, puis appuyez de nouveau. Le texte apparaît dans la zone pour que vous le lisiez avant de l’envoyer. Échap abandonne un enregistrement ; il peut durer jusqu’à {seconds} secondes.",
@@ -140,6 +143,7 @@ cedarI18n.add({
     'voice.micRefusedApp': "Cedar ne peut pas utiliser le micro. Autorisez-le dans les réglages de confidentialité de votre ordinateur, sous Micro, puis rouvrez Cedar.",
     'voice.needsHttps': "La saisie vocale est activée, mais ce navigateur ne peut pas utiliser le micro ici : il faut HTTPS, ou l’ordinateur même où Cedar fonctionne.",
     'voice.noMic': "Aucun micro n’a pu être utilisé.",
+    'voice.note.agent': "Tant qu’elle est activée, l’agent peut aussi transcrire les enregistrements que vous joignez ou qu’il trouve dans ses fichiers (un mémo vocal, une réunion), jusqu’à deux heures chacun.",
     'voice.note.languages': "Il transcrit {count} langues européennes, dont le français, l’anglais, l’allemand et l’espagnol, et reconnaît lui-même celle que vous parlez.",
     'voice.note.license': "{model} est de {author}, sous licence {license}, et il est exécuté par {runtime}.",
     'voice.note.local': "Les enregistrements vont à l’ordinateur où Cedar fonctionne et nulle part ailleurs. Ils sont supprimés dès qu’ils sont transcrits.",

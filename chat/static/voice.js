@@ -3,7 +3,7 @@
 // Voice input, shared by every page with a message box: a microphone button that records what
 // you say, has this Cedar write it down (POST /api/voice/transcribe) and puts the text into the
 // box, where you read it before you send it. The writing down happens on the computer Cedar
-// runs on (chat/src/voice.rs): the recording goes to that computer and nowhere else.
+// runs on (cedar's src/media/speech.rs): the recording goes to that computer and nowhere else.
 //
 // The button shows only where it can work: voice input is turned on (GET /api/voice says
 // "ready") and the browser may use the microphone here, which takes HTTPS or localhost.
@@ -156,6 +156,9 @@ const cedarVoice = (() => {
   }
 
   function sync() {
+    // A recording can be attached where the agent can write it down: voice input is on, and the
+    // server lets the agent use it (attach.js; cedar refuses one otherwise).
+    if (typeof cedarAttach !== 'undefined') cedarAttach.setAudio(Boolean(status?.enabled) && status?.tool !== false);
     if (!button) return;
     button.hidden = !(status?.state === 'ready' && canRecord());
     button.classList.toggle('recording', phase === 'recording');
@@ -371,6 +374,7 @@ const cedarVoice = (() => {
       for (const key of ['voice.note.local', 'voice.note.languages', 'voice.note.speed']) {
         notes.append(el('li', '', tr(key, { count: String(s.model.languages.length), size: megabytes(s.download_bytes) })));
       }
+      if (s.tool !== false) notes.append(el('li', '', tr('voice.note.agent')));
       notes.append(el('li', '', tr('voice.note.license', { model: s.model.label, author: s.model.author, license: s.model.license, runtime: s.runtime })));
       parts.push(notes);
     }

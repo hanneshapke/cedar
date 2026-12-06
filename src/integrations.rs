@@ -24,13 +24,14 @@ use crate::config::{
 use crate::error::AppError;
 use crate::llm::{accepts_images, detect_context_window, list_models, ChatCompletionsClient, ImageProbe, LlmClient, LlmRouter};
 use crate::mcp::http_client;
+use crate::media::Media;
 use crate::models::{ModelEntry, Price};
 use crate::secrets::{self, SecretStore};
 use crate::store::Store;
 use crate::tools::custom::SavedSecrets;
 use crate::auth::Owner;
 use crate::tools::{AccountTools, BestBuy, BraveSearch, Overrides, SearchFlights, SlackApi, Tool, ToolSet};
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Context, Result};
 use arc_swap::{ArcSwap, ArcSwapOption};
 use base64::Engine;
 use chacha20poly1305::aead::rand_core::RngCore;
@@ -80,6 +81,8 @@ pub struct Integrations {
     /// The registry as last loaded, in picker order. Kept here so every run creation reads it
     /// without a query.
     models: ArcSwap<Vec<ModelEntry>>,
+    /// Speech to text and image generation: what is turned on, and what runs it.
+    media: Media,
 }
 
 /// A "Connect Google" under way: the redirect URI, when it was issued, and the user whose
@@ -165,12 +168,15 @@ struct TokenResponse {
 impl Integrations {
     /// Starts with the tools the environment configures; [`Self::reload`] adds saved credentials.
     pub fn new(cfg: Arc<Config>, store: Store) -> Result<Self> {
-        let (shared, account) = ToolSet::build_parts(&cfg, &Overrides::default())?;
+        let media = Media::open(&cfg);
+        let overrides = Overrides { media: Some(media.clone()), ..Overrides::default() };
+        let (shared, account) = ToolSet::build_parts(&cfg, &overrides)?;
         let tools = match &account {
             Some(account) => shared.with_account(account),
             None => shared.with_account(&AccountTools::none()),
         };
         Ok(Self {
+            media,
             shared: ArcSwap::from_pointee(shared),
             accounts: Mutex::default(),
             secrets: cfg
@@ -199,6 +205,37 @@ impl Integrations {
         self.models.load().iter().find(|m| m.is_default).cloned()
     }
 
+    /// The server's speech and image models.
+    pub fn media(&self) -> &Media {
+        &self.media
+    }
+
+    /// Turn speech to text on (what is missing is then downloaded in the background) or off,
+    /// and offer or withdraw `transcribe_audio` with it.
+    pub async fn set_speech(&self, enabled: bool) -> Result<(), AppError> {
+        let _guard = self.changing.lock().await;
+        self.media
+            .speech
+            .set_enabled(enabled)
+            .await
+            .map_err(|e| AppError::Internal(anyhow!("saving the speech setting: {e}")))?;
+        self.reload().await?;
+        tracing::info!(enabled, "speech to text was switched");
+        Ok(())
+    }
+
+    /// Turn speech to text off and delete what was downloaded for it.
+    pub async fn remove_speech(&self) -> Result<(), AppError> {
+        let _guard = self.changing.lock().await;
+        self.media
+            .speech
+            .remove()
+            .await
+            .map_err(|e| AppError::Internal(anyhow!("removing speech to text: {e}")))?;
+        self.reload().await?;
+        Ok(())
+    }
+
     /// The current tool set, shared with the agent.
     pub fn tools(&self) -> Arc<ArcSwap<ToolSet>> {
         self.tools.clone()
@@ -208,7 +245,7 @@ impl Integrations {
     /// be decrypted is logged and left out rather than keeping cedar from starting.
     pub async fn reload(&self) -> Result<()> {
         self.apply_models().await?;
-        let mut overrides = Overrides::default();
+        let mut overrides = Overrides { media: Some(self.media.clone()), ..Overrides::default() };
         if let Some(secrets) = &self.secrets {
             for (name, slot) in [
                 (secrets::BRAVE_API_KEY, &mut overrides.brave_api_key),
@@ -897,6 +934,16 @@ impl Integrations {
             ("actions", off("ACTIONS")),
             ("browser", off("BROWSER")),
             ("computer", off("COMPUTER")),
+            (
+                "transcription",
+                if !cfg.transcription {
+                    off("TRANSCRIPTION")
+                } else if self.media.speech.status().state == crate::media::speech::State::Unsupported {
+                    "No speech program for this kind of computer (VOICE_COMMAND can name one)".to_string()
+                } else {
+                    "Speech to text is turned off (Settings, Voice input)".to_string()
+                },
+            ),
             ("gmail", google("gmail", "GMAIL")),
             ("calendar", google("calendar", "CALENDAR")),
             ("drive", google("drive", "DRIVE")),

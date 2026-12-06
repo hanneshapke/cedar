@@ -6,6 +6,8 @@ description = "A backend service for running LLM agents in sandboxed containers"
 license = "Apache-2.0"
 
 [dependencies]
+# Speech to text on this computer (src/media/speech.rs).
+cedar-voice = { path = "voice" }
 anyhow = "1"
 arc-swap = "1"
 async-stream = "0.3"
@@ -42,6 +44,8 @@ xcap = { version = "0.9", optional = true }
 
 [dev-dependencies]
 http-body-util = "0.1"
+# Stand-ins for the wheels speech to text is installed from (tests/speech.rs).
+zip = { version = "4", default-features = false, features = ["deflate"] }
 tower = { version = "0.5", features = ["util"] }
 
 [features]
