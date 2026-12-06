@@ -315,6 +315,9 @@ pub fn router_with(
             "/admin/speech",
             axum::routing::put(put_speech).delete(delete_speech),
         )
+        .route("/images", get(get_images))
+        .route("/admin/images", axum::routing::put(put_images))
+        .route("/admin/images/local", axum::routing::delete(delete_local_images))
         .route("/admin/integrations", get(get_integrations))
         .route("/admin/models", get(get_models))
         .route("/admin/server-models", post(list_server_models))
@@ -1525,6 +1528,39 @@ async fn transcribe_recording(
         Err(Refusal::Audio(e)) => Err(AppError::BadRequest(e.to_string())),
         Err(Refusal::Failed(e)) => Err(AppError::BadGateway(e)),
     }
+}
+
+/// Image generation (see [`crate::media::images`]): where pictures are made, if anywhere. Any
+/// key may ask; the provider's key is never in the answer.
+async fn get_images(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(state.integrations.images_status())
+}
+
+/// Choose where pictures are made: `{"mode": "off" | "local" | "remote", "base_url"?, "model"?,
+/// "api_key"?}`. `202` while the model for this computer is still being downloaded.
+async fn put_images(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<crate::integrations::ImagesSpec>,
+) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
+    require_admin(admin)?;
+    state.integrations.set_images(body).await?;
+    let status = state.integrations.images_status();
+    let code = match status["local"]["state"].as_str() {
+        Some("installing") => StatusCode::ACCEPTED,
+        _ => StatusCode::OK,
+    };
+    Ok((code, Json(status)))
+}
+
+/// Delete the image model that was downloaded for this computer.
+async fn delete_local_images(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_local_images().await?;
+    Ok(Json(state.integrations.images_status()))
 }
 
 /// The server-wide settings an admin can change (`GET`/`PUT /v1/admin/settings`). A field left

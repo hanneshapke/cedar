@@ -207,9 +207,18 @@ pub async fn run_agent(
     }
     // A private run keeps nothing about the user: it gets no memory or records tools, and with
     // them goes everything below that reads or writes either.
+    // Nor does it describe pictures to a provider: `generate_image` is its only while pictures
+    // are made on this computer.
+    let kept_private: &[&str] = if !run.private {
+        &[]
+    } else if env.integrations.media().images.leaves_computer() {
+        crate::tools::PRIVATE_WITHOUT_PROVIDER
+    } else {
+        crate::tools::KEEPING_GROUPS
+    };
     let tools = tool_set
         .select(narrowed.as_deref().or(created.tools.as_deref()))
-        .without(if run.private { crate::tools::KEEPING_GROUPS } else { &[] });
+        .without(kept_private);
     // Looked up now, so an admin's change since the run was created applies. A model that reads
     // no images gets no tool that answers with one, and none of the screenshots an earlier run
     // of the conversation took on another model.

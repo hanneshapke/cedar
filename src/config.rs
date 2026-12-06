@@ -347,6 +347,16 @@ pub struct Config {
     /// A program of the owner's own that writes recordings down (`VOICE_COMMAND`): it is given
     /// a WAV file's path and prints the text. Nothing is downloaded then.
     pub voice_command: Option<std::path::PathBuf>,
+    /// Whether the agent may make pictures (`IMAGE_GENERATION`), once an admin chose where they
+    /// are made (see [`crate::media::images`]).
+    pub image_generation: bool,
+    /// Where the image model for this computer is downloaded to (`IMAGE_DIR`): an `images`
+    /// folder beside the database unless set.
+    pub image_dir: std::path::PathBuf,
+    /// A program of the owner's own that makes pictures on this computer (`IMAGE_COMMAND`): it
+    /// is run with `--prompt`, `--width`, `--height`, `--output` (a PNG file to write) and,
+    /// when one is asked for, `--seed`. Nothing is downloaded then.
+    pub image_command: Option<std::path::PathBuf>,
     pub weather: bool,
     /// Open-Meteo forecast endpoint; overridable for a self-hosted instance or so tests can mock it.
     pub weather_base_url: String,
@@ -747,6 +757,18 @@ impl Config {
                     )
                 }),
             voice_command: get("VOICE_COMMAND")
+                .map(|p| std::path::PathBuf::from(p.trim()))
+                .filter(|p| !p.as_os_str().is_empty()),
+            image_generation: flag("IMAGE_GENERATION", true)?,
+            image_dir: get("IMAGE_DIR")
+                .map(|d| std::path::PathBuf::from(d.trim()))
+                .unwrap_or_else(|| {
+                    crate::media::speech::dir_beside(
+                        &get("DATABASE_URL").unwrap_or_else(|| "sqlite://cedar.db".into()),
+                        "images",
+                    )
+                }),
+            image_command: get("IMAGE_COMMAND")
                 .map(|p| std::path::PathBuf::from(p.trim()))
                 .filter(|p| !p.as_os_str().is_empty()),
             weather: flag("WEATHER", true)?,

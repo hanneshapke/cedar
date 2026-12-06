@@ -24,6 +24,7 @@ use crate::config::{
 use crate::error::AppError;
 use crate::llm::{accepts_images, detect_context_window, list_models, ChatCompletionsClient, ImageProbe, LlmClient, LlmRouter};
 use crate::mcp::http_client;
+use crate::media::images::{self, Choice, Mode, Remote};
 use crate::media::Media;
 use crate::models::{ModelEntry, Price};
 use crate::secrets::{self, SecretStore};
@@ -137,6 +138,21 @@ pub struct ModelSpec {
     pub price: Option<Option<Price>>,
 }
 
+/// What an admin sends to choose where pictures are made (`PUT /v1/admin/images`).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImagesSpec {
+    /// `off`, `local` (on this computer) or `remote` (a provider).
+    pub mode: Mode,
+    /// The provider's API, like a model server's: `https://api.together.ai/v1`. Absent keeps
+    /// the saved one.
+    pub base_url: Option<String>,
+    /// The image model's name at the provider. Absent keeps the saved one.
+    pub model: Option<String>,
+    /// Absent keeps the saved key while the provider's host stays the same; empty removes it.
+    pub api_key: Option<String>,
+}
+
 /// What an admin sends to see which models a server lists before registering one
 /// (`POST /v1/admin/server-models`).
 #[derive(Debug, Default, Deserialize)]
@@ -168,7 +184,7 @@ struct TokenResponse {
 impl Integrations {
     /// Starts with the tools the environment configures; [`Self::reload`] adds saved credentials.
     pub fn new(cfg: Arc<Config>, store: Store) -> Result<Self> {
-        let media = Media::open(&cfg);
+        let media = Media::open(&cfg)?;
         let overrides = Overrides { media: Some(media.clone()), ..Overrides::default() };
         let (shared, account) = ToolSet::build_parts(&cfg, &overrides)?;
         let tools = match &account {
@@ -236,6 +252,191 @@ impl Integrations {
         Ok(())
     }
 
+    /// Where pictures are made, as saved: the mode and the provider from the settings, the
+    /// provider's key from the secrets (only while it belongs to that provider's host). What
+    /// can't be read is logged and counts as off.
+    async fn saved_image_choice(&self) -> Choice {
+        let saved = match self.store.setting(images::SETTING).await {
+            Ok(Some(saved)) => saved,
+            Ok(None) => return Choice::default(),
+            Err(e) => {
+                tracing::warn!(error = %format!("{e:#}"), "ignoring the saved image generation setting");
+                return Choice::default();
+            }
+        };
+        let text = |name: &str| saved[name].as_str().map(str::to_string).filter(|s| !s.is_empty());
+        let mut remote = match (text("base_url"), text("model")) {
+            (Some(base_url), Some(model)) => Some(Remote { base_url, model, api_key: None }),
+            _ => None,
+        };
+        if let (Some(remote), Some(secrets)) = (&mut remote, &self.secrets) {
+            let host = remote.host();
+            let for_host = secrets
+                .meta(secrets::IMAGE_API_KEY)
+                .await
+                .ok()
+                .flatten()
+                .is_some_and(|meta| meta["host"] == json!(host));
+            if for_host {
+                match secrets.get(secrets::IMAGE_API_KEY).await {
+                    Ok(key) => remote.api_key = key,
+                    Err(e) => tracing::warn!(error = %format!("{e:#}"), "ignoring the saved image provider key"),
+                }
+            }
+        }
+        let mode = serde_json::from_value(saved["mode"].clone()).unwrap_or(Mode::Off);
+        // A provider that is gone from the settings can't be the choice.
+        let mode = if mode == Mode::Remote && remote.is_none() { Mode::Off } else { mode };
+        Choice { mode, remote }
+    }
+
+    /// Image generation as the clients' settings pages show it. Never includes the key.
+    pub fn images_status(&self) -> Value {
+        let choice = self.media.images.choice();
+        let remote = choice.remote.as_ref().map(|r| {
+            json!({ "base_url": r.base_url, "model": r.model, "host": r.host(),
+                    "key_saved": r.api_key.is_some(), "leaves_computer": !r.is_loopback() })
+        });
+        json!({
+            "mode": choice.mode,
+            // Whether the agent may make pictures at all (`IMAGE_GENERATION`).
+            "tool": self.cfg.image_generation,
+            // Whether a provider's key can be saved (`CEDAR_SECRET_KEY`).
+            "storage": self.secrets.is_some(),
+            "remote": remote,
+            "local": self.media.images.local.status(),
+            "private_runs": !self.media.images.leaves_computer(),
+        })
+    }
+
+    /// Choose where pictures are made: nowhere, on this computer, or by a provider, whose
+    /// address and key are checked first by asking it for its models. `generate_image` is
+    /// offered or withdrawn with it.
+    pub async fn set_images(&self, spec: ImagesSpec) -> Result<(), AppError> {
+        if !self.cfg.image_generation {
+            return Err(AppError::Conflict(
+                "image generation is turned off in the server's environment (IMAGE_GENERATION=off)".into(),
+            ));
+        }
+        let _guard = self.changing.lock().await;
+        let saved = self.media.images.choice();
+        let names_provider = spec.base_url.is_some() || spec.model.is_some() || spec.api_key.is_some();
+        let mut remote = saved.remote.clone();
+        // What the key in the database belongs to, and what becomes of it.
+        let mut key_change: Option<Option<String>> = None;
+        if names_provider {
+            let base_url = match spec.base_url.as_deref() {
+                Some(raw) => normalize_llm_url(raw).map_err(AppError::BadRequest)?,
+                None => saved.remote.as_ref().map(|r| r.base_url.clone()).ok_or_else(|| {
+                    AppError::BadRequest("base_url is missing: the address of the provider's API".into())
+                })?,
+            };
+            let model = match spec.model.as_deref().map(str::trim) {
+                Some(model) if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) => {
+                    return Err(AppError::BadRequest("model is missing or malformed".into()))
+                }
+                Some(model) => model.to_string(),
+                None => saved.remote.as_ref().map(|r| r.model.clone()).ok_or_else(|| {
+                    AppError::BadRequest("model is missing: the image model's name at the provider".into())
+                })?,
+            };
+            let mut next = Remote { base_url, model, api_key: None };
+            // A saved key stays with the host it was saved for, and goes nowhere else.
+            let same_host = saved.remote.as_ref().is_some_and(|r| r.host() == next.host());
+            next.api_key = match spec.api_key.as_deref().map(str::trim) {
+                None if same_host => saved.remote.as_ref().and_then(|r| r.api_key.clone()),
+                None => {
+                    key_change = Some(None);
+                    None
+                }
+                Some("") => {
+                    key_change = Some(None);
+                    None
+                }
+                Some(key) if key.len() > MAX_SECRET_LEN || key.chars().any(char::is_control) => {
+                    return Err(AppError::BadRequest("api_key is malformed".into()))
+                }
+                Some(key) => {
+                    key_change = Some(Some(key.to_string()));
+                    Some(key.to_string())
+                }
+            };
+            remote = Some(next);
+        }
+        match spec.mode {
+            Mode::Off => {}
+            Mode::Local => {
+                if !self.media.images.local.supported() {
+                    return Err(AppError::Conflict(self.media.images.local.unsupported_reason()));
+                }
+            }
+            Mode::Remote => {
+                let Some(remote) = &remote else {
+                    return Err(AppError::BadRequest(
+                        "a provider needs base_url and model (and api_key, where it asks for one)".into(),
+                    ));
+                };
+                if saved.remote.as_ref() != Some(remote) || saved.mode != Mode::Remote {
+                    self.media.images.check_remote(remote).await.map_err(AppError::BadRequest)?;
+                }
+            }
+        }
+        if let Some(Some(_)) = &key_change {
+            // Refused before anything is saved, so the address and the key never part.
+            self.writable(false)?;
+        }
+        let setting = json!({
+            "mode": spec.mode,
+            "base_url": remote.as_ref().map(|r| r.base_url.clone()),
+            "model": remote.as_ref().map(|r| r.model.clone()),
+        });
+        self.store.set_setting(images::SETTING, Some(&setting)).await?;
+        match (key_change, &self.secrets) {
+            (Some(Some(key)), Some(secrets)) => {
+                let host = remote.as_ref().map(Remote::host).unwrap_or_default();
+                secrets
+                    .put(secrets::IMAGE_API_KEY, &key, &json!({ "host": host, "last4": secrets::last4(&key) }))
+                    .await?;
+            }
+            (Some(None), Some(secrets)) => {
+                secrets.delete(secrets::IMAGE_API_KEY).await?;
+            }
+            _ => {}
+        }
+        self.media
+            .images
+            .local
+            .set_enabled(spec.mode == Mode::Local)
+            .await
+            .map_err(|e| AppError::Internal(anyhow!("saving the image model's setting: {e}")))?;
+        self.reload().await?;
+        tracing::info!(mode = ?spec.mode, host = %remote.as_ref().map(Remote::host).unwrap_or_default(), "image generation was set");
+        Ok(())
+    }
+
+    /// Delete the image model that was downloaded for this computer; making pictures here is
+    /// then off.
+    pub async fn remove_local_images(&self) -> Result<(), AppError> {
+        let _guard = self.changing.lock().await;
+        let saved = self.media.images.choice();
+        if saved.mode == Mode::Local {
+            let setting = json!({
+                "mode": Mode::Off,
+                "base_url": saved.remote.as_ref().map(|r| r.base_url.clone()),
+                "model": saved.remote.as_ref().map(|r| r.model.clone()),
+            });
+            self.store.set_setting(images::SETTING, Some(&setting)).await?;
+        }
+        self.media
+            .images
+            .local
+            .remove()
+            .await
+            .map_err(|e| AppError::Internal(anyhow!("removing the image model: {e}")))?;
+        self.reload().await?;
+        Ok(())
+    }
+
     /// The current tool set, shared with the agent.
     pub fn tools(&self) -> Arc<ArcSwap<ToolSet>> {
         self.tools.clone()
@@ -245,6 +446,7 @@ impl Integrations {
     /// be decrypted is logged and left out rather than keeping cedar from starting.
     pub async fn reload(&self) -> Result<()> {
         self.apply_models().await?;
+        self.media.images.set_choice(self.saved_image_choice().await);
         let mut overrides = Overrides { media: Some(self.media.clone()), ..Overrides::default() };
         if let Some(secrets) = &self.secrets {
             for (name, slot) in [
@@ -942,6 +1144,14 @@ impl Integrations {
                     "No speech program for this kind of computer (VOICE_COMMAND can name one)".to_string()
                 } else {
                     "Speech to text is turned off (Settings, Voice input)".to_string()
+                },
+            ),
+            (
+                crate::tools::IMAGE_GROUP,
+                if cfg.image_generation {
+                    "Nobody chose where pictures are made (Settings, Image generation)".to_string()
+                } else {
+                    off("IMAGE_GENERATION")
                 },
             ),
             ("gmail", google("gmail", "GMAIL")),

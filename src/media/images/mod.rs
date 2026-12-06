@@ -58,12 +58,12 @@ impl Remote {
 
     /// Whether the server is this computer itself (a loopback address).
     pub fn is_loopback(&self) -> bool {
-        match reqwest::Url::parse(&self.base_url).ok().and_then(|u| u.host().map(|h| h.to_owned())) {
-            Some(url::Host::Domain(name)) => name == "localhost" || name.ends_with(".localhost"),
-            Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
-            Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
-            None => false,
-        }
+        let Ok(url) = reqwest::Url::parse(&self.base_url) else { return false };
+        let Some(host) = url.host_str() else { return false };
+        let host = host.trim_matches(['[', ']']);
+        host == "localhost"
+            || host.ends_with(".localhost")
+            || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
     }
 }
 
@@ -225,20 +225,36 @@ fn root_cause(e: &reqwest::Error) -> String {
     source.to_string()
 }
 
-/// The body of `POST {base_url}/images/generations` for one picture. The fields are OpenAI's;
-/// `width` and `height` say the size once more for the servers of open models that read those
-/// (Together's), and `seed` is sent only when one was asked for.
+/// The body of `POST {base_url}/images/generations` for one picture. The path is the same
+/// everywhere, the fields are not, and a server may refuse a field it does not know, so each
+/// gets only its own:
+///
+/// - Together reads `width` and `height`, and calls base64 `"base64"`;
+/// - OpenAI reads `size` (of three it knows), always answers in base64 and takes no seed;
+/// - everyone else gets OpenAI's older shape: `size` and `response_format: "b64_json"`.
+///
+/// Whichever is asked for, the answer is read the same way: `b64_json` or `url`.
 pub fn remote_body(remote: &Remote, request: &Request) -> Value {
     let (width, height) = request.aspect.size();
-    let mut body = json!({
-        "model": remote.model,
-        "prompt": request.prompt,
-        "n": 1,
-        "size": format!("{width}x{height}"),
-        "width": width,
-        "height": height,
-        "response_format": "b64_json",
-    });
+    let host = remote.host();
+    let is = |name: &str| host == name || host.ends_with(&format!(".{name}"));
+    let mut body = json!({ "model": remote.model, "prompt": request.prompt, "n": 1 });
+    if is("together.ai") || is("together.xyz") {
+        body["width"] = json!(width);
+        body["height"] = json!(height);
+        body["response_format"] = json!("base64");
+        body["output_format"] = json!("png");
+    } else if is("openai.com") {
+        body["size"] = json!(match request.aspect {
+            Aspect::Square => "1024x1024",
+            Aspect::Landscape => "1536x1024",
+            Aspect::Portrait => "1024x1536",
+        });
+        return body;
+    } else {
+        body["size"] = json!(format!("{width}x{height}"));
+        body["response_format"] = json!("b64_json");
+    }
     if let Some(seed) = request.seed {
         body["seed"] = json!(seed);
     }
@@ -337,15 +353,27 @@ mod tests {
 
     #[test]
     fn the_request_a_provider_gets() {
-        let request = Request { prompt: "a red fox in snow".into(), aspect: Aspect::Landscape, seed: None };
+        let request = Request { prompt: "a red fox in snow".into(), aspect: Aspect::Landscape, seed: Some(7) };
+        let model = "black-forest-labs/FLUX.1-schnell";
         assert_eq!(
             remote_body(&remote("https://x.test/v1"), &request),
-            json!({ "model": "black-forest-labs/FLUX.1-schnell", "prompt": "a red fox in snow", "n": 1,
-                    "size": "1216x832", "width": 1216, "height": 832, "response_format": "b64_json" })
+            json!({ "model": model, "prompt": "a red fox in snow", "n": 1,
+                    "size": "1216x832", "response_format": "b64_json", "seed": 7 })
         );
-        let seeded = Request { seed: Some(7), aspect: Aspect::Square, ..request };
-        let body = remote_body(&remote("https://x.test/v1"), &seeded);
-        assert_eq!((body["seed"].as_u64(), body["size"].as_str()), (Some(7), Some("1024x1024")));
+        assert_eq!(
+            remote_body(&remote("https://api.together.ai/v1"), &request),
+            json!({ "model": model, "prompt": "a red fox in snow", "n": 1, "width": 1216, "height": 832,
+                    "response_format": "base64", "output_format": "png", "seed": 7 })
+        );
+        assert_eq!(
+            remote_body(&remote("https://api.openai.com/v1"), &request),
+            json!({ "model": model, "prompt": "a red fox in snow", "n": 1, "size": "1536x1024" })
+        );
+        // A name that only ends like a provider's is not that provider.
+        assert!(remote_body(&remote("https://notopenai.com/v1"), &request)["seed"].is_u64());
+        let unseeded = Request { seed: None, aspect: Aspect::Square, ..request };
+        let body = remote_body(&remote("https://x.test/v1"), &unseeded);
+        assert_eq!((body.get("seed"), body["size"].as_str()), (None, Some("1024x1024")));
         assert_eq!(Aspect::parse("portrait").map(Aspect::size), Some((832, 1216)));
         assert_eq!(Aspect::parse("tall"), None);
     }
