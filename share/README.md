@@ -74,6 +74,8 @@ when X gives no clear answer about a post nothing is decided on it.
    service the authenticated rate limit for its public reads.
 2. **Doubleword platform key** that may create users, API keys and credit transactions.
 3. Run **one instance** with a disk for the SQLite file (`SHARE_DB`), behind HTTPS.
+   [terraform/](terraform/README.md) does this on Google Cloud: a small machine, Caddy for
+   HTTPS, daily snapshots, and a step-by-step guide.
 4. Put the service's address in [docs/landing/share-config.js](../docs/landing/share-config.js).
    Until then the page explains the program and says it has not started.
 
