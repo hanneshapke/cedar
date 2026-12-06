@@ -1010,8 +1010,12 @@ impl Harness {
                     if let Some(refused) = admin(&s, "put_speech", body.clone()).await {
                         return refused;
                     }
-                    let on = body["enabled"] == true;
-                    let status = json!({ "state": if on { "installing" } else { "off" }, "enabled": on, "max_seconds": 120 });
+                    let mode = body["mode"].as_str().unwrap_or(if body["enabled"] == true { "local" } else { "off" }).to_string();
+                    let on = mode != "off";
+                    let remote = (mode == "remote").then(|| json!({ "base_url": body["base_url"], "model": body["model"], "key_saved": body["api_key"].is_string() }));
+                    let state = match mode.as_str() { "local" => "installing", "remote" => "ready", _ => "off" };
+                    let status = json!({ "mode": mode, "state": state, "enabled": on, "remote": remote, "max_seconds": 120 });
+                    let on = mode == "local";
                     *s.speech.lock().unwrap() = status.clone();
                     (if on { StatusCode::ACCEPTED } else { StatusCode::OK }, Json(status)).into_response()
                 })
@@ -5868,6 +5872,14 @@ async fn voice_input_is_cedars_and_passed_on() {
 
     let (status, voice) = h.json(Method::DELETE, "/api/voice", None).await;
     assert_eq!((status, voice["state"].as_str(), voice["installed"].as_bool()), (StatusCode::OK, Some("off"), Some(false)), "{voice}");
+
+    // A provider: the page's choice goes to cedar, key included, and comes back without it.
+    let spec = json!({ "mode": "remote", "base_url": "https://api.groq.com/openai/v1", "model": "whisper-large-v3-turbo", "api_key": "gsk-1" });
+    let (status, voice) = h.json(Method::PUT, "/api/voice", Some(spec)).await;
+    assert_eq!((status, voice["state"].as_str(), voice["remote"]["key_saved"].as_bool()), (StatusCode::OK, Some("ready"), Some(true)), "{voice}");
+    assert!(!voice.to_string().contains("gsk-1"));
+    // A body that says neither where nor whether is refused here.
+    assert_eq!(h.json(Method::PUT, "/api/voice", Some(json!({ "model": "x" }))).await.0, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

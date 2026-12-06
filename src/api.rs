@@ -1458,50 +1458,40 @@ async fn get_integrations(
     Ok(Json(state.integrations.status().await?))
 }
 
-/// Speech to text (see [`crate::media::speech`]): whether it is on, how far its download is,
-/// and whether the agent may use it (`tool`). Any key may ask: clients show the microphone by it.
+/// Speech to text (see [`crate::media::speech`]): where recordings are written down, how far
+/// the download for this computer is, and whether the agent may use it (`tool`). Any key may
+/// ask: clients show the microphone by it. The provider's key is never in the answer.
 async fn get_speech(State(state): State<AppState>) -> Json<serde_json::Value> {
     Json(speech_status(&state))
 }
 
 fn speech_status(state: &AppState) -> serde_json::Value {
-    let mut status = serde_json::to_value(state.integrations.media().speech.status())
-        .unwrap_or_else(|_| json!({}));
+    let mut status = state.integrations.speech_status();
     status["tool"] = json!(state.cfg.transcription);
     status["tool_max_seconds"] = json!(crate::tools::TRANSCRIBE_MAX_SECONDS);
     status
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SpeechBody {
-    enabled: bool,
-}
-
-/// Turn speech to text on (the download then runs in the background and `GET /v1/speech` says
-/// how far it is; `202` until it is there) or off.
+/// Choose where recordings are written down: `{"mode": "off" | "local" | "remote",
+/// "base_url"?, "model"?, "api_key"?}`, or `{"enabled"}` as older clients send it (this
+/// computer, or off). `202` while the model for this computer is still being downloaded.
 async fn put_speech(
     State(state): State<AppState>,
     Extension(admin): Extension<Admin>,
-    ApiJson(body): ApiJson<SpeechBody>,
+    ApiJson(body): ApiJson<crate::integrations::SpeechSpec>,
 ) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
-    use crate::media::speech::State as Speech;
     require_admin(admin)?;
-    let speech = &state.integrations.media().speech;
-    if body.enabled && speech.status().state == Speech::Unsupported {
-        return Err(AppError::Conflict(
-            "Cedar has no speech program for this kind of computer (VOICE_COMMAND can name one)".into(),
-        ));
-    }
-    state.integrations.set_speech(body.enabled).await?;
-    let code = match speech.status().state {
-        Speech::Installing => StatusCode::ACCEPTED,
+    state.integrations.set_speech(body).await?;
+    let status = speech_status(&state);
+    let code = match status["state"].as_str() {
+        Some("installing") => StatusCode::ACCEPTED,
         _ => StatusCode::OK,
     };
-    Ok((code, Json(speech_status(&state))))
+    Ok((code, Json(status)))
 }
 
-/// Turn speech to text off and delete what was downloaded for it.
+/// Delete what was downloaded for speech to text on this computer; if that was the choice,
+/// speech to text is off (a provider stays chosen).
 async fn delete_speech(
     State(state): State<AppState>,
     Extension(admin): Extension<Admin>,

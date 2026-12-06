@@ -101,9 +101,9 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `POST /v1/actions/draft` | Turn a screen recording into steps: `{"goal"?, "frames"?: [{at_ms, media_type, data}], "video"?: {media_type, data}, "duration_ms"?, "model"?, "locale"?}` (base64; up to 40 frames of 1 MB, 12 MB in all, and a 16 MB WebM or MP4). One model call, which saves nothing: `{draft: {title, summary, site, steps, secrets: [{name, label}], notes}, model, model_id, watched: "video" \| "frames", usage}`. `409` when no registered model takes what was sent, `502` when the model's reply holds no steps. The draft also carries `app`, `runs_on` and, when the model was shown frames, `frames`: `[{frame, shows}]`, up to 6 of the recording's frames (numbered from 1) worth keeping as pictures. |
 | `POST /v1/actions` | Save an action: `{"title", "summary"?, "site"?, "app"?, "runs_on"?, "steps": ["..."], "secrets"?: [{name?, label?, value?}], "source"?, "frames"?: [{shows, media_type, data}]}`. A secret with a `value` is stored encrypted and needs a `site`; its value is never returned. `201` with the action; `409` at 200 actions or without `CEDAR_SECRET_KEY` for a value. `runs_on` left out is `browser`, or `own_computer` for an `app` without a `site`. Up to 6 `frames` (JPEG, PNG or WebP, base64) are made small and kept as pictures; the body may be up to 10 MB. |
 | `GET /v1/actions/{id}`, `PUT /v1/actions/{id}`, `DELETE /v1/actions/{id}` | One action; change it (the same body: a secret sent without `value` keeps its saved one, one left out is forgotten; the `name` stays); delete it with its secrets (`204`). `404` if it isn't yours. On a `PUT`, `frames` left out keeps the pictures and `[]` removes them. `GET /v1/actions/{id}/frames` returns them: `{frames: [{shows, media_type, data}]}`. |
-| `GET /v1/speech` | [Speech to text](#speech-and-pictures): `{state, enabled, installed, custom, model, runtime, download_bytes, max_seconds, tool, tool_max_seconds}`, and while it downloads `step`, `got` and `total`. `state` is `off`, `installing`, `ready`, `failed` (with `error`) or `unsupported`. |
-| `POST /v1/speech/transcribe` | Write down a dictated recording. The body is a WAV file (16-bit PCM, at most two minutes); the answer is `{"text"}`, empty for silence. `409` while speech to text is off or still downloading, `502` when the speech program failed. |
-| `PUT /v1/admin/speech`, `DELETE /v1/admin/speech` | Admin: turn speech to text on or off with `{"enabled"}` (`202` when that starts a download), or turn it off and delete what was downloaded. |
+| `GET /v1/speech` | [Speech to text](#speech-and-pictures): `{mode, state, enabled, remote, local, storage, leaves_computer, private_runs, max_seconds, tool, tool_max_seconds}`. `mode` is `off`, `local` or `remote`, as for pictures; `state` is that of the choice: `off`, `installing`, `ready`, `failed` (with `error`) or `unsupported` (off, on a computer with no speech program). `remote` is `{base_url, model, host, key_saved, leaves_computer}` (never the key); `local` is the model for this computer, `{state, installed, custom, model, runtime, download_bytes}` and while it downloads `step`, `got` and `total`. Its fields are also at the top, as clients before providers read them. |
+| `POST /v1/speech/transcribe` | Write down a dictated recording. The body is a WAV file (16-bit PCM, at most two minutes); the answer is `{"text"}`, empty for silence. `409` while speech to text is off or still downloading, `502` when the speech program or the provider failed. |
+| `PUT /v1/admin/speech`, `DELETE /v1/admin/speech` | Admin: choose where recordings are written down, `{"mode": "off" \| "local" \| "remote", "base_url"?, "model"?, "api_key"?}` as for pictures (`{"enabled": true \| false}`, as older clients send it, is `local` or `off`). A provider is asked for its models before anything is saved; `202` when choosing `local` starts a download. `DELETE` removes what was downloaded for this computer (and turns speech to text off if that was the choice). |
 | `GET /v1/images` | [Image generation](#speech-and-pictures): `{mode, tool, storage, remote, local, private_runs}`. `mode` is `off`, `local` or `remote`; `remote` is `{base_url, model, host, key_saved, leaves_computer}` (never the key); `local` is the state of the model for this computer, shaped like `/v1/speech`. |
 | `PUT /v1/admin/images` | Admin: choose where pictures are made, `{"mode": "off" \| "local" \| "remote", "base_url"?, "model"?, "api_key"?}`. A provider is asked for its models before anything is saved. `202` when choosing `local` starts a download. |
 | `DELETE /v1/admin/images/local` | Admin: delete the image model that was downloaded for this computer (and turn `local` off). |
@@ -1033,22 +1033,39 @@ one writes down speech, one makes pictures. Each comes with a tool for the agent
 downloads for them is pinned in the source by address, size and SHA-256 (`voice/assets.txt` and
 `image/assets.txt`), so it changes only with cedar itself, and nothing needs administrator rights.
 
-**Speech to text** is NVIDIA's Parakeet TDT 0.6B v3 (CC-BY-4.0; 25 European languages, found out
-by itself), run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) on the processor.
-`PUT /v1/admin/speech` with `{"enabled": true}` (Settings → Voice in the chat UI) downloads about
-700 MB into `VOICE_DIR`; after that:
+**Speech to text** has one setting with three values, `PUT /v1/admin/speech` (Settings → Voice
+input in the chat UI), as image generation does:
+
+- `off`, the default: no microphone in the message box, and the agent has no `transcribe_audio`.
+- `local`, on this computer: NVIDIA's Parakeet TDT 0.6B v3 (CC-BY-4.0; 25 European languages,
+  found out by itself), run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) on the
+  processor. Choosing it downloads about 700 MB into `VOICE_DIR`. About seven seconds of work
+  for 100 seconds of speech on a laptop processor. A recording goes to the computer cedar runs
+  on and nowhere else. `VOICE_COMMAND` names a program of your own in the model's place.
+- `remote`, a provider: any server that speaks OpenAI's audio API
+  (`POST {base_url}/audio/transcriptions`), named by `base_url`, `model` and, where it asks for
+  one, `api_key`, for larger models or more languages than this computer runs: Whisper large
+  v3 at Groq, DeepInfra or Together AI, Mistral's Voxtral, OpenAI's own, or a server of your
+  own (faster-whisper, whisper.cpp, Speaches). cedar sends the sound as 16 kHz WAV in a form
+  with the model's name and nothing else, and reads `text` from the answer. The provider is
+  checked, and its key kept, exactly as for pictures (below). A provider elsewhere gets the
+  sound of what is dictated and of the recordings the agent writes down, and nothing else of
+  the conversation; private runs don't get `transcribe_audio` then, and the chat hides the
+  microphone in private chats. One on this computer (a loopback address) is no third party.
+
+Either way:
 
 - a person dictates into a message box (`POST /v1/speech/transcribe`, at most two minutes), and
 - the agent has `transcribe_audio` for recordings in its workspace, and [audio
   attachments](#attachments) are accepted. The file is decoded by `ffmpeg` in the sandbox, never
-  on the host: cedar reads only the 16 kHz WAV parts that come back, cuts them at pauses, and
-  hands them to the speech program. About seven seconds of work for 100 seconds of speech on a
-  laptop processor.
+  on the host: cedar reads only the 16 kHz WAV parts that come back, cuts them at pauses into
+  pieces of at most 30 seconds, and has each written down where the admin chose. The tool's
+  description tells the agent which model writes it down, and where.
 
-A recording goes to the computer cedar runs on and nowhere else, is kept only while the program
-runs, and neither it nor the text is logged. The model can mishear, numbers and names especially,
-which the tool's description tells the agent. `VOICE_COMMAND` names a program of your own in the
-model's place; `TRANSCRIPTION=off` keeps the tool from the agent and leaves dictating.
+A recording is kept only while it is written down, and neither it nor the text is logged here.
+Any model can mishear, numbers and names especially, which the tool's description tells the
+agent. `TRANSCRIPTION=off` keeps the tool from the agent and leaves dictating. A server that had
+speech to text on before providers keeps it on this computer.
 
 **Image generation** has one setting with three values, `PUT /v1/admin/images` (Settings →
 Pictures in the chat UI):

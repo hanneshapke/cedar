@@ -325,23 +325,25 @@ impl CedarClient {
         Ok(())
     }
 
-    // -- speech to text (cedar runs it; see cedar's src/media/speech.rs) --------------------------
+    // -- speech to text (cedar runs it; see cedar's src/media/speech) ----------------------------
 
-    /// Whether speech to text is on, and how far its download is.
+    /// Where recordings are written down, and how far the download for this computer is.
     pub async fn speech(&self) -> Result<Value, AppError> {
         self.json(self.http.get(self.url("/speech"))).await
     }
 
-    /// Turns it on or off; the status says whether a download was started (`202`).
-    pub async fn set_speech(&self, enabled: bool) -> Result<(StatusCode, Value), AppError> {
-        let req = self.http.put(self.url("/admin/speech")).json(&json!({ "enabled": enabled }));
+    /// Chooses where recordings are written down, as the Settings page sent it; cedar checks a
+    /// provider by asking it for its models first. The status says whether a download was
+    /// started (`202`).
+    pub async fn set_speech(&self, spec: &Value) -> Result<(StatusCode, Value), AppError> {
+        let req = self.http.put(self.url("/admin/speech")).json(spec);
         let resp = admin(self.send(req.timeout(REQUEST_TIMEOUT)).await)?;
         let status = resp.status();
         let body = resp.json().await.map_err(|e| AppError::BadGateway(format!("unreadable response from cedar: {e}")))?;
         Ok((status, body))
     }
 
-    /// Turns it off and deletes what was downloaded.
+    /// Deletes what was downloaded for this computer (and turns that off, if it was chosen).
     pub async fn remove_speech(&self) -> Result<Value, AppError> {
         admin(self.json(self.http.delete(self.url("/admin/speech"))).await)
     }

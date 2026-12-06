@@ -2,13 +2,13 @@
 //!
 //! The file is someone else's bytes, so it is read where such bytes belong: `ffmpeg` in the
 //! sandbox turns it into plain WAV parts (16,000 samples a second, one channel). Only those are
-//! taken out of the sandbox, read anew by cedar's own WAV reader, and written down on this
-//! computer by the speech model an admin turned on (see [`crate::media::speech`]). Nothing of
-//! the recording leaves the computer, and nothing of it is kept or logged outside the run's
-//! workspace.
+//! taken out of the sandbox, read anew by cedar's own WAV reader, and written down where an
+//! admin chose (see [`crate::media::speech`]): on this computer, where nothing of the recording
+//! leaves it, or by a provider, which gets those WAV parts and nothing else of the run. Nothing
+//! of the recording is kept or logged outside the run's workspace.
 
 use super::{shell_quote, stderr_text, truncate_output, Tool, ToolContext};
-use crate::media::speech::{Refusal, Speech};
+use crate::media::speech::{Mode, Refusal, Speech};
 use anyhow::{anyhow, bail, Context, Result};
 use async_trait::async_trait;
 use cedar_voice::transcribe::Sentence;
@@ -31,7 +31,46 @@ const PART_MAX_BYTES: usize = (PART_SECONDS as usize + 2) * 16_000 * 2 + 4096;
 const DECODE_TIMEOUT: Duration = Duration::from_secs(600);
 const SAVE_EXTENSIONS: [&str; 3] = [".txt", ".md", ".srt"];
 
-pub struct TranscribeAudio(pub Arc<Speech>);
+pub struct TranscribeAudio {
+    speech: Arc<Speech>,
+    /// What the model is told, which says where the recording goes.
+    description: String,
+}
+
+impl TranscribeAudio {
+    /// The tool, as speech to text is set up now (the tools are built anew when that changes).
+    pub fn new(speech: Arc<Speech>) -> Self {
+        let choice = speech.choice();
+        let (languages, place) = match choice.remote.as_ref().filter(|_| choice.mode == Mode::Remote) {
+            Some(remote) if remote.is_loopback() => (
+                "in the languages its model knows",
+                format!("It is written down by {} on this computer; the recording is not sent anywhere.", remote.model),
+            ),
+            Some(remote) => (
+                "in the languages its model knows",
+                format!(
+                    "It is written down by {} at {}: the sound of the recording is sent there, and nothing else of the conversation.",
+                    remote.model,
+                    remote.host()
+                ),
+            ),
+            None => (
+                "in English and 24 other European languages",
+                "It runs on this computer; the recording is not sent anywhere.".to_string(),
+            ),
+        };
+        let description = format!(
+            "Write down what is said in an audio or video file in the workspace (a voice memo, a \
+             meeting recording, a podcast, an interview): mp3, m4a, wav, ogg, opus, flac, webm, mp4 \
+             and whatever else ffmpeg reads, {languages}. {place} Up to two hours are written down; a \
+             long recording takes minutes. Give `save_as` to keep the transcript as a file (.txt, \
+             .md, or .srt for subtitles), and `timestamps` to see when each sentence was said. It \
+             does not tell speakers apart, and it can mishear, numbers and names above all: say so \
+             when exact figures matter."
+        );
+        Self { speech, description }
+    }
+}
 
 #[async_trait]
 impl Tool for TranscribeAudio {
@@ -40,14 +79,7 @@ impl Tool for TranscribeAudio {
     }
 
     fn description(&self) -> &str {
-        "Write down what is said in an audio or video file in the workspace (a voice memo, a \
-         meeting recording, a podcast, an interview): mp3, m4a, wav, ogg, opus, flac, webm, mp4 \
-         and whatever else ffmpeg reads, in English and 24 other European languages. It runs on \
-         this computer; the recording is not sent anywhere. Up to two hours are written down; a \
-         long recording takes minutes. Give `save_as` to keep the transcript as a file (.txt, \
-         .md, or .srt for subtitles), and `timestamps` to see when each sentence was said. It \
-         does not tell speakers apart, and it can mishear, numbers and names above all: say so \
-         when exact figures matter."
+        &self.description
     }
 
     fn schema(&self) -> Value {
@@ -169,8 +201,8 @@ fn as_srt(sentences: &[Sentence], total: f32) -> String {
 
 impl TranscribeAudio {
     async fn transcribe(&self, ctx: &ToolContext, req: &Request, dir: &str) -> Result<String> {
-        if !self.0.enabled() {
-            bail!("speech to text is turned off on this server (Settings -> Voice turns it on)");
+        if !self.speech.enabled() {
+            bail!("speech to text is turned off on this server (Settings -> Voice input turns it on)");
         }
         let out = ctx
             .sandbox
@@ -214,8 +246,8 @@ impl TranscribeAudio {
                 Err(e) => bail!("a part of {} could not be read: {e}", req.path),
             };
             drop(file);
-            let heard = self.0.transcribe_long(&audio, seconds).await.map_err(|e| match e {
-                Refusal::NotReady => anyhow!("speech to text is turned off on this server (Settings -> Voice turns it on)"),
+            let heard = self.speech.transcribe_long(&audio, seconds).await.map_err(|e| match e {
+                Refusal::NotReady => anyhow!("speech to text is turned off on this server (Settings -> Voice input turns it on)"),
                 Refusal::Installing => anyhow!("the speech model is still being downloaded; try again in a few minutes"),
                 Refusal::Audio(e) => anyhow!("{e}"),
                 Refusal::Failed(e) => anyhow!("{e}"),

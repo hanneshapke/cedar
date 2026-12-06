@@ -18,6 +18,8 @@ pub const GOOGLE_REFRESH_TOKEN: &str = "google_refresh_token";
 /// The key of the provider pictures are made by (see [`crate::media::images`]); the metadata
 /// names the host it belongs to, so it is never sent to another.
 pub const IMAGE_API_KEY: &str = "image_api_key";
+/// The key of the provider that writes recordings down, if one is chosen (see `media::speech`).
+pub const SPEECH_API_KEY: &str = "speech_api_key";
 /// A user's own Google account (see [`google_refresh_token_of`]): the refresh token, with the
 /// account's address and the granted scopes as metadata.
 pub const GOOGLE_USER_PREFIX: &str = "google_refresh_token:";

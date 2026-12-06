@@ -17,7 +17,6 @@ pub mod local;
 use anyhow::{anyhow, bail, Context, Result};
 use arc_swap::ArcSwap;
 use base64::Engine;
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,56 +29,8 @@ const REMOTE_TIMEOUT: Duration = Duration::from_secs(180);
 const MAX_PICTURE_BYTES: usize = 32 << 20;
 pub const MAX_PROMPT_CHARS: usize = 4000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Mode {
-    Off,
-    Local,
-    Remote,
-}
-
-/// A server that makes pictures over OpenAI's images API.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Remote {
-    /// Without a trailing slash, e.g. `https://api.together.ai/v1`.
-    pub base_url: String,
-    pub model: String,
-    pub api_key: Option<String>,
-}
-
-impl Remote {
-    /// The server's host, as people are told where descriptions go.
-    pub fn host(&self) -> String {
-        reqwest::Url::parse(&self.base_url)
-            .ok()
-            .and_then(|u| u.host_str().map(str::to_string))
-            .unwrap_or_default()
-    }
-
-    /// Whether the server is this computer itself (a loopback address).
-    pub fn is_loopback(&self) -> bool {
-        let Ok(url) = reqwest::Url::parse(&self.base_url) else { return false };
-        let Some(host) = url.host_str() else { return false };
-        let host = host.trim_matches(['[', ']']);
-        host == "localhost"
-            || host.ends_with(".localhost")
-            || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
-    }
-}
-
-/// What an admin chose.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Choice {
-    pub mode: Mode,
-    /// The provider, kept while another mode is chosen so that switching back needs no retyping.
-    pub remote: Option<Remote>,
-}
-
-impl Default for Choice {
-    fn default() -> Self {
-        Self { mode: Mode::Off, remote: None }
-    }
-}
+pub use crate::media::provider::{Choice, Mode, Remote};
+use crate::media::provider::{error_text as remote_error, root_cause};
 
 /// The shape of a picture, as the tool offers it. The sizes are ones the open models were
 /// trained on: about a megapixel, sides that divide by 64.
@@ -171,8 +122,7 @@ impl Images {
     /// Whether a picture's description is sent to another computer: a provider is chosen, and
     /// it is not this computer itself. A private run gets no `generate_image` then.
     pub fn leaves_computer(&self) -> bool {
-        let choice = self.choice.load();
-        choice.mode == Mode::Remote && choice.remote.as_ref().is_some_and(|r| !r.is_loopback())
+        self.choice.load().leaves_computer()
     }
 
     /// Makes one picture where the admin chose.
@@ -191,38 +141,10 @@ impl Images {
         }
     }
 
-    /// Asks a provider for its models, to learn before saving that the address answers and the
-    /// key is taken, without paying for a picture. A server without such a list (404, 405) is
-    /// believed; one that refuses the key or can't be reached is not.
+    /// Asks a provider for its models before it is saved (see [`crate::media::provider::check`]).
     pub async fn check_remote(&self, remote: &Remote) -> Result<(), String> {
-        let mut req = self
-            .http
-            .get(format!("{}/models", remote.base_url))
-            .timeout(Duration::from_secs(20));
-        if let Some(key) = &remote.api_key {
-            req = req.bearer_auth(key);
-        }
-        let resp = req
-            .send()
-            .await
-            .map_err(|e| format!("could not reach {}: {}", remote.host(), root_cause(&e)))?;
-        let status = resp.status();
-        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
-            return Err(format!("{} refused the API key ({status})", remote.host()));
-        }
-        if status.is_server_error() {
-            return Err(format!("{} answered {status}", remote.host()));
-        }
-        Ok(())
+        crate::media::provider::check(&self.http, remote).await
     }
-}
-
-fn root_cause(e: &reqwest::Error) -> String {
-    let mut source: &dyn std::error::Error = e;
-    while let Some(next) = source.source() {
-        source = next;
-    }
-    source.to_string()
 }
 
 /// The body of `POST {base_url}/images/generations` for one picture. The path is the same
@@ -259,18 +181,6 @@ pub fn remote_body(remote: &Remote, request: &Request) -> Value {
         body["seed"] = json!(seed);
     }
     body
-}
-
-/// What a provider said went wrong, from its answer: OpenAI's `{"error": {"message"}}`, or a
-/// plain `{"error"}` / `{"detail"}` / `{"message"}`, cut short.
-fn remote_error(body: &str) -> String {
-    let said = serde_json::from_str::<Value>(body).ok().and_then(|v| {
-        [&v["error"]["message"], &v["error"], &v["detail"], &v["message"]]
-            .into_iter()
-            .find_map(|m| m.as_str().map(str::to_string))
-    });
-    let text = said.unwrap_or_else(|| body.trim().to_string());
-    text.chars().take(300).collect()
 }
 
 async fn generate_remote(http: &reqwest::Client, remote: &Remote, request: &Request) -> Result<Picture> {
@@ -342,16 +252,6 @@ mod tests {
     }
 
     #[test]
-    fn where_a_description_goes() {
-        assert_eq!(remote("https://api.together.ai/v1").host(), "api.together.ai");
-        assert!(!remote("https://api.together.ai/v1").is_loopback());
-        assert!(!remote("http://10.0.0.5:8000/v1").is_loopback());
-        for own in ["http://127.0.0.1:8000/v1", "http://localhost:1234/v1", "http://[::1]:9/v1"] {
-            assert!(remote(own).is_loopback(), "{own}");
-        }
-    }
-
-    #[test]
     fn the_request_a_provider_gets() {
         let request = Request { prompt: "a red fox in snow".into(), aspect: Aspect::Landscape, seed: Some(7) };
         let model = "black-forest-labs/FLUX.1-schnell";
@@ -376,14 +276,5 @@ mod tests {
         assert_eq!((body.get("seed"), body["size"].as_str()), (None, Some("1024x1024")));
         assert_eq!(Aspect::parse("portrait").map(Aspect::size), Some((832, 1216)));
         assert_eq!(Aspect::parse("tall"), None);
-    }
-
-    #[test]
-    fn what_a_provider_says_went_wrong() {
-        assert_eq!(remote_error(r#"{"error": {"message": "model not found", "type": "x"}}"#), "model not found");
-        assert_eq!(remote_error(r#"{"error": "out of credit"}"#), "out of credit");
-        assert_eq!(remote_error(r#"{"detail": "bad size"}"#), "bad size");
-        assert_eq!(remote_error(" nope \n"), "nope");
-        assert_eq!(remote_error(&"x".repeat(1000)).len(), 300);
     }
 }

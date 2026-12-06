@@ -2,19 +2,24 @@
 
 // Voice input, shared by every page with a message box: a microphone button that records what
 // you say, has this Cedar write it down (POST /api/voice/transcribe) and puts the text into the
-// box, where you read it before you send it. The writing down happens on the computer Cedar
-// runs on (cedar's src/media/speech.rs): the recording goes to that computer and nowhere else.
+// box, where you read it before you send it. The writing down happens where an admin chose
+// (cedar's src/media/speech): on the computer Cedar runs on, where the recording goes nowhere
+// else, or by a provider of speech models, which gets the recording's sound.
 //
 // The button shows only where it can work: voice input is turned on (GET /api/voice says
-// "ready") and the browser may use the microphone here, which takes HTTPS or localhost.
+// "ready") and the browser may use the microphone here, which takes HTTPS or localhost. In a
+// private chat (private.js) it is hidden while recordings would go to a provider.
 //
 // The recording is made with MediaRecorder in whatever the browser records (WebM, MP4), then
 // decoded and resampled here to what the server takes: a WAV file of 16-bit samples, 16,000 a
 // second, on one channel. Nothing of it is kept in the page afterwards.
 //
-// The Voice page of Settings (framed by settings-shell.js, id `voice`) turns voice input on and
-// off: on downloads the model the first time, with a progress bar. It registers only where the
-// Settings dialog is.
+// The Voice page of Settings (framed by settings-shell.js, id `voice`) chooses where recordings
+// are written down, as the Pictures page (pictures.js) does for pictures: nowhere (the default),
+// on this computer (the first time downloads the model, with a progress bar), or by a provider
+// the person names, with its key; the providers offered are the `speech_providers` of
+// /model-servers.json, and any other address that speaks OpenAI's audio API can be typed. It
+// registers only where the Settings dialog is.
 //
 // A page hands over its elements and helpers through cedarVoice.init():
 //
@@ -46,6 +51,10 @@ const cedarVoice = (() => {
   let limit = null;
   let section = null;     // the Settings page, while it is open
   let poll = null;
+  let providers = [];     // /model-servers.json's speech_providers
+  /** What is typed in the provider form, kept over a redraw. */
+  let form = null;
+  const OTHER = '';
 
   function el(tag, className, text) {
     const e = document.createElement(tag);
@@ -155,12 +164,18 @@ const cedarVoice = (() => {
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
 
+  /** A private chat is open or about to start (private.js marks <body>), and recordings would
+   *  leave the computer: then nothing of it is recorded. */
+  function heldBack() {
+    return Boolean(status?.leaves_computer) && document.body.classList.contains('cedar-private');
+  }
+
   function sync() {
     // A recording can be attached where the agent can write it down: voice input is on, and the
     // server lets the agent use it (attach.js; cedar refuses one otherwise).
-    if (typeof cedarAttach !== 'undefined') cedarAttach.setAudio(Boolean(status?.enabled) && status?.tool !== false);
+    if (typeof cedarAttach !== 'undefined') cedarAttach.setAudio(Boolean(status?.enabled) && status?.tool !== false && !heldBack());
     if (!button) return;
-    button.hidden = !(status?.state === 'ready' && canRecord());
+    button.hidden = !(status?.state === 'ready' && canRecord() && !heldBack());
     button.classList.toggle('recording', phase === 'recording');
     button.classList.toggle('writing', phase === 'writing');
     button.disabled = phase === 'writing';
@@ -291,7 +306,7 @@ const cedarVoice = (() => {
       b.disabled = true;
       try {
         const next = await run();
-        if (next) status = next;
+        if (next) { status = next; form = null; }
       } catch (e) {
         deps.toast(e.message);
       }
@@ -301,34 +316,157 @@ const cedarVoice = (() => {
     return b;
   }
 
-  const turnOn = () => manage('PUT', { enabled: true });
-  const turnOff = () => manage('PUT', { enabled: false });
+  const choose = (mode, more) => manage('PUT', { mode, ...more });
   async function removeDownload() {
     if (!(await cedarConfirm(tr('voice.removeConfirm'), { ok: tr('voice.remove') }))) return null;
     return manage('DELETE');
   }
 
-  function stateBadge(s) {
-    const [text, kind] = {
-      ready: [tr('voice.state.on'), 'ok'],
-      installing: [tr('voice.state.installing'), 'warn'],
-      failed: [tr('voice.state.failed'), 'warn'],
-      unsupported: [tr('voice.state.unsupported'), ''],
-    }[s.state] || [tr('voice.state.off'), ''];
-    return el('span', `cedar-set-badge ${kind}`.trim(), text);
+  function badge(text, kind) {
+    return el('span', `cedar-set-badge ${kind || ''}`.trim(), text);
   }
 
-  function progress(s) {
+  function notes(lines) {
+    const list = el('ul', 'cedar-voice-notes');
+    for (const line of lines) list.append(el('li', '', line));
+    return list;
+  }
+
+  // -- on this computer --------------------------------------------------------------------------
+
+  function progress(local) {
     const wrap = el('div', 'cedar-voice-progress');
     const bar = el('progress');
-    bar.max = s.total || 1;
+    bar.max = local.total || 1;
     // Checking and unpacking have no number of their own: the bar waits where the download ended.
-    bar.value = Math.min(s.got, s.total || 1);
-    const text = s.step === 'checking' ? tr('voice.step.checking')
-      : s.step === 'unpacking' ? tr('voice.step.unpacking')
-      : tr('voice.step.downloading', { got: megabytes(s.got), total: megabytes(s.total) });
+    bar.value = Math.min(local.got || 0, local.total || 1);
+    const text = local.step === 'checking' ? tr('voice.step.checking')
+      : local.step === 'unpacking' ? tr('voice.step.unpacking')
+      : tr('voice.step.downloading', { got: megabytes(local.got || 0), total: megabytes(local.total || 0) });
     wrap.append(bar, el('small', '', text));
     return wrap;
+  }
+
+  function localCard(s) {
+    // A server from before providers answers with the model's state at the top only.
+    const local = s.local || s;
+    const chosen = (s.mode || (s.enabled ? 'local' : 'off')) === 'local';
+    const row = el('div', 'cedar-set-integration');
+    const main = el('div', 'cedar-set-integration-main');
+    const side = el('div', 'cedar-set-integration-side');
+    main.append(el('strong', '', tr('voice.local.title')));
+    row.append(main, side);
+    const parts = [row];
+    if (local.state === 'unsupported') {
+      main.append(el('small', '', tr('voice.unsupported')));
+      side.append(badge(tr('voice.state.unsupported')));
+      return parts;
+    }
+    main.append(el('small', '', local.custom ? tr('voice.custom') : tr('voice.what', { model: local.model?.label || '', author: local.model?.author || '' })));
+    if (chosen && local.state === 'installing') {
+      main.append(progress(local));
+      side.append(badge(tr('voice.state.installing'), 'warn'), act(tr('voice.stopDownload'), () => choose('off')));
+      poll = setTimeout(async () => { await refresh(); draw(); }, POLL_MS);
+    } else if (chosen && local.state === 'failed') {
+      side.append(badge(tr('voice.state.failed'), 'warn'), act(tr('voice.retry'), () => choose('local'), 'copy-btn primary'), act(tr('voice.turnOff'), () => choose('off')));
+      parts.push(el('p', 'cedar-set-error', tr('voice.installFailed', { error: local.error || s.error || '' })));
+    } else if (chosen) {
+      side.append(badge(tr('voice.state.on'), 'ok'), act(tr('voice.turnOff'), () => choose('off')));
+    } else {
+      const first = !local.installed && !local.custom;
+      side.append(act(first ? tr('voice.useLocalDownload', { size: megabytes(local.download_bytes || 0) }) : tr('voice.useLocal'), () => choose('local'), 'copy-btn primary'));
+    }
+    if (local.installed && !local.custom && local.state !== 'installing') side.append(act(tr('voice.remove'), removeDownload));
+    if (!local.custom) {
+      const lines = ['voice.note.local', 'voice.note.languages', 'voice.note.speed']
+        .map((key) => tr(key, { count: String(local.model?.languages?.length || 0), size: megabytes(local.download_bytes || 0) }));
+      if (local.model?.license) lines.push(tr('voice.note.license', { model: local.model.label, author: local.model.author, license: local.model.license, runtime: local.runtime || '' }));
+      parts.push(notes(lines));
+    }
+    return parts;
+  }
+
+  // -- a provider --------------------------------------------------------------------------------
+
+  function hostOf(address) {
+    try { return new URL(address).hostname; } catch { return ''; }
+  }
+
+  function field(labelText, input) {
+    const f = el('label', 'cedar-set-field');
+    f.append(el('span', 'cedar-set-field-head', labelText), input);
+    return f;
+  }
+
+  function input(value, placeholder, type = 'text') {
+    const i = el('input');
+    i.type = type;
+    i.value = value || '';
+    i.placeholder = placeholder || '';
+    i.autocomplete = 'off';
+    i.spellcheck = false;
+    return i;
+  }
+
+  function remoteCard(s) {
+    const saved = s.remote;
+    const chosen = s.mode === 'remote';
+    // Nothing saved yet: the first provider of the list, with the model it suggests.
+    form ??= saved ? { base_url: saved.base_url, model: saved.model, api_key: '' }
+      : { base_url: providers[0]?.base_url || '', model: providers[0]?.model || '', api_key: '' };
+    const row = el('div', 'cedar-set-integration');
+    const main = el('div', 'cedar-set-integration-main');
+    const side = el('div', 'cedar-set-integration-side');
+    main.append(el('strong', '', tr('voice.remote.title')));
+    main.append(el('small', '', chosen ? tr('voice.remote.using', { model: saved.model, host: saved.host }) : tr('voice.remote.what')));
+    if (chosen) side.append(badge(tr('voice.state.on'), 'ok'), act(tr('voice.turnOff'), () => choose('off')));
+    row.append(main, side);
+
+    const known = providers.find((p) => p.base_url === form.base_url);
+    const pick = el('select');
+    for (const p of providers) pick.append(new Option(p.name, p.base_url));
+    pick.append(new Option(tr('voice.remote.other'), OTHER));
+    pick.value = known ? known.base_url : OTHER;
+    const address = input(form.base_url, 'https://…/v1', 'url');
+    const model = input(form.model, known?.model || '');
+    const key = input(form.api_key, saved?.key_saved && saved.base_url === form.base_url ? tr('voice.remote.keySaved') : '', 'password');
+    pick.addEventListener('change', () => {
+      const p = providers.find((x) => x.base_url === pick.value);
+      form.base_url = p ? p.base_url : '';
+      form.model = p?.model || '';
+      draw();
+    });
+    address.addEventListener('input', () => { form.base_url = address.value.trim(); });
+    model.addEventListener('input', () => { form.model = model.value.trim(); });
+    key.addEventListener('input', () => { form.api_key = key.value.trim(); });
+
+    const fields = el('div', 'cedar-set-fields');
+    fields.append(field(tr('voice.remote.provider'), pick), field(tr('voice.remote.model'), model), field(tr('voice.remote.key'), key));
+    const parts = [row, fields];
+    if (!known) parts.push(field(tr('voice.remote.address'), address));
+
+    const save = act(chosen ? tr('voice.remote.save') : tr('voice.remote.use'), () => {
+      if (!form.base_url || !form.model) throw new Error(tr('voice.remote.incomplete'));
+      const body = { base_url: form.base_url, model: form.model };
+      if (form.api_key) body.api_key = form.api_key;
+      return choose('remote', body);
+    }, 'copy-btn primary');
+    const bar = el('div', 'cedar-set-inline');
+    bar.append(save);
+    if (known?.docs) {
+      const link = el('a', '', tr('voice.remote.docs', { name: known.name }));
+      link.href = known.docs;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      bar.append(link);
+    }
+    parts.push(bar);
+
+    const host = hostOf(form.base_url) || tr('voice.remote.theProvider');
+    const lines = [tr('voice.remote.note.sent', { host }), tr('voice.remote.note.private'), tr('voice.remote.note.own'), tr('voice.remote.note.key')];
+    if (s.storage === false) lines.push(tr('voice.remote.note.noStorage'));
+    parts.push(notes(lines));
+    return parts;
   }
 
   function draw() {
@@ -340,58 +478,32 @@ const cedarVoice = (() => {
       section.replaceChildren(el('p', 'cedar-set-error', tr('voice.loadFailed')));
       return;
     }
-    const row = el('div', 'cedar-set-integration');
-    const main = el('div', 'cedar-set-integration-main');
-    const side = el('div', 'cedar-set-integration-side');
-    main.append(el('strong', '', tr('voice.title')));
-    main.append(el('small', '', s.custom ? tr('voice.custom') : tr('voice.what', { model: s.model.label, author: s.model.author })));
-    side.append(stateBadge(s));
-    row.append(main, side);
-    const parts = [row];
-
-    if (s.state === 'unsupported') {
-      parts.push(el('p', 'cedar-set-note', tr('voice.unsupported')));
-    } else if (s.state === 'installing') {
-      main.append(progress(s));
-      side.append(act(tr('voice.stopDownload'), turnOff));
-      poll = setTimeout(async () => { await refresh(); draw(); }, POLL_MS);
-    } else if (s.state === 'failed') {
-      parts.push(el('p', 'cedar-set-error', tr('voice.installFailed', { error: s.error || '' })));
-      side.append(act(tr('voice.retry'), turnOn, 'copy-btn primary'), act(tr('voice.turnOff'), turnOff));
-    } else if (s.state === 'ready') {
-      side.append(act(tr('voice.turnOff'), turnOff));
-    } else {
-      const first = !s.installed && !s.custom;
-      side.append(act(first ? tr('voice.turnOnDownload', { size: megabytes(s.download_bytes) }) : tr('voice.turnOn'), turnOn, 'copy-btn primary'));
-    }
-    if (s.installed && !s.custom && s.state !== 'installing') side.append(act(tr('voice.remove'), removeDownload));
-
+    const parts = [];
     if (s.state === 'ready') {
       parts.push(el('p', 'cedar-set-note', canRecord() ? tr('voice.howTo', { seconds: String(s.max_seconds) }) : tr('voice.needsHttps')));
     }
-    if (!s.custom && s.state !== 'unsupported') {
-      const notes = el('ul', 'cedar-voice-notes');
-      for (const key of ['voice.note.local', 'voice.note.languages', 'voice.note.speed']) {
-        notes.append(el('li', '', tr(key, { count: String(s.model.languages.length), size: megabytes(s.download_bytes) })));
-      }
-      if (s.tool !== false) notes.append(el('li', '', tr('voice.note.agent')));
-      notes.append(el('li', '', tr('voice.note.license', { model: s.model.label, author: s.model.author, license: s.model.license, runtime: s.runtime })));
-      parts.push(notes);
-    }
+    parts.push(...localCard(s));
+    // A server from before providers has none to offer.
+    if ('mode' in s) parts.push(...remoteCard(s));
+    if (s.tool !== false) parts.push(el('p', 'cedar-set-note', tr('voice.note.agent')));
     section.replaceChildren(...parts);
     shell()?.refresh('voice');
   }
 
   async function renderPage(sectionEl) {
     section = sectionEl;
+    form = null;
     section.replaceChildren(el('p', 'cedar-set-note', tr('voice.checking')));
+    const servers = fetch('/model-servers.json').then((r) => r.json()).catch(() => ({}));
     await refresh();
+    providers = (await servers).speech_providers || [];
     draw();
   }
 
   function summary() {
     if (!status) return null;
-    if (status.state === 'ready') return tr('voice.state.on');
+    if (status.mode === 'remote' && status.remote) return status.remote.host;
+    if (status.state === 'ready') return status.mode ? tr('voice.summary.local') : tr('voice.state.on');
     if (status.state === 'installing') return { text: tr('voice.state.installing'), kind: '' };
     if (status.state === 'failed') return { text: tr('voice.state.failed'), kind: 'warn' };
     return { text: tr('voice.state.off'), kind: '' };
@@ -399,6 +511,8 @@ const cedarVoice = (() => {
 
   function bind() {
     bindButton();
+    // Opening or leaving a private chat shows or hides the microphone (see heldBack).
+    new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     // Where the Settings dialog is, its body gets the page's section; the Today page has none.
     const body = document.getElementById('settings-body');
     if (shell() && body) {

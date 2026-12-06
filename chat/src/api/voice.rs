@@ -1,15 +1,15 @@
-//! Voice input over HTTP: whether it is on, turning it on and off, and writing a recording down.
-//! cedar does all of it (its `src/media/speech.rs`): the speech program and the model are
-//! downloaded and run there, since the agent's `transcribe_audio` uses them too. These routes
-//! pass the pages' and the apps' requests on, so a recording goes from the browser to this
-//! server to cedar, and nowhere else.
+//! Voice input over HTTP: where recordings are written down, choosing it, and writing a
+//! recording down. cedar does all of it (its `src/media/speech`), since the agent's
+//! `transcribe_audio` uses the same: the speech model for this computer is downloaded and run
+//! there, and a provider's address and key are kept there. These routes pass the pages' and
+//! the apps' requests on, so a recording goes from the browser to this server to cedar, and on
+//! to a provider only where one was chosen.
 
 use super::{require_models_access, ApiJson, Scoped};
 use crate::error::AppError;
 use axum::body::Bytes;
 use axum::http::{HeaderMap, StatusCode};
 use axum::Json;
-use serde::Deserialize;
 use serde_json::Value;
 
 /// The largest recording taken: the longest one in the most wasteful format that is read.
@@ -21,20 +21,22 @@ pub async fn get(Scoped(state): Scoped) -> Result<Json<Value>, AppError> {
     Ok(Json(state.cedar.speech().await?))
 }
 
-#[derive(Deserialize)]
-pub struct Body {
-    enabled: bool,
-}
-
-/// Turns voice input on (the download then runs in the background; `GET` says how far it is) or
-/// off. For whoever may manage the models: it changes what the server downloads and runs.
-pub async fn put(Scoped(state): Scoped, headers: HeaderMap, ApiJson(body): ApiJson<Body>) -> Result<(StatusCode, Json<Value>), AppError> {
+/// Chooses where recordings are written down: `{"mode": "off" | "local" | "remote",
+/// "base_url"?, "model"?, "api_key"?}`, or `{"enabled"}` as the apps send it (this computer, or
+/// off). The download for this computer then runs in the background; `GET` says how far it is.
+/// For whoever may manage the models: it decides what the server downloads and runs, and which
+/// provider recordings are sent to.
+pub async fn put(Scoped(state): Scoped, headers: HeaderMap, ApiJson(body): ApiJson<Value>) -> Result<(StatusCode, Json<Value>), AppError> {
     require_models_access(&state, &headers)?;
-    let (code, status) = state.cedar.set_speech(body.enabled).await?;
+    if !body["mode"].is_string() && !body["enabled"].is_boolean() {
+        return Err(AppError::BadRequest("mode is missing: off, local or remote".into()));
+    }
+    let (code, status) = state.cedar.set_speech(&body).await?;
     Ok((code, Json(status)))
 }
 
-/// Turns voice input off and deletes what was downloaded for it.
+/// Deletes what was downloaded for speech to text on this computer; if that was the choice,
+/// voice input is off.
 pub async fn remove(Scoped(state): Scoped, headers: HeaderMap) -> Result<Json<Value>, AppError> {
     require_models_access(&state, &headers)?;
     Ok(Json(state.cedar.remove_speech().await?))

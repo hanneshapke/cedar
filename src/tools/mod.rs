@@ -488,7 +488,7 @@ impl ToolSet {
         // says so.
         if let Some(media) = overrides.media.as_ref().filter(|_| cfg.transcription) {
             if media.speech.enabled() {
-                set.tools.push(Arc::new(TranscribeAudio(media.speech.clone())));
+                set.tools.push(Arc::new(TranscribeAudio::new(media.speech.clone())));
             }
         }
         // Offered once an admin chose where pictures are made: here, or by a provider.
@@ -854,7 +854,7 @@ pub fn group_of(name: &str) -> &'static str {
         SAVED_ACTIONS => "actions",
         "browser" => "browser",
         "computer" => "computer",
-        TRANSCRIBE_AUDIO => "transcription",
+        TRANSCRIBE_AUDIO => TRANSCRIPTION_GROUP,
         GENERATE_IMAGE => IMAGE_GROUP,
         n if n.starts_with("gmail_") => "gmail",
         n if n.starts_with("calendar_") => "calendar",
@@ -894,9 +894,21 @@ pub struct ToolView<'a> {
 /// The groups that keep things about the user beyond a conversation: a private run has none
 /// of their tools.
 pub const KEEPING_GROUPS: &[&str] = &["memory", "records"];
-/// What a private run goes without while pictures are made by a provider: the groups above, and
-/// `generate_image`, which would send that provider a description of each picture.
-pub const PRIVATE_WITHOUT_PROVIDER: &[&str] = &["memory", "records", IMAGE_GROUP];
+/// The group of `transcribe_audio`. A private run is not offered it while recordings are
+/// written down by a provider, to whom their sound would go (see [`crate::media::speech`]).
+pub const TRANSCRIPTION_GROUP: &str = "transcription";
+
+/// What a private run goes without: the groups that keep things about the user, and the media
+/// tools whose models run at a provider (`generate_image` would send it a description of each
+/// picture, `transcribe_audio` the sound of each recording).
+pub fn private_without(images_leave: bool, speech_leaves: bool) -> &'static [&'static str] {
+    match (images_leave, speech_leaves) {
+        (false, false) => KEEPING_GROUPS,
+        (true, false) => &["memory", "records", IMAGE_GROUP],
+        (false, true) => &["memory", "records", TRANSCRIPTION_GROUP],
+        (true, true) => &["memory", "records", IMAGE_GROUP, TRANSCRIPTION_GROUP],
+    }
+}
 
 impl<'a> ToolView<'a> {
     /// The same tools without those of `groups`, even where the selection names them.

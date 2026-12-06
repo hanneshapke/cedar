@@ -4,15 +4,16 @@
 mod common;
 
 use axum::body::Body;
-use axum::http::{Method, Request, StatusCode};
+use axum::extract::State as Extract;
+use axum::http::{HeaderMap, Method, Request, StatusCode};
 use axum::response::IntoResponse;
 use axum::Router;
-use cedar::media::speech::{Speech, State};
+use cedar::media::speech::{Local, State};
 use common::*;
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
 fn voice_dir(name: &str) -> std::path::PathBuf {
@@ -71,7 +72,7 @@ async fn speech_is_off_until_an_admin_turns_it_on() {
     let transcription = group(&catalog, "transcription");
     assert_eq!((transcription["label"].as_str(), transcription["available"].as_bool()), (Some("Transcription"), Some(false)), "{transcription}");
     if supported {
-        assert_eq!(transcription["reason"], "Speech to text is turned off (Settings, Voice input)");
+        assert_eq!(transcription["reason"], "Nobody chose where recordings are written down (Settings, Voice input)");
     }
     // Only an admin turns it on or removes it; without a key nobody learns anything.
     assert_eq!(app.json(Method::GET, "/v1/speech", None, None).await.0, StatusCode::UNAUTHORIZED);
@@ -289,7 +290,7 @@ async fn turning_speech_on_downloads_the_program_and_the_model() {
     manifest.redirect_for_tests(&base);
 
     let dir = voice_dir("install");
-    let speech = Arc::new(Speech::with_manifest(dir.clone(), None, manifest.clone(), Some(platform)));
+    let speech = Arc::new(Local::with_manifest(dir.clone(), None, manifest.clone(), Some(platform)));
     let off = speech.status();
     assert_eq!((off.state, off.runtime.as_str()), (State::Off, "sherpa-onnx 9.9.9"));
     let total = off.download_bytes;
@@ -324,7 +325,7 @@ async fn turning_speech_on_downloads_the_program_and_the_model() {
     let off = speech.status();
     assert_eq!((off.state, off.installed), (State::Off, true));
     speech.set_enabled(true).await.unwrap();
-    let again = Speech::with_manifest(dir.clone(), None, manifest.clone(), Some(platform));
+    let again = Local::with_manifest(dir.clone(), None, manifest.clone(), Some(platform));
     assert_eq!(again.status().state, State::Ready);
     assert!(Arc::new(again).ensure_installed().is_none());
 
@@ -338,7 +339,7 @@ async fn turning_speech_on_downloads_the_program_and_the_model() {
     let broken = text.replace(&sha(&model[1].1), &"0".repeat(64));
     let mut broken = Manifest::parse(&broken).unwrap();
     broken.redirect_for_tests(&base);
-    let speech = Arc::new(Speech::with_manifest(dir.clone(), None, broken, Some(platform)));
+    let speech = Arc::new(Local::with_manifest(dir.clone(), None, broken, Some(platform)));
     speech.set_enabled(true).await.unwrap();
     for _ in 0..200 {
         if speech.status().state != State::Installing { break; }
@@ -348,5 +349,177 @@ async fn turning_speech_on_downloads_the_program_and_the_model() {
     assert_eq!(failed.state, State::Failed);
     assert_eq!(failed.error.as_deref(), Some(format!("{DECODER} is not the file Cedar expects, so it was not used").as_str()));
     assert!(speech.transcribe(&recording(1600)).await.is_err());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+// -- by a provider -------------------------------------------------------------------------------
+
+const SECRET_KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+/// The `authorization` header and the body of a request to the provider.
+type Heard = (Option<String>, Vec<u8>);
+
+/// What the provider was sent; `answer` is the text of its next answers, `None` an error.
+#[derive(Clone, Default)]
+struct Provider {
+    heard: Arc<Mutex<Vec<Heard>>>,
+    answer: Arc<Mutex<Option<String>>>,
+}
+
+/// A provider on this computer: `/v1/models` wants the key `sk-right`, and
+/// `/v1/audio/transcriptions` answers with what the test set.
+async fn provider() -> (String, Provider) {
+    let provider = Provider { answer: Arc::new(Mutex::new(Some("Hello from the provider.".into()))), ..Provider::default() };
+    let key_of = |headers: &HeaderMap| headers.get("authorization").map(|v| v.to_str().unwrap().to_string());
+    let router = Router::new()
+        .route(
+            "/v1/models",
+            axum::routing::get(move |headers: HeaderMap| async move {
+                match key_of(&headers).as_deref() {
+                    Some("Bearer sk-right") => (StatusCode::OK, axum::Json(json!({ "data": [] }))),
+                    _ => (StatusCode::UNAUTHORIZED, axum::Json(json!({ "error": { "message": "bad key" } }))),
+                }
+            }),
+        )
+        .route(
+            "/v1/audio/transcriptions",
+            axum::routing::post(move |Extract(p): Extract<Provider>, headers: HeaderMap, body: axum::body::Bytes| async move {
+                p.heard.lock().unwrap().push((key_of(&headers), body.to_vec()));
+                match p.answer.lock().unwrap().clone() {
+                    Some(text) => (StatusCode::OK, axum::Json(json!({ "text": text }))),
+                    None => (StatusCode::PAYMENT_REQUIRED, axum::Json(json!({ "error": { "message": "out of credit" } }))),
+                }
+            }),
+        )
+        .with_state(provider.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    (address, provider)
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+fn tool_names(request: &Value) -> Vec<String> {
+    request["tools"].as_array().map(|t| t.iter().filter_map(|t| t["name"].as_str().map(str::to_string)).collect()).unwrap_or_default()
+}
+
+#[tokio::test]
+async fn a_provider_writes_recordings_down() {
+    let dir = voice_dir("provider");
+    let (address, provider) = provider().await;
+    let mut samples = vec![6000i16; 70 * 16_000];
+    for pause in [25, 52] {
+        samples[pause * 16_000..pause * 16_000 + 8_000].fill(0);
+    }
+    let script = vec![
+        Step::Reply(tool_use("t1", "transcribe_audio", json!({ "path": "attachments/memo.m4a", "timestamps": true }))),
+        Step::Reply(text("done")),
+    ];
+    let env = [("VOICE_DIR", dir.to_str().unwrap()), ("CEDAR_ADMIN_KEYS", KEY_B), ("CEDAR_SECRET_KEY", SECRET_KEY)];
+    let app = TestApp::with_env(script, &env).await;
+    let base_url = format!("{address}/v1");
+    let choose = |body: Value| app.json(Method::PUT, "/v1/admin/speech", Some(KEY_B), Some(body));
+
+    // A key the provider refuses is not saved, and nothing changes.
+    let (status, refused) = choose(json!({ "mode": "remote", "base_url": base_url, "model": "whisper-large-v3-turbo", "api_key": "sk-wrong" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    assert!(refused["error"]["message"].as_str().unwrap().contains("refused the API key"), "{refused}");
+    assert_eq!(app.get("/v1/speech", KEY_A).await.1["mode"], "off");
+    // Both ways of saying what is wanted at once, or neither, is a mistake.
+    assert_eq!(choose(json!({ "mode": "off", "enabled": true })).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(choose(json!({ "mode": "remote" })).await.0, StatusCode::BAD_REQUEST);
+
+    let (status, chosen) = choose(json!({ "mode": "remote", "base_url": base_url, "model": "whisper-large-v3-turbo", "api_key": "sk-right" })).await;
+    assert_eq!(status, StatusCode::OK, "{chosen}");
+    assert_eq!((chosen["mode"].as_str(), chosen["state"].as_str(), chosen["enabled"].as_bool()), (Some("remote"), Some("ready"), Some(true)), "{chosen}");
+    assert_eq!((chosen["remote"]["model"].as_str(), chosen["remote"]["host"].as_str(), chosen["remote"]["key_saved"].as_bool()), (Some("whisper-large-v3-turbo"), Some("127.0.0.1"), Some(true)));
+    // A provider on this computer is no third party.
+    assert_eq!((chosen["leaves_computer"].as_bool(), chosen["private_runs"].as_bool()), (Some(false), Some(true)));
+    assert!(!chosen.to_string().contains("sk-right"), "the key is never in an answer");
+    // The model for this computer is not wanted, and nothing was put on the disk for it.
+    assert_eq!(chosen["local"]["state"].as_str(), Some(if cedar_voice::release::Platform::current().is_some() { "off" } else { "unsupported" }));
+    assert!(!dir.exists());
+
+    // Dictation goes to the provider, as a WAV file in a form, with the key.
+    let (status, heard) = transcribe(&app, recording(16_000)).await;
+    assert_eq!((status, heard["text"].as_str()), (StatusCode::OK, Some("Hello from the provider.")), "{heard}");
+    {
+        let sent = provider.heard.lock().unwrap();
+        let (key, body) = sent.last().unwrap();
+        assert_eq!(key.as_deref(), Some("Bearer sk-right"));
+        assert!(contains(body, b"name=\"model\"\r\n\r\nwhisper-large-v3-turbo\r\n") && contains(body, b"filename=\"audio.wav\"") && contains(body, b"RIFF"));
+    }
+
+    // The agent's recording goes in its pieces, each written down with when it starts.
+    app.factory.seed("attachments/memo.m4a", cedar_voice::wav::encode(&cedar_voice::wav::Audio { sample_rate: 16_000, samples }));
+    let before = provider.heard.lock().unwrap().len();
+    let run = app.create_run(KEY_A, "what does the memo say?").await;
+    app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
+    let tools = &app.llm.requests()[0]["tools"];
+    let tool = tools.as_array().unwrap().iter().find(|t| t["name"] == "transcribe_audio").unwrap();
+    assert!(tool["description"].as_str().unwrap().contains("by whisper-large-v3-turbo on this computer"), "{tool}");
+    let result = app.llm.requests()[1]["messages"].as_array().unwrap().last().unwrap()["content"][0].clone();
+    let said = result["content"].as_str().unwrap();
+    assert!(said.contains("[00:00] Hello from the provider.\n[00:25] Hello from the provider.\n[00:52] Hello from the provider."), "{said}");
+    assert_eq!(provider.heard.lock().unwrap().len() - before, 3);
+
+    // What the provider says went wrong is said to the person.
+    *provider.answer.lock().unwrap() = None;
+    let (status, failed) = transcribe(&app, recording(1600)).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{failed}");
+    assert!(failed["error"]["message"].as_str().unwrap().contains("out of credit"), "{failed}");
+
+    // Off keeps the provider for next time; so does `enabled: false`, as older clients send it.
+    let off = choose(json!({ "mode": "off" })).await.1;
+    assert_eq!((off["state"].as_str(), off["enabled"].as_bool(), off["remote"]["key_saved"].as_bool()), (Some(if cedar_voice::release::Platform::current().is_some() { "off" } else { "unsupported" }), Some(false), Some(true)), "{off}");
+    assert_eq!(transcribe(&app, recording(1600)).await.0, StatusCode::CONFLICT);
+    let back = choose(json!({ "mode": "remote" })).await;
+    assert_eq!((back.0, back.1["state"].as_str()), (StatusCode::OK, Some("ready")), "{}", back.1);
+    assert_eq!(choose(json!({ "enabled": false })).await.1["mode"], "off");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_private_run_sends_no_recording_to_a_provider() {
+    let app = TestApp::with_env(vec![Step::Reply(text("hello")), Step::Reply(text("hello")), Step::Reply(text("hello"))], &[("CEDAR_SECRET_KEY", SECRET_KEY)]).await;
+    // A provider somewhere else, as it is after an admin saved it.
+    let setting = json!({ "mode": "remote", "base_url": "https://api.groq.com/openai/v1", "model": "whisper-large-v3-turbo" });
+    app.state.store.set_setting("speech_to_text", Some(&setting)).await.unwrap();
+    app.state.integrations.reload().await.unwrap();
+    let speech = app.get("/v1/speech", KEY_A).await.1;
+    assert_eq!((speech["leaves_computer"].as_bool(), speech["private_runs"].as_bool()), (Some(true), Some(false)), "{speech}");
+
+    let run = app.create_run(KEY_A, "hi").await;
+    app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
+    let tools = &app.llm.requests()[0]["tools"];
+    let tool = tools.as_array().unwrap().iter().find(|t| t["name"] == "transcribe_audio").expect("offered");
+    assert!(tool["description"].as_str().unwrap().contains("at api.groq.com: the sound of the recording is sent there"), "{tool}");
+    let run = app.create_run_with(KEY_A, json!({ "prompt": "hi", "private": true })).await;
+    app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
+    assert!(!tool_names(&app.llm.requests()[1]).contains(&"transcribe_audio".to_string()));
+
+    // One on this computer keeps the tool in private runs.
+    let setting = json!({ "mode": "remote", "base_url": "http://localhost:8000/v1", "model": "Systran/faster-whisper-large-v3" });
+    app.state.store.set_setting("speech_to_text", Some(&setting)).await.unwrap();
+    app.state.integrations.reload().await.unwrap();
+    let run = app.create_run_with(KEY_A, json!({ "prompt": "hi", "private": true })).await;
+    app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
+    assert!(tool_names(&app.llm.requests()[2]).contains(&"transcribe_audio".to_string()));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn speech_turned_on_before_providers_stays_on_this_computer() {
+    let dir = voice_dir("upgrade");
+    let program = speech_program(&dir.join("bin"), "echo hello");
+    // What a server that had voice input on left behind: `state.json`, and nothing in the database.
+    std::fs::write(dir.join("state.json"), r#"{"enabled": true}"#).unwrap();
+    let app = TestApp::with_env(vec![], &[("VOICE_DIR", dir.to_str().unwrap()), ("VOICE_COMMAND", program.to_str().unwrap())]).await;
+    let speech = app.get("/v1/speech", KEY_A).await.1;
+    assert_eq!((speech["mode"].as_str(), speech["state"].as_str(), speech["remote"].is_null()), (Some("local"), Some("ready"), true), "{speech}");
+    assert_eq!(transcribe(&app, recording(1600)).await.1["text"], "hello");
     let _ = std::fs::remove_dir_all(dir);
 }
