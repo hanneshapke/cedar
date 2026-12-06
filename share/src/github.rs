@@ -49,7 +49,10 @@ const STAR_JSON: &str = "application/vnd.github.star+json";
 
 impl HttpGitHub {
     pub fn new(cfg: &Config) -> Result<Self> {
-        let http = reqwest::Client::builder().timeout(Duration::from_secs(20)).user_agent("cedar-share").build()?;
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(20))
+            .user_agent("cedar-share")
+            .build()?;
         Ok(HttpGitHub {
             http,
             client_id: cfg.github_client_id.clone(),
@@ -61,18 +64,28 @@ impl HttpGitHub {
 
     /// A public read, as the app.
     fn get(&self, url: String) -> reqwest::RequestBuilder {
-        self.http.get(url).basic_auth(&self.client_id, Some(&self.client_secret)).header("X-GitHub-Api-Version", "2022-11-28")
+        self.http
+            .get(url)
+            .basic_auth(&self.client_id, Some(&self.client_secret))
+            .header("X-GitHub-Api-Version", "2022-11-28")
     }
 }
 
 fn unix(s: Option<&str>) -> i64 {
-    s.and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map(|d| d.timestamp()).unwrap_or(0)
+    s.and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+        .map(|d| d.timestamp())
+        .unwrap_or(0)
 }
 
 fn parse_user(v: &Value) -> Result<GhUser> {
     Ok(GhUser {
-        id: v["id"].as_i64().ok_or_else(|| anyhow!("GitHub user without id"))?,
-        login: v["login"].as_str().ok_or_else(|| anyhow!("GitHub user without login"))?.to_string(),
+        id: v["id"]
+            .as_i64()
+            .ok_or_else(|| anyhow!("GitHub user without id"))?,
+        login: v["login"]
+            .as_str()
+            .ok_or_else(|| anyhow!("GitHub user without login"))?
+            .to_string(),
         created_at: unix(v["created_at"].as_str()),
         followers: v["followers"].as_i64().unwrap_or(0),
         public_repos: v["public_repos"].as_i64().unwrap_or(0),
@@ -82,7 +95,11 @@ fn parse_user(v: &Value) -> Result<GhUser> {
 
 /// A GitHub login: 1 to 39 letters, digits or single hyphens.
 pub fn valid_login(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 39 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && !s.starts_with('-') && !s.ends_with('-')
+    !s.is_empty()
+        && s.len() <= 39
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        && !s.starts_with('-')
+        && !s.ends_with('-')
 }
 
 #[async_trait]
@@ -101,14 +118,29 @@ impl GitHub for HttpGitHub {
             .http
             .post("https://github.com/login/oauth/access_token")
             .header("Accept", "application/json")
-            .form(&[("client_id", self.client_id.as_str()), ("client_secret", self.client_secret.as_str()), ("code", code), ("redirect_uri", self.redirect_uri.as_str())])
+            .form(&[
+                ("client_id", self.client_id.as_str()),
+                ("client_secret", self.client_secret.as_str()),
+                ("code", code),
+                ("redirect_uri", self.redirect_uri.as_str()),
+            ])
             .send()
             .await?
             .error_for_status()?
             .json()
             .await?;
-        let token = token["access_token"].as_str().ok_or_else(|| anyhow!("GitHub gave no access token"))?;
-        let user: Value = self.http.get(format!("{API}/user")).bearer_auth(token).send().await?.error_for_status()?.json().await?;
+        let token = token["access_token"]
+            .as_str()
+            .ok_or_else(|| anyhow!("GitHub gave no access token"))?;
+        let user: Value = self
+            .http
+            .get(format!("{API}/user"))
+            .bearer_auth(token)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
         parse_user(&user)
     }
 
@@ -127,14 +159,24 @@ impl GitHub for HttpGitHub {
         if !valid_login(login) {
             return Ok(None);
         }
-        let resp = self.get(format!("{API}/users/{login}/starred?per_page=100&sort=created&direction=desc")).header("Accept", STAR_JSON).send().await?;
+        let resp = self
+            .get(format!(
+                "{API}/users/{login}/starred?per_page=100&sort=created&direction=desc"
+            ))
+            .header("Accept", STAR_JSON)
+            .send()
+            .await?;
         if resp.status() == StatusCode::NOT_FOUND {
             return Ok(None);
         }
         let stars: Vec<Value> = resp.error_for_status()?.json().await?;
         Ok(stars
             .iter()
-            .find(|s| s["repo"]["full_name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(&self.repo)))
+            .find(|s| {
+                s["repo"]["full_name"]
+                    .as_str()
+                    .is_some_and(|n| n.eq_ignore_ascii_case(&self.repo))
+            })
             .map(|s| unix(s["starred_at"].as_str())))
     }
 
@@ -144,7 +186,14 @@ impl GitHub for HttpGitHub {
         // stars are what is listed, so a sweep would see newer ones as missing: stop with an error
         // rather than revoke anyone on a partial list.
         for page in 1..=400 {
-            let resp = self.get(format!("{API}/repos/{}/stargazers?per_page=100&page={page}", self.repo)).header("Accept", STAR_JSON).send().await?;
+            let resp = self
+                .get(format!(
+                    "{API}/repos/{}/stargazers?per_page=100&page={page}",
+                    self.repo
+                ))
+                .header("Accept", STAR_JSON)
+                .send()
+                .await?;
             let stars: Vec<Value> = resp.error_for_status()?.json().await?;
             for s in &stars {
                 if let Some(id) = s["user"]["id"].as_i64() {

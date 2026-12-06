@@ -118,6 +118,7 @@ input::placeholder{color:#8A90A8}
 .rules ul{margin:0;padding-left:22px;font-size:16px;line-height:1.6;color:var(--muted)}
 .rules li{margin:8px 0}.rules li::marker{color:var(--faint)}
 .rules strong{color:var(--ink);font-weight:600}
+.foot .actions{display:flex;gap:16px;flex-wrap:wrap}
 .foot{font-size:14.5px;color:var(--faint);display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between}
 @keyframes popin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .dash>*{animation:popin .35s ease both}
@@ -154,6 +155,7 @@ input::placeholder{color:#8A90A8}
     <div class="notice info" id="soon" hidden data-i18n="share.soon">The program has not started yet. Check back soon.</div>
     <div class="notice" id="closed" hidden data-i18n="share.closed">Every token of this round has been given out. You can still star and share Cedar, and we will say here when there is more.</div>
     <div class="notice bad" id="page-error" hidden role="alert"></div>
+    <div class="notice info" id="page-info" hidden role="status"></div>
   </section>
 
   <section class="steps" id="how" aria-label="How it works">
@@ -236,7 +238,12 @@ input::placeholder{color:#8A90A8}
       <p class="msg" data-i18n="share.invite.note" style="color:var(--faint)">Saving a place by GitHub name keeps one of your five for that friend. It counts when they star or post after you saved it, or when they join through your link.</p>
     </div>
 
-    <div class="foot"><span id="whoami"></span><button class="linklike" id="signout" type="button" data-i18n="share.signout">Sign out</button></div>
+    <div class="foot"><span id="whoami"></span><span class="actions"><button class="linklike" id="signout" type="button" data-i18n="share.signout">Sign out</button><button class="linklike" id="delete-open" type="button" aria-controls="delete-panel" aria-expanded="false" data-i18n="share.delete.open">Delete my data</button></span></div>
+    <div class="notice bad" id="delete-panel" hidden>
+      <p style="margin:0 0 14px" data-i18n="share.delete.text">This deletes everything the program keeps about you and switches your key off for good. Tokens you haven’t used are taken back. Your GitHub account and X name can’t take part again.</p>
+      <div class="row"><button class="btn small" id="delete-confirm" type="button" style="background:var(--bad)" data-i18n="share.delete.confirm">Delete everything</button><button class="btn small quiet" id="delete-cancel" type="button" data-i18n="share.delete.cancel">Keep it</button></div>
+      <p class="msg bad" id="delete-msg" hidden style="margin-top:12px"></p>
+    </div>
   </section>
 
   <section class="rules">
@@ -249,7 +256,7 @@ input::placeholder{color:#8A90A8}
       <li id="rule-expire"></li>
       <li id="rule-tokens"></li>
       <li data-i18n-html="share.rules.budget">The credit is for inference at Doubleword only, has no cash value, and the program ends when its budget is spent.</li>
-      <li data-i18n-html="share.rules.data">We store your GitHub name and account number, your X name and the post you gave us, who invited whom, and your key. No email, no addresses, and nothing from Cedar itself. <a href="privacy.html">The privacy policy says exactly what.</a></li>
+      <li data-i18n-html="share.rules.data">We store your GitHub name and account number, your X name and the post you gave us, who invited whom, and your key. No email, no addresses, and nothing from Cedar itself. You can delete it all here at any time. <a href="privacy.html">The privacy policy says exactly what.</a></li>
     </ul>
   </section>
 </main>
@@ -381,6 +388,12 @@ input::placeholder{color:#8A90A8}
     $('dash').hidden = true;
     $('how').hidden = false;
     $('signed-out').hidden = !API;
+    deletePanel(false);
+  }
+  function deletePanel(open) {
+    $('delete-panel').hidden = !open;
+    $('delete-open').setAttribute('aria-expanded', String(open));
+    say($('delete-msg'), '');
   }
 
   function tweetUrl(link) {
@@ -498,6 +511,20 @@ input::placeholder{color:#8A90A8}
     await call('POST', '/v1/signout').catch(() => {});
     signedOut();
   });
+  $('delete-open').addEventListener('click', () => {
+    deletePanel($('delete-panel').hidden);
+    if (!$('delete-panel').hidden) $('delete-cancel').focus();
+  });
+  $('delete-cancel').addEventListener('click', () => { deletePanel(false); $('delete-open').focus(); });
+  $('delete-confirm').addEventListener('click', (e) => act(e.currentTarget, $('delete-msg'), async () => {
+    await call('DELETE', '/v1/me');
+    store.set(REF, null);
+    signedOut();
+    $('page-error').hidden = true;
+    $('page-info').hidden = false;
+    $('page-info').textContent = tr('share.delete.done');
+    $('page-info').scrollIntoView({ block: 'center' });
+  }));
   $('star-check').addEventListener('click', (e) => act(e.currentTarget, $('star-msg'), async () => {
     me = await call('POST', '/v1/me/star');
     render();

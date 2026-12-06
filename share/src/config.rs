@@ -79,17 +79,29 @@ impl Config {
     }
 
     pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> Result<Self> {
-        let get = |k: &str| get(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        let get = |k: &str| {
+            get(k)
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+        };
         let need = |k: &str| get(k).ok_or_else(|| anyhow!("{k} must be set"));
         let num = |k: &str, default: i64| -> Result<i64> {
             match get(k) {
                 None => Ok(default),
-                Some(s) => s.parse::<i64>().ok().filter(|n| *n >= 0).ok_or_else(|| anyhow!("invalid {k}={s:?}")),
+                Some(s) => s
+                    .parse::<i64>()
+                    .ok()
+                    .filter(|n| *n >= 0)
+                    .ok_or_else(|| anyhow!("invalid {k}={s:?}")),
             }
         };
         let bind_addr: SocketAddr = match (get("SHARE_BIND_ADDR"), get("PORT")) {
-            (Some(a), _) => a.parse().map_err(|e| anyhow!("invalid SHARE_BIND_ADDR: {e}"))?,
-            (None, Some(p)) => format!("0.0.0.0:{p}").parse().map_err(|e| anyhow!("invalid PORT: {e}"))?,
+            (Some(a), _) => a
+                .parse()
+                .map_err(|e| anyhow!("invalid SHARE_BIND_ADDR: {e}"))?,
+            (None, Some(p)) => format!("0.0.0.0:{p}")
+                .parse()
+                .map_err(|e| anyhow!("invalid PORT: {e}"))?,
             (None, None) => "127.0.0.1:8091".parse().unwrap(),
         };
         let secret = need("SHARE_SECRET")?;
@@ -98,8 +110,14 @@ impl Config {
         }
         let site_url = need("SHARE_SITE_URL")?;
         let public_url = need("SHARE_PUBLIC_URL")?.trim_end_matches('/').to_string();
-        for (name, url) in [("SHARE_SITE_URL", &site_url), ("SHARE_PUBLIC_URL", &public_url)] {
-            if !(url.starts_with("https://") || url.starts_with("http://localhost") || url.starts_with("http://127.0.0.1")) {
+        for (name, url) in [
+            ("SHARE_SITE_URL", &site_url),
+            ("SHARE_PUBLIC_URL", &public_url),
+        ] {
+            if !(url.starts_with("https://")
+                || url.starts_with("http://localhost")
+                || url.starts_with("http://127.0.0.1"))
+            {
                 bail!("{name} must be an https:// address (http:// only for localhost)");
             }
         }
@@ -109,11 +127,29 @@ impl Config {
         }
         let max_friends = num("SHARE_MAX_FRIENDS", 5)?;
         let friend_milestones: Vec<i64> = match get("SHARE_FRIEND_MILESTONES") {
-            None => [3, max_friends].into_iter().filter(|m| *m <= max_friends).collect::<std::collections::BTreeSet<_>>().into_iter().collect(),
-            Some(s) => s.split(',').map(|m| m.trim().parse::<i64>().map_err(|_| anyhow!("invalid SHARE_FRIEND_MILESTONES={s:?}"))).collect::<Result<_>>()?,
+            None => [3, max_friends]
+                .into_iter()
+                .filter(|m| *m <= max_friends)
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect(),
+            Some(s) => s
+                .split(',')
+                .map(|m| {
+                    m.trim()
+                        .parse::<i64>()
+                        .map_err(|_| anyhow!("invalid SHARE_FRIEND_MILESTONES={s:?}"))
+                })
+                .collect::<Result<_>>()?,
         };
-        if friend_milestones.is_empty() || friend_milestones[0] < 1 || friend_milestones.windows(2).any(|w| w[0] >= w[1]) || friend_milestones.last() != Some(&max_friends) {
-            bail!("SHARE_FRIEND_MILESTONES must ascend and end at SHARE_MAX_FRIENDS ({max_friends})");
+        if friend_milestones.is_empty()
+            || friend_milestones[0] < 1
+            || friend_milestones.windows(2).any(|w| w[0] >= w[1])
+            || friend_milestones.last() != Some(&max_friends)
+        {
+            bail!(
+                "SHARE_FRIEND_MILESTONES must ascend and end at SHARE_MAX_FRIENDS ({max_friends})"
+            );
         }
         let model_cents_per_mtok = num("SHARE_MODEL_CENTS_PER_MTOK", 12)?;
         if model_cents_per_mtok == 0 {
@@ -128,9 +164,13 @@ impl Config {
             repo,
             github_client_id: need("SHARE_GITHUB_CLIENT_ID")?,
             github_client_secret: need("SHARE_GITHUB_CLIENT_SECRET")?,
-            doubleword_url: get("SHARE_DOUBLEWORD_URL").unwrap_or_else(|| "https://app.doubleword.ai/admin/api/v1".into()).trim_end_matches('/').to_string(),
+            doubleword_url: get("SHARE_DOUBLEWORD_URL")
+                .unwrap_or_else(|| "https://app.doubleword.ai/admin/api/v1".into())
+                .trim_end_matches('/')
+                .to_string(),
             doubleword_key: need("SHARE_DOUBLEWORD_KEY")?,
-            doubleword_email_domain: get("SHARE_DOUBLEWORD_EMAIL_DOMAIN").unwrap_or_else(|| "share.cedar.invalid".into()),
+            doubleword_email_domain: get("SHARE_DOUBLEWORD_EMAIL_DOMAIN")
+                .unwrap_or_else(|| "share.cedar.invalid".into()),
             reward_cents: num("SHARE_REWARD_CENTS", 100)?,
             max_friends,
             friend_milestones,
@@ -150,14 +190,25 @@ impl Config {
 
     /// The origin browsers call from (`https://host[:port]` of the share page).
     pub fn site_origin(&self) -> String {
-        let (scheme, rest) = self.site_url.split_once("://").unwrap_or(("https", &self.site_url));
+        let (scheme, rest) = self
+            .site_url
+            .split_once("://")
+            .unwrap_or(("https", &self.site_url));
         format!("{scheme}://{}", rest.split('/').next().unwrap_or(rest))
     }
 
     /// The share page's address without scheme, query or fragment: what a post's link has to start with.
     pub fn site_link(&self) -> String {
-        let rest = self.site_url.split_once("://").map(|p| p.1).unwrap_or(&self.site_url);
-        rest.split(['?', '#']).next().unwrap_or(rest).trim_end_matches('/').to_lowercase()
+        let rest = self
+            .site_url
+            .split_once("://")
+            .map(|p| p.1)
+            .unwrap_or(&self.site_url);
+        rest.split(['?', '#'])
+            .next()
+            .unwrap_or(rest)
+            .trim_end_matches('/')
+            .to_lowercase()
     }
 }
 
@@ -184,8 +235,18 @@ mod tests {
         assert_eq!(c.site_origin(), "https://example.org");
         assert_eq!(c.site_link(), "example.org/cedar/share.html");
         assert_eq!(c.public_url, "https://share.example.org");
-        assert_eq!((c.reward_cents, c.max_friends, c.friend_hold_hours), (100, 5, 72));
-        assert_eq!((c.friend_milestones.clone(), c.expire_days, c.model_cents_per_mtok), (vec![3, 5], 30, 12));
+        assert_eq!(
+            (c.reward_cents, c.max_friends, c.friend_hold_hours),
+            (100, 5, 72)
+        );
+        assert_eq!(
+            (
+                c.friend_milestones.clone(),
+                c.expire_days,
+                c.model_cents_per_mtok
+            ),
+            (vec![3, 5], 30, 12)
+        );
         assert!(Config::from_lookup(|_| None).is_err());
     }
 }

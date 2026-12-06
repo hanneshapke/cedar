@@ -16,7 +16,11 @@ pub struct RateLimit {
 impl RateLimit {
     pub fn new(per_minute: u32) -> Self {
         let salt: [u8; 16] = uuid::Uuid::new_v4().into_bytes();
-        RateLimit { per_minute, salt, windows: Mutex::new(HashMap::new()) }
+        RateLimit {
+            per_minute,
+            salt,
+            windows: Mutex::new(HashMap::new()),
+        }
     }
 
     /// Whether one more request from `client` is within the limit, counting it if so.

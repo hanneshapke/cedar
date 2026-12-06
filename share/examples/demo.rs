@@ -28,7 +28,10 @@ struct AnyPost(Arc<OnceLock<Arc<Program>>>);
 impl X for AnyPost {
     async fn post(&self, handle: &str, _id: &str) -> Post {
         let me = self.0.get().unwrap().me(1).await.unwrap();
-        Post::Found { handle: handle.into(), links: vec![me["link"].as_str().unwrap_or_default().to_string()] }
+        Post::Found {
+            handle: handle.into(),
+            links: vec![me["link"].as_str().unwrap_or_default().to_string()],
+        }
     }
 }
 
@@ -40,9 +43,13 @@ struct Demo {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let site = std::env::var("DEMO_SITE").unwrap_or_else(|_| "http://localhost:8000/share.html".into());
+    let site =
+        std::env::var("DEMO_SITE").unwrap_or_else(|_| "http://localhost:8000/share.html".into());
     let pairs = [
-        ("SHARE_SECRET", "demo demo demo demo demo demo demo demo".to_string()),
+        (
+            "SHARE_SECRET",
+            "demo demo demo demo demo demo demo demo".to_string(),
+        ),
         ("SHARE_SITE_URL", site),
         ("SHARE_PUBLIC_URL", "http://127.0.0.1:8091".to_string()),
         ("SHARE_GITHUB_CLIENT_ID", "demo".to_string()),
@@ -55,12 +62,23 @@ async fn main() -> anyhow::Result<()> {
     let gh = Arc::new(FakeGitHub::default());
     *gh.callback.lock().unwrap() = format!("{}/v1/auth/github/callback", cfg.public_url);
     gh.add(1, "demo", 0);
-    for (i, name) in ["ada", "grace", "linus", "margaret", "dennis"].iter().enumerate() {
+    for (i, name) in ["ada", "grace", "linus", "margaret", "dennis"]
+        .iter()
+        .enumerate()
+    {
         gh.add(10 + i as i64, name, 0);
     }
     let bind = cfg.bind_addr;
     let slot = Arc::new(OnceLock::new());
-    let p = Arc::new(Program::open(cfg, gh.clone(), Arc::new(AnyPost(slot.clone())), Arc::new(FakeDoubleword::default())).await?);
+    let p = Arc::new(
+        Program::open(
+            cfg,
+            gh.clone(),
+            Arc::new(AnyPost(slot.clone())),
+            Arc::new(FakeDoubleword::default()),
+        )
+        .await?,
+    );
     let _ = slot.set(p.clone());
     let demo = Demo { p: p.clone(), gh };
     let extra = axum::Router::new()
@@ -80,9 +98,21 @@ async fn main() -> anyhow::Result<()> {
             "/demo/friend",
             post(|State(d): State<Demo>| async move {
                 // The next seeded friend who has not joined signs in through demo's link and stars.
-                let code = d.p.me(1).await.ok().and_then(|m| m["code"].as_str().map(String::from)).unwrap_or_default();
+                let code =
+                    d.p.me(1)
+                        .await
+                        .ok()
+                        .and_then(|m| m["code"].as_str().map(String::from))
+                        .unwrap_or_default();
                 for id in 10..15 {
-                    let user = d.gh.users.lock().unwrap().values().find(|u| u.id == id).cloned().unwrap();
+                    let user =
+                        d.gh.users
+                            .lock()
+                            .unwrap()
+                            .values()
+                            .find(|u| u.id == id)
+                            .cloned()
+                            .unwrap();
                     if d.gh.stars.lock().unwrap().contains_key(&id) {
                         continue;
                     }
@@ -94,16 +124,35 @@ async fn main() -> anyhow::Result<()> {
                 String::new()
             }),
         )
-        .route("/demo/sweep", post(|State(d): State<Demo>| async move { d.p.sweep().await.map(|v| v.to_string()).unwrap_or_else(|e| e.to_string()) }))
+        .route(
+            "/demo/sweep",
+            post(|State(d): State<Demo>| async move {
+                d.p.sweep()
+                    .await
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|e| e.to_string())
+            }),
+        )
         .route(
             "/demo/later",
-            post(|State(d): State<Demo>, Query(q): Query<HashMap<String, i64>>| async move {
-                d.p.clock_shift.fetch_add(q.get("hours").copied().unwrap_or(1) * 3600, Ordering::Relaxed);
-            }),
+            post(
+                |State(d): State<Demo>, Query(q): Query<HashMap<String, i64>>| async move {
+                    d.p.clock_shift.fetch_add(
+                        q.get("hours").copied().unwrap_or(1) * 3600,
+                        Ordering::Relaxed,
+                    );
+                },
+            ),
         )
         .with_state(demo);
     let listener = tokio::net::TcpListener::bind(bind).await?;
     println!("demo service on http://{bind}");
-    axum::serve(listener, router(AppState::new(p)).merge(extra).into_make_service_with_connect_info::<std::net::SocketAddr>()).await?;
+    axum::serve(
+        listener,
+        router(AppState::new(p))
+            .merge(extra)
+            .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }

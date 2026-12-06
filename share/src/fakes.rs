@@ -23,8 +23,18 @@ pub struct FakeGitHub {
 
 impl FakeGitHub {
     pub fn add(&self, id: i64, login: &str, created_at: i64) -> GhUser {
-        let u = GhUser { id, login: login.into(), created_at, followers: 3, public_repos: 2, is_user: true };
-        self.users.lock().unwrap().insert(login.to_lowercase(), u.clone());
+        let u = GhUser {
+            id,
+            login: login.into(),
+            created_at,
+            followers: 3,
+            public_repos: 2,
+            is_user: true,
+        };
+        self.users
+            .lock()
+            .unwrap()
+            .insert(login.to_lowercase(), u.clone());
         u
     }
 }
@@ -41,15 +51,30 @@ impl GitHub for FakeGitHub {
     }
 
     async fn exchange(&self, code: &str) -> Result<GhUser> {
-        self.users.lock().unwrap().get(&code.to_lowercase()).cloned().ok_or_else(|| anyhow!("bad code"))
+        self.users
+            .lock()
+            .unwrap()
+            .get(&code.to_lowercase())
+            .cloned()
+            .ok_or_else(|| anyhow!("bad code"))
     }
 
     async fn user(&self, login: &str) -> Result<Option<GhUser>> {
-        Ok(self.users.lock().unwrap().get(&login.to_lowercase()).cloned())
+        Ok(self
+            .users
+            .lock()
+            .unwrap()
+            .get(&login.to_lowercase())
+            .cloned())
     }
 
     async fn recent_star(&self, login: &str) -> Result<Option<i64>> {
-        let id = self.users.lock().unwrap().get(&login.to_lowercase()).map(|u| u.id);
+        let id = self
+            .users
+            .lock()
+            .unwrap()
+            .get(&login.to_lowercase())
+            .map(|u| u.id);
         Ok(id.and_then(|id| self.stars.lock().unwrap().get(&id).copied()))
     }
 
@@ -70,7 +95,12 @@ pub struct FakeX {
 #[async_trait]
 impl X for FakeX {
     async fn post(&self, _handle: &str, id: &str) -> Post {
-        self.posts.lock().unwrap().get(id).cloned().unwrap_or(Post::Gone)
+        self.posts
+            .lock()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .unwrap_or(Post::Gone)
     }
 }
 
@@ -80,6 +110,7 @@ pub struct FakeDoubleword {
     pub balances: Mutex<HashMap<String, i64>>,
     pub keys: Mutex<HashMap<String, String>>,
     pub sources: Mutex<Vec<String>>,
+    pub deleted_users: Mutex<Vec<String>>,
     pub down: Mutex<bool>,
 }
 
@@ -96,7 +127,10 @@ impl Doubleword for FakeDoubleword {
 
     async fn create_key(&self, user_id: &str) -> Result<(String, String)> {
         let key_id = format!("key-{user_id}");
-        self.keys.lock().unwrap().insert(key_id.clone(), user_id.to_string());
+        self.keys
+            .lock()
+            .unwrap()
+            .insert(key_id.clone(), user_id.to_string());
         Ok((key_id, format!("sk-demo-{user_id}")))
     }
 
@@ -107,7 +141,12 @@ impl Doubleword for FakeDoubleword {
         let mut sources = self.sources.lock().unwrap();
         if !sources.iter().any(|s| s == source_id) {
             sources.push(source_id.to_string());
-            *self.balances.lock().unwrap().entry(user_id.to_string()).or_insert(0) += cents;
+            *self
+                .balances
+                .lock()
+                .unwrap()
+                .entry(user_id.to_string())
+                .or_insert(0) += cents;
         }
         Ok(())
     }
@@ -123,5 +162,13 @@ impl Doubleword for FakeDoubleword {
         let taken = (*b).min(max_cents).max(0);
         *b -= taken;
         Ok(taken)
+    }
+
+    async fn delete_user(&self, user_id: &str) -> Result<()> {
+        if *self.down.lock().unwrap() {
+            bail!("Doubleword is down");
+        }
+        self.deleted_users.lock().unwrap().push(user_id.to_string());
+        Ok(())
     }
 }

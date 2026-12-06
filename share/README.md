@@ -43,6 +43,10 @@ cedar-share sweep      # one re-check, for a scheduler (with SHARE_SWEEP_MINUTES
 7. **Unused credit expires.** `SHARE_EXPIRE_DAYS` (30) after an account's last payment, the sweep
    takes back whatever is left on its balance and returns it to the budget. The key stays, and a
    later payment (a step reached) starts the time again.
+8. **Leaving.** `DELETE /v1/me` (*Delete my data* on the page) deletes the key and the Doubleword
+   user, takes back unused credit, and deletes every row about the account, its place on anyone's
+   list included. Credits still on hold that it would have earned its inviter are cancelled;
+   paid ones stay. If Doubleword fails nothing is deleted here, and it can be tried again.
 
 ## What stops cheating
 
@@ -57,6 +61,7 @@ cedar-share sweep      # one re-check, for a scheduler (with SHARE_SWEEP_MINUTES
 | have a "friend" star, collect, then unstar | The inviter is paid only after the friend's star or post has stood for `SHARE_FRIEND_HOLD_HOURS` (72); a friend revoked before that cancels the credit. `SHARE_OWN_HOLD_HOURS` does the same for a person's own dollar (0 by default: it is paid at once). |
 | drain the program | `SHARE_BUDGET_CENTS` is the most ever promised (paid and on hold together). After that the page says the round is over. |
 | hammer the service, or guess at friends' names | A per-address rate limit, six star/post/friend checks a minute per account, and twenty names per account ever. |
+| delete the account, join again, earn again | Deleting keeps a fingerprint (HMAC with `SHARE_SECRET`) of the GitHub account number and of the X name in `departed`: that GitHub account cannot sign in again, and the X name cannot be claimed by anyone. What the account had spent stays counted against the budget. |
 | finish someone else's sign-in | The OAuth state is signed, short-lived and tied to a cookie in the browser that started it. |
 
 What it does **not** stop, so that it is said: credit spent before a key is revoked is spent (at
@@ -111,6 +116,8 @@ yet run against the hosted service, so check them with your platform key before 
 - `POST /transactions` `{user_id, transaction_type: "admin_grant", amount: "1.00", source_id}`
 - on expiry and revocation: `GET /transactions?user_id=&limit=1` for the balance and an
   `admin_removal` of what is left; on revocation also `DELETE /users/{id}/api-keys/{key_id}`.
+- when someone deletes their account: the key, the balance as above, then `DELETE /users/{id}`
+  (Doubleword keeps the user's row, with its name and email scrubbed).
 
 The key is not limited to the model the page names: someone can spend the credit on a dearer
 model and get fewer tokens. If Doubleword lets a key be limited to one model, that belongs here.
@@ -123,7 +130,11 @@ another source.
 
 GitHub account id and name, when the account was made, the X name and post id given, who invited
 whom, the credits, the Doubleword user and key ids, and the key itself, encrypted. No address,
-no email, no GitHub token, and nothing from Cedar itself.
+no email, no GitHub token, and nothing from Cedar itself. Besides that, the last sweep's copy of
+the public stargazer list (account id and date). Of an account its owner deleted, only the two
+fingerprints and the cents it had spent (`departed`). `SHARE_SECRET` must not change once
+accounts have been deleted, or their fingerprints stop matching (and the stored keys stop
+decrypting).
 
 ## Trying it without any account
 
