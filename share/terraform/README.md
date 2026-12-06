@@ -117,12 +117,16 @@ http://localhost:8000/share.html:
 3. Use the key in Cedar (provider Doubleword, model Gemma 4 31B).
 4. Post on X with your link, paste the post's address. It counts. (This is the check that X
    answers from a data-centre address.)
-5. Unstar and delete the post, then run a sweep twice, a day apart, or with
-   `SHARE_GRACE_HOURS = "0"` in `settings` right away:
-   `sudo docker exec cedar-share cedar-share sweep` on the machine. The key is deleted at
-   Doubleword and the balance removed.
+5. Unstar and delete the post. To see the revocation without waiting a day, put
+   `SHARE_GRACE_HOURS = "0"` and `SHARE_SWEEP_MINUTES = "1"` in `settings`, apply and restart:
+   within two or three minutes the page says the key was switched off, and at Doubleword the
+   key is gone and the balance removed. (Don't run `cedar-share sweep` by hand beside the
+   running service: only one process may work on the database.)
 
-Take the `SHARE_SITE_URL` override (and any `SHARE_GRACE_HOURS`) out again, apply, restart.
+Take the `SHARE_SITE_URL`, `SHARE_GRACE_HOURS` and `SHARE_SWEEP_MINUTES` overrides out again,
+apply, restart. The account you tested with stays revoked; use another one later, or start
+from an empty database (stop the service, delete `/mnt/disks/share-data/db/cedar-share.db*`,
+start it).
 
 **10. Open it.** Raise `budget_cents`, apply, restart. Then commit `docs/landing/share-config.js`
 with the service's address (the `url` output). When that reaches `main`, the page stops saying
@@ -174,9 +178,14 @@ The service's own log has errors and sweep summaries, never a request or an addr
 
 The data disk is snapshotted every night and 14 snapshots are kept. To go back to one: stop the
 machine, create a disk from the snapshot, swap it in for `cedar-share-data` (same name, same
-zone), start the machine. Credits paid at Doubleword after the snapshot was taken are then
-unknown to the service, which will pay them again when asked; Doubleword refuses the repeat
-only for credits whose number is the same as before, so check the newest accounts by hand.
+zone), start the machine.
+
+A restore loses what happened after the snapshot, and that needs care. People who joined since
+are unknown again and can claim a second time. And the service numbers its credits: a credit
+made after the restore can get a number that was already paid at Doubleword before it, and
+Doubleword then treats the new one as paid without adding anything, so someone is shown tokens
+they did not get. After a restore, compare the newest credits in the database with the
+`cedar-share-credit-<number>` transactions at Doubleword and settle the differences by hand.
 
 `terraform destroy` stops at the data disk on purpose (`prevent_destroy`): it is the record of
 who was paid.
