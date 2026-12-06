@@ -1,4 +1,4 @@
-<!-- translated-from: PRIVACY.md 7dd923b3ec48 -->
+<!-- translated-from: PRIVACY.md 7f1ad79cc3d6 -->
 # Politique de confidentialité
 
 _Dernière mise à jour : 6 décembre 2026_

@@ -1,4 +1,4 @@
-<!-- translated-from: PRIVACY.md 7dd923b3ec48 -->
+<!-- translated-from: PRIVACY.md 7f1ad79cc3d6 -->
 # Datenschutzerklärung
 
 _Stand: 6. Dezember 2026_
