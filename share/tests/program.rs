@@ -149,8 +149,60 @@ async fn a_friend_through_the_link_pays_after_the_hold_and_five_is_the_most() {
 }
 
 #[tokio::test]
-async fn naming_friends_has_rules() {
+async fn friends_pay_at_the_third_and_the_fifth() {
     let w = world(&[("SHARE_FRIEND_HOLD_HOURS", "0")]).await;
+    let ada = w.join(1, "ada", None).await;
+    w.star(ada).await;
+    let code = w.code(ada).await;
+    let mut balances = Vec::new();
+    for i in 0..5 {
+        let id = w.join(10 + i, &format!("friend{i}"), Some(&code)).await;
+        w.star(id).await;
+        w.p.sweep().await.unwrap();
+        balances.push(w.balance(ada));
+    }
+    assert_eq!(balances, [100, 100, 400, 400, 600]);
+    // Two friends in: they count, and wait for the third.
+    let w = world(&[("SHARE_FRIEND_HOLD_HOURS", "0")]).await;
+    let ada = w.join(1, "ada", None).await;
+    w.star(ada).await;
+    let id = w.join(10, "friend0", Some(&w.code(ada).await)).await;
+    w.star(id).await;
+    let me = w.me(ada).await;
+    assert_eq!((friend(&me, "friend0")["state"].as_str(), me["friends_counted"].as_i64(), me["friends_paid"].as_i64()), (Some("counted"), Some(1), Some(0)));
+}
+
+#[tokio::test]
+async fn unused_credit_is_taken_back_after_thirty_days_and_returns_to_the_budget() {
+    let w = world(&[("SHARE_BUDGET_CENTS", "200")]).await;
+    let ada = w.join(1, "ada", None).await;
+    w.star(ada).await;
+    let bob = w.join(2, "bob", None).await;
+    w.star(bob).await;
+    assert_eq!(w.p.campaign().await.unwrap()["open"], false);
+    // Ada uses 40 cents of hers; bob uses nothing.
+    *w.dw.balances.lock().unwrap().get_mut("dw-1").unwrap() -= 40;
+    w.later(29 * DAY);
+    assert_eq!(w.p.sweep().await.unwrap()["expired"], 0);
+    assert!(w.me(ada).await["expires_at"].is_i64());
+    w.later(2 * DAY);
+    assert_eq!(w.p.sweep().await.unwrap()["expired"], 2);
+    assert_eq!((w.balance(ada), w.balance(bob)), (0, 0));
+    let me = w.me(ada).await;
+    assert!(me["expired_at"].is_i64() && me["expires_at"].is_null());
+    // The key is still theirs, nothing is taken twice, and 160 cents are there to give again.
+    assert_eq!(w.p.key(ada).await.unwrap().unwrap(), "sk-demo-dw-1");
+    assert_eq!(w.p.sweep().await.unwrap()["expired"], 0);
+    let c = w.p.campaign().await.unwrap();
+    assert_eq!((c["given_cents"].as_i64(), c["open"].as_bool()), (Some(40), Some(true)));
+    let carol = w.join(3, "carol", None).await;
+    w.star(carol).await;
+    assert_eq!(w.balance(carol), 100);
+}
+
+#[tokio::test]
+async fn naming_friends_has_rules() {
+    let w = world(&[("SHARE_FRIEND_HOLD_HOURS", "0"), ("SHARE_FRIEND_MILESTONES", "1,5")]).await;
     let ada = w.join(1, "ada", None).await;
     w.star(ada).await;
     let bob = w.join(2, "bob", None).await;

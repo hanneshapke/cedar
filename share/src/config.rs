@@ -34,9 +34,23 @@ pub struct Config {
     /// `gh-<github id>@<this domain>`. Nobody's real address is asked for or stored.
     pub doubleword_email_domain: String,
     /// `SHARE_REWARD_CENTS`: what a star or a post is worth, and what each friend is worth.
+    /// Friends are paid in steps, see `friend_milestones`.
     pub reward_cents: i64,
     /// `SHARE_MAX_FRIENDS`: how many friends one person can be credited for.
     pub max_friends: i64,
+    /// `SHARE_FRIEND_MILESTONES`: an inviter is paid for friends in steps, not one by one: with
+    /// `3,5`, nothing for the first two friends, three credits when the third counts, two more
+    /// when the fifth does. Ascending, the last one `SHARE_MAX_FRIENDS`. `1,2,3,4,5` pays each
+    /// friend as they come.
+    pub friend_milestones: Vec<i64>,
+    /// `SHARE_EXPIRE_DAYS`: credit still unused this long after an account's last payment is
+    /// taken back (the key stays, and a later payment starts the time again). 0: never.
+    pub expire_days: i64,
+    /// `SHARE_MODEL_NAME`, `SHARE_MODEL_CENTS_PER_MTOK`: the model the page counts tokens in, and
+    /// its price per million input tokens in cents. The page says "up to N million tokens",
+    /// which is the credit divided by this price.
+    pub model_name: String,
+    pub model_cents_per_mtok: i64,
     /// `SHARE_BUDGET_CENTS`: the most this program ever hands out. Once promised credits reach
     /// it, nothing more is granted.
     pub budget_cents: i64,
@@ -93,6 +107,18 @@ impl Config {
         if repo.split('/').count() != 2 {
             bail!("SHARE_REPO must be owner/name");
         }
+        let max_friends = num("SHARE_MAX_FRIENDS", 5)?;
+        let friend_milestones: Vec<i64> = match get("SHARE_FRIEND_MILESTONES") {
+            None => [3, max_friends].into_iter().filter(|m| *m <= max_friends).collect::<std::collections::BTreeSet<_>>().into_iter().collect(),
+            Some(s) => s.split(',').map(|m| m.trim().parse::<i64>().map_err(|_| anyhow!("invalid SHARE_FRIEND_MILESTONES={s:?}"))).collect::<Result<_>>()?,
+        };
+        if friend_milestones.is_empty() || friend_milestones[0] < 1 || friend_milestones.windows(2).any(|w| w[0] >= w[1]) || friend_milestones.last() != Some(&max_friends) {
+            bail!("SHARE_FRIEND_MILESTONES must ascend and end at SHARE_MAX_FRIENDS ({max_friends})");
+        }
+        let model_cents_per_mtok = num("SHARE_MODEL_CENTS_PER_MTOK", 12)?;
+        if model_cents_per_mtok == 0 {
+            bail!("SHARE_MODEL_CENTS_PER_MTOK must be more than 0");
+        }
         Ok(Config {
             bind_addr,
             db_path: get("SHARE_DB").unwrap_or_else(|| "cedar-share.db".into()),
@@ -106,7 +132,11 @@ impl Config {
             doubleword_key: need("SHARE_DOUBLEWORD_KEY")?,
             doubleword_email_domain: get("SHARE_DOUBLEWORD_EMAIL_DOMAIN").unwrap_or_else(|| "share.cedar.invalid".into()),
             reward_cents: num("SHARE_REWARD_CENTS", 100)?,
-            max_friends: num("SHARE_MAX_FRIENDS", 5)?,
+            max_friends,
+            friend_milestones,
+            expire_days: num("SHARE_EXPIRE_DAYS", 30)?,
+            model_name: get("SHARE_MODEL_NAME").unwrap_or_else(|| "Gemma 4 31B".into()),
+            model_cents_per_mtok,
             budget_cents: num("SHARE_BUDGET_CENTS", 50_000)?,
             min_account_age_days: num("SHARE_MIN_ACCOUNT_AGE_DAYS", 30)?,
             min_activity: num("SHARE_MIN_ACTIVITY", 1)?,
@@ -155,6 +185,7 @@ mod tests {
         assert_eq!(c.site_link(), "example.org/cedar/share.html");
         assert_eq!(c.public_url, "https://share.example.org");
         assert_eq!((c.reward_cents, c.max_friends, c.friend_hold_hours), (100, 5, 72));
+        assert_eq!((c.friend_milestones.clone(), c.expire_days, c.model_cents_per_mtok), (vec![3, 5], 30, 12));
         assert!(Config::from_lookup(|_| None).is_err());
     }
 }

@@ -8,6 +8,10 @@
 //!   the friend's star or post has stayed up for the hold. A friend counts for one person only,
 //!   and a friend named by handle has to star or post *after* being named, so naming people who
 //!   have starred already earns nothing.
+//! - Friends pay in steps (`friend_milestones`, by default 3 and 5): nothing for the first two,
+//!   three credits at once when the third has stood for the hold, two more with the fifth.
+//! - Credit nobody uses is taken back `expire_days` after the account's last payment, and goes
+//!   back into the budget. The key stays, and a later payment starts the time again.
 //! - Every credit is a row in `credits`, unique per (account, kind, friend): nothing can be
 //!   earned twice. The sum of all credits never passes the budget.
 //! - The sweep re-checks every star and post. One that is missing for longer than the grace
@@ -53,7 +57,10 @@ CREATE TABLE IF NOT EXISTS accounts (
   nominations_made INTEGER NOT NULL DEFAULT 0,
   dw_user_id TEXT,
   dw_key_id TEXT,
-  dw_key_enc BLOB
+  dw_key_enc BLOB,
+  expires_at INTEGER,
+  expired_at INTEGER,
+  reclaimed_cents INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
@@ -302,8 +309,12 @@ impl Program {
         Ok(Ok(()))
     }
 
+    /// What the program has given or still owes: every credit paid or pending, less what was
+    /// taken back unused. This is what the budget limits.
     async fn promised(&self) -> Result<i64> {
-        Ok(sqlx::query("SELECT COALESCE(SUM(cents), 0) FROM credits WHERE status IN ('pending', 'paid')").fetch_one(&self.db).await?.get(0))
+        let credits: i64 = sqlx::query("SELECT COALESCE(SUM(cents), 0) FROM credits WHERE status IN ('pending', 'paid')").fetch_one(&self.db).await?.get(0);
+        let back: i64 = sqlx::query("SELECT COALESCE(SUM(reclaimed_cents), 0) FROM accounts").fetch_one(&self.db).await?.get(0);
+        Ok(credits - back)
     }
 
     /// The first time an eligible account has a star or a post standing: its own credit, and the
@@ -358,20 +369,41 @@ impl Program {
     }
 
     /// Pay every credit whose hold is over, to accounts that qualified and still have something
-    /// standing (and, for a friend's credit, whose friend does too). Called with the lock held.
+    /// standing (and, for a friend's credit, whose friend does too). Friends' credits are paid
+    /// only up to the last milestone the account has reached. Called with the lock held.
     async fn pay_due(&self) -> Result<()> {
         const STANDING: &str = "status = 'active' AND qualified_at IS NOT NULL AND (star_state = 'ok' OR post_state = 'ok')";
         let due = sqlx::query(&format!(
-            "SELECT c.id, c.account_id, c.cents FROM credits c WHERE c.status = 'pending' AND c.available_at <= ?
+            "SELECT c.id, c.account_id, c.cents, c.kind FROM credits c WHERE c.status = 'pending' AND c.available_at <= ?
                AND c.account_id IN (SELECT id FROM accounts WHERE {STANDING})
                AND (c.kind = 'own' OR c.source_id IN (SELECT id FROM accounts WHERE {STANDING}))
-             ORDER BY c.id"
+             ORDER BY c.account_id, c.id"
         ))
         .bind(self.now())
         .fetch_all(&self.db)
         .await?;
+        // Per account: how many friends' credits are paid, and how many may be.
+        let mut friends: std::collections::HashMap<i64, (i64, i64)> = std::collections::HashMap::new();
+        for c in &due {
+            if c.get::<String, _>(3) == "friend" {
+                friends.entry(c.get(1)).or_insert((0, 0)).1 += 1;
+            }
+        }
+        for (account, (paid, allowed)) in friends.iter_mut() {
+            *paid = sqlx::query("SELECT COUNT(*) FROM credits WHERE account_id = ? AND kind = 'friend' AND status = 'paid'").bind(account).fetch_one(&self.db).await?.get(0);
+            let ready = *paid + *allowed;
+            let reached = self.cfg.friend_milestones.iter().copied().filter(|m| *m <= ready).max().unwrap_or(0);
+            *allowed = (reached - *paid).max(0);
+        }
         for c in due {
             let (credit, account, cents): (i64, i64, i64) = (c.get(0), c.get(1), c.get(2));
+            if c.get::<String, _>(3) == "friend" {
+                let left = &mut friends.get_mut(&account).unwrap().1;
+                if *left == 0 {
+                    continue;
+                }
+                *left -= 1;
+            }
             if let Err(e) = self.pay(credit, account, cents).await {
                 tracing::error!(credit, "paying a credit failed, it stays pending: {e:#}");
             }
@@ -393,7 +425,10 @@ impl Program {
             sqlx::query("UPDATE accounts SET dw_key_id = ?, dw_key_enc = ? WHERE id = ?").bind(key_id).bind(self.seal(&secret)?).bind(account).execute(&self.db).await?;
         }
         self.dw.grant(&user, cents, &format!("cedar-share-credit-{credit}")).await?;
-        sqlx::query("UPDATE credits SET status = 'paid', paid_at = ? WHERE id = ?").bind(self.now()).bind(credit).execute(&self.db).await?;
+        let now = self.now();
+        sqlx::query("UPDATE credits SET status = 'paid', paid_at = ? WHERE id = ?").bind(now).bind(credit).execute(&self.db).await?;
+        let expires = (self.cfg.expire_days > 0).then(|| now + self.cfg.expire_days * 86_400);
+        sqlx::query("UPDATE accounts SET expires_at = ?, expired_at = NULL WHERE id = ?").bind(expires).bind(account).execute(&self.db).await?;
         Ok(())
     }
 
@@ -458,6 +493,10 @@ impl Program {
             "reward_cents": self.cfg.reward_cents,
             "max_friends": self.cfg.max_friends,
             "friend_hold_hours": self.cfg.friend_hold_hours,
+            "friend_milestones": self.cfg.friend_milestones,
+            "expire_days": self.cfg.expire_days,
+            "model": self.cfg.model_name,
+            "cents_per_million": self.cfg.model_cents_per_mtok,
             "grace_hours": self.cfg.grace_hours,
             "min_account_age_days": self.cfg.min_account_age_days,
             "open": promised + self.cfg.reward_cents <= self.cfg.budget_cents,
@@ -467,11 +506,12 @@ impl Program {
     }
 
     pub async fn me(&self, id: i64) -> Result<Value> {
-        let a = sqlx::query("SELECT login, code, eligible, status, star_state, post_state, post_id, x_handle, qualified_at, dw_key_id, star_missing_since, post_missing_since FROM accounts WHERE id = ?")
+        let a = sqlx::query("SELECT login, code, eligible, status, star_state, post_state, post_id, x_handle, qualified_at, dw_key_id, star_missing_since, post_missing_since, expires_at, expired_at FROM accounts WHERE id = ?")
             .bind(id)
             .fetch_one(&self.db)
             .await?;
         let code: String = a.get(1);
+        let now = self.now();
         let credits = sqlx::query("SELECT kind, source_id, cents, status, available_at FROM credits WHERE account_id = ?").bind(id).fetch_all(&self.db).await?;
         let sum = |status: &str| credits.iter().filter(|c| c.get::<String, _>(3) == status).map(|c| c.get::<i64, _>(2)).sum::<i64>();
         let own = credits.iter().find(|c| c.get::<String, _>(0) == "own").map(|c| c.get::<String, _>(3));
@@ -486,9 +526,11 @@ impl Program {
             .map(|f| {
                 let fid: i64 = f.get(1);
                 let credit = credits.iter().find(|c| c.get::<String, _>(0) == "friend" && c.get::<i64, _>(1) == fid);
-                // invited: not signed in yet. joined: signed in, no star or post yet. pending /
-                // paid / cancelled: their credit. uncounted: they qualified without earning one.
+                // invited: not signed in yet. joined: signed in, no star or post yet. pending
+                // (on hold) / counted (hold over, waiting for the next milestone) / paid /
+                // cancelled: their credit. uncounted: they qualified without earning one.
                 let state = match (credit, f.get::<Option<i64>, _>(4), f.get::<Option<i64>, _>(3)) {
+                    (Some(c), _, _) if c.get::<String, _>(3) == "pending" && c.get::<i64, _>(4) <= now => "counted".into(),
                     (Some(c), _, _) => c.get::<String, _>(3),
                     (None, None, _) => "invited".into(),
                     (None, Some(_), None) => "joined".into(),
@@ -521,6 +563,10 @@ impl Program {
             "has_key": a.get::<Option<String>, _>(9).is_some(),
             "paid_cents": sum("paid"),
             "pending_cents": sum("pending"),
+            "friends_counted": credits.iter().filter(|c| c.get::<String, _>(0) == "friend" && c.get::<String, _>(3) != "cancelled").count(),
+            "friends_paid": credits.iter().filter(|c| c.get::<String, _>(0) == "friend" && c.get::<String, _>(3) == "paid").count(),
+            "expires_at": a.get::<Option<i64>, _>(12).filter(|_| a.get::<Option<i64>, _>(13).is_none()),
+            "expired_at": a.get::<Option<i64>, _>(13),
             "revoke_at": missing_since.map(|t| t + self.cfg.grace_hours * HOUR),
             "friends": friends,
         }))
@@ -598,15 +644,31 @@ impl Program {
                 Err(e) => tracing::error!(account = id, "revoking failed, it is tried again next sweep: {e:#}"),
             }
         }
+        // Credit nobody used in time goes back.
+        let stale = sqlx::query("SELECT id, dw_user_id, reclaimed_cents FROM accounts WHERE status = 'active' AND dw_user_id IS NOT NULL AND expired_at IS NULL AND expires_at <= ?").bind(now).fetch_all(&self.db).await?;
+        let mut expired = 0;
+        for row in &stale {
+            let (id, user, back): (i64, String, i64) = (row.get(0), row.get(1), row.get(2));
+            let paid: i64 = sqlx::query("SELECT COALESCE(SUM(cents), 0) FROM credits WHERE account_id = ? AND status = 'paid'").bind(id).fetch_one(&self.db).await?.get(0);
+            match self.dw.reclaim(&user, paid - back, &format!("cedar-share-expire-{id}-{now}")).await {
+                Ok(taken) => {
+                    sqlx::query("UPDATE accounts SET expired_at = ?, reclaimed_cents = reclaimed_cents + ? WHERE id = ?").bind(now).bind(taken).bind(id).execute(&self.db).await?;
+                    expired += 1;
+                }
+                Err(e) => tracing::error!(account = id, "taking back unused credit failed, it is tried again next sweep: {e:#}"),
+            }
+        }
         self.pay_due().await?;
-        Ok(json!({ "stars_checked": stars.is_some(), "posts_checked": posts.len(), "revoked": revoked }))
+        Ok(json!({ "stars_checked": stars.is_some(), "posts_checked": posts.len(), "revoked": revoked, "expired": expired }))
     }
 
     async fn revoke(&self, id: i64) -> Result<()> {
-        let a = sqlx::query("SELECT dw_user_id, dw_key_id FROM accounts WHERE id = ?").bind(id).fetch_one(&self.db).await?;
+        let a = sqlx::query("SELECT dw_user_id, dw_key_id, reclaimed_cents FROM accounts WHERE id = ?").bind(id).fetch_one(&self.db).await?;
         if let (Some(user), Some(key)) = (a.get::<Option<String>, _>(0), a.get::<Option<String>, _>(1)) {
             let granted: i64 = sqlx::query("SELECT COALESCE(SUM(cents), 0) FROM credits WHERE account_id = ? AND status = 'paid'").bind(id).fetch_one(&self.db).await?.get(0);
-            self.dw.revoke(&user, &key, granted, &format!("cedar-share-revoke-{id}")).await?;
+            self.dw.delete_key(&user, &key).await?;
+            let taken = self.dw.reclaim(&user, granted - a.get::<i64, _>(2), &format!("cedar-share-revoke-{id}")).await?;
+            sqlx::query("UPDATE accounts SET reclaimed_cents = reclaimed_cents + ? WHERE id = ?").bind(taken).bind(id).execute(&self.db).await?;
         }
         sqlx::query("UPDATE accounts SET status = 'revoked', dw_key_enc = NULL WHERE id = ?").bind(id).execute(&self.db).await?;
         // What it had coming, and what its star or post had coming to whoever invited it.

@@ -2,9 +2,17 @@
 
 The service behind the website's share page ([docs/landing/share.html](../docs/landing/share.html)):
 someone stars Cedar on GitHub or posts about it on X and gets a [Doubleword](https://www.doubleword.ai)
-API key with $1 of credit on it; they invite up to five friends, and each friend who does the same
-adds $1 to that same key. The website is static (GitHub Pages), so everything that has to be
+API key with $1 of credit on it; they invite up to five friends, who add up to $5 more to that
+same key, paid in steps. The website is static (GitHub Pages), so everything that has to be
 trusted lives here.
+
+The page never says dollars. It says tokens: the credit divided by the input price of one model
+(`SHARE_MODEL_NAME`, `SHARE_MODEL_CENTS_PER_MTOK`), by default Gemma 4 31B, the cheapest realtime
+model on Doubleword's list that Cedar suggests, at $0.12 per million input tokens (December
+2026). So $1 is "up to 8 million tokens" and all $6 "up to 50 million". It is "up to" because
+output tokens ($0.35 per million) and other models cost more; the page's rules say so. If
+Doubleword's price changes, change the two settings, and the numbers spelled out in the home
+page's banner (`index.share.*` in `docs/landing/i18n/index.js`).
 
 ```sh
 cedar-share            # serve the API (and re-check every star and post every SHARE_SWEEP_MINUTES)
@@ -26,15 +34,21 @@ cedar-share sweep      # one re-check, for a scheduler (with SHARE_SWEEP_MINUTES
    Doubleword user (`cedar-gh-<github id>`), one API key for it, and a credit transaction. Later
    credits go to the same user, so the same key.
 4. **Friends.** An account has five places. A friend takes one by signing in through the
-   account's link, or the account saves a place by GitHub name. When the friend qualifies, the
-   account gets a credit, paid after the friend's star or post has stayed up for the hold.
-5. **The sweep** lists the repository's stargazers and asks X about every post, again and again.
+   account's link, or the account saves a place by GitHub name. A friend *counts* once they
+   qualified and their star or post has stayed up for the hold.
+5. **Friends pay in steps** (`SHARE_FRIEND_MILESTONES`, `3,5`): nothing for the first two
+   friends who count, $3 at once with the third, $2 more with the fifth. Most inviters stop
+   short of a step, which is what makes this cheaper than paying per friend.
+6. **The sweep** lists the repository's stargazers and asks X about every post, again and again.
+7. **Unused credit expires.** `SHARE_EXPIRE_DAYS` (30) after an account's last payment, the sweep
+   takes back whatever is left on its balance and returns it to the budget. The key stays, and a
+   later payment (a step reached) starts the time again.
 
 ## What stops cheating
 
 | Someone tries to | What happens |
 | --- | --- |
-| claim twice, or claim for both a star and a post | A credit is a row unique per (account, kind, friend); Doubleword's `source_id` is unique too, so a retried grant lands once. $1 per person, $1 per friend, five friends: $6 is the most one account ever gets. |
+| claim twice, or claim for both a star and a post | A credit is a row unique per (account, kind, friend); Doubleword's `source_id` is unique too, so a retried grant lands once. $1 per person and $5 for five friends: $6 is the most one account ever gets. |
 | make GitHub accounts for the dollar, or as their own "friends" | An account earns (for itself or for whoever invited it) only if it is at least `SHARE_MIN_ACCOUNT_AGE_DAYS` old (30) and has a repository or a follower (`SHARE_MIN_ACTIVITY`). Organizations and bots never do. |
 | invite themselves, or two people invite each other | Your own code does nothing for you, and only accounts that have not joined yet can be invited. A friend counts for one person only. |
 | name people who starred already (say, from the stargazer list) | A friend named by GitHub name counts only if they star or post *after* being named, or come through the link themselves. |
@@ -75,6 +89,9 @@ when X gives no clear answer about a post nothing is decided on it.
 | `SHARE_REPO` | `hanneshapke/cedar` |
 | `SHARE_DB` | `cedar-share.db` |
 | `SHARE_REWARD_CENTS`, `SHARE_MAX_FRIENDS`, `SHARE_BUDGET_CENTS` | 100, 5, 50000 ($500) |
+| `SHARE_FRIEND_MILESTONES` | `3,5`. Ascending, ending at `SHARE_MAX_FRIENDS`. `1,2,3,4,5` pays per friend. |
+| `SHARE_EXPIRE_DAYS` | 30. 0: unused credit is never taken back. |
+| `SHARE_MODEL_NAME`, `SHARE_MODEL_CENTS_PER_MTOK` | `Gemma 4 31B`, 12. What the page counts tokens in. |
 | `SHARE_MIN_ACCOUNT_AGE_DAYS`, `SHARE_MIN_ACTIVITY` | 30, 1 |
 | `SHARE_OWN_HOLD_HOURS`, `SHARE_FRIEND_HOLD_HOURS`, `SHARE_GRACE_HOURS` | 0, 72, 24 |
 | `SHARE_SWEEP_MINUTES` | 360. 0 turns the built-in loop off. |
@@ -90,8 +107,11 @@ yet run against the hosted service, so check them with your platform key before 
 - `POST /users` `{username, email, display_name, roles: ["StandardUser"]}`
 - `POST /users/{id}/api-keys` `{name, description, purpose: "realtime"}` → `{id, key}`
 - `POST /transactions` `{user_id, transaction_type: "admin_grant", amount: "1.00", source_id}`
-- on revocation: `DELETE /users/{id}/api-keys/{key_id}`, `GET /transactions?user_id=&limit=1`
-  for the balance, and an `admin_removal` of what is left.
+- on expiry and revocation: `GET /transactions?user_id=&limit=1` for the balance and an
+  `admin_removal` of what is left; on revocation also `DELETE /users/{id}/api-keys/{key_id}`.
+
+The key is not limited to the model the page names: someone can spend the credit on a dearer
+model and get fewer tokens. If Doubleword lets a key be limited to one model, that belongs here.
 
 The same goes for X: the oEmbed check is tested against a recorded answer, not against X itself.
 GitHub lists at most 40,000 stargazers; past that the sweep refuses to judge stars and needs

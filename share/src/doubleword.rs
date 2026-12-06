@@ -5,7 +5,7 @@
 //! - `POST /users` `{username, email, display_name, roles}` → `{id}`
 //! - `GET  /users?search=` → `{data: [{id, username}]}`
 //! - `POST /users/{id}/api-keys` `{name, description, purpose: "realtime"}` → `{id, key}`
-//! - `DELETE /users/{id}/api-keys/{key_id}`
+//! - `DELETE /users/{id}/api-keys/{key_id}` (an account that took its star or post down)
 //! - `POST /transactions` `{user_id, transaction_type: "admin_grant" | "admin_removal", amount, source_id, description}`
 //! - `GET  /transactions?user_id=&limit=1` → `{page_start_balance}` (the balance now)
 //!
@@ -26,8 +26,10 @@ pub trait Doubleword: Send + Sync {
     async fn create_key(&self, user_id: &str) -> Result<(String, String)>;
     /// Add `cents` to the user's balance. `source_id` makes it happen once.
     async fn grant(&self, user_id: &str, cents: i64, source_id: &str) -> Result<()>;
-    /// Delete the key and take back what is left of `granted_cents`.
-    async fn revoke(&self, user_id: &str, key_id: &str, granted_cents: i64, source_id: &str) -> Result<()>;
+    async fn delete_key(&self, user_id: &str, key_id: &str) -> Result<()>;
+    /// Take back what is left on the user's balance, at most `max_cents` (what this program
+    /// put there). Returns how much was taken.
+    async fn reclaim(&self, user_id: &str, max_cents: i64, source_id: &str) -> Result<i64>;
 }
 
 pub struct HttpDoubleword {
@@ -105,22 +107,26 @@ impl Doubleword for HttpDoubleword {
         self.transaction(user_id, "admin_grant", cents, source_id).await
     }
 
-    async fn revoke(&self, user_id: &str, key_id: &str, granted_cents: i64, source_id: &str) -> Result<()> {
+    async fn delete_key(&self, user_id: &str, key_id: &str) -> Result<()> {
         let (status, _) = self.send(self.http.delete(format!("{}/users/{user_id}/api-keys/{key_id}", self.base)), "delete key").await?;
         if !status.is_success() && status != StatusCode::NOT_FOUND {
             bail!("Doubleword refused to delete the key ({status})");
         }
+        Ok(())
+    }
+
+    async fn reclaim(&self, user_id: &str, max_cents: i64, source_id: &str) -> Result<i64> {
         let (s2, v) = self.send(self.http.get(format!("{}/transactions", self.base)).query(&[("user_id", user_id), ("limit", "1")]), "read balance").await?;
         if !s2.is_success() {
             bail!("Doubleword refused to show the balance ({s2})");
         }
         let b = &v["page_start_balance"];
         let balance = b.as_f64().or_else(|| b.as_str().and_then(|s| s.parse().ok())).unwrap_or(0.0);
-        let left = ((balance * 100.0).floor() as i64).min(granted_cents);
+        let left = ((balance * 100.0).floor() as i64).min(max_cents).max(0);
         if left > 0 {
             self.transaction(user_id, "admin_removal", left, source_id).await?;
         }
-        Ok(())
+        Ok(left)
     }
 }
 

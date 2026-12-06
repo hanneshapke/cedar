@@ -112,11 +112,16 @@ impl Doubleword for FakeDoubleword {
         Ok(())
     }
 
-    async fn revoke(&self, user_id: &str, key_id: &str, granted_cents: i64, _source_id: &str) -> Result<()> {
+    async fn delete_key(&self, _user_id: &str, key_id: &str) -> Result<()> {
         self.keys.lock().unwrap().remove(key_id);
+        Ok(())
+    }
+
+    async fn reclaim(&self, user_id: &str, max_cents: i64, _source_id: &str) -> Result<i64> {
         let mut balances = self.balances.lock().unwrap();
         let b = balances.entry(user_id.to_string()).or_insert(0);
-        *b -= (*b).min(granted_cents);
-        Ok(())
+        let taken = (*b).min(max_cents).max(0);
+        *b -= taken;
+        Ok(taken)
     }
 }
