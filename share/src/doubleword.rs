@@ -42,6 +42,27 @@ pub struct HttpDoubleword {
     email_domain: String,
 }
 
+/// What Doubleword said when it refused, short enough for a log line. Its error bodies name the
+/// missing permission or the field it did not like; they hold no secrets.
+fn why(v: &Value) -> String {
+    let text = ["message", "error", "detail"]
+        .iter()
+        .find_map(|k| v[*k].as_str().map(String::from))
+        .unwrap_or_else(|| {
+            if v.is_null() {
+                String::new()
+            } else {
+                v.to_string()
+            }
+        });
+    let text: String = text.chars().take(300).collect();
+    if text.is_empty() {
+        text
+    } else {
+        format!(": {text}")
+    }
+}
+
 fn dollars(cents: i64) -> String {
     format!("{}.{:02}", cents / 100, cents % 100)
 }
@@ -79,7 +100,7 @@ impl HttpDoubleword {
         source_id: &str,
     ) -> Result<()> {
         let body = json!({ "user_id": user_id, "transaction_type": kind, "amount": dollars(cents), "source_id": source_id, "description": "Cedar share program" });
-        let (status, _) = self
+        let (status, v) = self
             .send(
                 self.http
                     .post(format!("{}/transactions", self.base))
@@ -91,7 +112,7 @@ impl HttpDoubleword {
         if status.is_success() || status == StatusCode::CONFLICT {
             return Ok(());
         }
-        bail!("Doubleword refused the {kind} ({status})")
+        bail!("Doubleword refused the {kind} ({status}){}", why(&v))
     }
 }
 
@@ -135,7 +156,7 @@ impl Doubleword for HttpDoubleword {
                 return Ok(id.to_string());
             }
         }
-        bail!("Doubleword refused to create a user ({status})")
+        bail!("Doubleword refused to create a user ({status}){}", why(&v))
     }
 
     async fn create_key(&self, user_id: &str) -> Result<(String, String)> {
@@ -149,7 +170,7 @@ impl Doubleword for HttpDoubleword {
             )
             .await?;
         if !status.is_success() {
-            bail!("Doubleword refused to create a key ({status})");
+            bail!("Doubleword refused to create a key ({status}){}", why(&v));
         }
         match (v["id"].as_str(), v["key"].as_str()) {
             (Some(id), Some(key)) => Ok((id.to_string(), key.to_string())),
@@ -163,7 +184,7 @@ impl Doubleword for HttpDoubleword {
     }
 
     async fn delete_key(&self, user_id: &str, key_id: &str) -> Result<()> {
-        let (status, _) = self
+        let (status, v) = self
             .send(
                 self.http
                     .delete(format!("{}/users/{user_id}/api-keys/{key_id}", self.base)),
@@ -171,7 +192,7 @@ impl Doubleword for HttpDoubleword {
             )
             .await?;
         if !status.is_success() && status != StatusCode::NOT_FOUND {
-            bail!("Doubleword refused to delete the key ({status})");
+            bail!("Doubleword refused to delete the key ({status}){}", why(&v));
         }
         Ok(())
     }
@@ -186,7 +207,7 @@ impl Doubleword for HttpDoubleword {
             )
             .await?;
         if !s2.is_success() {
-            bail!("Doubleword refused to show the balance ({s2})");
+            bail!("Doubleword refused to show the balance ({s2}){}", why(&v));
         }
         let b = &v["page_start_balance"];
         let balance = b
@@ -202,14 +223,17 @@ impl Doubleword for HttpDoubleword {
     }
 
     async fn delete_user(&self, user_id: &str) -> Result<()> {
-        let (status, _) = self
+        let (status, v) = self
             .send(
                 self.http.delete(format!("{}/users/{user_id}", self.base)),
                 "delete user",
             )
             .await?;
         if !status.is_success() && status != StatusCode::NOT_FOUND {
-            bail!("Doubleword refused to delete the user ({status})");
+            bail!(
+                "Doubleword refused to delete the user ({status}){}",
+                why(&v)
+            );
         }
         Ok(())
     }
@@ -222,5 +246,16 @@ mod tests {
         assert_eq!(super::dollars(100), "1.00");
         assert_eq!(super::dollars(5), "0.05");
         assert_eq!(super::dollars(1250), "12.50");
+    }
+
+    #[test]
+    fn refusals_say_why() {
+        use serde_json::json;
+        assert_eq!(
+            super::why(&json!({"message": "Insufficient permissions"})),
+            ": Insufficient permissions"
+        );
+        assert_eq!(super::why(&serde_json::Value::Null), "");
+        assert_eq!(super::why(&json!({"code": 7})), ": {\"code\":7}");
     }
 }
