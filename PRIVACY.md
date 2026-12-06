@@ -1,10 +1,12 @@
 # Privacy Policy
 
-_Last updated: October 31, 2026_
+_Last updated: December 6, 2026_
 
 **cedar does not collect any data. Period.**
 
 This applies to the cedar server and to every cedar app: iOS, Android, desktop and the web chat.
+
+The one place where we do keep data about people is not part of cedar: the share program on cedar's website, which you join only by signing in there. It is described below, under *The share program on the website*.
 
 ## What that means
 
@@ -46,6 +48,17 @@ cedar can let you *give* one conversation to a shared corpus used to train open-
 - **You can withdraw.** Your server keeps a receipt for each contribution, with a token only it knows, and Settings → Contribute lets you withdraw one. A withdrawn contribution is deleted from the corpus's intake and left out of every later release; a release already published is an immutable snapshot and cannot be recalled from people who downloaded it.
 - **Licensing.** You license what you wrote under the license you chose (CC0 or CC BY 4.0). The agent's replies are the output of the model your server ran; the corpus publishes only models whose terms allow it.
 
+## The share program on the website (opt-in)
+
+cedar's website has a page where you can star cedar on GitHub or post about it, get inference credit at Doubleword (a model provider) for it, and invite friends. It is separate from cedar itself: the cedar server and the apps never contact it, and nothing from your conversations ever reaches it. It keeps data only about people who sign in on that page, and about the friends they name.
+
+- **What it stores about you.** The number and name of your GitHub account, the date it was created, and whether it was old and used enough to take part (its repositories and followers are counted once for that and the counts are not kept). If you give it a post: your name on X and the post's number. Whether your star and your post are still there. Who invited you and whom you invited, the credits you were given, and your Doubleword API key, encrypted.
+- **Friends you name.** If you save a place for a friend by their GitHub name, the number and name of their GitHub account are stored with yours before they have joined. Taking them off your list deletes that.
+- **What it does not store.** No email address and no password. No access to your GitHub account: signing in asks GitHub for no permissions, and the token GitHub issues is used once, to read who you are, and then discarded. No IP addresses and no log of requests; the limit on requests per address is counted in memory, for a minute.
+- **In your browser.** The page keeps your session, and until you sign in the code of the person whose link brought you, in your browser's storage for the site. Signing in sets one cookie for ten minutes. There are no analytics and no tracking.
+- **Who else is involved.** GitHub, to sign you in and to see whether your star is there, which is public. X, which is asked about the post you gave, as anyone could ask. Doubleword, where an account called `cedar-gh-<number>`, showing your GitHub name, is created to hold your credit and your key; what you send with that key goes to Doubleword under its privacy policy, not to us. The service itself runs on a server the project rents from Google Cloud. Nothing is sold, and nothing is shared beyond this.
+- **How long, and how to leave.** The record is kept while the program runs, because it is what stops a reward from being given twice. To have yours deleted, open an issue at the address under Contact, or reach the maintainer through their GitHub profile; your key is switched off with it.
+
 ## Device permissions
 
 The apps ask for a few permissions, used only on your device and only for the following:
@@ -57,7 +70,7 @@ The apps ask for a few permissions, used only on your device and only for the fo
 
 ## Children
 
-Because we collect no data, we collect no data from children either.
+Because we collect no data, we collect no data from children either. The share program needs a GitHub account, which GitHub gives only to people aged 13 and over.
 
 ## Changes
 
