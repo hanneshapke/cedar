@@ -9,10 +9,13 @@
 #
 # Python runs through uv with bench/pyproject.toml, so its dependencies install themselves.
 # Ports: FX_PORT (8765) and CEDAR_PORTS ("8080 8081 8082", matching models.example.yaml).
+# The speech model the audio tasks need (about 700 MB) is downloaded once into BENCH_VOICE_DIR
+# (bench/.stack/voice), which start doesn't wipe; every cedar shares it.
 # Works with macOS's bash 3.2.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 STATE=$ROOT/bench/.stack
+VOICE=${BENCH_VOICE_DIR:-$STATE/voice}
 FX_PORT=${FX_PORT:-8765}
 CEDAR_PORTS=${CEDAR_PORTS:-"8080 8081 8082"}
 command -v uv >/dev/null || { echo "stack.sh needs uv: https://docs.astral.sh/uv/" >&2; exit 1; }
@@ -122,6 +125,7 @@ start() {
       eval "$env_lines"
       CEDAR_API_KEYS=$KEY CEDAR_ADMIN_KEYS=$KEY CEDAR_SECRET_KEY=$secret BIND_ADDR=127.0.0.1:$port
       DATABASE_URL=sqlite://$STATE/cedar-$port.db
+      VOICE_DIR=$VOICE
       set +a
       exec "$CEDAR_BIN"
     ) >"$STATE/cedar-$port.log" 2>&1 &

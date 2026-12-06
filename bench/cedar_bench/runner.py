@@ -24,6 +24,9 @@ The run config (see bench/models.example.yaml):
           api_key: sk-...                 # or api_key_env: NAME_OF_AN_ENV_VAR
           reasoning_levels: [none, low, high, max]
           price: {input_usd_per_m: 0.27, output_usd_per_m: 1.10}
+
+Tasks with `needs` (see cedar_bench.schema.NEEDS) get those features turned on on every server
+before the sweep (`prepare_media`); a task whose feature a server can't have is skipped there.
 """
 
 from __future__ import annotations
@@ -48,6 +51,14 @@ from .schema import Task
 from .user import ScriptedUser
 
 TERMINAL = {"run.completed", "run.failed", "run.cancelled"}
+MEDIA_TYPES = {
+    ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+    ".gif": "image/gif", ".webp": "image/webp",
+    ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".wav": "audio/wav", ".ogg": "audio/ogg",
+    ".opus": "audio/opus", ".flac": "audio/flac", ".webm": "audio/webm",
+}
+# How long the first speech-to-text download may take (CEDAR_BENCH_SPEECH_TIMEOUT, seconds).
+SPEECH_TIMEOUT = 1800
 
 
 def _fixtures(url: str, path: str, body: dict | None = None) -> dict:
@@ -76,10 +87,7 @@ def attachments(task: Task, fixtures_dir: Path) -> list[dict]:
         else:
             path = fixtures_dir / a["path"]
             data = path.read_bytes()
-            media = a.get("media_type") or {
-                ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg",
-                ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
-            }[path.suffix.lower()]
+            media = a.get("media_type") or MEDIA_TYPES[path.suffix.lower()]
         out.append({"name": a["name"], "media_type": media, "data": base64.b64encode(data).decode()})
     return out
 
@@ -222,6 +230,72 @@ class Server:
             raise SystemExit(f"{self.key_env} is not set: export the cedar API key for {self.url}")
         self.client = Cedar(spec["url"], os.environ[self.key_env], os.environ.get(self.admin_env))
         self.zone: str | None = spec.get("timezone")
+        self.features: set[str] = set()  # the task `needs` this server has (see prepare_media)
+
+
+def prepare_media(servers: list[Server], needs: set[str], fixtures_url: str) -> None:
+    """Turn on what the tasks need, on every server, and note on each what it has. Image
+    generation goes to the fixture server's image provider; speech to text downloads its model
+    (once: servers sharing a VOICE_DIR find it there), so the servers are done one at a time."""
+    if not needs:
+        return
+    base = fixtures_url
+    try:
+        base = _fixtures(fixtures_url, "/_admin/health").get("base") or base
+    except OSError:
+        pass
+    from .fixtures import IMAGE_MODEL
+    for server in servers:
+        c = server.client
+        if "image_generation" in needs:
+            try:
+                c.set_images({"mode": "remote", "base_url": base.rstrip("/") + "/images/v1",
+                              "model": IMAGE_MODEL, "api_key": ""})
+                server.features.add("image_generation")
+                print(f"{server.url}: pictures are made by the fixture server", flush=True)
+            except CedarError as e:
+                _media_refused(server, "image generation", e)
+        if "transcription" in needs:
+            try:
+                status = c.set_speech(True)
+                status = _wait_for_speech(server, status)
+                if status.get("state") == "ready" and status.get("tool", True):
+                    server.features.add("transcription")
+                    print(f"{server.url}: speech to text is ready", flush=True)
+                else:
+                    print(f"{server.url}: speech to text is {status.get('state')}"
+                          f"{' (TRANSCRIPTION=off)' if not status.get('tool', True) else ''}: "
+                          f"{status.get('error') or 'its tasks are skipped there'}", flush=True)
+            except CedarError as e:
+                _media_refused(server, "speech to text", e)
+
+
+def _media_refused(server: Server, what: str, e: CedarError) -> None:
+    if e.status in (401, 403):
+        raise SystemExit(f"{server.url} refused to turn on {what} ({e.status}): the runner needs "
+                         f"an admin key (${server.admin_env}, or ${server.key_env} in CEDAR_ADMIN_KEYS)")
+    try:
+        why = json.loads(e.body)["error"]["message"]
+    except (ValueError, KeyError, TypeError):
+        why = e.body[:300]
+    print(f"{server.url}: can't turn on {what} ({e.status}): {why}; its tasks are skipped there",
+          flush=True)
+
+
+def _wait_for_speech(server: Server, status: dict) -> dict:
+    deadline = time.monotonic() + float(os.environ.get("CEDAR_BENCH_SPEECH_TIMEOUT", SPEECH_TIMEOUT))
+    shown = 0.0
+    while status.get("state") == "installing":
+        if time.monotonic() > deadline:
+            return {**status, "state": "failed", "error": "the speech model's download took too long"}
+        if time.monotonic() - shown > 15:
+            got, total = status.get("got", 0), status.get("total") or status.get("download_bytes") or 0
+            print(f"{server.url}: speech to text downloading, {got / 1e6:.0f} of {total / 1e6:.0f} MB "
+                  f"({status.get('step') or 'starting'})", flush=True)
+            shown = time.monotonic()
+        time.sleep(2)
+        status = server.client.speech()
+    return status
 
 
 def pick(servers: list[Server], zone: str | None) -> Server | None:
@@ -340,7 +414,7 @@ def _key(r: dict) -> tuple:
 
 
 def sweep(cfg: dict, tasks: list[Task], out_dir: Path, fixtures_dir: Path, personas_dir: Path,
-          resume: bool, register: bool, keep_trace: bool) -> Path:
+          resume: bool, register: bool, keep_trace: bool, media: bool = True) -> Path:
     check_model_ids(cfg)
     specs = cfg["cedar"] if isinstance(cfg["cedar"], list) else [cfg["cedar"]]
     servers = [Server(s) for s in specs]
@@ -368,6 +442,12 @@ def sweep(cfg: dict, tasks: list[Task], out_dir: Path, fixtures_dir: Path, perso
                     "Start that cedar with the key in both CEDAR_API_KEYS and CEDAR_ADMIN_KEYS, set "
                     f"${server.admin_env} to one of its admin keys, or pass --no-register if the "
                     "models are already registered.") from None
+    needs = {n for t in tasks for n in t.needs}
+    if media:
+        prepare_media(servers, needs, cfg["fixtures_url"])
+    else:  # the caller set them up: trust that every server has them
+        for server in servers:
+            server.features |= needs
     zones = persona_zones(personas_dir, tasks)
     # Tasks of one time zone together, so a server without a fixed zone isn't claimed by a stray one.
     tasks = sorted(tasks, key=lambda t: (zones.get(t.persona, ""), t.id))
@@ -398,6 +478,11 @@ def sweep(cfg: dict, tasks: list[Task], out_dir: Path, fixtures_dir: Path, perso
                         if server is None:
                             print(f"skip {task.id}: no cedar server for {zones[task.persona]} "
                                   "(add one to the config's cedar list)", flush=True)
+                            continue
+                        missing = set(task.needs) - server.features
+                        if missing:
+                            print(f"skip {task.id}: {server.url} has no {', '.join(sorted(missing))}",
+                                  flush=True)
                             continue
                         result, trial = run_trial(server.client, cfg["fixtures_url"], fixtures_dir,
                                                   task, m["id"], reasoning, cfg["trial_timeout_secs"])

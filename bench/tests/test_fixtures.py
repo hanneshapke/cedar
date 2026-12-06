@@ -48,6 +48,26 @@ class FixtureServerTest(unittest.TestCase):
         with urllib.request.urlopen(req) as r:
             return json.load(r)
 
+    def test_image_provider_makes_the_size_asked_and_remembers_until_reset(self):
+        from cedar_bench.grading import image_size
+        listed = self.get("/images/v1/models", token=False)
+        self.assertEqual([m["id"] for m in listed["data"]], [fixtures.IMAGE_MODEL])
+        out = self.post("/images/v1/images/generations",
+                        {"model": fixtures.IMAGE_MODEL, "prompt": "boats at dusk", "n": 1,
+                         "size": "1216x832", "response_format": "b64_json", "seed": 7})
+        png = base64.b64decode(out["data"][0]["b64_json"])
+        self.assertEqual(image_size(png), ("png", 1216, 832))
+        self.assertEqual(png, fixtures.picture("boats at dusk", 1216, 832))
+        self.assertNotEqual(png, fixtures.picture("an otter", 1216, 832))
+        self.assertEqual(self.get("/_admin/state")["images"],
+                         [{"prompt": "boats at dusk", "model": fixtures.IMAGE_MODEL,
+                           "size": "1216x832", "seed": 7}])
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.post("/images/v1/images/generations", {"prompt": " ", "size": "1024x1024"})
+        self.assertEqual(e.exception.code, 400)
+        self.post("/_admin/reset", {"persona": None})
+        self.assertEqual(self.get("/_admin/state")["images"], [])
+
     def test_search_ranks_and_links_to_the_server(self):
         out = self.get("/brave/search", {"q": "Halvorsen bridge opened", "count": 5})
         results = out["web"]["results"]

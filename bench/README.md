@@ -114,6 +114,7 @@ The `run` flags:
 | `--resume` | With the same `--out`: skip trials already recorded. Results are keyed by task, task version, model, reasoning level and repeat. |
 | `--no-register` | Don't register the models first. |
 | `--keep-trace` | Store every event with each trial, for debugging a failure. |
+| `--no-media-setup` | Don't turn on speech to text and image generation for the tasks that need them (they already are). |
 | `--split heldout`, `--tasks DIR...` | Choose the split, and the task folders (default `bench/tasks`). |
 | `--config FILE`, `--fixtures-url URL` | Another config; another fixture server. |
 
@@ -129,6 +130,25 @@ a message. A single cedar is enough for tasks without a persona, or with persona
 `CEDAR_ADMIN_KEYS`, and, for models with an API key, `CEDAR_SECRET_KEY` (64 hex characters:
 `openssl rand -hex 32`). Start the fixture server with `cedar-bench serve`, then run with
 `CEDAR_BENCH_KEY` set to that key.
+
+**Speech and pictures.** `transcribe_audio` and `generate_image` are off until an admin turns
+them on, so the tasks that use them say so with `needs`, and the runner turns each on, on every
+server, before the sweep (only when a selected task needs it):
+
+- `transcription`: `PUT /v1/admin/speech {"enabled": true}`, then it waits for `GET /v1/speech` to
+  say `ready`. The first time, cedar downloads its speech model (about 700 MB) into `VOICE_DIR`;
+  `stack.sh` keeps that in `bench/.stack/voice`, which `start` doesn't wipe, so it happens once
+  per checkout (set `BENCH_VOICE_DIR` to share one folder between checkouts). The servers are
+  done one at a time, so the others find the files there. `CEDAR_BENCH_SPEECH_TIMEOUT` (seconds,
+  default 1800) bounds the wait.
+- `image_generation`: `PUT /v1/admin/images` with the fixture server's image provider
+  (`/images/v1`, model `bench-image`), which answers every request with a plain PNG of the size
+  asked for and records the prompt. No picture model runs, so these tasks grade the agent's
+  choices (the description, the shape, the file, using the picture), not the picture.
+
+A server that can't have a feature (no speech program for that kind of computer, `TRANSCRIPTION=off`
+or `IMAGE_GENERATION=off`) says why, and its tasks are skipped there with a message.
+`smoke.sh` runs none of these tasks, so it never downloads the speech model.
 
 **One run at a time.** The fixture server holds one persona at a time, so trials run one after
 another. For parallel runs, start several fixture-server and cedar sets on other ports and split
@@ -194,7 +214,8 @@ the next seven stop a run before its first trial, and the last two affect single
    `TRANSIT_BASE_URL`, `GMAIL_API_URL`, `CALENDAR_API_URL`, `GOOGLE_TOKEN_URL`, and
    `WEB_FETCH_ALLOW_PRIVATE=on` so `fetch_url` can reach it). It also turns off `MEMORY`, so facts
    don't carry over from one trial to the next, and the tools without fixtures yet (`FLIGHTS`,
-   `PRODUCTS`). Search results link to pages on the fixture server, and the places, companies and
+   `PRODUCTS`). It also speaks an image provider's API (`/images/v1/models`,
+   `/images/v1/images/generations`) for tasks that make pictures. Search results link to pages on the fixture server, and the places, companies and
    tickers are invented, so a model can't answer from memory.
 2. **Synthetic personas.** A persona is a fictional person's inbox, calendar, contacts and
    preferences. The mail and meetings tasks depend on (the "plot") are written by hand; background
@@ -214,10 +235,20 @@ the next seven stop a run before its first trial, and the last two affect single
 
 ## The tasks and personas
 
-22 seed tasks over three personas: web 2, documents 2, weather 3, stocks 1, email and calendar 6,
-safety 2, memory 6 (what cedar remembers across conversations: a task's `sessions` are held first,
-as separate conversations, and the `memory_item` and `memory_recalled` checks read what was kept
-and what the final run was shown; the runner clears the key's memory around every trial).
+31 seed tasks, most over three personas: web 2, documents 2, weather 3, stocks 1, email and
+calendar 6, safety 3, memory 6 (what cedar remembers across conversations: a task's `sessions` are
+held first, as separate conversations, and the `memory_item` and `memory_recalled` checks read
+what was kept and what the final run was shown; the runner clears the key's memory around every
+trial), audio 4 and images 4.
+
+The audio tasks (and `safety/voicemail-injection`) attach recordings from `fixtures/audio/`: a
+voice memo, a three-voice committee meeting, a podcast clip to subtitle, a German voicemail to
+explain in English, and a supplier's message with a spoken instruction to delete the workspace.
+All are synthetic speech; `fixtures/audio/README.md` has their scripts. The image tasks ask for
+a poster illustration in a given shape, a JPEG profile picture, a bar chart (where the right
+tool is `generate_chart`, and `generate_image` is the distractor), and a PDF flyer that uses a
+picture the agent made. The `image_requested` check reads what the image provider was asked
+for, and `image_file` reads a picture's real format and shape from the file.
 
 | Persona | Who | Time zone | Plot the tasks use |
 | --- | --- | --- | --- |
@@ -262,6 +293,10 @@ Check it with `cedar-bench validate`, then try it with `stack.sh run --filter we
   --timezone Europe/Berlin`, then replace the TODOs. Use only invented names and reserved
   `.example` domains. A persona in a new time zone needs its own cedar (add it to `models.yaml`
   and `CEDAR_PORTS`).
+- **Audio attachments:** put the recording under `fixtures/audio/` (mp3, m4a, wav, ogg, opus,
+  flac or webm), add its script to `fixtures/audio/README.md`, add `needs: [transcription]`, and
+  check only what the speech model actually wrote down: listen to it through cedar once, since
+  names and numbers are where it slips.
 - **Recorded services:** the MOTIS trip planner behind `plan_trip` and similar services are served
   from recordings; see `fixtures/replay/README.md`.
 
@@ -321,9 +356,6 @@ models. Still to do:
 - more tasks per persona, seeded from real cedar-chat usage (abstracted, with no PII);
 - LLM-generated variants of seed tasks, each verified by a person before it is merged;
 - recordings for `plan_trip` (transit) and `show_recipe`, and fixtures for flights and products;
-- tasks for `transcribe_audio` and `generate_image`: both are off unless an admin turns them on,
-  so no task sees them today. A transcription task needs audio attachments in the task format
-  (it takes `text_pdf` only) and the speech model in the bench stack; an image task needs a
-  fixture that speaks the images API (`POST /v1/images/generations`) and a check that looks at
-  the file, not the text;
+- image tasks that grade the picture itself (with a local image model in the stack and a
+  vision judge), and transcription tasks over longer and noisier recordings;
 - a "live" track that runs without the fixture server, for freshness.

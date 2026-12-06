@@ -93,7 +93,7 @@ def cmd_run(args):
         sys.exit("no tasks match")
     out = Path(args.out) if args.out else bench_dir() / "results" / dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     path = runner.sweep(cfg, tasks, out, bench_dir() / "fixtures", bench_dir() / "personas", args.resume,
-                        not args.no_register, args.keep_trace)
+                        not args.no_register, args.keep_trace, not args.no_media_setup)
     _write_reports(path, out)
 
 
@@ -196,6 +196,8 @@ def main(argv=None):
     p.add_argument("--resume", action="store_true", help="skip trials already in --out")
     p.add_argument("--no-register", action="store_true", help="don't PUT the models first")
     p.add_argument("--keep-trace", action="store_true", help="store every event with each trial")
+    p.add_argument("--no-media-setup", action="store_true",
+                   help="don't turn on the speech and image features tasks need (they already are)")
     with_tasks(p)
     p.set_defaults(fn=cmd_run)
 

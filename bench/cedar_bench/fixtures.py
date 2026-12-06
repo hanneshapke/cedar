@@ -11,11 +11,17 @@ that point at them:
     /google/token, /gmail, /calendar   Google OAuth and REST APIs over the active persona
     /replay/<service>/<path>     recorded answers, for services too intricate to synthesize
                                  (transit, driving, ...); `--record service=URL` fills them
+    /images/v1/models, /images/v1/images/generations
+                                 an image provider (OpenAI's shape): a plain PNG of the size
+                                 asked for; the runner points cedar's image generation here
+                                 (PUT /v1/admin/images) for tasks that need it
 
 and the harness's own routes:
 
-    POST /_admin/reset  {"persona", "anchor"?}   load a persona and forget drafts, created events and the log
-    GET  /_admin/state                            drafts, created events, the request log, and fixture misses
+    POST /_admin/reset  {"persona", "anchor"?}   load a persona and forget drafts, created events,
+                                                  pictures asked for and the log
+    GET  /_admin/state                            drafts, created events, pictures asked for, the
+                                                  request log, and fixture misses
     GET  /_admin/health
 
 The server holds one persona at a time, so trials against one server run one after another.
@@ -23,6 +29,7 @@ The server holds one persona at a time, so trials against one server run one aft
 
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import hashlib
 import json
@@ -30,10 +37,13 @@ import math
 import mimetypes
 import random
 import re
+import struct
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -44,6 +54,7 @@ from . import personas, timeutil
 from .google_mock import GoogleMock, NotFound
 
 TOKEN = "cedar-bench-access-token"
+IMAGE_MODEL = "bench-image"  # the one model the image provider lists
 RANGES = {"5d": 5, "1mo": 22, "3mo": 66, "6mo": 126, "1y": 252, "2y": 504, "5y": 1260,
           "10y": 1260, "max": 1260}
 
@@ -62,6 +73,7 @@ class Fixtures:
         self.persona_id: str | None = None
         self.google: GoogleMock | None = None
         self.log: list[dict] = []
+        self.images: list[dict] = []  # what the image provider was asked to make
         self.search = self._yaml("web/search.yaml") or []
         self.locations = self._yaml("weather/locations.yaml") or []
         self.symbols = {s["symbol"].upper(): s for s in self._yaml("stocks/symbols.yaml") or []}
@@ -74,6 +86,7 @@ class Fixtures:
         with self.lock:
             self.anchor = timeutil.parse_anchor(anchor)
             self.log = []
+            self.images = []
             self.persona_id = persona_id
             self.google = None
             if persona_id:
@@ -89,6 +102,7 @@ class Fixtures:
             "base": self.public_url,
             "drafts": self.google.drafts if self.google else [],
             "events": [g._event(e) for e in g.created] if (g := self.google) else [],
+            "images": self.images,
             "requests": self.log,
             "misses": [r for r in self.log if r["status"] == 404],
         }
@@ -255,6 +269,27 @@ class Fixtures:
                           "providerPublishTime": int(when.timestamp())})
         return {"news": items}
 
+    # -- images ---------------------------------------------------------------------------------
+
+    def generate_image(self, body: dict) -> tuple[int, dict]:
+        """`POST /images/v1/images/generations`: one plain picture of the size asked for, its
+        colours taken from the prompt, so tasks can check the request and the file it became."""
+        prompt = str(body.get("prompt") or "")
+        size = str(body.get("size") or "")
+        m = re.fullmatch(r"(\d{2,4})x(\d{2,4})", size)
+        if m:
+            width, height = int(m.group(1)), int(m.group(2))
+        else:
+            width, height = int(body.get("width") or 1024), int(body.get("height") or 1024)
+        if not prompt.strip() or not (16 <= width <= 4096 and 16 <= height <= 4096):
+            return 400, {"error": {"message": "a prompt and a size between 16 and 4096 are needed"}}
+        with self.lock:
+            self.images.append({"prompt": prompt, "model": body.get("model"),
+                                "size": f"{width}x{height}", "seed": body.get("seed")})
+        png = picture(prompt, width, height)
+        return 200, {"created": int(time.time()),
+                     "data": [{"b64_json": base64.b64encode(png).decode()}]}
+
     # -- replay ---------------------------------------------------------------------------------
 
     def replay(self, service: str, path: str, query: dict[str, str], method: str,
@@ -339,7 +374,7 @@ class Handler(BaseHTTPRequestHandler):
                 with fx.lock:
                     return 200, *_json(fx.state())
             if parts[1:] == ["health"]:
-                return 200, *_json({"ok": True, "persona": fx.persona_id})
+                return 200, *_json({"ok": True, "persona": fx.persona_id, "base": fx.public_url})
         elif head == "brave":
             return 200, *_json(fx.brave(query))
         elif head == "web":
@@ -359,6 +394,13 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, *_json(fx.news(query))
         elif head == "google":
             return self._google(fx, method, parts[1:], query, body)
+        elif head == "images" and parts[1:2] == ["v1"]:
+            if parts[2:] == ["models"] and method == "GET":
+                return 200, *_json({"object": "list", "data": [
+                    {"id": IMAGE_MODEL, "object": "model", "owned_by": "cedar-bench"}]})
+            if parts[2:] == ["images", "generations"] and method == "POST":
+                status, out = fx.generate_image(json.loads(body or b"{}"))
+                return status, *_json(out)
         elif head == "replay" and len(parts) >= 2:
             hit = fx.replay(parts[1], "/".join(parts[2:]), query, method, body)
             if hit:
@@ -389,6 +431,22 @@ class Handler(BaseHTTPRequestHandler):
                 if method == "GET":
                     return 200, *_json(g.calendar_get(parts[1:], query))
         raise NotFound("/".join(parts))
+
+
+def picture(prompt: str, width: int, height: int) -> bytes:
+    """A PNG of `width` x `height`: two bands in colours from the prompt's hash, so different
+    prompts give different (but always the same) pictures."""
+    h = hashlib.sha256(prompt.encode()).digest()
+    top, bottom = bytes(h[0:3]), bytes(h[3:6])
+    split = height * 2 // 3
+    rows = b"".join(b"\x00" + (top if y < split else bottom) * width for y in range(height))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
 
 
 def _json(value: Any) -> tuple[bytes, str]:

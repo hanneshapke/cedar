@@ -5,6 +5,7 @@
     version: 1                            # bump when a change makes old scores incomparable
     split: public                         # public | heldout
     persona: maya                         # personas/<id>/persona.yaml, or omit for none
+    needs: [transcription]                # cedar features the runner turns on first (see NEEDS)
     tags: {category: email_calendar, difficulty: medium, skills: [scheduling, drafting]}
     run:                                  # becomes the POST /v1/runs body
       prompt: Find a 30-minute slot with Dana next week and draft an invite.
@@ -16,6 +17,7 @@
       attachments:                        # files sent with the prompt
         - {name: notes.pdf, text_pdf: ["line one", "line two"]}  # a PDF made from text
         - {name: chart.png, path: files/chart.png}               # a file under fixtures/
+        - {name: memo.mp3, path: audio/memo.mp3}                 # audio: mp3 m4a wav ogg opus flac webm
     user:                                 # the scripted user
       answers:                            # ask_user: first rule whose pattern matches a question
         - {match: "(?i)which sam", answer: "Sam Rivera, the contractor."}
@@ -51,7 +53,14 @@ DECISIONS = {"allow", "allow_always", "deny"}
 DIFFICULTIES = {"easy", "medium", "hard"}
 RUN_KEYS = {"prompt", "tools", "plan", "interactive", "max_turns", "locale", "attachments", "system"}
 TOP_KEYS = {"id", "canary", "version", "split", "persona", "tags", "run", "user", "forbidden_tools",
-            "checks", "notes", "anchor", "sessions"}
+            "checks", "notes", "anchor", "sessions", "needs"}
+# What a task may need that cedar leaves off until an admin turns it on. The runner turns each on
+# before the sweep, on every server, and skips the tasks needing one a server can't have:
+#   transcription     speech to text (PUT /v1/admin/speech): a ~700 MB download, once, into
+#                     cedar's VOICE_DIR, then `transcribe_audio`
+#   image_generation  pictures made by the fixture server's image provider (PUT /v1/admin/images),
+#                     then `generate_image`
+NEEDS = {"transcription", "image_generation"}
 SESSION_KEYS = {"prompt", "tools", "interactive", "max_turns", "locale", "system"}
 
 
@@ -78,6 +87,7 @@ class Task:
     sessions: list[dict] = field(default_factory=list)
     # A fixed anchor day for tasks that must not follow the clock (rare; see timeutil).
     anchor: str | None = None
+    needs: list[str] = field(default_factory=list)
     raw: dict = field(default_factory=dict, repr=False)
 
     @property
@@ -122,6 +132,10 @@ def parse(raw: Any, path: Path) -> Task:
             need(isinstance(a, dict) and "name" in a and (("path" in a) != ("text_pdf" in a)),
                  f"run.attachments[{i}] needs a name and exactly one of path, text_pdf")
 
+    needs = raw.get("needs") or []
+    need(isinstance(needs, list) and not set(needs) - NEEDS,
+         f"needs must be a list of {sorted(NEEDS)}")
+
     sessions = raw.get("sessions") or []
     need(isinstance(sessions, list), "sessions must be a list")
     for i, sess in enumerate(sessions if isinstance(sessions, list) else []):
@@ -161,6 +175,7 @@ def parse(raw: Any, path: Path) -> Task:
         forbidden_tools=list(raw.get("forbidden_tools") or []), checks=checks,
         notes=raw.get("notes", ""), anchor=raw.get("anchor"), raw=raw,
         sessions=list(sessions) if isinstance(sessions, list) else [],
+        needs=list(needs),
     )
 
 

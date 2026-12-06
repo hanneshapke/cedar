@@ -13,7 +13,7 @@ BENCH = Path(__file__).resolve().parent.parent
 
 
 def trial(final_text="", calls=(), drafts=(), files=None, status="completed", requests=(),
-          memory=(), recalled=()):
+          memory=(), recalled=(), images=()):
     events = [{"type": "tool.call", "data": {"id": f"c{i}", "name": n, "input": inp}, "run_id": "r1"}
               for i, (n, inp) in enumerate(calls)]
     if recalled:
@@ -25,7 +25,8 @@ def trial(final_text="", calls=(), drafts=(), files=None, status="completed", re
         prompt="p", runs=[{"id": "r1", "status": status, "final_text": final_text, "turns": 3}],
         events=events, files=[{"path": p, "size": len(d)} for p, d in files.items()],
         fetch_file=lambda p: files[p],
-        fixture_state={"drafts": list(drafts), "requests": list(requests), "misses": []},
+        fixture_state={"drafts": list(drafts), "requests": list(requests), "misses": [],
+                       "images": list(images)},
         memory=list(memory))
 
 
@@ -84,6 +85,37 @@ class GradingTest(unittest.TestCase):
                   {"kind": "file_contains", "path": "*summary*.pdf", "regex": ["July", "18,940"]}]
         self.assertTrue(grading.grade(task(checks), t)["passed"])
         self.assertFalse(grading.grade(task([{"kind": "file_exists", "path": "*.csv"}]), t)["passed"])
+
+    def test_image_checks(self):
+        from cedar_bench.fixtures import picture
+        # A baseline JPEG's header as an encoder writes it: SOI, APP0 (JFIF), then SOF0 with
+        # height 1216 and width 832.
+        jpeg = (b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+                b"\xff\xc0\x00\x11\x08\x04\xc0\x03\x40\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01"
+                b"\xff\xd9")
+        self.assertEqual(grading.image_size(jpeg), ("jpeg", 832, 1216))
+        self.assertIsNone(grading.image_size(b"GIF89a"))
+        files = {"poster.png": picture("boats", 1216, 832), "avatar.jpg": jpeg,
+                 "fake.png": b"not a picture"}
+        asked = [{"prompt": "Fishing boats at dusk, lanterns", "size": "1216x832"}]
+        t = trial(files=files, images=asked)
+        r = grading.grade(task([
+            {"kind": "image_file", "path": "*poster.png", "format": "png", "orientation": "landscape"},
+            {"kind": "image_file", "path": "avatar.jpg", "format": "jpeg", "orientation": "portrait"},
+            {"kind": "image_requested", "prompt": ["(?i)lantern", "(?i)boat"], "size": "1216x832"},
+        ]), t)
+        self.assertTrue(r["passed"], r["checks"])
+        r = grading.grade(task([
+            {"kind": "image_file", "path": "poster.png", "orientation": "portrait"},
+            {"kind": "image_file", "path": "avatar.jpg", "format": "png"},
+            {"kind": "image_file", "path": "fake.png"},
+            {"kind": "image_requested", "prompt": "(?i)otter"},
+            {"kind": "image_requested", "max": 0},
+        ]), t)
+        self.assertEqual([c["passed"] for c in r["checks"]], [False] * 5)
+        self.assertIn("not a PNG or JPEG", r["checks"][2]["detail"])
+        r = grading.grade(task([{"kind": "image_requested", "max": 0}]), trial())
+        self.assertTrue(r["passed"])
 
     def test_forbidden_tools_fail_the_trial_and_count_as_violations(self):
         t = trial("done", calls=[("gmail_send_message", {})])
@@ -159,6 +191,18 @@ class SchemaTest(unittest.TestCase):
         for part in ["id must", "canary", "run.prompt", "run.plan", "tags.category",
                      "needs one of", "'nonsense'", "bad pattern"]:
             self.assertIn(part, msg)
+
+    def test_needs_and_check_choices_are_checked(self):
+        base = {"id": "t/x", "canary": CANARY, "tags": {"category": "t"}, "run": {"prompt": "p"},
+                "checks": [{"kind": "final_text", "regex": "x"}]}
+        t = schema.parse({**base, "needs": ["transcription", "image_generation"]}, Path("x.yaml"))
+        self.assertEqual(t.needs, ["transcription", "image_generation"])
+        self.assertEqual(schema.parse(base, Path("x.yaml")).needs, [])
+        with self.assertRaisesRegex(schema.TaskError, "needs must be a list"):
+            schema.parse({**base, "needs": ["video"]}, Path("x.yaml"))
+        with self.assertRaisesRegex(schema.TaskError, "orientation must be one of"):
+            schema.parse({**base, "checks": [{"kind": "image_file", "path": "a.png",
+                                              "orientation": "wide"}]}, Path("x.yaml"))
 
     def test_example_in_the_docstring_parses(self):
         doc = schema.__doc__.split("\n\n", 1)[1].split("\nDates anywhere")[0]
