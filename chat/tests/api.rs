@@ -39,6 +39,8 @@ struct FakeCedar {
     model_selection: Mutex<Option<bool>>,
     /// Speech to text as cedar reports it; nothing until someone switched it.
     speech: Mutex<Value>,
+    /// Image generation as cedar reports it; nothing until someone chose.
+    images: Mutex<Value>,
     /// Admin calls: (route, body).
     admin_calls: Mutex<Vec<(String, Value)>>,
     /// When set, the admin routes refuse the key, as cedar does for a key not in CEDAR_ADMIN_KEYS.
@@ -1020,6 +1022,33 @@ impl Harness {
                     let status = json!({ "state": "off", "enabled": false, "installed": false, "max_seconds": 120 });
                     *s.speech.lock().unwrap() = status.clone();
                     Json(status).into_response()
+                }),
+            )
+            // Image generation, as cedar answers it: off until an admin's PUT; the key is kept
+            // and never answered.
+            .route("/v1/images", get(|State(s): State<Shared>| async move {
+                let status = s.images.lock().unwrap().clone();
+                Json(if status.is_null() { json!({ "mode": "off", "remote": null }) } else { status })
+            }))
+            .route(
+                "/v1/admin/images",
+                axum::routing::put(|State(s): State<Shared>, Json(body): Json<Value>| async move {
+                    if let Some(refused) = admin(&s, "put_images", body.clone()).await {
+                        return refused;
+                    }
+                    let status = json!({ "mode": body["mode"], "remote": { "base_url": body["base_url"], "model": body["model"],
+                                         "key_saved": body["api_key"].is_string() } });
+                    *s.images.lock().unwrap() = status.clone();
+                    Json(status).into_response()
+                }),
+            )
+            .route(
+                "/v1/admin/images/local",
+                axum::routing::delete(|State(s): State<Shared>| async move {
+                    if let Some(refused) = admin(&s, "delete_local_images", Value::Null).await {
+                        return refused;
+                    }
+                    Json(json!({ "mode": "off", "remote": null })).into_response()
                 }),
             )
             .route(
@@ -5839,6 +5868,30 @@ async fn voice_input_is_cedars_and_passed_on() {
 
     let (status, voice) = h.json(Method::DELETE, "/api/voice", None).await;
     assert_eq!((status, voice["state"].as_str(), voice["installed"].as_bool()), (StatusCode::OK, Some("off"), Some(false)), "{voice}");
+}
+
+#[tokio::test]
+async fn where_pictures_are_made_is_chosen_by_whoever_manages_the_models() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin"), ("CHAT_MODELS_ACCESS", "admins")]).await;
+    // Anyone who may chat sees where pictures are made; nobody without the access token does.
+    assert_eq!(h.json(Method::GET, "/api/images", None).await.0, StatusCode::UNAUTHORIZED);
+    let (status, images) = admin_call(&h, Method::GET, "/api/images", None, None).await;
+    assert_eq!((status, images["mode"].as_str()), (StatusCode::OK, Some("off")), "{images}");
+    // Choosing is the admin's, as the models are here.
+    let spec = json!({ "mode": "remote", "base_url": "https://api.together.ai/v1", "model": "flux", "api_key": "sk-1" });
+    for (method, uri, body) in [(Method::PUT, "/api/images", Some(spec.clone())), (Method::DELETE, "/api/images/local", None)] {
+        assert_eq!(admin_call(&h, method.clone(), uri, None, body.clone()).await.0, StatusCode::FORBIDDEN);
+        assert_eq!(admin_call(&h, method, uri, Some("wrong"), body).await.0, StatusCode::FORBIDDEN);
+    }
+    assert!(h.cedar.images.lock().unwrap().is_null());
+    // cedar gets what the page sent, key included, and answers without it.
+    let (status, images) = admin_call(&h, Method::PUT, "/api/images", Some("admin"), Some(spec.clone())).await;
+    assert_eq!((status, images["mode"].as_str(), images["remote"]["key_saved"].as_bool()), (StatusCode::OK, Some("remote"), Some(true)), "{images}");
+    assert!(!images.to_string().contains("sk-1"));
+    assert!(h.cedar.admin_calls.lock().unwrap().contains(&("put_images".to_string(), spec)));
+    assert_eq!(admin_call(&h, Method::DELETE, "/api/images/local", Some("admin"), None).await.0, StatusCode::OK);
+    // A body that names no mode changes nothing.
+    assert_eq!(admin_call(&h, Method::PUT, "/api/images", Some("admin"), Some(json!({ "model": "x" }))).await.0, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

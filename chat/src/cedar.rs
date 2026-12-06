@@ -346,6 +346,28 @@ impl CedarClient {
         admin(self.json(self.http.delete(self.url("/admin/speech"))).await)
     }
 
+    // -- image generation (cedar runs it; see cedar's src/media/images) --------------------------
+
+    /// Where the agent's pictures are made, if anywhere.
+    pub async fn images(&self) -> Result<Value, AppError> {
+        self.json(self.http.get(self.url("/images"))).await
+    }
+
+    /// Chooses where; cedar asks a provider for its models first, hence the model routes' limit.
+    /// The status says whether a download was started (`202`).
+    pub async fn set_images(&self, spec: &Value) -> Result<(StatusCode, Value), AppError> {
+        let req = self.http.put(self.url("/admin/images")).json(spec);
+        let resp = admin(self.send(req.timeout(REQUEST_TIMEOUT)).await)?;
+        let status = resp.status();
+        let body = resp.json().await.map_err(|e| AppError::BadGateway(format!("unreadable response from cedar: {e}")))?;
+        Ok((status, body))
+    }
+
+    /// Deletes the image model downloaded for this computer.
+    pub async fn remove_local_images(&self) -> Result<Value, AppError> {
+        admin(self.json(self.http.delete(self.url("/admin/images/local"))).await)
+    }
+
     /// Has a dictated WAV recording written down. A recording waits its turn and the model is
     /// loaded for each, hence the long limit.
     pub async fn transcribe(&self, recording: Vec<u8>) -> Result<Value, AppError> {

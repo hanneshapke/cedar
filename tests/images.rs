@@ -16,10 +16,13 @@ use std::sync::{Arc, Mutex};
 const SECRET_KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const ENV: &[(&str, &str)] = &[("CEDAR_SECRET_KEY", SECRET_KEY), ("CEDAR_ADMIN_KEYS", KEY_B)];
 
-/// What the provider was asked: the `authorization` header and the body of each request.
+/// The `authorization` header and the body of a request.
+type Asked = (Option<String>, Value);
+
+/// What the provider was asked.
 #[derive(Clone, Default)]
 struct Provider {
-    asked: Arc<Mutex<Vec<(Option<String>, Value)>>>,
+    asked: Arc<Mutex<Vec<Asked>>>,
     /// What `data[0]` of the next answers is; `None` answers with an error.
     answer: Arc<Mutex<Option<Value>>>,
 }

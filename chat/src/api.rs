@@ -45,6 +45,7 @@ mod timeline;
 mod handover;
 mod slack;
 mod users;
+mod images;
 mod voice;
 use users::{create_user, delete_user, get_me, list_users, rename_user, rotate_user_token};
 pub mod hooks;
@@ -166,7 +167,10 @@ const I18N_CATALOGS: &[(&str, &str)] = &[
     ("v3.js", include_str!("../static/i18n/v3.js")),
     ("today.js", include_str!("../static/i18n/today.js")),
     ("voice.js", include_str!("../static/i18n/voice.js")),
+    ("pictures.js", include_str!("../static/i18n/pictures.js")),
 ];
+/// The Pictures page of Settings: where the agent's pictures are made.
+const PICTURES_JS: &str = include_str!("../static/pictures.js");
 /// Voice input: the microphone button of the message boxes and the Voice page of Settings;
 /// every page with a message box loads it.
 const VOICE_JS: &str = include_str!("../static/voice.js");
@@ -456,6 +460,8 @@ pub fn router(state: AppState) -> Router {
         .route("/pairing", get(get_pairing))
         .route("/update", get(get_update).post(install_update))
         .route("/update/check", post(check_update))
+        .route("/images", get(images::get).put(images::put))
+        .route("/images/local", axum::routing::delete(images::remove_local))
         .route("/voice", get(voice::get).put(voice::put).delete(voice::remove))
         .route("/voice/transcribe", post(voice::transcribe).layer(DefaultBodyLimit::max(voice::MAX_RECORDING_BYTES)))
         .route("/tools", get(list_tools))
@@ -553,6 +559,7 @@ pub fn router(state: AppState) -> Router {
         .route("/attach.js", get(|| async { asset(JS, ATTACH_JS) }))
         .route("/attach.css", get(|| async { asset(CSS, ATTACH_CSS) }))
         .route("/voice.js", get(|| async { asset(JS, VOICE_JS) }))
+        .route("/pictures.js", get(|| async { asset(JS, PICTURES_JS) }))
         .route("/voice.css", get(|| async { asset(CSS, VOICE_CSS) }))
         .route("/agents.js", get(|| async { asset(JS, AGENTS_JS) }))
         .route("/agents.css", get(|| async { asset(CSS, AGENTS_CSS) }))

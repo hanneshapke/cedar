@@ -2736,7 +2736,7 @@ mod tests {
         assert!(message(&[att("a.png", "image/png", "")]).contains("data is empty"));
         // A recording is taken only while the agent can write it down.
         let memo = att("memo.m4a", "audio/mp4", "AAAA");
-        assert!(message(&[memo.clone()]).contains("once speech to text is turned on"));
+        assert!(message(std::slice::from_ref(&memo)).contains("once speech to text is turned on"));
         assert!(validate_attachments(&[memo], true).is_ok());
         assert!(!attachment_types(false).contains(&"audio/mpeg") && attachment_types(true).contains(&"audio/mpeg"));
         assert!(validate_attachments(&[att("clip.mov", "video/quicktime", "AAAA")], true).is_err());
