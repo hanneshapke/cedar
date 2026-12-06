@@ -1,0 +1,352 @@
+//! The program's rules, against GitHub, X and Doubleword in memory: what earns a credit, what
+//! does not, and what happens when a star or a post goes away.
+
+use axum::body::Body;
+use axum::http::{header, Request, StatusCode};
+use cedar_share::config::Config;
+use cedar_share::fakes::{FakeDoubleword, FakeGitHub, FakeX};
+use cedar_share::program::{Program, Refused};
+use cedar_share::x::Post;
+use cedar_share::{router, AppState};
+use http_body_util::BodyExt;
+use serde_json::Value;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use tower::ServiceExt;
+
+const HOUR: i64 = 3600;
+const DAY: i64 = 24 * HOUR;
+
+struct World {
+    p: Arc<Program>,
+    gh: Arc<FakeGitHub>,
+    x: Arc<FakeX>,
+    dw: Arc<FakeDoubleword>,
+}
+
+async fn world(extra: &[(&str, &str)]) -> World {
+    let mut pairs = vec![
+        ("SHARE_SECRET", "0123456789abcdef0123456789abcdef"),
+        ("SHARE_SITE_URL", "https://example.org/cedar/share.html"),
+        ("SHARE_PUBLIC_URL", "https://share.example.org"),
+        ("SHARE_GITHUB_CLIENT_ID", "id"),
+        ("SHARE_GITHUB_CLIENT_SECRET", "secret"),
+        ("SHARE_DOUBLEWORD_KEY", "platform"),
+        ("SHARE_DB", ":memory:"),
+    ];
+    pairs.extend_from_slice(extra);
+    let cfg = Config::from_lookup(|k| pairs.iter().rev().find(|p| p.0 == k).map(|p| p.1.to_string())).unwrap();
+    let (gh, x, dw) = (Arc::new(FakeGitHub::default()), Arc::new(FakeX::default()), Arc::new(FakeDoubleword::default()));
+    let p = Arc::new(Program::open(cfg, gh.clone(), x.clone(), dw.clone()).await.unwrap());
+    World { p, gh, x, dw }
+}
+
+impl World {
+    /// A GitHub account old enough to earn, signed in (through `r`'s link, if given).
+    async fn join(&self, id: i64, login: &str, r: Option<&str>) -> i64 {
+        let u = self.gh.add(id, login, self.p.now() - 400 * DAY);
+        self.p.sign_in_as(&u, r).await.unwrap();
+        id
+    }
+    async fn star(&self, id: i64) {
+        self.gh.stars.lock().unwrap().insert(id, self.p.now());
+        assert!(self.p.check_star(id).await.unwrap());
+    }
+    fn unstar(&self, id: i64) {
+        self.gh.stars.lock().unwrap().remove(&id);
+    }
+    fn later(&self, seconds: i64) {
+        self.p.clock_shift.fetch_add(seconds, Ordering::Relaxed);
+    }
+    async fn me(&self, id: i64) -> Value {
+        self.p.me(id).await.unwrap()
+    }
+    fn balance(&self, id: i64) -> i64 {
+        self.dw.balances.lock().unwrap().get(&format!("dw-{id}")).copied().unwrap_or(0)
+    }
+    async fn code(&self, id: i64) -> String {
+        self.me(id).await["code"].as_str().unwrap().to_string()
+    }
+    /// A post by `handle` that links to the share page with `code`.
+    fn tweet(&self, post_id: &str, handle: &str, code: &str) -> String {
+        let link = format!("https://example.org/cedar/share.html?r={code}");
+        self.x.posts.lock().unwrap().insert(post_id.into(), Post::Found { handle: handle.into(), links: vec![link] });
+        format!("https://x.com/{handle}/status/{post_id}")
+    }
+}
+
+fn friend<'a>(me: &'a Value, login: &str) -> &'a Value {
+    me["friends"].as_array().unwrap().iter().find(|f| f["login"] == login).unwrap()
+}
+
+#[tokio::test]
+async fn a_star_earns_one_dollar_and_a_key_once() {
+    let w = world(&[]).await;
+    let ada = w.join(1, "ada", None).await;
+    assert_eq!(w.me(ada).await["qualified"], false);
+    assert_eq!(w.p.key(ada).await.unwrap(), Err(Refused("no_key")));
+    w.star(ada).await;
+    let me = w.me(ada).await;
+    assert_eq!((me["paid_cents"].as_i64(), me["has_key"].as_bool()), (Some(100), Some(true)));
+    assert_eq!(w.p.key(ada).await.unwrap().unwrap(), "sk-demo-dw-1");
+    // Checking again, signing in again, posting as well and sweeping: still one dollar.
+    w.star(ada).await;
+    w.p.sign_in_as(&w.gh.add(1, "ada", 0), None).await.unwrap();
+    let url = w.tweet("1790000000000000001", "ada_x", &w.code(ada).await);
+    assert_eq!(w.p.submit_post(ada, &url).await.unwrap(), Ok(()));
+    w.p.sweep().await.unwrap();
+    assert_eq!(w.balance(ada), 100);
+    assert_eq!(w.dw.sources.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_new_or_empty_github_account_earns_nothing_for_anyone() {
+    let w = world(&[("SHARE_FRIEND_HOLD_HOURS", "0")]).await;
+    let ada = w.join(1, "ada", None).await;
+    w.star(ada).await;
+    let code = w.code(ada).await;
+    // Made yesterday.
+    let young = w.gh.add(2, "fresh", w.p.now() - DAY);
+    w.p.sign_in_as(&young, Some(&code)).await.unwrap();
+    w.star(2).await;
+    // Old, but nothing on it.
+    let mut empty = w.gh.add(3, "empty", w.p.now() - 400 * DAY);
+    (empty.followers, empty.public_repos) = (0, 0);
+    w.p.sign_in_as(&empty, Some(&code)).await.unwrap();
+    w.star(3).await;
+    w.p.sweep().await.unwrap();
+    assert_eq!((w.balance(2), w.balance(3), w.balance(ada)), (0, 0, 100));
+    assert_eq!(w.me(2).await["eligible"], false);
+    assert_eq!(friend(&w.me(ada).await, "fresh")["state"], "joined");
+}
+
+#[tokio::test]
+async fn a_friend_through_the_link_pays_after_the_hold_and_five_is_the_most() {
+    let w = world(&[]).await;
+    let ada = w.join(1, "ada", None).await;
+    w.star(ada).await;
+    let code = w.code(ada).await;
+    for i in 0..7 {
+        let id = w.join(10 + i, &format!("friend{i}"), Some(&code)).await;
+        w.star(id).await;
+    }
+    let me = w.me(ada).await;
+    // Seven came through the link; five have a place, each with a credit on hold.
+    assert_eq!(me["friends"].as_array().unwrap().len(), 5);
+    assert_eq!((me["paid_cents"].as_i64(), me["pending_cents"].as_i64()), (Some(100), Some(500)));
+    assert_eq!(w.balance(ada), 100);
+    w.later(71 * HOUR);
+    w.p.sweep().await.unwrap();
+    assert_eq!(w.balance(ada), 100);
+    w.later(2 * HOUR);
+    w.p.sweep().await.unwrap();
+    assert_eq!(w.balance(ada), 600);
+    // Each friend has their own dollar; nobody is paid twice by another sweep.
+    w.p.sweep().await.unwrap();
+    assert_eq!((w.balance(10), w.balance(16), w.balance(ada)), (100, 100, 600));
+    // The same key throughout.
+    assert_eq!(w.dw.keys.lock().unwrap().values().filter(|u| *u == "dw-1").count(), 1);
+}
+
+#[tokio::test]
+async fn naming_friends_has_rules() {
+    let w = world(&[("SHARE_FRIEND_HOLD_HOURS", "0")]).await;
+    let ada = w.join(1, "ada", None).await;
+    w.star(ada).await;
+    let bob = w.join(2, "bob", None).await;
+    w.gh.add(3, "carol", 0);
+    w.gh.add(4, "dave", 0);
+    let refused = |r: Result<(), Refused>| r.unwrap_err().0;
+    assert_eq!(refused(w.p.nominate(ada, "ada").await.unwrap()), "friend_self");
+    assert_eq!(refused(w.p.nominate(ada, "nobody-here").await.unwrap()), "friend_unknown");
+    assert_eq!(refused(w.p.nominate(ada, "bob").await.unwrap()), "friend_joined");
+    assert_eq!(w.p.nominate(ada, "@Carol").await.unwrap(), Ok(()));
+    assert_eq!(refused(w.p.nominate(bob, "carol").await.unwrap()), "friend_taken");
+
+    // Dave starred before ada named him: naming people who already starred earns nothing.
+    w.gh.stars.lock().unwrap().insert(4, w.p.now());
+    w.later(HOUR);
+    assert_eq!(w.p.nominate(ada, "dave").await.unwrap(), Ok(()));
+    w.later(HOUR);
+    w.join(4, "dave", None).await;
+    assert_eq!(friend(&w.me(ada).await, "dave")["state"], "uncounted");
+    assert_eq!(w.balance(4), 100);
+
+    // Carol stars after being named.
+    w.join(3, "carol", None).await;
+    w.star(3).await;
+    assert_eq!(friend(&w.me(ada).await, "carol")["state"], "paid");
+    assert_eq!(w.balance(ada), 200);
+    // A friend who counted stays; one who did not can make room.
+    assert_eq!(refused(w.p.remove_nomination(ada, "carol").await.unwrap()), "friend_counted");
+    assert_eq!(w.p.remove_nomination(ada, "dave").await.unwrap(), Ok(()));
+    // Your own code does nothing for you, and two people cannot invite each other.
+    let code = w.code(ada).await;
+    w.p.sign_in_as(&w.gh.add(1, "ada", 0), Some(&code)).await.unwrap();
+    assert_eq!(refused(w.p.nominate(3, "ada").await.unwrap()), "friend_joined");
+    assert_eq!(w.me(ada).await["friends"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn taking_the_star_back_loses_the_key_and_the_inviters_credit() {
+    let w = world(&[]).await;
+    let ada = w.join(1, "ada", None).await;
+    w.star(ada).await;
+    let bob = w.join(2, "bob", Some(&w.code(ada).await)).await;
+    w.star(bob).await;
+    assert_eq!(w.balance(bob), 100);
+    assert_eq!(friend(&w.me(ada).await, "bob")["state"], "pending");
+
+    w.unstar(bob);
+    w.p.sweep().await.unwrap();
+    let me = w.me(bob).await;
+    assert_eq!((me["star"].as_str(), me["status"].as_str()), (Some("missing"), Some("active")));
+    assert!(me["revoke_at"].is_i64());
+    // While it is missing nothing is paid on its account, even once the hold is over.
+    w.later(73 * HOUR);
+    w.p.sweep().await.unwrap();
+    assert_eq!(w.balance(ada), 100);
+    let me = w.me(bob).await;
+    assert_eq!((me["star"].as_str(), me["status"].as_str()), (Some("gone"), Some("revoked")));
+    assert_eq!(w.balance(bob), 0);
+    assert!(w.dw.keys.lock().unwrap().values().all(|u| u != "dw-2"));
+    assert_eq!(w.p.key(bob).await.unwrap(), Err(Refused("revoked")));
+    assert_eq!(friend(&w.me(ada).await, "bob")["state"], "cancelled");
+    // Starring again does not bring it back.
+    w.star(bob).await;
+    w.p.sweep().await.unwrap();
+    assert_eq!((w.me(bob).await["status"].as_str(), w.balance(bob), w.balance(ada)), (Some("revoked"), 0, 100));
+}
+
+#[tokio::test]
+async fn a_star_put_back_in_time_and_a_github_outage_cost_nothing() {
+    let w = world(&[]).await;
+    let ada = w.join(1, "ada", None).await;
+    w.star(ada).await;
+    w.unstar(ada);
+    w.p.sweep().await.unwrap();
+    assert_eq!(w.me(ada).await["star"], "missing");
+    w.later(5 * HOUR);
+    w.star(ada).await;
+    w.later(30 * HOUR);
+    w.p.sweep().await.unwrap();
+    assert_eq!((w.me(ada).await["star"].as_str(), w.balance(ada)), (Some("ok"), 100));
+
+    *w.gh.listing_down.lock().unwrap() = true;
+    for _ in 0..3 {
+        w.later(30 * HOUR);
+        assert_eq!(w.p.sweep().await.unwrap()["stars_checked"], false);
+    }
+    assert_eq!((w.me(ada).await["status"].as_str(), w.balance(ada)), (Some("active"), 100));
+}
+
+#[tokio::test]
+async fn a_post_has_to_be_your_own_link_and_stay_up() {
+    let w = world(&[]).await;
+    let ada = w.join(1, "ada", None).await;
+    let bob = w.join(2, "bob", None).await;
+    let refused = |r: Result<(), Refused>| r.unwrap_err().0;
+    let adas = w.tweet("1790000000000000001", "ada_x", &w.code(ada).await);
+    // Someone else's post carries someone else's code.
+    assert_eq!(refused(w.p.submit_post(bob, &adas).await.unwrap()), "post_no_link");
+    assert_eq!(refused(w.p.submit_post(bob, "https://x.com/bob/status/1790000000000000009").await.unwrap()), "post_not_found");
+    assert_eq!(refused(w.p.submit_post(bob, "https://evil.example/bob/status/1790000000000000009").await.unwrap()), "post_url");
+    assert_eq!(w.p.submit_post(ada, &adas).await.unwrap(), Ok(()));
+    assert_eq!(w.balance(ada), 100);
+    // One X account serves one GitHub account.
+    let second = w.tweet("1790000000000000002", "ADA_X", &w.code(bob).await);
+    assert_eq!(refused(w.p.submit_post(bob, &second).await.unwrap()), "post_taken");
+
+    // X not answering decides nothing; a deleted post does, after the grace period.
+    w.x.posts.lock().unwrap().insert("1790000000000000001".into(), Post::Unknown);
+    w.later(30 * HOUR);
+    w.p.sweep().await.unwrap();
+    assert_eq!(w.me(ada).await["post"], "ok");
+    w.x.posts.lock().unwrap().remove("1790000000000000001");
+    w.p.sweep().await.unwrap();
+    assert_eq!(w.me(ada).await["post"], "missing");
+    w.later(25 * HOUR);
+    w.p.sweep().await.unwrap();
+    assert_eq!((w.me(ada).await["status"].as_str(), w.balance(ada)), (Some("revoked"), 0));
+}
+
+#[tokio::test]
+async fn a_star_keeps_the_key_when_the_post_goes() {
+    let w = world(&[]).await;
+    let ada = w.join(1, "ada", None).await;
+    w.star(ada).await;
+    let url = w.tweet("1790000000000000001", "ada_x", &w.code(ada).await);
+    w.p.submit_post(ada, &url).await.unwrap().unwrap();
+    w.x.posts.lock().unwrap().clear();
+    w.p.sweep().await.unwrap();
+    w.later(25 * HOUR);
+    w.p.sweep().await.unwrap();
+    let me = w.me(ada).await;
+    assert_eq!((me["post"].as_str(), me["status"].as_str(), w.balance(ada)), (Some("gone"), Some("active"), 100));
+}
+
+#[tokio::test]
+async fn the_budget_is_the_most_ever_given_and_an_outage_delays_but_keeps_a_credit() {
+    let w = world(&[("SHARE_BUDGET_CENTS", "250"), ("SHARE_FRIEND_HOLD_HOURS", "0")]).await;
+    *w.dw.down.lock().unwrap() = true;
+    let ada = w.join(1, "ada", None).await;
+    w.star(ada).await;
+    assert_eq!((w.me(ada).await["pending_cents"].as_i64(), w.balance(ada)), (Some(100), 0));
+    *w.dw.down.lock().unwrap() = false;
+    w.p.sweep().await.unwrap();
+    assert_eq!(w.balance(ada), 100);
+
+    let bob = w.join(2, "bob", Some(&w.code(ada).await)).await;
+    w.star(bob).await;
+    // Ada's own, bob's own: 200 of 250. Ada's credit for bob does not fit, and neither does carol.
+    let carol = w.join(3, "carol", None).await;
+    w.star(carol).await;
+    assert_eq!((w.balance(ada), w.balance(bob), w.balance(carol)), (100, 100, 0));
+    assert_eq!(w.p.campaign().await.unwrap()["open"], false);
+}
+
+async fn call(app: &axum::Router, req: Request<Body>) -> (StatusCode, axum::http::HeaderMap, Value) {
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let (status, headers) = (resp.status(), resp.headers().clone());
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (status, headers, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn signing_in_over_http() {
+    let w = world(&[]).await;
+    w.gh.add(1, "ada", 0);
+    let app = router(AppState::new(w.p.clone()));
+    let get = |path: &str| Request::get(path.to_string());
+
+    let (status, headers, body) = call(&app, get("/v1/me").body(Body::empty()).unwrap()).await;
+    assert_eq!((status, body["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("signed_out")));
+    assert_eq!(headers[header::ACCESS_CONTROL_ALLOW_ORIGIN], "https://example.org");
+
+    let (status, headers, _) = call(&app, get("/v1/auth/github").body(Body::empty()).unwrap()).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let state = headers[header::LOCATION].to_str().unwrap().split("state=").nth(1).unwrap().to_string();
+    let cookie = headers[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_string();
+    let callback = format!("/v1/auth/github/callback?code=ada&state={state}");
+    let where_to = |h: &axum::http::HeaderMap| h[header::LOCATION].to_str().unwrap().to_string();
+
+    // Another browser (no cookie), and a state nobody signed, get nowhere.
+    let (_, headers, _) = call(&app, get(&callback).body(Body::empty()).unwrap()).await;
+    assert_eq!(where_to(&headers), "https://example.org/cedar/share.html#error=signin_failed");
+    let forged = format!("/v1/auth/github/callback?code=ada&state={}", state.replace(&state[..4], "0000"));
+    let (_, headers, _) = call(&app, get(&forged).header(header::COOKIE, &cookie).body(Body::empty()).unwrap()).await;
+    assert!(where_to(&headers).ends_with("#error=signin_failed"));
+
+    let (_, headers, _) = call(&app, get(&callback).header(header::COOKIE, &cookie).body(Body::empty()).unwrap()).await;
+    let session = where_to(&headers).split("#session=").nth(1).unwrap().to_string();
+    let authed = |path: &str| Request::get(path.to_string()).header(header::AUTHORIZATION, format!("Bearer {session}")).body(Body::empty()).unwrap();
+    let (status, _, me) = call(&app, authed("/v1/me")).await;
+    assert_eq!((status, me["login"].as_str()), (StatusCode::OK, Some("ada")));
+    assert!(me["link"].as_str().unwrap().starts_with("https://example.org/cedar/share.html?r="));
+    let (status, _, body) = call(&app, authed("/v1/me/key")).await;
+    assert_eq!((status, body["code"].as_str()), (StatusCode::CONFLICT, Some("no_key")));
+
+    let out = Request::post("/v1/signout").header(header::AUTHORIZATION, format!("Bearer {session}")).body(Body::empty()).unwrap();
+    assert_eq!(call(&app, out).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(call(&app, authed("/v1/me")).await.0, StatusCode::UNAUTHORIZED);
+}

@@ -6,6 +6,9 @@
 
 cedarSite.add({
   en: {
+    'index.share.title': "Star Cedar, get $1 of inference",
+    'index.share.body': "Star Cedar on GitHub or post about it and get a Doubleword key with $1 on it. Each of up to five friends you bring adds $1 more.",
+    'index.share.cta': "Get my $1 →",
     "page.title": "Cedar · your own assistant, at home",
     "index.nav.does": "What it does",
     "index.nav.private": "Private by design",
@@ -249,6 +252,9 @@ cedarSite.add({
     "index.footer.developers": "For developers",
   },
   de: {
+    'index.share.title': "Ein Stern für Cedar, 1 $ Inferenz für dich",
+    'index.share.body': "Gib Cedar auf GitHub einen Stern oder poste darüber und bekomme einen Doubleword-Schlüssel mit 1 $ Guthaben. Jeder von bis zu fünf Freunden, die du mitbringst, bringt 1 $ mehr.",
+    'index.share.cta': "Hol dir deinen Dollar →",
     "page.title": "Cedar · dein eigener Assistent, zu Hause",
     "index.nav.does": "Was es kann",
     "index.nav.private": "Privat von Grund auf",
@@ -492,6 +498,9 @@ cedarSite.add({
     "index.footer.developers": "Für Entwickler",
   },
   fr: {
+    'index.share.title': "Une étoile pour Cedar, 1 $ d’inférence pour vous",
+    'index.share.body': "Donnez une étoile à Cedar sur GitHub ou parlez-en et recevez une clé Doubleword créditée de 1 $. Chacun de vos amis, jusqu’à cinq, ajoute 1 $ de plus.",
+    'index.share.cta': "Recevoir mon dollar →",
     "page.title": "Cedar · votre propre assistant, chez vous",
     "index.nav.does": "Ce qu’il fait",
     "index.nav.private": "Vie privée",
@@ -735,6 +744,9 @@ cedarSite.add({
     "index.footer.developers": "Pour les développeurs",
   },
   es: {
+    'index.share.title': "Una estrella para Cedar, $1 de inferencia para ti",
+    'index.share.body': "Dale una estrella a Cedar en GitHub o publica sobre él y recibe una clave de Doubleword con $1. Cada amigo que traigas, hasta cinco, suma $1 más.",
+    'index.share.cta': "Quiero mi dólar →",
     "page.title": "Cedar · tu propio asistente, en casa",
     "index.nav.does": "Qué hace",
     "index.nav.private": "Privacidad",
