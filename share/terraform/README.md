@@ -38,6 +38,9 @@ cd share/terraform
 cp terraform.tfvars.example terraform.tfvars    # ignored by git
 ```
 
+(To test from a local copy of the page first, start from `local-test.tfvars.example` instead: it
+points the service at `http://localhost:8000/share.html` and speeds up its clocks.)
+
 Set `project`, `domain` and `image` (the version you are about to build, at
 `<region>-docker.pkg.dev/<project>/cedar-share/cedar-share:<version>`). Leave `github_client_id`
 as a placeholder for now and `budget_cents` at 500.

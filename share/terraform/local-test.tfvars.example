@@ -1,0 +1,56 @@
+# terraform.tfvars for trying the real service from a local copy of the share page, before
+# launch (README.md, step 9). Copy it over terraform.tfvars and fill in the four values marked
+# <...>:
+#
+#   cp local-test.tfvars.example terraform.tfvars
+#
+# Then serve the page from the repository root with
+#
+#   python3 -m http.server 8000 -d docs/landing
+#
+# with window.CEDAR_SHARE_API = 'https://<domain>' in docs/landing/share-config.js (don't
+# commit that yet), and open exactly http://localhost:8000/share.html. 127.0.0.1 is a
+# different origin, and the browser will refuse the service's answers.
+#
+# For launch, go back to terraform.tfvars.example: no site_url, no settings, a real budget.
+
+project = "<project-id>"
+region  = "europe-west1"
+zone    = "europe-west1-b"
+
+# The A record of this name points at the `ip` output.
+domain = "<share.example.org>"
+
+# The image you built and pushed (README.md, step 6).
+image = "europe-west1-docker.pkg.dev/<project-id>/cedar-share/cedar-share:0.1.0"
+
+# From the GitHub OAuth app (README.md, step 4). Its secret goes into Secret Manager, not here.
+github_client_id = "<Ov23li...>"
+
+# The service accepts calls only from the page at this address, and sends people back to it
+# after signing in. While it points here, the published page cannot use the service.
+site_url = "http://localhost:8000/share.html"
+
+# $5: enough for a handful of test accounts, and the most a mistake can cost.
+budget_cents = 500
+
+# Faster clocks, so every rule can be seen in minutes instead of days.
+settings = {
+  # Check every star and post each minute (default: every 6 hours).
+  SHARE_SWEEP_MINUTES = "1"
+
+  # A star or post that disappears loses the key at the next sweep (default: after 24 hours).
+  SHARE_GRACE_HOURS = "0"
+
+  # A friend's star or post counts for the inviter at once (default: after 72 hours).
+  SHARE_FRIEND_HOLD_HOURS = "0"
+
+  # Pay the inviter for every friend, so one test friend shows a payment (default: "3,5").
+  SHARE_FRIEND_MILESTONES = "1,2,3,4,5"
+
+  # Leave these at their defaults to see the real rule: a GitHub account has to be at least
+  # 30 days old with one public repository or follower. Lower them only if your test accounts
+  # are newer.
+  # SHARE_MIN_ACCOUNT_AGE_DAYS = "30"
+  # SHARE_MIN_ACTIVITY         = "1"
+}
