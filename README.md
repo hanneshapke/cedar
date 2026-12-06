@@ -101,6 +101,12 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `POST /v1/actions/draft` | Turn a screen recording into steps: `{"goal"?, "frames"?: [{at_ms, media_type, data}], "video"?: {media_type, data}, "duration_ms"?, "model"?, "locale"?}` (base64; up to 40 frames of 1 MB, 12 MB in all, and a 16 MB WebM or MP4). One model call, which saves nothing: `{draft: {title, summary, site, steps, secrets: [{name, label}], notes}, model, model_id, watched: "video" \| "frames", usage}`. `409` when no registered model takes what was sent, `502` when the model's reply holds no steps. The draft also carries `app`, `runs_on` and, when the model was shown frames, `frames`: `[{frame, shows}]`, up to 6 of the recording's frames (numbered from 1) worth keeping as pictures. |
 | `POST /v1/actions` | Save an action: `{"title", "summary"?, "site"?, "app"?, "runs_on"?, "steps": ["..."], "secrets"?: [{name?, label?, value?}], "source"?, "frames"?: [{shows, media_type, data}]}`. A secret with a `value` is stored encrypted and needs a `site`; its value is never returned. `201` with the action; `409` at 200 actions or without `CEDAR_SECRET_KEY` for a value. `runs_on` left out is `browser`, or `own_computer` for an `app` without a `site`. Up to 6 `frames` (JPEG, PNG or WebP, base64) are made small and kept as pictures; the body may be up to 10 MB. |
 | `GET /v1/actions/{id}`, `PUT /v1/actions/{id}`, `DELETE /v1/actions/{id}` | One action; change it (the same body: a secret sent without `value` keeps its saved one, one left out is forgotten; the `name` stays); delete it with its secrets (`204`). `404` if it isn't yours. On a `PUT`, `frames` left out keeps the pictures and `[]` removes them. `GET /v1/actions/{id}/frames` returns them: `{frames: [{shows, media_type, data}]}`. |
+| `GET /v1/speech` | [Speech to text](#speech-and-pictures): `{state, enabled, installed, custom, model, runtime, download_bytes, max_seconds, tool, tool_max_seconds}`, and while it downloads `step`, `got` and `total`. `state` is `off`, `installing`, `ready`, `failed` (with `error`) or `unsupported`. |
+| `POST /v1/speech/transcribe` | Write down a dictated recording. The body is a WAV file (16-bit PCM, at most two minutes); the answer is `{"text"}`, empty for silence. `409` while speech to text is off or still downloading, `502` when the speech program failed. |
+| `PUT /v1/admin/speech`, `DELETE /v1/admin/speech` | Admin: turn speech to text on or off with `{"enabled"}` (`202` when that starts a download), or turn it off and delete what was downloaded. |
+| `GET /v1/images` | [Image generation](#speech-and-pictures): `{mode, tool, storage, remote, local, private_runs}`. `mode` is `off`, `local` or `remote`; `remote` is `{base_url, model, host, key_saved, leaves_computer}` (never the key); `local` is the state of the model for this computer, shaped like `/v1/speech`. |
+| `PUT /v1/admin/images` | Admin: choose where pictures are made, `{"mode": "off" \| "local" \| "remote", "base_url"?, "model"?, "api_key"?}`. A provider is asked for its models before anything is saved. `202` when choosing `local` starts a download. |
+| `DELETE /v1/admin/images/local` | Admin: delete the image model that was downloaded for this computer (and turn `local` off). |
 | `GET /v1/admin/models` | Admin: every registered model with its `base_url`, whether an `api_key_set`, and the `listed_models` its server reported when it was last checked, plus `storage`, whether a key can be saved at all (`CEDAR_SECRET_KEY`). Never returns a key. |
 | `GET` / `PUT /v1/admin/settings` | Admin: server-wide settings, `{"max_image_side", "sandbox_idle_minutes", "sandbox_runtime", "run_timeout_secs", "model_selection", "computer_runtime"}`. `max_image_side` is the longer side, in pixels, attached images are downscaled to (256–8192; default 1568, see [Attachments](#attachments)). `sandbox_idle_minutes` is how long a conversation's sandbox keeps running after a run before it is paused (0–1440; default 10, see [Continuing a run](#continuing-a-run)). `sandbox_runtime` is what runs new sandboxes: `docker` (default) or `openshell` (see [OpenShell sandboxes](#openshell-sandboxes-opt-in)), refused on Windows and when the OpenShell gateway doesn't answer. `run_timeout_secs` is the longest a run may take, time spent waiting for the client not counted (60–86400; default `RUN_TIMEOUT_SECS`), from the next run. `model_selection` is whether users choose the model of a run (`true`) or cedar does (`false`, the default; see [Which model a run gets](#which-model-a-run-gets)). `computer_runtime` is what the [`computer`](#the-computer) tool works, `docker` (a desktop in a container) or `native` (the computer cedar runs on; see [The user's own computer](#the-users-own-computer)), from the next run; unset it is `COMPUTER_RUNTIME`, and it is refused while `COMPUTER` is off, for `native` on a cedar built without the driver, and for `docker` when the image is missing. A field left out of a `PUT` keeps its value; `null` goes back to the default. Returns `{max_image_side, sandbox_idle_minutes, sandbox_runtime, run_timeout_secs, model_selection, computer_runtime, computer_enabled, native_computer_supported, openshell_supported, defaults}`. |
 | `POST /v1/admin/server-models` | Admin: the models a server lists, before registering one (`{"base_url", "api_key"?, "id"?}`). Without an `api_key`, the saved key of the registered model `id` is used, if any. Returns `{"base_url", "models"}` with the address as it would be stored and the names sorted; saves nothing. |
@@ -186,8 +192,9 @@ choice keeps working; an unknown name is a `400`. The run's `tools` are returned
 
 ### Attachments
 
-A run's prompt can come with PDFs, CSV and JSON files, for any model, and with images, for a model
-registered as `multimodal` (see [Models](#models)); an image for any other model is refused with `400`:
+A run's prompt can come with PDFs, CSV and JSON files, for any model, with images, for a model
+registered as `multimodal` (see [Models](#models)); an image for any other model is refused with `400`,
+and with audio recordings, while [speech to text](#speech-and-pictures) is on:
 
 ```json
 {"prompt": "what does the invoice say?",
@@ -195,7 +202,8 @@ registered as `multimodal` (see [Models](#models)); an image for any other model
 ```
 
 `media_type` is one of `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `application/pdf`,
-`text/csv` or `application/json`; `data` is the file's bytes in standard base64 (no `data:` prefix). At most 10
+`text/csv` or `application/json`, or for a recording `audio/mpeg`, `audio/mp4`, `audio/x-m4a`,
+`audio/aac`, `audio/wav`, `audio/x-wav`, `audio/ogg`, `audio/opus`, `audio/webm` or `audio/flac`; `data` is the file's bytes in standard base64 (no `data:` prefix). At most 10
 files per run, 20 MiB each and 32 MiB together (decoded); the request body itself may be up to
 48 MiB. Anything else is a `400` that names the file.
 
@@ -225,7 +233,9 @@ the run's opening user message, before the prompt's text:
   into a set named after the file before the model sees anything, and the line says the set, the
   counts and the key, or why it could not be imported; `"import_attachments": false` on the run
   (or `RECORDS_IMPORT_ATTACHMENTS=off` as the server's default) leaves it in the workspace only,
-  for `read_file` and `run_python`.
+  for `read_file` and `run_python`. A recording is listed as audio the model can't hear, with a
+  pointer to `transcribe_audio`; it is refused with `400` while speech to text is off or the
+  agent has no `transcribe_audio` (`TRANSCRIPTION=off`), since nothing could be done with it.
 
 PDFs are not sent to the model as files: OpenAI-compatible servers such as vLLM take images in a
 prompt but not PDFs. On the wire, images are chat-completions `image_url` content parts with a
@@ -477,6 +487,9 @@ curl -N -H "Authorization: Bearer $KEY" "localhost:8080/v1/events?after=41"
   `forget` or `recall` tool, and nothing is noted from it when it ends: no facts, no episode (not
   even for a run that fails), no procedure. It doesn't count towards consolidation either.
 - **Records**: it has no records tools, and its CSV and JSON attachments are not imported.
+- **Pictures**: it has no `generate_image` while pictures are made by a provider, so no
+  description of one leaves the computer. With the model on this computer, or a server at a
+  loopback address, it keeps the tool.
 - **Trace**: its model calls and the prompt it sent are not stored, and `GET /v1/runs/{id}/trace`
   answers `404`.
 - **Webhooks**: it takes no `callback_url` (`400` if one is given) and does not inherit its
@@ -873,6 +886,12 @@ Settings come from environment variables. The important ones:
 | `WEBHOOK_ALLOW_PRIVATE` | `off` (set `on` to let a run's `callback_url` point at loopback and private addresses; see [Being told when a run ends](#being-told-when-a-run-ends)) |
 | `WEBHOOK_RETRY_SECS` | 5 (the wait before a failed webhook call is retried; each later retry doubles it) |
 | `WEATHER` | `on` (set `off` to remove the `weather_forecast` tool) |
+| `TRANSCRIPTION` | `on` (set `off` to keep `transcribe_audio` from the agent, and audio attachments out, while dictating still works; see [Speech and pictures](#speech-and-pictures)) |
+| `VOICE_DIR` | a `voice` folder beside the database (where the speech program and model are downloaded to once speech to text is turned on) |
+| `VOICE_COMMAND` | unset (a program of your own that writes a recording down, instead of the model cedar installs: it gets a 16 kHz mono WAV file's path and prints the text, or `{"text": "..."}`) |
+| `IMAGE_GENERATION` | `on` (set `off` to remove `generate_image` and refuse any choice of where pictures are made) |
+| `IMAGE_DIR` | an `images` folder beside the database (where the image program and model are downloaded to once *On this computer* is chosen) |
+| `IMAGE_COMMAND` | unset (a program of your own that makes a picture, instead of the model cedar installs: `--prompt <text> --width <n> --height <n> --output <file> [--seed <n>]`, writing a PNG, JPEG or WebP to that file) |
 | `WEATHER_BASE_URL` / `WEATHER_GEOCODING_BASE_URL` | `https://api.open-meteo.com/v1/forecast` / `https://geocoding-api.open-meteo.com/v1/search` (point both at a self-hosted Open-Meteo to avoid the public API; `show_map` uses the geocoding URL too) |
 | `MAPS` | `on` (set `off` to remove the `show_map` tool) |
 | `RECIPES` | `on` (set `off` to remove the `show_recipe` tool) |
@@ -954,6 +973,8 @@ produce its result from what it has, since a run that is stopped delivers nothin
 | `run_python` | Runs a Python 3 script (`code`, optional `args`) in the container with `/workspace` as working directory and on the import path. Returns what `bash` does. Unlike `bash`, the code needs no shell quoting. |
 | `read_document` | Extracts the text of a PDF, Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`), CSV/TSV, or HTML file in the workspace, with tables as Markdown. Takes `path`, optional `pages` (PDF pages or slides, like `2-5` or `1,4-`), `sheet`, and `rows` (spreadsheet or CSV data rows; the header is always shown). |
 | `generate_pdf` | Renders Markdown (default) or HTML to a PDF file in the workspace. Takes `path` (must end in `.pdf`), `content`, optional `format` (`markdown` or `html`) and optional `title`. Returns the page count and size, plus the renderer's warnings (a missing image, say). |
+| `generate_image` | Makes a picture from a description and saves it as PNG or JPEG in the workspace. Takes `prompt`, `path` (`.png`, `.jpg` or `.jpeg`), optional `aspect` (`square` 1024×1024, `landscape` 1216×832, `portrait` 832×1216) and optional `seed`. Offered once an admin chose where pictures are made: on this computer or by a provider (see [Speech and pictures](#speech-and-pictures)). A model that reads images is shown a preview of what it made. |
+| `transcribe_audio` | Writes down what is said in an audio or video file of the workspace (a voice memo, a meeting, an interview), up to two hours. Takes `path`, optional `timestamps` (a `[mm:ss]` mark per sentence) and optional `save_as` (a `.txt` or `.srt` file). A transcript too long for the answer is saved beside the recording as `<path>.transcript.txt` and the answer says so. Offered while speech to text is on (see [Speech and pictures](#speech-and-pictures)). |
 | `generate_chart` | Draws a chart with matplotlib and saves it as PNG, SVG, or PDF, in the same palette and style as the chat's chart card. Takes `path`, `kind` (`line`, `bar`, `barh`, `area`, `scatter`, `pie`, `histogram`), `labels` (x categories or values), `series` (`[{name?, values}]`, `null` for gaps), and optional `title`, `x_label`, `y_label`, `stacked`, `bins`, `log_scale`, and `band` (`{from, to, label?}`: a shaded range on the value axis, such as a target range). The chat interfaces and the phone apps draw the call's data as an interactive chart card instead of showing the picture ([chat/README.md](chat/README.md)). |
 | `web_search` | Searches the web with [Brave Search](https://brave.com/search/api/) and returns numbered results (title, URL, age, snippet). Takes `query`, optional `count` (1–20, default 5) and optional `freshness` (`pd`, `pw`, `pm`, `py`). Only offered when `BRAVE_API_KEY` is set. |
 | `fetch_url` | Fetches an http(s) URL and returns its text: HTML converted to plain text (title, headings, lists, tables without borders, links as numbered references; scripts, styles, menus (`nav`, `aside`, navigation roles) and the page's own header and footer dropped, an article's kept), text, JSON, XML, and CSV as-is. The list of links leaves out navigation (relative actions such as `hide?id=1`, bare words such as `login`, anchors and scripts), lists each address once and makes relative ones absolute. Hacker News's front page is read from its search API (hn.algolia.com) as a compact list of stories with points, comments, age and links, falling back to the page when that fails, and a GitHub repository's releases page (`github.com/<owner>/<repo>/releases`) from the GitHub API as the ten newest releases with tag, time and notes (lists of downloads left out). Long pages are cut at `TOOL_OUTPUT_MAX_BYTES` with a note giving the `start` offset to continue from. Binary content is refused with a pointer to `download_file`. |
@@ -1004,6 +1025,62 @@ Every run's system prompt (the default or a custom one) gets a short note append
 `generate_chart` and `read_document` work the same way, through `cedar-render-chart` and `cedar-read-document` in the sandbox image (`sandbox/render_chart.py` and `sandbox/read_document.py`). `generate_chart` checks the spec in cedar first (kinds, matching label and value counts, at most 20 series and 100,000 points), so most mistakes come back before anything runs. `read_document` picks the format from the file's content where it can (PDF and the Office zip formats), otherwise from the extension; legacy `.doc`/`.xls`/`.ppt` files and scanned PDFs without a text layer are reported rather than guessed at. `run_python` stages the script in `/tmp`, runs it, and lists files newer than a marker it touches just before, skipping the same cache and dependency directories as the workspace listing.
 
 Output is cut at `TOOL_OUTPUT_MAX_BYTES` per stream with a `[truncated N bytes]` marker, so a large file or noisy command can't fill the context window.
+
+### Speech and pictures
+
+Two models run beside the one that writes, both optional and off until an admin turns them on:
+one writes down speech, one makes pictures. Each comes with a tool for the agent. What cedar
+downloads for them is pinned in the source by address, size and SHA-256 (`voice/assets.txt` and
+`image/assets.txt`), so it changes only with cedar itself, and nothing needs administrator rights.
+
+**Speech to text** is NVIDIA's Parakeet TDT 0.6B v3 (CC-BY-4.0; 25 European languages, found out
+by itself), run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) on the processor.
+`PUT /v1/admin/speech` with `{"enabled": true}` (Settings → Voice in the chat UI) downloads about
+700 MB into `VOICE_DIR`; after that:
+
+- a person dictates into a message box (`POST /v1/speech/transcribe`, at most two minutes), and
+- the agent has `transcribe_audio` for recordings in its workspace, and [audio
+  attachments](#attachments) are accepted. The file is decoded by `ffmpeg` in the sandbox, never
+  on the host: cedar reads only the 16 kHz WAV parts that come back, cuts them at pauses, and
+  hands them to the speech program. About seven seconds of work for 100 seconds of speech on a
+  laptop processor.
+
+A recording goes to the computer cedar runs on and nowhere else, is kept only while the program
+runs, and neither it nor the text is logged. The model can mishear, numbers and names especially,
+which the tool's description tells the agent. `VOICE_COMMAND` names a program of your own in the
+model's place; `TRANSCRIPTION=off` keeps the tool from the agent and leaves dictating.
+
+**Image generation** has one setting with three values, `PUT /v1/admin/images` (Settings →
+Pictures in the chat UI):
+
+- `off`, the default: the agent has no `generate_image`.
+- `local`, on this computer: Alibaba's Z-Image Turbo (Apache-2.0), quantized to four bits, with
+  the Qwen3 4B text encoder and its autoencoder, run by
+  [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp). Choosing it downloads
+  about 6.7 GB into `IMAGE_DIR`. cedar offers it only where a picture takes seconds rather than a
+  quarter of an hour: an Apple Silicon Mac with 16 GB of memory or more, or a Windows or Linux
+  x86-64 computer with a graphics card of 6 GB or more (through Vulkan, so NVIDIA, AMD and Intel
+  alike). The Linux build needs glibc 2.43 (Ubuntu 26.04) or newer. Elsewhere `GET /v1/images`
+  says why not, and `IMAGE_COMMAND` can name a program of your own. The program is started for
+  each picture and ends with it, so between pictures the graphics card is the chat model's alone;
+  on a card with its own memory the model's parts are kept in main memory and take turns on the
+  card. The description and the picture stay on the computer.
+- `remote`, a provider: any server that speaks OpenAI's images API
+  (`POST {base_url}/images/generations`), named by `base_url`, `model` and, where it asks for
+  one, `api_key`. Hosts of open image models such as Together AI and DeepInfra do, as does OpenAI;
+  cedar sends each the request fields it documents (`width`/`height` for Together, `size` for the
+  others) and reads `b64_json` or `url` from the answer. The provider is asked for its models
+  before anything is saved, so a wrong address or key is refused at once. The key is stored
+  encrypted (it needs `CEDAR_SECRET_KEY`, like the other [integrations](#integrations)), comes
+  back in no answer, and is sent only to the host it was saved for: change the address to another
+  host and the key has to be given again. **Only the description of the picture is sent to the
+  provider**, not the conversation, the workspace or memory; what the provider keeps of it is
+  under its own terms. [Private runs](#private-runs) get no `generate_image` while a provider is
+  chosen.
+
+Whatever made the picture, its bytes are someone else's: cedar decodes them and writes the file
+anew as the PNG or JPEG the path asks for, so the workspace only ever holds an image cedar encoded
+itself. A provider's link is fetched without the key.
 
 ### OpenShell sandboxes (opt-in)
 
@@ -1087,7 +1164,7 @@ one): processes it left running end, its files stay, and it starts again in a co
 
 ### The sandbox image
 
-`sandbox/Dockerfile` builds a Debian image with `python3`, `pip`, `venv`, `git`, `curl`, `jq`, `cedar-render-pdf` (WeasyPrint and python-markdown from PyPI, with the pango and DejaVu font packages they need), `cedar-render-chart` (matplotlib), and `cedar-read-document` (pypdf, python-docx, openpyxl, python-pptx). Those libraries are importable from `run_python` too. pip installs go to `/workspace/.local` (via `PYTHONUSERBASE`), so packages the agent installs in one run are still there in a [continuation](#continuing-a-run), and scripts they install are on `PATH`. Installing needs network access: with the default `SANDBOX_NETWORK=none` the container is offline and `pip install` fails to reach PyPI, so set `SANDBOX_NETWORK=bridge` if you want the agent to add packages itself (see [Safety](#safety)). Anything the agent should have offline goes into the Dockerfile.
+`sandbox/Dockerfile` builds a Debian image with `python3`, `pip`, `venv`, `git`, `curl`, `jq`, `cedar-render-pdf` (WeasyPrint and python-markdown from PyPI, with the pango and DejaVu font packages they need), `cedar-render-chart` (matplotlib), `cedar-read-document` (pypdf, python-docx, openpyxl, python-pptx), and `ffmpeg` (which decodes recordings for `transcribe_audio`; an image built before it was added needs rebuilding, and a custom `SANDBOX_IMAGE` needs it for that tool). Those libraries are importable from `run_python` too. pip installs go to `/workspace/.local` (via `PYTHONUSERBASE`), so packages the agent installs in one run are still there in a [continuation](#continuing-a-run), and scripts they install are on `PATH`. Installing needs network access: with the default `SANDBOX_NETWORK=none` the container is offline and `pip install` fails to reach PyPI, so set `SANDBOX_NETWORK=bridge` if you want the agent to add packages itself (see [Safety](#safety)). Anything the agent should have offline goes into the Dockerfile.
 
 The image's working directory is `/sandbox`, not `/workspace`: OpenShell won't mount a volume over an image's working directory, so cedar runs every command in `/workspace` itself, on either runtime. OpenShell passes the image's `PATH` but not the rest of its environment, so cedar sets `PYTHONUSERBASE`, `MPLBACKEND` and `PIP_DISABLE_PIP_VERSION_CHECK` for every OpenShell sandbox. A custom `SANDBOX_IMAGE` used with OpenShell needs `python3` (cedar runs commands through a small Python wrapper, `sandbox/exec_wrapper.py`), a non-root `USER`, and an empty `/workspace` that user owns.
 

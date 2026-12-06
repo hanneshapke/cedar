@@ -1,7 +1,7 @@
-<!-- translated-from: PRIVACY.md 743283394fb7 -->
+<!-- translated-from: PRIVACY.md 7dd923b3ec48 -->
 # Politique de confidentialité
 
-_Dernière mise à jour : 31 octobre 2026_
+_Dernière mise à jour : 6 décembre 2026_
 
 > Ceci est une traduction. Seule la [version anglaise](https://github.com/hanneshapke/cedar/blob/main/PRIVACY.md) fait foi.
 
@@ -23,7 +23,9 @@ Pour savoir si une nouvelle version est sortie, l'application Mac et Windows et 
 
 Uniquement lorsque vous cliquez sur *Configurer Docker pour moi* ou *Configurer Tailscale pour moi*, l'application Mac et Windows télécharge le programme d'installation de ce logiciel auprès de son éditeur (Docker Desktop depuis desktop.docker.com, Tailscale depuis pkgs.tailscale.com) et l'installe. Comme tout téléchargement, la requête ne contient rien sur vous ni sur vos conversations. `scripts/cedar-stack.sh` fait de même sous Linux (get.docker.com, tailscale.com) lorsque vous répondez oui. Docker et Tailscale sont ensuite régis par leurs propres politiques de confidentialité.
 
-Ce n'est que lorsque quelqu'un active la saisie vocale dans les réglages que le serveur de chat télécharge le programme et le modèle qui transcrivent la parole (sherpa-onnx depuis PyPI, Parakeet depuis Hugging Face). Comme pour tout téléchargement, la requête ne contient rien sur vous ni sur vos conversations. Ce que vous dictez est alors transcrit sur votre propre serveur cedar ; les enregistrements sont supprimés dès que c'est fait et ne le quittent jamais.
+Ce n'est que lorsque quelqu'un active la saisie vocale dans les réglages que le serveur cedar télécharge le programme et le modèle qui transcrivent la parole (sherpa-onnx depuis PyPI, Parakeet depuis Hugging Face). Comme pour tout téléchargement, la requête ne contient rien sur vous ni sur vos conversations. Ce que vous dictez, et tout enregistrement que vous joignez pour que l'agent le transcrive, est alors transcrit sur votre propre serveur cedar ; les enregistrements dictés sont supprimés dès que c'est fait, et aucun ne quitte le serveur.
+
+Les images ne sont créées qu'une fois que quelqu'un a choisi, dans les réglages, où. *Sur cet ordinateur* télécharge le programme et le modèle qui les créent (stable-diffusion.cpp depuis GitHub, Z-Image Turbo depuis Hugging Face), là encore un téléchargement qui ne contient rien sur vous ; les descriptions et les images restent alors sur votre serveur cedar. *Un fournisseur* est une entreprise que vous indiquez et chez qui vous avez un compte : lorsque l'agent crée une image, cedar envoie à ce fournisseur la description de l'image et rien d'autre, ni votre conversation, ni vos fichiers, ni votre mémoire. Ce que le fournisseur fait de la description relève de sa propre politique de confidentialité, pas de nous. Les conversations privées ne créent pas d'images tant qu'un fournisseur est choisi.
 
 Tout ce à quoi vous choisissez de connecter cedar (par exemple votre serveur LLM, ou un outil tiers que vous installez depuis le registre de la communauté) est régi par la politique de confidentialité de ce service, et non par la nôtre.
 

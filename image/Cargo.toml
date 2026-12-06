@@ -1,0 +1,23 @@
+[package]
+name = "cedar-image"
+version.workspace = true
+edition = "2021"
+description = "Making pictures for Cedar on the computer it runs on: Z-Image Turbo with stable-diffusion.cpp, installing and running them"
+license = "Apache-2.0"
+
+# Used by cedar (the agent's generate_image). Choosing is separate from doing, as in cedar-llama
+# and cedar-voice: release only reads and decides; install downloads, checks and unpacks;
+# generate runs the program that was installed.
+[dependencies]
+# Downloading with a pinned size and SHA-256, continuing where an earlier try stopped; unpacking
+# a release archive; what GPU the computer has.
+cedar-llama = { path = "../llama" }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "time"] }
+tokio-util = "0.7"
+
+[dev-dependencies]
+hex = "0.4"
+sha2 = "0.10"
+tokio = { version = "1", features = ["net"] }
+zip = { version = "4", default-features = false, features = ["deflate"] }

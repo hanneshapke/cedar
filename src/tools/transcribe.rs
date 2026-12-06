@@ -46,7 +46,8 @@ impl Tool for TranscribeAudio {
          this computer; the recording is not sent anywhere. Up to two hours are written down; a \
          long recording takes minutes. Give `save_as` to keep the transcript as a file (.txt, \
          .md, or .srt for subtitles), and `timestamps` to see when each sentence was said. It \
-         does not tell speakers apart."
+         does not tell speakers apart, and it can mishear, numbers and names above all: say so \
+         when exact figures matter."
     }
 
     fn schema(&self) -> Value {

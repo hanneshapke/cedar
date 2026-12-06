@@ -403,12 +403,8 @@ impl Integrations {
             }
             _ => {}
         }
-        self.media
-            .images
-            .local
-            .set_enabled(spec.mode == Mode::Local)
-            .await
-            .map_err(|e| AppError::Internal(anyhow!("saving the image model's setting: {e}")))?;
+        // An admin asking for the model here tries a download again that failed before.
+        self.media.images.local.set_enabled(spec.mode == Mode::Local, true);
         self.reload().await?;
         tracing::info!(mode = ?spec.mode, host = %remote.as_ref().map(Remote::host).unwrap_or_default(), "image generation was set");
         Ok(())
@@ -446,7 +442,10 @@ impl Integrations {
     /// be decrypted is logged and left out rather than keeping cedar from starting.
     pub async fn reload(&self) -> Result<()> {
         self.apply_models().await?;
-        self.media.images.set_choice(self.saved_image_choice().await);
+        let images = self.saved_image_choice().await;
+        // The model for this computer is on while it is the choice; what it lacks is downloaded.
+        self.media.images.local.set_enabled(images.mode == Mode::Local, false);
+        self.media.images.set_choice(images);
         let mut overrides = Overrides { media: Some(self.media.clone()), ..Overrides::default() };
         if let Some(secrets) = &self.secrets {
             for (name, slot) in [
@@ -1149,7 +1148,7 @@ impl Integrations {
             (
                 crate::tools::IMAGE_GROUP,
                 if cfg.image_generation {
-                    "Nobody chose where pictures are made (Settings, Image generation)".to_string()
+                    "Nobody chose where pictures are made (Settings, Pictures)".to_string()
                 } else {
                     off("IMAGE_GENERATION")
                 },

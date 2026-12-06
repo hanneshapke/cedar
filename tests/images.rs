@@ -267,3 +267,206 @@ async fn a_private_run_sends_no_description_to_a_provider() {
     app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
     assert!(tool_names(&app.llm.requests()[2]).contains(&"generate_image".to_string()));
 }
+
+// -- on this computer ----------------------------------------------------------------------------
+
+#[cfg(unix)]
+fn image_program(dir: &std::path::Path, body: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(dir).unwrap();
+    let path = dir.join("draw.sh");
+    std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+fn image_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("cedar-images-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_servers_own_program_makes_pictures_here() {
+    let dir = image_dir("command");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("fox.png"), png(1024, 1024)).unwrap();
+    // The owner's program: here it copies a picture it has, and notes what it was asked.
+    let program = image_program(&dir.join("bin"), &format!(r#"echo "$@" > "{0}/asked.txt"; cp "{0}/fox.png" "$8""#, dir.display()));
+    let script = vec![
+        Step::Reply(tool_use("t1", "generate_image", json!({ "prompt": "a red fox", "path": "fox.png", "seed": 3 }))),
+        Step::Reply(text("done")),
+        Step::Reply(text("hello")),
+    ];
+    let env = [("IMAGE_DIR", dir.to_str().unwrap()), ("IMAGE_COMMAND", program.to_str().unwrap()), ("CEDAR_ADMIN_KEYS", KEY_B)];
+    let app = TestApp::with_env(script, &env).await;
+    let images = app.get("/v1/images", KEY_A).await.1;
+    assert_eq!((images["mode"].as_str(), images["local"]["state"].as_str(), images["local"]["custom"].as_bool()), (Some("off"), Some("off"), Some(true)), "{images}");
+
+    // Chosen: nothing is downloaded, it is ready at once, and it outlives a restart.
+    let (status, images) = app.json(Method::PUT, "/v1/admin/images", Some(KEY_B), Some(json!({ "mode": "local" }))).await;
+    assert_eq!((status, images["mode"].as_str(), images["local"]["state"].as_str(), images["private_runs"].as_bool()), (StatusCode::OK, Some("local"), Some("ready"), Some(true)), "{images}");
+    app.state.integrations.reload().await.unwrap();
+    assert_eq!(app.get("/v1/images", KEY_A).await.1["local"]["state"], "ready");
+    assert_eq!(group(&app.get("/v1/tools", KEY_A).await.1, "image_generation")["available"], true);
+
+    let run = app.create_run(KEY_A, "draw a fox").await;
+    app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
+    let said = tool_result(&app, 1).to_string();
+    assert!(said.contains("wrote fox.png: 1024x1024 pixels") && said.contains("made by the image program of this server"), "{said}");
+    assert!(app.factory.sandbox(0).files.lock().unwrap()["fox.png"].starts_with(b"\x89PNG"));
+    let asked = std::fs::read_to_string(dir.join("asked.txt")).unwrap();
+    assert!(asked.starts_with("--prompt a red fox --width 1024 --height 1024 --output ") && asked.trim().ends_with(".png --seed 3"), "{asked}");
+    // The picture is not kept outside the workspace.
+    assert_eq!(std::fs::read_dir(dir.join("tmp")).unwrap().count(), 0);
+    // Nothing leaves the computer, so a private run keeps the tool.
+    let run = app.create_run_with(KEY_A, json!({ "prompt": "hi", "private": true })).await;
+    app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
+    assert!(tool_names(&app.llm.requests()[2]).contains(&"generate_image".to_string()));
+
+    // Removing the download is also turning it off.
+    let (status, images) = app.json(Method::DELETE, "/v1/admin/images/local", Some(KEY_B), None).await;
+    assert_eq!((status, images["mode"].as_str(), images["local"]["state"].as_str()), (StatusCode::OK, Some("off"), Some("off")), "{images}");
+    assert_eq!(group(&app.get("/v1/tools", KEY_A).await.1, "image_generation")["available"], false);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn a_computer_that_does_not_suit_is_not_offered_the_model() {
+    let dir = image_dir("unsupported");
+    let app = TestApp::with_env(vec![], &[("IMAGE_DIR", dir.to_str().unwrap()), ("CEDAR_ADMIN_KEYS", KEY_B)]).await;
+    // Nobody has looked at this computer in a test, so nothing is installed on it.
+    let images = app.get("/v1/images", KEY_A).await.1;
+    assert_eq!(images["local"]["state"], "unsupported", "{images}");
+    let (status, refused) = app.json(Method::PUT, "/v1/admin/images", Some(KEY_B), Some(json!({ "mode": "local" }))).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(app.get("/v1/images", KEY_A).await.1["mode"], "off");
+    assert!(!dir.exists());
+}
+
+mod installed {
+    use super::*;
+    use cedar::media::images::local::{Fit, Local};
+    use cedar::media::images::{Aspect, Request};
+    use cedar_image::release::{Manifest, Platform};
+    use sha2::{Digest, Sha256};
+    use std::io::Write;
+
+    fn sha(bytes: &[u8]) -> String {
+        hex::encode(Sha256::digest(bytes))
+    }
+
+    /// A release archive with a stand-in for the program: it writes its arguments where the
+    /// picture goes.
+    fn archive() -> Vec<u8> {
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default();
+        for (path, contents) in [
+            ("sd-cli", &b"#!/bin/sh\nfor last; do :; done\necho \"$@\" > \"$last\"\n"[..]),
+            ("libstable-diffusion.so", b"the library"),
+            ("sd-server", b"another program"),
+        ] {
+            writer.start_file(path, options).unwrap();
+            writer.write_all(contents).unwrap();
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    const MODEL: [(&str, &str, &[u8]); 3] = [
+        ("diffusion", "z.gguf", b"the picture model"),
+        ("vae", "split/ae.safetensors", b"the autoencoder"),
+        ("llm", "qwen.gguf", b"the language model"),
+    ];
+
+    /// Serves the archive and the model's files; `broken` serves a model file that is not the
+    /// pinned one.
+    async fn release(broken: bool) -> Manifest {
+        let zip = archive();
+        let name = "sd-master-test-bin-Linux-Ubuntu-26.04-x86_64-vulkan.zip";
+        let mut text = format!("runtime master-test\nhttps://test.invalid/dl/{name} {} {}\n", zip.len(), sha(&zip));
+        let mut router = Router::new().route(&format!("/dl/{name}"), get(move || { let zip = zip.clone(); async move { zip } }));
+        for (part, path, body) in MODEL {
+            text.push_str(&format!("{part} owner/repo abc123 {path} {} {}\n", body.len(), sha(body)));
+            let served: &'static [u8] = if broken && part == "llm" { b"something else..." } else { body };
+            router = router.route(&format!("/owner/repo/resolve/abc123/{path}"), get(move || async move { served }));
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let mut manifest = Manifest::parse(&text).unwrap();
+        manifest.redirect_for_tests(&base);
+        manifest
+    }
+
+    async fn settled(local: &Local) -> Value {
+        for _ in 0..500 {
+            let status = local.status();
+            if status["state"] != "installing" {
+                return status;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("still installing: {}", local.status());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_model_is_downloaded_checked_and_run() {
+        let dir = image_dir("installed");
+        std::fs::create_dir_all(dir.join("runtime/master-old-linux-x64-vulkan")).unwrap();
+        let fit = Some(Ok(Fit { offload: true }));
+        let local = Arc::new(Local::with_manifest(dir.clone(), None, release(false).await, Some(Platform::LinuxX64), fit));
+        let status = local.status();
+        assert_eq!((status["state"].as_str(), status["installed"].as_bool()), (Some("off"), Some(false)), "{status}");
+        let request = Request { prompt: "a heron at dawn".into(), aspect: Aspect::Portrait, seed: None };
+        assert!(local.generate(&request).await.unwrap_err().to_string().contains("turned off"));
+
+        local.set_enabled(true, true);
+        assert_eq!(local.status()["state"], "installing");
+        let status = settled(&local).await;
+        assert_eq!((status["state"].as_str(), status["installed"].as_bool(), status["runtime"].as_str()), (Some("ready"), Some(true), Some("stable-diffusion.cpp master-test")), "{status}");
+        // The program with its library, the model's files under their own names, nothing else.
+        let runtime = dir.join("runtime/master-test-linux-x64-vulkan");
+        assert!(runtime.join("sd-cli").is_file() && runtime.join("libstable-diffusion.so").is_file());
+        assert_eq!(std::fs::read_dir(dir.join("runtime")).unwrap().count(), 1);
+        assert_eq!(std::fs::read(dir.join("models/z-image-turbo-q4/ae.safetensors")).unwrap(), b"the autoencoder");
+        assert!(!dir.join("downloads").exists());
+
+        let picture = local.generate(&request).await.unwrap();
+        assert_eq!(picture.made_by, "Z-Image Turbo on this computer");
+        let asked = String::from_utf8(picture.bytes).unwrap();
+        let models = dir.join("models/z-image-turbo-q4");
+        assert!(asked.starts_with(&format!("--diffusion-model {0}/z.gguf --vae {0}/ae.safetensors --llm {0}/qwen.gguf -p a heron at dawn --cfg-scale 1.0 --steps 8 -W 832 -H 1216 --seed -1 --offload-to-cpu -o ", models.display())), "{asked}");
+        assert_eq!(std::fs::read_dir(dir.join("tmp")).unwrap().count(), 0);
+
+        // Off keeps the files; removing deletes them.
+        local.set_enabled(false, false);
+        let status = local.status();
+        assert_eq!((status["state"].as_str(), status["installed"].as_bool()), (Some("off"), Some(true)), "{status}");
+        local.remove().await.unwrap();
+        assert!(!dir.join("runtime").exists() && !dir.join("models").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn a_file_that_is_not_the_pinned_one_is_not_installed() {
+        let dir = image_dir("broken");
+        let fit = Some(Ok(Fit { offload: false }));
+        let local = Arc::new(Local::with_manifest(dir.clone(), None, release(true).await, Some(Platform::LinuxX64), fit));
+        local.set_enabled(true, true);
+        let status = settled(&local).await;
+        assert_eq!(status["state"], "failed", "{status}");
+        assert!(!status["error"].as_str().unwrap().is_empty());
+        assert!(!dir.join("models/z-image-turbo-q4/qwen.gguf").exists());
+        let request = Request { prompt: "a heron".into(), aspect: Aspect::Square, seed: None };
+        assert!(local.generate(&request).await.unwrap_err().to_string().contains("did not finish"));
+        // Following the saved choice does not start the download again by itself; an admin does.
+        local.set_enabled(true, false);
+        assert_eq!(local.status()["state"], "failed");
+        local.set_enabled(true, true);
+        assert_eq!(local.status()["state"], "installing");
+        settled(&local).await;
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

@@ -8,6 +8,9 @@ license = "Apache-2.0"
 [dependencies]
 # Speech to text on this computer (src/media/speech.rs).
 cedar-voice = { path = "voice" }
+cedar-image = { path = "image" }
+# What GPU this computer has, to know whether the image model suits it.
+cedar-llama = { path = "llama" }
 anyhow = "1"
 arc-swap = "1"
 async-stream = "0.3"
@@ -54,7 +57,7 @@ tower = { version = "0.5", features = ["util"] }
 native-computer = ["dep:enigo", "dep:xcap"]
 
 [workspace]
-members = [".", "chat", "pairing", "llama", "voice", "contrib-schema", "contrib"]
+members = [".", "chat", "pairing", "llama", "voice", "image", "contrib-schema", "contrib"]
 # The desktop app (a Tauri crate) is built on its own: it needs system libraries the servers don't.
 exclude = ["desktop"]
 

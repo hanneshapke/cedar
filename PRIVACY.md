@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: October 31, 2026_
+_Last updated: December 6, 2026_
 
 **cedar does not collect any data. Period.**
 
@@ -20,7 +20,9 @@ To find out whether a newer version is out, the Mac and Windows app and the web 
 
 Only when you click *Set up Docker for me* or *Set up Tailscale for me*, the Mac and Windows app downloads that program's installer from its maker (Docker Desktop from desktop.docker.com, Tailscale from pkgs.tailscale.com) and installs it. Like any download, the request carries nothing about you or your conversations. `scripts/cedar-stack.sh` does the same on Linux (get.docker.com, tailscale.com) when you answer yes. Docker and Tailscale are then governed by their own privacy policies.
 
-Only when someone turns on voice input in Settings, the chat server downloads the program and the model that write speech down (sherpa-onnx from PyPI, Parakeet from Hugging Face). Like any download, the request carries nothing about you or your conversations. What you dictate is then written down on your own cedar server; recordings are deleted as soon as that is done and never leave it.
+Only when someone turns on voice input in Settings, the cedar server downloads the program and the model that write speech down (sherpa-onnx from PyPI, Parakeet from Hugging Face). Like any download, the request carries nothing about you or your conversations. What you dictate, and any recording you attach for the agent to write down, is then written down on your own cedar server; dictated recordings are deleted as soon as that is done, and none leaves the server.
+
+Pictures are made only once someone chooses, in Settings, where. *On this computer* downloads the program and the model that make them (stable-diffusion.cpp from GitHub, Z-Image Turbo from Hugging Face), again a download that carries nothing about you; the descriptions and the pictures then stay on your cedar server. *A provider* is a company you name and have an account with: when the agent makes a picture, cedar sends that provider the description of the picture, and nothing else, not your conversation, your files or your memory. What the provider does with the description is governed by its own privacy policy, not by us. Private chats make no pictures while a provider is chosen.
 
 Anything you choose to connect cedar to (for example your LLM server, or a third-party tool you install from the community registry) is governed by that service's own privacy policy, not by us.
 

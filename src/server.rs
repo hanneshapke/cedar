@@ -172,6 +172,8 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     // Speech to text that is turned on but lacks its files downloads them (see media/speech.rs).
     let media_stop = tokio_util::sync::CancellationToken::new();
     let speech = state.integrations.media().speech.start(media_stop.clone());
+    // The image model for this computer, where it suits and is chosen (see media/images/local.rs).
+    let images = state.integrations.media().images.local.start(media_stop.clone());
     // Delivers the webhooks of runs that end (and any left undelivered by a previous process).
     let webhooks = state.webhooks.start();
 
@@ -198,6 +200,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
 
     media_stop.cancel();
     let _ = tokio::time::timeout(std::time::Duration::from_secs(2), speech).await;
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), images).await;
     manager.drain(SHUTDOWN_GRACE).await;
     // The runs just cancelled have webhooks to send; give them a moment.
     state_webhooks_stop(&state_for_shutdown, webhooks).await;

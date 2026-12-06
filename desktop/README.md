@@ -648,7 +648,8 @@ Tauri derives both folders from the bundle identifier, `io.github.hanneshapke.ce
 | cedar-chat's database (the sidebar, schedules) | `…/cedar-chat.db` |
 | Logs | `~/Library/Logs/io.github.hanneshapke.cedar/cedar.log` and `cedar-chat.log` (*Open Logs Folder* in the menu) |
 | llama.cpp and its model, if the app set them up | `…/llama/` and `…/models/` beside `config.json`; `llama-server.log` in the logs folder |
-| The speech program and model, if [voice input](../chat/README.md#voice-input) was turned on | `…/voice/` beside `cedar-chat.db` |
+| The speech program and model, if [voice input](../chat/README.md#voice-input) was turned on | `…/voice/` beside `cedar.db` |
+| The image program and model, if [pictures](../chat/README.md#pictures) are made on this computer | `…/images/` beside `cedar.db` |
 | The app and the two servers | `/Applications/Cedar.app` (the servers are in `Contents/MacOS/`) |
 | Agent workspaces | Docker volumes named `cedar-ws-*`, removed after `WORKSPACE_TTL_SECS` |
 
@@ -663,6 +664,7 @@ Tauri derives both folders from the bundle identifier, `io.github.hanneshapke.ce
 | The Docker setup's script and log | `docker-setup.ps1` and `docker-setup.log` in the logs folder |
 | llama.cpp and its model, if the app set them up | `%APPDATA%\io.github.hanneshapke.cedar\llama\` and `…\models\`; `llama-server.log` in the logs folder |
 | The speech program and model, if [voice input](../chat/README.md#voice-input) was turned on | `%APPDATA%\io.github.hanneshapke.cedar\voice\` |
+| The image program and model, if [pictures](../chat/README.md#pictures) are made on this computer | `%APPDATA%\io.github.hanneshapke.cedar\images\` |
 | The app and the two servers | `C:\Program Files\Cedar\` (`Cedar.exe`, `cedar.exe`, `cedar-chat.exe`) |
 | Agent workspaces | Docker volumes named `cedar-ws-*`, removed after `WORKSPACE_TTL_SECS` |
 

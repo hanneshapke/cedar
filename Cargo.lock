@@ -371,6 +371,8 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
+ "cedar-image",
+ "cedar-llama",
  "cedar-voice",
  "chacha20poly1305",
  "chrono",
@@ -472,6 +474,19 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "cedar-image"
+version = "0.14.1"
+dependencies = [
+ "cedar-llama",
+ "hex",
+ "serde",
+ "sha2",
+ "tokio",
+ "tokio-util",
+ "zip",
 ]
 
 [[package]]

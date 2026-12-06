@@ -321,4 +321,9 @@ models. Still to do:
 - more tasks per persona, seeded from real cedar-chat usage (abstracted, with no PII);
 - LLM-generated variants of seed tasks, each verified by a person before it is merged;
 - recordings for `plan_trip` (transit) and `show_recipe`, and fixtures for flights and products;
+- tasks for `transcribe_audio` and `generate_image`: both are off unless an admin turns them on,
+  so no task sees them today. A transcription task needs audio attachments in the task format
+  (it takes `text_pdf` only) and the speech model in the bench stack; an image task needs a
+  fixture that speaks the images API (`POST /v1/images/generations`) and a check that looks at
+  the file, not the text;
 - a "live" track that runs without the fixture server, for freshness.

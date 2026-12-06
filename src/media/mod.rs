@@ -25,7 +25,7 @@ impl Media {
     pub fn open(cfg: &Config) -> Result<Self> {
         Ok(Self {
             speech: Arc::new(Speech::open(cfg.voice_dir.clone(), cfg.voice_command.clone())),
-            images: Arc::new(Images::new(images::local::Local::default())?),
+            images: Arc::new(Images::new(images::local::Local::open(cfg.image_dir.clone(), cfg.image_command.clone()))?),
         })
     }
 }
