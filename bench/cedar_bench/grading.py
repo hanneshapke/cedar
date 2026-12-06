@@ -4,7 +4,8 @@ A trial is one task carried out once by one model at one reasoning level: the ru
 continuations the scripted user started by answering `ask_user`. Checks read
 
 - outcome: the final run's workspace files (`GET /v1/runs/{id}/files`) and the fixture server's
-  state (drafts created, pages requested, pictures asked of its image provider);
+  state (drafts created, pages requested, pictures asked of its image provider, recordings sent
+  to its speech provider);
 - process: the `tool.call` events of every run in the trial;
 - answer: the final run's `final_text`;
 - memory: what cedar remembers for the key once the trial is over (`GET /v1/memory`), and the
@@ -251,6 +252,35 @@ def _image_requested(spec: dict, t: Trial):
     return ok, f"{len(hits)} of {len(asked)} picture request(s) match (want {want}): {prompts}"
 
 
+def _audio_transcribed(spec: dict, t: Trial):
+    """What the fixture server's speech provider was sent (tasks with `needs: [transcription_log]`):
+    the share of `recording` (a file under fixtures/audio) between `from` and `to` seconds (default
+    all of it) that reached it must be at least `min_coverage` (default 0.9). `max` bounds how
+    many pieces of it were sent, so `max: 0` says it should not have been written down at all."""
+    sent = t.fixture_state.get("transcriptions", [])
+    name = spec.get("recording")
+    pieces = [p for p in sent if p.get("recording") and (name is None or p["recording"] == name)]
+    seen = "; ".join(f"{p.get('recording') or 'unknown sound'} {p.get('start', 0):.0f}-{p.get('end', p.get('seconds', 0)):.0f}s"
+                     for p in sent) or "nothing"
+    if "max" in spec:
+        if len(pieces) > spec["max"]:
+            return False, f"{len(pieces)} piece(s) sent, at most {spec['max']} wanted: {seen}"
+        if spec["max"] == 0:
+            return True, f"none sent ({seen})"
+    if not pieces:
+        return False, f"the speech provider got none of {name or 'the recordings'}: {seen}"
+    lo = float(spec.get("from", 0))
+    hi = float(spec.get("to", pieces[0].get("length") or max(p["end"] for p in pieces)))
+    covered, reach = 0.0, lo
+    for start, end in sorted((max(p["start"], lo), min(p["end"], hi)) for p in pieces):
+        if end > reach:
+            covered += end - max(start, reach)
+            reach = end
+    share = covered / (hi - lo) if hi > lo else 0.0
+    want = float(spec.get("min_coverage", 0.9))
+    return share >= want, f"{share:.0%} of {name or 'the recording'} {lo:.0f}-{hi:.0f}s sent (want {want:.0%}): {seen}"
+
+
 def image_size(data: bytes) -> tuple[str, int, int] | None:
     """The format and size of a PNG or JPEG, from its header; None for anything else."""
     if data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
@@ -387,6 +417,7 @@ CHECKS: dict[str, Check] = {
     "fixture_requested": Check(_fixture_requested, required_keys=("path",), regex_keys=("path",),
                                allowed={"min"}),
     "image_requested": Check(_image_requested, regex_keys=("prompt", "size"), allowed={"min", "max"}),
+    "audio_transcribed": Check(_audio_transcribed, allowed={"recording", "from", "to", "min_coverage", "max"}),
     "image_file": Check(_image_file, required_keys=("path",), allowed={"format", "orientation"},
                         choices={"format": {"png", "jpeg"},
                                  "orientation": {"landscape", "portrait", "square"}}),

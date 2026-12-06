@@ -25,8 +25,13 @@ The run config (see bench/models.example.yaml):
           reasoning_levels: [none, low, high, max]
           price: {input_usd_per_m: 0.27, output_usd_per_m: 1.10}
 
+    speech: local                         # or fixtures: where recordings are written down
+
 Tasks with `needs` (see cedar_bench.schema.NEEDS) get those features turned on on every server
 before the sweep (`prepare_media`); a task whose feature a server can't have is skipped there.
+`speech: local` (the default) has cedar write recordings down with its own model, as a user's
+cedar would; `speech: fixtures` points it at the fixture server's speech provider, which writes
+down the bench's recordings word for word, without a download, and notes what it was sent.
 """
 
 from __future__ import annotations
@@ -233,10 +238,21 @@ class Server:
         self.features: set[str] = set()  # the task `needs` this server has (see prepare_media)
 
 
-def prepare_media(servers: list[Server], needs: set[str], fixtures_url: str) -> None:
+SPEECH_MODES = ("local", "fixtures")
+
+
+def check_speech(speech: str) -> None:
+    if speech not in SPEECH_MODES:
+        raise SystemExit(f"speech must be one of {', '.join(SPEECH_MODES)}, not {speech!r}")
+
+
+def prepare_media(servers: list[Server], needs: set[str], fixtures_url: str,
+                  speech: str = "local") -> None:
     """Turn on what the tasks need, on every server, and note on each what it has. Image
-    generation goes to the fixture server's image provider; speech to text downloads its model
-    (once: servers sharing a VOICE_DIR find it there), so the servers are done one at a time."""
+    generation goes to the fixture server's image provider. Speech to text goes to the fixture
+    server's speech provider with `speech="fixtures"`; locally it downloads its model (once:
+    servers sharing a VOICE_DIR find it there), so the servers are done one at a time."""
+    check_speech(speech)
     if not needs:
         return
     base = fixtures_url
@@ -244,6 +260,7 @@ def prepare_media(servers: list[Server], needs: set[str], fixtures_url: str) -> 
         base = _fixtures(fixtures_url, "/_admin/health").get("base") or base
     except OSError:
         pass
+    from .audio import SPEECH_MODEL
     from .fixtures import IMAGE_MODEL
     for server in servers:
         c = server.client
@@ -255,13 +272,20 @@ def prepare_media(servers: list[Server], needs: set[str], fixtures_url: str) -> 
                 print(f"{server.url}: pictures are made by the fixture server", flush=True)
             except CedarError as e:
                 _media_refused(server, "image generation", e)
-        if "transcription" in needs:
+        if needs & {"transcription", "transcription_log"}:
             try:
-                status = c.set_speech(True)
+                if speech == "fixtures":
+                    status = c.set_speech({"mode": "remote", "base_url": base.rstrip("/") + "/speech/v1",
+                                           "model": SPEECH_MODEL, "api_key": ""})
+                else:
+                    status = c.set_speech({"enabled": True})
                 status = _wait_for_speech(server, status)
                 if status.get("state") == "ready" and status.get("tool", True):
                     server.features.add("transcription")
-                    print(f"{server.url}: speech to text is ready", flush=True)
+                    if speech == "fixtures":
+                        server.features.add("transcription_log")
+                    print(f"{server.url}: speech to text is ready"
+                          f"{', written down by the fixture server' if speech == 'fixtures' else ''}", flush=True)
                 else:
                     print(f"{server.url}: speech to text is {status.get('state')}"
                           f"{' (TRANSCRIPTION=off)' if not status.get('tool', True) else ''}: "
@@ -415,6 +439,8 @@ def _key(r: dict) -> tuple:
 
 def sweep(cfg: dict, tasks: list[Task], out_dir: Path, fixtures_dir: Path, personas_dir: Path,
           resume: bool, register: bool, keep_trace: bool, media: bool = True) -> Path:
+    speech = cfg.get("speech", "local")
+    check_speech(speech)
     check_model_ids(cfg)
     specs = cfg["cedar"] if isinstance(cfg["cedar"], list) else [cfg["cedar"]]
     servers = [Server(s) for s in specs]
@@ -444,10 +470,10 @@ def sweep(cfg: dict, tasks: list[Task], out_dir: Path, fixtures_dir: Path, perso
                     "models are already registered.") from None
     needs = {n for t in tasks for n in t.needs}
     if media:
-        prepare_media(servers, needs, cfg["fixtures_url"])
+        prepare_media(servers, needs, cfg["fixtures_url"], speech)
     else:  # the caller set them up: trust that every server has them
         for server in servers:
-            server.features |= needs
+            server.features |= needs if speech == "fixtures" else needs - {"transcription_log"}
     zones = persona_zones(personas_dir, tasks)
     # Tasks of one time zone together, so a server without a fixed zone isn't claimed by a stray one.
     tasks = sorted(tasks, key=lambda t: (zones.get(t.persona, ""), t.id))
@@ -459,6 +485,7 @@ def sweep(cfg: dict, tasks: list[Task], out_dir: Path, fixtures_dir: Path, perso
     (out_dir / "meta.json").write_text(json.dumps({
         "bench_version": __version__, "commit": _commit(), "started_at": dt.datetime.now(dt.timezone.utc).isoformat(),
         "cedar_urls": {s.url: s.zone for s in servers}, "tasks": len(tasks), "repeats": cfg["repeats"],
+        "speech": speech,
         "models": [{k: v for k, v in m.items() if k != "register"} | {
             "model": (m.get("register") or {}).get("model"),
             "price": (m.get("register") or {}).get("price")} for m in cfg["models"]],

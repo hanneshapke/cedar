@@ -7,6 +7,7 @@
     run        run tasks against cedar and grade them
     report     write report.pdf and report.md for a results.jsonl
     bundle     write the dataset release (tasks, personas, fixtures, manifest)
+    audio-index  write fixtures/audio/index.json, after a recording or its script changed
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from . import CANARY, __version__, fixtures, personas, report, runner, schema, timeutil
+from . import CANARY, __version__, audio, fixtures, personas, report, runner, schema, timeutil
 from .paths import bench_dir, repo_dir
 
 
@@ -88,6 +89,8 @@ def cmd_run(args):
         cfg["repeats"] = args.repeats
     if args.fixtures_url:
         cfg["fixtures_url"] = args.fixtures_url
+    if args.speech:
+        cfg["speech"] = args.speech
     tasks = _tasks(args)
     if not tasks:
         sys.exit("no tasks match")
@@ -117,6 +120,13 @@ def cmd_report(args):
 
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def cmd_audio_index(args):
+    if not shutil.which("ffmpeg"):
+        sys.exit("audio-index needs ffmpeg, to decode the recordings as cedar does")
+    path = audio.write_index(bench_dir() / "fixtures" / "audio")
+    print(f"wrote {path}")
 
 
 def cmd_bundle(args):
@@ -198,6 +208,9 @@ def main(argv=None):
     p.add_argument("--keep-trace", action="store_true", help="store every event with each trial")
     p.add_argument("--no-media-setup", action="store_true",
                    help="don't turn on the speech and image features tasks need (they already are)")
+    p.add_argument("--speech", choices=runner.SPEECH_MODES,
+                   help="where recordings are written down: cedar's own model, or the fixture "
+                        "server's speech provider (default: the config's `speech`, else local)")
     with_tasks(p)
     p.set_defaults(fn=cmd_run)
 
@@ -211,6 +224,9 @@ def main(argv=None):
     p.add_argument("--include-heldout", action="store_true")
     with_tasks(p)
     p.set_defaults(fn=cmd_bundle)
+
+    p = sub.add_parser("audio-index", help="index the recordings for the fixture speech provider")
+    p.set_defaults(fn=cmd_audio_index)
 
     args = ap.parse_args(argv)
     args.fn(args)

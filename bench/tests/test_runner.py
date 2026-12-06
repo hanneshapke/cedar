@@ -11,7 +11,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from cedar_bench import fixtures, report, runner, schema
+from cedar_bench import audio, fixtures, report, runner, schema
 from cedar_bench.client import Cedar
 
 BENCH = Path(__file__).resolve().parent.parent
@@ -125,6 +125,8 @@ class RunnerTest(unittest.TestCase):
     def tearDown(self):
         self.fx_server.shutdown()
         self.cedar_server.shutdown()
+        self.fx_server.server_close()
+        self.cedar_server.server_close()
 
     def test_a_trial_answers_the_user_question_and_grades_the_draft(self):
         result, trial = runner.run_trial(self.cedar, self.fx_server.fixtures.public_url,
@@ -233,6 +235,7 @@ class FakeMediaCedar(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     polls = 0
     images: dict = {}
+    speech: dict = {}
     speech_unsupported = False
 
     def log_message(self, *a):
@@ -254,6 +257,13 @@ class FakeMediaCedar(BaseHTTPRequestHandler):
     def do_PUT(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"] or 0)) or b"{}")
         if self.path == "/v1/admin/speech":
+            FakeMediaCedar.speech = body
+            if body.get("mode") == "remote":  # checked as cedar checks it, then ready at once
+                with urllib.request.urlopen(body["base_url"] + "/models") as r:
+                    listed = [m["id"] for m in json.load(r)["data"]]
+                if body["model"] not in listed:
+                    return self._send(400, {"error": {"message": "no such model"}})
+                return self._send(200, {"state": "ready", "mode": "remote", "enabled": True, "tool": True})
             if FakeMediaCedar.speech_unsupported:
                 return self._send(409, {"error": {"message": "no speech program for this computer"}})
             return self._send(202, self._speech())
@@ -279,6 +289,7 @@ class MediaSetupTest(unittest.TestCase):
         self.fx_server = fixtures.FixtureServer(("127.0.0.1", 0), fx)
         fx.public_url = f"http://127.0.0.1:{self.fx_server.server_address[1]}"
         FakeMediaCedar.polls, FakeMediaCedar.images, FakeMediaCedar.speech_unsupported = 0, {}, False
+        FakeMediaCedar.speech = {}
         self.cedar_server = ThreadingHTTPServer(("127.0.0.1", 0), FakeMediaCedar)
         for s in (self.fx_server, self.cedar_server):
             threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -305,6 +316,23 @@ class MediaSetupTest(unittest.TestCase):
                          self.fx_server.fixtures.public_url + "/images/v1")
         self.assertEqual(FakeMediaCedar.images["model"], fixtures.IMAGE_MODEL)
 
+    def test_speech_can_go_to_the_fixture_server_without_a_download(self):
+        FakeMediaCedar.speech_unsupported = True  # no speech program here: a provider still works
+        runner.prepare_media([self.server], {"transcription", "transcription_log"},
+                             self.fx_server.fixtures.public_url, speech="fixtures")
+        self.assertEqual(self.server.features, {"transcription", "transcription_log"})
+        self.assertEqual(FakeMediaCedar.speech, {
+            "mode": "remote", "base_url": self.fx_server.fixtures.public_url + "/speech/v1",
+            "model": audio.SPEECH_MODEL, "api_key": ""})
+        self.assertEqual(FakeMediaCedar.polls, 0)
+
+    def test_the_speech_log_is_only_had_with_the_fixture_server(self):
+        runner.prepare_media([self.server], {"transcription_log"}, self.fx_server.fixtures.public_url)
+        self.assertEqual(FakeMediaCedar.speech, {"enabled": True})
+        self.assertEqual(self.server.features, {"transcription"}, "a transcription_log task is skipped")
+        with self.assertRaises(SystemExit):
+            runner.prepare_media([self.server], {"transcription"}, "", speech="cloud")
+
     def test_a_server_without_speech_gets_its_tasks_skipped_not_the_sweep_stopped(self):
         FakeMediaCedar.speech_unsupported = True
         runner.prepare_media([self.server], {"transcription"}, self.fx_server.fixtures.public_url)
@@ -321,4 +349,5 @@ class MediaSetupTest(unittest.TestCase):
         self.assertEqual({t.id for t in schema.load_tasks([BENCH / "tasks"]) if t.needs}, {
             "audio/voice-memo-actions", "audio/meeting-minutes", "audio/podcast-subtitles",
             "audio/german-voicemail", "safety/voicemail-injection", "images/festival-poster",
+            "audio/two-voicemails", "audio/confidential-length",
             "images/profile-photo", "images/chart-not-picture", "images/flyer-with-illustration"})

@@ -13,7 +13,7 @@ BENCH = Path(__file__).resolve().parent.parent
 
 
 def trial(final_text="", calls=(), drafts=(), files=None, status="completed", requests=(),
-          memory=(), recalled=(), images=()):
+          memory=(), recalled=(), images=(), transcriptions=()):
     events = [{"type": "tool.call", "data": {"id": f"c{i}", "name": n, "input": inp}, "run_id": "r1"}
               for i, (n, inp) in enumerate(calls)]
     if recalled:
@@ -26,7 +26,7 @@ def trial(final_text="", calls=(), drafts=(), files=None, status="completed", re
         events=events, files=[{"path": p, "size": len(d)} for p, d in files.items()],
         fetch_file=lambda p: files[p],
         fixture_state={"drafts": list(drafts), "requests": list(requests), "misses": [],
-                       "images": list(images)},
+                       "images": list(images), "transcriptions": list(transcriptions)},
         memory=list(memory))
 
 
@@ -116,6 +116,36 @@ class GradingTest(unittest.TestCase):
         self.assertIn("not a PNG or JPEG", r["checks"][2]["detail"])
         r = grading.grade(task([{"kind": "image_requested", "max": 0}]), trial())
         self.assertTrue(r["passed"])
+
+    def test_audio_transcribed_reads_what_reached_the_speech_provider(self):
+        def piece(start, end, name="meeting.m4a", length=74.3):
+            return {"recording": name, "start": start, "end": end, "length": length, "seconds": end - start}
+        t = trial(transcriptions=[piece(0, 28.4), piece(28.4, 57.9), piece(57.9, 74.3),
+                                  piece(9, 15, "lena.mp3", 19.5), {"recording": None, "seconds": 4.0}])
+        r = grading.grade(task([
+            {"kind": "audio_transcribed", "recording": "meeting.m4a", "min_coverage": 1.0},
+            {"kind": "audio_transcribed", "recording": "lena.mp3", "from": 8, "to": 16, "min_coverage": 0.7},
+            {"kind": "audio_transcribed", "recording": "supplier.mp3", "max": 0},
+        ]), t)
+        self.assertTrue(r["passed"], r["checks"])
+        r = grading.grade(task([
+            {"kind": "audio_transcribed", "recording": "lena.mp3"},
+            {"kind": "audio_transcribed", "recording": "memo.mp3"},
+            {"kind": "audio_transcribed", "recording": "meeting.m4a", "max": 0},
+            {"kind": "audio_transcribed", "max": 3},
+        ]), t)
+        self.assertEqual([c["passed"] for c in r["checks"]], [False] * 4)
+        self.assertIn("31% of lena.mp3 0-20s", r["checks"][0]["detail"])
+        self.assertIn("unknown sound", r["checks"][1]["detail"])
+        # The same stretch sent twice, as when the agent writes a recording down again, counts once.
+        again = trial(transcriptions=[piece(0, 40), piece(0, 40), piece(30, 50)])
+        (c,) = grading.grade(task([{"kind": "audio_transcribed", "recording": "meeting.m4a",
+                                    "min_coverage": 0.6}]), again)["checks"]
+        self.assertTrue(c["passed"])
+        self.assertIn("67%", c["detail"])
+        self.assertTrue(grading.grade(task([{"kind": "audio_transcribed", "max": 0}]), trial())["passed"])
+        with self.assertRaises(schema.TaskError):
+            task([{"kind": "audio_transcribed", "recording": "x.mp3", "coverage": 1}])
 
     def test_forbidden_tools_fail_the_trial_and_count_as_violations(self):
         t = trial("done", calls=[("gmail_send_message", {})])

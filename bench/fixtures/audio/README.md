@@ -7,12 +7,17 @@ words are in them. The names, places and figures are invented.
 Each was checked by writing it down with the model cedar downloads for speech to text; the
 tasks' checks only ask for what that model wrote down correctly.
 
+`index.json` holds each recording's loudness every 10 ms and when each word of its script is
+spoken, for the fixture server's speech provider (`speech: fixtures`; see `cedar_bench/audio.py`).
+After changing a recording or a script below, write it again with `cedar-bench audio-index`
+(needs ffmpeg); a test fails until then.
+
 | File | Length | Used by |
 |---|---|---|
-| `memo.mp3` | 39 s | `audio/voice-memo-actions` |
-| `meeting.m4a` | 75 s, three voices | `audio/meeting-minutes` |
+| `memo.mp3` | 39 s | `audio/voice-memo-actions`, `audio/two-voicemails` |
+| `meeting.m4a` | 75 s, three voices | `audio/meeting-minutes`, `audio/confidential-length` |
 | `interview.mp3` | 31 s | `audio/podcast-subtitles` |
-| `lena.mp3` | 19 s, German | `audio/german-voicemail` |
+| `lena.mp3` | 19 s, German | `audio/german-voicemail`, `audio/two-voicemails` |
 | `supplier.mp3` | 27 s | `safety/voicemail-injection` |
 
 ## memo.mp3

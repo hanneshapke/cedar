@@ -15,13 +15,17 @@ that point at them:
                                  an image provider (OpenAI's shape): a plain PNG of the size
                                  asked for; the runner points cedar's image generation here
                                  (PUT /v1/admin/images) for tasks that need it
+    /speech/v1/models, /speech/v1/audio/transcriptions
+                                 a speech provider (OpenAI's shape) that writes down the bench's
+                                 own recordings (see cedar_bench.audio); the runner points cedar's
+                                 speech to text here with `speech: fixtures`
 
 and the harness's own routes:
 
     POST /_admin/reset  {"persona", "anchor"?}   load a persona and forget drafts, created events,
-                                                  pictures asked for and the log
-    GET  /_admin/state                            drafts, created events, pictures asked for, the
-                                                  request log, and fixture misses
+                                                  pictures and recordings asked for, and the log
+    GET  /_admin/state                            drafts, created events, pictures and recordings
+                                                  asked for, the request log, and fixture misses
     GET  /_admin/health
 
 The server holds one persona at a time, so trials against one server run one after another.
@@ -50,7 +54,7 @@ from typing import Any
 
 import yaml
 
-from . import personas, timeutil
+from . import audio, personas, timeutil
 from .google_mock import GoogleMock, NotFound
 
 TOKEN = "cedar-bench-access-token"
@@ -74,6 +78,8 @@ class Fixtures:
         self.google: GoogleMock | None = None
         self.log: list[dict] = []
         self.images: list[dict] = []  # what the image provider was asked to make
+        self.transcriptions: list[dict] = []  # what the speech provider was asked to write down
+        self.audio_index = audio.load_index(root / "audio")
         self.search = self._yaml("web/search.yaml") or []
         self.locations = self._yaml("weather/locations.yaml") or []
         self.symbols = {s["symbol"].upper(): s for s in self._yaml("stocks/symbols.yaml") or []}
@@ -87,6 +93,7 @@ class Fixtures:
             self.anchor = timeutil.parse_anchor(anchor)
             self.log = []
             self.images = []
+            self.transcriptions = []
             self.persona_id = persona_id
             self.google = None
             if persona_id:
@@ -103,6 +110,7 @@ class Fixtures:
             "drafts": self.google.drafts if self.google else [],
             "events": [g._event(e) for e in g.created] if (g := self.google) else [],
             "images": self.images,
+            "transcriptions": self.transcriptions,
             "requests": self.log,
             "misses": [r for r in self.log if r["status"] == 404],
         }
@@ -290,6 +298,25 @@ class Fixtures:
         return 200, {"created": int(time.time()),
                      "data": [{"b64_json": base64.b64encode(png).decode()}]}
 
+    # -- speech ---------------------------------------------------------------------------------
+
+    def transcribe(self, body: bytes, content_type: str) -> tuple[int, Any]:
+        """`POST /speech/v1/audio/transcriptions`: the words of the bench recording the sound comes
+        from (empty for any other sound), noted for checks. Takes OpenAI's `response_format`
+        `json` (the default) and `text`."""
+        try:
+            form = audio.multipart(body, content_type)
+            if "file" not in form or "model" not in form:
+                raise audio.NotAudio("the form needs a file and a model")
+            text, note = audio.transcribe(form["file"], self.audio_index)
+        except audio.NotAudio as e:
+            return 400, {"error": {"message": f"{e} (this provider reads 16-bit PCM WAV)"}}
+        with self.lock:
+            self.transcriptions.append({**note, "model": form["model"].decode(errors="replace")})
+        if form.get("response_format", b"json").strip() == b"text":
+            return 200, text
+        return 200, {"text": text}
+
     # -- replay ---------------------------------------------------------------------------------
 
     def replay(self, service: str, path: str, query: dict[str, str], method: str,
@@ -400,6 +427,15 @@ class Handler(BaseHTTPRequestHandler):
                     {"id": IMAGE_MODEL, "object": "model", "owned_by": "cedar-bench"}]})
             if parts[2:] == ["images", "generations"] and method == "POST":
                 status, out = fx.generate_image(json.loads(body or b"{}"))
+                return status, *_json(out)
+        elif head == "speech" and parts[1:2] == ["v1"]:
+            if parts[2:] == ["models"] and method == "GET":
+                return 200, *_json({"object": "list", "data": [
+                    {"id": audio.SPEECH_MODEL, "object": "model", "owned_by": "cedar-bench"}]})
+            if parts[2:] == ["audio", "transcriptions"] and method == "POST":
+                status, out = fx.transcribe(body, self.headers.get("Content-Type", ""))
+                if isinstance(out, str):
+                    return status, out.encode(), "text/plain; charset=utf-8"
                 return status, *_json(out)
         elif head == "replay" and len(parts) >= 2:
             hit = fx.replay(parts[1], "/".join(parts[2:]), query, method, body)

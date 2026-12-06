@@ -15,6 +15,7 @@ cedar:
 fixtures_url: http://127.0.0.1:8765     # where the runner resets and reads the fixture server
 repeats: 3                              # trials per task, for pass^k
 trial_timeout_secs: 900
+speech: local                           # or fixtures: the fixture server writes recordings down
 
 models:
   - id: deepseek-v4                     # cedar's short name: lowercase, digits, . _ - (<= 64)

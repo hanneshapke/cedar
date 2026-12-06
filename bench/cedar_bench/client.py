@@ -147,8 +147,10 @@ class Cedar:
         """`GET /v1/speech`: `{state: unsupported|off|installing|ready|failed, got, total, ...}`."""
         return self._request("GET", "/v1/speech")
 
-    def set_speech(self, enabled: bool) -> dict:
-        return self._request("PUT", "/v1/admin/speech", {"enabled": enabled}, admin=True)
+    def set_speech(self, spec: dict) -> dict:
+        """`PUT /v1/admin/speech`: `{"enabled": true}` (this computer, on any cedar), or `{"mode":
+        "remote", "base_url", "model", "api_key"}`, which cedar checks by listing the models."""
+        return self._request("PUT", "/v1/admin/speech", spec, admin=True, timeout=120)
 
     def images(self) -> dict:
         return self._request("GET", "/v1/images")

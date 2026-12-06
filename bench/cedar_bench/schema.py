@@ -58,9 +58,12 @@ TOP_KEYS = {"id", "canary", "version", "split", "persona", "tags", "run", "user"
 # before the sweep, on every server, and skips the tasks needing one a server can't have:
 #   transcription     speech to text (PUT /v1/admin/speech): a ~700 MB download, once, into
 #                     cedar's VOICE_DIR, then `transcribe_audio`
+#   transcription_log the recordings are written down by the fixture server's speech provider
+#                     (`speech: fixtures` in the run config), which notes what cedar sent it, for
+#                     the `audio_transcribed` check; skipped with `speech: local`
 #   image_generation  pictures made by the fixture server's image provider (PUT /v1/admin/images),
 #                     then `generate_image`
-NEEDS = {"transcription", "image_generation"}
+NEEDS = {"transcription", "transcription_log", "image_generation"}
 SESSION_KEYS = {"prompt", "tools", "interactive", "max_turns", "locale", "system"}
 
 

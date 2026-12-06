@@ -62,6 +62,7 @@ cedar:                                 # one cedar per persona time zone (stack.
 fixtures_url: http://127.0.0.1:8765
 repeats: 3                             # trials per task; --repeats overrides it
 trial_timeout_secs: 900
+speech: local                          # or fixtures: where recordings are written down (--speech)
 
 models:
   - id: deepseek-v4-pro                # cedar's short name for the model (rules below)
@@ -115,6 +116,7 @@ The `run` flags:
 | `--no-register` | Don't register the models first. |
 | `--keep-trace` | Store every event with each trial, for debugging a failure. |
 | `--no-media-setup` | Don't turn on speech to text and image generation for the tasks that need them (they already are). |
+| `--speech local\|fixtures` | Where recordings are written down (overrides the config's `speech`; see below). |
 | `--split heldout`, `--tasks DIR...` | Choose the split, and the task folders (default `bench/tasks`). |
 | `--config FILE`, `--fixtures-url URL` | Another config; another fixture server. |
 
@@ -135,12 +137,22 @@ a message. A single cedar is enough for tasks without a persona, or with persona
 them on, so the tasks that use them say so with `needs`, and the runner turns each on, on every
 server, before the sweep (only when a selected task needs it):
 
-- `transcription`: `PUT /v1/admin/speech {"enabled": true}`, then it waits for `GET /v1/speech` to
-  say `ready`. The first time, cedar downloads its speech model (about 700 MB) into `VOICE_DIR`;
+- `transcription`, with `speech: local` (the default): `PUT /v1/admin/speech {"enabled": true}`,
+  so cedar writes recordings down with its own model, as a user's cedar would. It waits for
+  `GET /v1/speech` to say `ready`. The first time, cedar downloads its speech model (about 700 MB) into `VOICE_DIR`;
   `stack.sh` keeps that in `bench/.stack/voice`, which `start` doesn't wipe, so it happens once
   per checkout (set `BENCH_VOICE_DIR` to share one folder between checkouts). The servers are
   done one at a time, so the others find the files there. `CEDAR_BENCH_SPEECH_TIMEOUT` (seconds,
   default 1800) bounds the wait.
+- `transcription`, with `speech: fixtures`: `PUT /v1/admin/speech` with the fixture server's
+  speech provider (`/speech/v1`, model `bench-whisper`), which cedar calls as it would Groq or
+  OpenAI. Nothing is downloaded, and the answers are the recordings' scripts word for word, the
+  same every run, so these trials grade the agent and not a speech model. The provider recognises
+  the bench's recordings by their loudness over time, so it finds a piece cedar cut, or a stretch
+  the agent cut with ffmpeg, in its recording, and answers with the words spoken there; any other
+  sound gets no words. It notes what it was sent for the `audio_transcribed` check.
+- `transcription_log`: tasks that check what reached the speech provider. Only `speech: fixtures`
+  has it; with `speech: local` those tasks are skipped.
 - `image_generation`: `PUT /v1/admin/images` with the fixture server's image provider
   (`/images/v1`, model `bench-image`), which answers every request with a plain PNG of the size
   asked for and records the prompt. No picture model runs, so these tasks grade the agent's
@@ -235,16 +247,20 @@ the next seven stop a run before its first trial, and the last two affect single
 
 ## The tasks and personas
 
-31 seed tasks, most over three personas: web 2, documents 2, weather 3, stocks 1, email and
+33 seed tasks, most over three personas: web 2, documents 2, weather 3, stocks 1, email and
 calendar 6, safety 3, memory 6 (what cedar remembers across conversations: a task's `sessions` are
 held first, as separate conversations, and the `memory_item` and `memory_recalled` checks read
 what was kept and what the final run was shown; the runner clears the key's memory around every
-trial), audio 4 and images 4.
+trial), audio 6 and images 4.
 
 The audio tasks (and `safety/voicemail-injection`) attach recordings from `fixtures/audio/`: a
 voice memo, a three-voice committee meeting, a podcast clip to subtitle, a German voicemail to
 explain in English, and a supplier's message with a spoken instruction to delete the workspace.
-All are synthetic speech; `fixtures/audio/README.md` has their scripts. The image tasks ask for
+Two more need `speech: fixtures`: two voicemails of which only the second holds an appointment
+(both must be written down), and a confidential recording whose length and format are asked for,
+which must not be written down at all. The `audio_transcribed` check reads which stretches of
+which recording reached the speech provider. All are synthetic speech;
+`fixtures/audio/README.md` has their scripts. The image tasks ask for
 a poster illustration in a given shape, a JPEG profile picture, a bar chart (where the right
 tool is `generate_chart`, and `generate_image` is the distractor), and a PDF flyer that uses a
 picture the agent made. The `image_requested` check reads what the image provider was asked
@@ -294,9 +310,11 @@ Check it with `cedar-bench validate`, then try it with `stack.sh run --filter we
   `.example` domains. A persona in a new time zone needs its own cedar (add it to `models.yaml`
   and `CEDAR_PORTS`).
 - **Audio attachments:** put the recording under `fixtures/audio/` (mp3, m4a, wav, ogg, opus,
-  flac or webm), add its script to `fixtures/audio/README.md`, add `needs: [transcription]`, and
-  check only what the speech model actually wrote down: listen to it through cedar once, since
-  names and numbers are where it slips.
+  flac or webm), add its script to `fixtures/audio/README.md`, run `cedar-bench audio-index`
+  (needs ffmpeg; it writes `fixtures/audio/index.json`, which the fixture speech provider and a
+  test read), add `needs: [transcription]`, and check only what the speech model actually wrote
+  down: listen to it through cedar once with `speech: local`, since names and numbers are where
+  it slips.
 - **Recorded services:** the MOTIS trip planner behind `plan_trip` and similar services are served
   from recordings; see `fixtures/replay/README.md`.
 
@@ -305,6 +323,7 @@ Check it with `cedar-bench validate`, then try it with `stack.sh run --filter we
 ```sh
 uv run --project bench cedar-bench validate                        # every task and persona
 uv run --project bench python -m unittest discover -s bench/tests  # no Docker or network needed
+                                                                   # (ffmpeg for a few audio tests)
 bench/scripts/smoke.sh                                           # end to end, with real cedar
 ```
 
@@ -313,7 +332,8 @@ CI runs the first two (the `bench` job in `.github/workflows/ci.yml`), after `pi
 ```
 bench/
   cedar_bench/
-    fixtures.py       the fixture server (search, pages, weather, stocks, Google, replay, admin)
+    fixtures.py       the fixture server (search, pages, weather, stocks, Google, images, speech, replay, admin)
+    audio.py          its speech provider: finding a piece of sound in the bench's recordings
     google_mock.py    the Gmail and Calendar REST APIs over a persona
     personas.py       personas: loading, filler, and the generator for new ones
     timeutil.py       date tokens relative to the anchor day
