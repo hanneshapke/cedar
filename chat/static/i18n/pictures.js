@@ -52,8 +52,8 @@ cedarI18n.add({
     'pictures.title': "Image generation",
     'pictures.toolOff': "Image generation is turned off on this server (IMAGE_GENERATION=off).",
     'pictures.turnOff': "Turn off",
-    'pictures.useLocal': "Make pictures here",
-    'pictures.useLocalDownload': "Make pictures here (downloads {size} MB)",
+    'pictures.useLocal': "Generate images on this computer",
+    'pictures.useLocalDownload': "Generate images on this computer (downloads {size} MB)",
   },
   de: {
     'pictures.checking': "Wird geprüft …",
@@ -103,8 +103,8 @@ cedarI18n.add({
     'pictures.title': "Bilderzeugung",
     'pictures.toolOff': "Die Bilderzeugung ist auf diesem Server ausgeschaltet (IMAGE_GENERATION=off).",
     'pictures.turnOff': "Ausschalten",
-    'pictures.useLocal': "Bilder hier erstellen",
-    'pictures.useLocalDownload': "Bilder hier erstellen (lädt {size} MB herunter)",
+    'pictures.useLocal': "Bilder auf diesem Computer erzeugen",
+    'pictures.useLocalDownload': "Bilder auf diesem Computer erzeugen (lädt {size} MB herunter)",
   },
   fr: {
     'pictures.checking': "Vérification…",
@@ -154,8 +154,8 @@ cedarI18n.add({
     'pictures.title': "Création d’images",
     'pictures.toolOff': "La création d’images est désactivée sur ce serveur (IMAGE_GENERATION=off).",
     'pictures.turnOff': "Désactiver",
-    'pictures.useLocal': "Créer les images ici",
-    'pictures.useLocalDownload': "Créer les images ici (télécharge {size} Mo)",
+    'pictures.useLocal': "Générer des images sur cet ordinateur",
+    'pictures.useLocalDownload': "Générer des images sur cet ordinateur (télécharge {size} Mo)",
   },
   es: {
     'pictures.checking': "Comprobando…",
@@ -205,8 +205,8 @@ cedarI18n.add({
     'pictures.title': "Generación de imágenes",
     'pictures.toolOff': "La generación de imágenes está desactivada en este servidor (IMAGE_GENERATION=off).",
     'pictures.turnOff': "Desactivar",
-    'pictures.useLocal': "Crear imágenes aquí",
-    'pictures.useLocalDownload': "Crear imágenes aquí (descarga {size} MB)",
+    'pictures.useLocal': "Generar imágenes en esta computadora",
+    'pictures.useLocalDownload': "Generar imágenes en esta computadora (descarga {size} MB)",
   },
   'es-ES': {
     'pictures.local.note.private': "La descripción y la imagen se quedan en el ordenador donde funciona Cedar. No se envía nada a ningún sitio.",
@@ -217,5 +217,7 @@ cedarI18n.add({
     'pictures.remote.note.private': "Los chats privados no crean imágenes mientras haya un proveedor elegido: nada de ellos sale de este ordenador.",
     'pictures.removeConfirm': "¿Eliminar el modelo de imágenes que se descargó para este ordenador?",
     'pictures.summary.local': "En este ordenador",
+    'pictures.useLocal': "Generar imágenes en este ordenador",
+    'pictures.useLocalDownload': "Generar imágenes en este ordenador (descarga {size} MB)",
   },
 });
