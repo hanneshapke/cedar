@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A model server in a confidential VM.** A new page, [docs/confidential-models.md](docs/confidential-models.md), says how to run the model in an Intel TDX VM with an H100 in confidential-computing mode, so that what cedar sends the model, and what it answers, are readable only inside that VM. cedar needs no change: a local proxy, `pap serve`, verifies the VM's attestation and is registered as the only model. The page also says what was checked with cedar and what it does not protect.
+
 ## 0.15.0
 
 - **The agent writes down recordings.** With voice input on, a new `transcribe_audio` tool writes down what is said in an audio or video file in the agent's workspace: a voice memo, a meeting, an interview, up to two hours, with timestamps or as subtitles (`.srt`) if asked. Recordings can be attached to a message in the web chat (MP3, M4A, WAV, Ogg, Opus, WebM, FLAC, AAC). The file is decoded by ffmpeg in the sandbox and written down by the same Parakeet model on the computer cedar runs on; nothing is sent anywhere. The model can mishear, numbers and names above all. `TRANSCRIPTION=off` keeps the tool from the agent. The iPhone and Android apps do not attach recordings yet.
