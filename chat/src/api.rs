@@ -47,6 +47,7 @@ mod slack;
 mod users;
 mod images;
 mod voice;
+mod confidential;
 use users::{create_user, delete_user, get_me, list_users, rename_user, rotate_user_token};
 pub mod hooks;
 
@@ -168,6 +169,7 @@ const I18N_CATALOGS: &[(&str, &str)] = &[
     ("today.js", include_str!("../static/i18n/today.js")),
     ("voice.js", include_str!("../static/i18n/voice.js")),
     ("pictures.js", include_str!("../static/i18n/pictures.js")),
+    ("confidential.js", include_str!("../static/i18n/confidential.js")),
 ];
 /// The Pictures page of Settings: where the agent's pictures are made.
 const PICTURES_JS: &str = include_str!("../static/pictures.js");
@@ -192,6 +194,9 @@ const SEARCH_CSS: &str = include_str!("../static/search.css");
 const STAR_JS: &str = include_str!("../static/star.js");
 const PRIVATE_JS: &str = include_str!("../static/private.js");
 const PRIVATE_CSS: &str = include_str!("../static/private.css");
+/// The badge that says whether the model's answers came from the attested confidential VM.
+const CONFIDENTIAL_JS: &str = include_str!("../static/confidential.js");
+const CONFIDENTIAL_CSS: &str = include_str!("../static/confidential.css");
 const MORE_MENU_JS: &str = include_str!("../static/more-menu.js");
 const STAR_CSS: &str = include_str!("../static/star.css");
 /// The inbox of finished responses, the unread count in the title, the Notifications settings and
@@ -334,6 +339,9 @@ pub struct AppState {
     google_in_browser: Arc<std::sync::Mutex<Vec<String>>>,
     /// The Slack app people talk to Cedar through, when one is set up (`slack`).
     pub slack: Arc<crate::slack::SlackHub>,
+    /// pap's checks of the confidential VM the model runs in, when `CHAT_CONFIDENTIAL_PROXY` is
+    /// set; the cedar client holds model work back while they fail.
+    pub confidential: Option<Arc<crate::confidential::Gate>>,
 }
 
 /// How many "Connect Google" sign-ins started in the browser are remembered at once.
@@ -341,7 +349,8 @@ const GOOGLE_IN_BROWSER_MAX: usize = 16;
 
 impl AppState {
     pub fn new(cfg: Config, store: Store) -> anyhow::Result<Self> {
-        let cedar = CedarClient::new(&cfg.cedar_url, &cfg.cedar_api_key)?;
+        let confidential = crate::confidential::Gate::from_config(&cfg)?.map(Arc::new);
+        let cedar = CedarClient::new(&cfg.cedar_url, &cfg.cedar_api_key)?.with_confidential(confidential.clone());
         let token_digest = cfg.access_token.as_deref().map(|t| Sha256::digest(t.as_bytes()).into());
         let admin_digest = cfg.admin_token.as_deref().map(|t| Sha256::digest(t.as_bytes()).into());
         let (notices, _) = broadcast::channel(notify::NOTICE_BUFFER);
@@ -350,7 +359,7 @@ impl AppState {
         let apns = Arc::new(channels::Apns::new(cfg.apns_url.clone())?);
         let primary = store.user();
         let slack = Arc::new(crate::slack::SlackHub::new(cfg.slack.clone(), cfg.slack_api_url.clone())?);
-        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), google_in_browser: Arc::default(), slack })
+        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), google_in_browser: Arc::default(), slack, confidential })
     }
 }
 
@@ -467,6 +476,8 @@ pub fn router(state: AppState) -> Router {
         .route("/voice/transcribe", post(voice::transcribe).layer(DefaultBodyLimit::max(voice::MAX_RECORDING_BYTES)))
         .route("/tools", get(list_tools))
         .route("/models", get(list_models))
+        .route("/confidential", get(confidential::get))
+        .route("/confidential/acknowledge", post(confidential::acknowledge))
         .route("/memory", get(list_memory).post(add_memory).delete(delete_all_memory))
         .route("/memory/profile", get(get_memory_profile).put(put_memory_profile))
         .route("/memory/export", get(export_memory))
@@ -569,6 +580,8 @@ pub fn router(state: AppState) -> Router {
         .route("/star.js", get(|| async { asset(JS, STAR_JS) }))
         .route("/private.js", get(|| async { asset(JS, PRIVATE_JS) }))
         .route("/private.css", get(|| async { asset(CSS, PRIVATE_CSS) }))
+        .route("/confidential.js", get(|| async { asset(JS, CONFIDENTIAL_JS) }))
+        .route("/confidential.css", get(|| async { asset(CSS, CONFIDENTIAL_CSS) }))
         .route("/search.js", get(|| async { asset(JS, SEARCH_JS) }))
         .route("/search.css", get(|| async { asset(CSS, SEARCH_CSS) }))
         .route("/more-menu.js", get(|| async { asset(JS, MORE_MENU_JS) }))

@@ -1,0 +1,26 @@
+/* The confidential-model badge (confidential.js) beside the message box. Relies only on --muted
+   and fixed status colours, so it reads the same in either style and theme. */
+
+.cedar-confidential { display: inline-flex; align-items: center; gap: 5px; margin-right: 8px; padding: 3px 9px; border: 1px solid rgba(128, 128, 128, .35); border-radius: 999px; color: var(--muted); font-size: 12px; line-height: 1.3; white-space: nowrap; cursor: help; }
+.cedar-confidential[hidden] { display: none; }
+.cedar-confidential svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cedar-confidential svg .ok { display: none; }
+.cedar-confidential[data-state="verified"] { color: #2e9e5b; border-color: rgba(46, 158, 91, .55); background: rgba(46, 158, 91, .1); }
+.cedar-confidential[data-state="verified"] svg .ok { display: inline; }
+.cedar-confidential[data-state="waiting"] { color: #b88a1b; border-color: rgba(184, 138, 27, .5); }
+.cedar-confidential[data-state="failed"],
+.cedar-confidential[data-state="unreachable"] { color: #d0453a; border-color: rgba(208, 69, 58, .6); background: rgba(208, 69, 58, .1); }
+@media (max-width: 560px) { .cedar-confidential-text { display: none; } }
+/* Held while the model's VM can't be said to be attested: Send looks and acts off. */
+.cedar-confidential-held { opacity: .35; pointer-events: none; }
+.cedar-confidential-ack { margin-left: 4px; padding: 1px 7px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
+.cedar-confidential-ack[hidden] { display: none; }
+/* In a tight row (a longer language, a narrow window) the label is cut short with an ellipsis
+   rather than pushing Send onto a line of its own; the tooltip has it all. It starts from no width
+   so the row only wraps for it below 22em (then it gets a line of its own), and takes the free
+   space up to its own width. */
+.cedar-confidential { flex: 100 1 0; min-width: min(22em, 100%); max-width: max-content; }
+.cedar-confidential-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cedar-confidential-ack { flex: none; }
+/* On a phone the label is hidden (above), so the badge is just its shield and button. */
+@media (max-width: 560px) { .cedar-confidential { flex: none; min-width: 0; } }

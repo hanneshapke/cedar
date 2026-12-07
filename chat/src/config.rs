@@ -71,6 +71,16 @@ pub struct Config {
     /// The root of Slack's Web API (`CHAT_SLACK_API_URL`), for an app set in the environment or
     /// in Settings -> Slack; overridable so tests can point at a mock.
     pub slack_api_url: String,
+    /// The control listener of the attesting proxy (`pap serve --control`) the model is reached
+    /// through (`CHAT_CONFIDENTIAL_PROXY`, such as `http://127.0.0.1:4183`): when set, the page
+    /// shows whether the model's answers came from the attested confidential VM, from the
+    /// proxy's audit of each answer's receipt (see `api::confidential`). Unset: nothing is shown.
+    pub confidential_proxy: Option<String>,
+    /// Where pap's own verification of the VM is served (`CHAT_CONFIDENTIAL_STATUS`, `GET
+    /// /attestation`), since pap 0.12.2 reports it only in its event log. With it the badge
+    /// shows that check, and messages are held back while it fails; without it only the
+    /// receipts' audits count.
+    pub confidential_status: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -188,7 +198,22 @@ impl Config {
                 _ => bail!("set both CHAT_SLACK_APP_TOKEN and CHAT_SLACK_BOT_TOKEN for Slack, or neither"),
             },
             slack_api_url,
+            confidential_proxy: get("CHAT_CONFIDENTIAL_PROXY").map(|u| u.trim().trim_end_matches('/').to_string()),
+            confidential_status: get("CHAT_CONFIDENTIAL_STATUS").map(|u| u.trim().trim_end_matches('/').to_string()),
         };
+        if let Some(u) = &cfg.confidential_proxy {
+            if !(u.starts_with("http://") || u.starts_with("https://")) {
+                bail!("CHAT_CONFIDENTIAL_PROXY must start with http:// or https://");
+            }
+        }
+        if let Some(u) = &cfg.confidential_status {
+            if !(u.starts_with("http://") || u.starts_with("https://")) {
+                bail!("CHAT_CONFIDENTIAL_STATUS must start with http:// or https://");
+            }
+            if cfg.confidential_proxy.is_none() {
+                bail!("CHAT_CONFIDENTIAL_STATUS needs CHAT_CONFIDENTIAL_PROXY");
+            }
+        }
         if let Some(slack) = &cfg.slack {
             if !slack.app_token.starts_with("xapp-") {
                 bail!("CHAT_SLACK_APP_TOKEN must be a Slack app-level token (xapp-...)");

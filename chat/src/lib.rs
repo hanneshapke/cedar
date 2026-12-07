@@ -9,6 +9,7 @@ pub mod attention;
 pub mod cedar;
 pub mod channels;
 pub mod config;
+pub mod confidential;
 pub mod contrib;
 pub mod error;
 pub mod i18n;
