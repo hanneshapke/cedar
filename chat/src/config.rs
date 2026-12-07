@@ -76,6 +76,11 @@ pub struct Config {
     /// shows whether the model's answers came from the attested confidential VM, from the
     /// proxy's audit of each answer's receipt (see `api::confidential`). Unset: nothing is shown.
     pub confidential_proxy: Option<String>,
+    /// Where pap's own verification of the VM is served (`CHAT_CONFIDENTIAL_STATUS`, `GET
+    /// /attestation`), since pap 0.12.2 reports it only in its event log. With it the badge
+    /// shows that check, and messages are held back while it fails; without it only the
+    /// receipts' audits count.
+    pub confidential_status: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -194,10 +199,19 @@ impl Config {
             },
             slack_api_url,
             confidential_proxy: get("CHAT_CONFIDENTIAL_PROXY").map(|u| u.trim().trim_end_matches('/').to_string()),
+            confidential_status: get("CHAT_CONFIDENTIAL_STATUS").map(|u| u.trim().trim_end_matches('/').to_string()),
         };
         if let Some(u) = &cfg.confidential_proxy {
             if !(u.starts_with("http://") || u.starts_with("https://")) {
                 bail!("CHAT_CONFIDENTIAL_PROXY must start with http:// or https://");
+            }
+        }
+        if let Some(u) = &cfg.confidential_status {
+            if !(u.starts_with("http://") || u.starts_with("https://")) {
+                bail!("CHAT_CONFIDENTIAL_STATUS must start with http:// or https://");
+            }
+            if cfg.confidential_proxy.is_none() {
+                bail!("CHAT_CONFIDENTIAL_STATUS needs CHAT_CONFIDENTIAL_PROXY");
             }
         }
         if let Some(slack) = &cfg.slack {

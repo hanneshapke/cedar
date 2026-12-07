@@ -1667,6 +1667,8 @@ pub(crate) enum ConversationRef<'a> {
 /// messages this way. `409` while the conversation's last response is still going.
 pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef<'_>, message: NewMessage<'_>) -> Result<Turn, AppError> {
     let NewMessage { content, model: requested, reasoning, plan, locale, timezone, attachments, infos } = message;
+    // With a model in a confidential VM, nothing goes to it unless pap's attestation holds.
+    confidential::require_ok(state).await?;
     let mut prefs = state.store.preferences().await?;
     // The device's zone is kept for the runs nobody sends a message for (agents, Slack), so
     // their "today" is the user's too.
