@@ -1302,21 +1302,35 @@ async function fetchWorkspaceFile(path) {
   return res;
 }
 
+/** Download a workspace file. The button is busy while the file is fetched. A browser shows the
+ *  download in its own list, and the page says it happened; the desktop app saves it to the
+ *  Downloads folder without a word, so the page waits for the app to say where it went (see
+ *  cedarDownloaded). */
 async function downloadFile(path, button) {
   if (!state.current) return;
-  if (button) button.disabled = true;
+  const name = path.split('/').pop();
+  if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
   try {
     const res = await fetchWorkspaceFile(path);
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = path.split('/').pop();
+    a.download = name;
     document.body.append(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  } catch (e) { toast(e.message); } finally { if (button) button.disabled = false; }
+    if (window.__CEDAR_DESKTOP_APP__ !== true) toast(tr('files.downloaded', { name }));
+  } catch (e) { toast(e.message); } finally { if (button) { button.disabled = false; button.removeAttribute('aria-busy'); } }
+}
+
+/** The desktop app's word that a download finished (desktop/src/window.rs): `{ name, folder, ok }`,
+ *  the name it was saved under (it adds " (1)" when the name is taken) and the folder's name. */
+function cedarDownloaded(download) {
+  const name = String(download?.name || '');
+  if (!name) return;
+  toast(download.ok ? tr('files.savedIn', { name, folder: String(download.folder || '') }) : tr('files.saveFailed', { name }));
 }
 
 // -- composer, rename, delete ------------------------------------------------------------------

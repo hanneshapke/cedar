@@ -25,6 +25,9 @@ const cedarViewer = (() => {
   let fileBlob = null; // the PDF or image being shown, for "Open in new tab"
   let fileUrl = null;
   let request = 0;     // bumped on every open and close, so a slow fetch can't draw into a newer view
+  // The desktop app's window opens new tabs in the default browser, and only web links there, so
+  // a file shown from a blob: URL can't be opened in one.
+  const canOpenTab = () => window.__CEDAR_DESKTOP_APP__ !== true;
 
   /** The image type for `path` when image-view.js is loaded and knows it, else null. */
   const imageType = (path) => (typeof cedarImages === 'undefined' ? null : cedarImages.type(path));
@@ -68,6 +71,7 @@ const cedarViewer = (() => {
     title.id = 'viewer-title';
     const actions = el('div', 'viewer-actions');
     const openTab = button(tr('files.openTab'), openInNewTab);
+    openTab.title = tr('files.openTabHint');
     const download = button(tr('files.download'), (e) => current && deps.download(current.path, e.currentTarget));
     const close = button(tr('files.close'), () => hide());
     actions.append(openTab, download, close);
@@ -145,7 +149,7 @@ const cedarViewer = (() => {
     img.src = fileUrl;
     setBody(img, 'image');
     // A tab of its own would run an SVG's scripts with this page's origin, so only raster images get one.
-    ui.openTab.hidden = type === 'image/svg+xml';
+    ui.openTab.hidden = !canOpenTab() || type === 'image/svg+xml';
   }
 
   async function showPdf(res, id, name) {
@@ -162,7 +166,7 @@ const cedarViewer = (() => {
     frame.title = tr('files.pdfTitle', { name });
     frame.src = fileUrl;
     setBody(frame, 'pdf');
-    ui.openTab.hidden = false;
+    ui.openTab.hidden = !canOpenTab();
   }
 
   async function open(path) {

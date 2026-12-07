@@ -4,8 +4,11 @@
 use crate::app::AppState;
 use crate::config::Config;
 use anyhow::{anyhow, Context, Result};
-use tauri::webview::{NewWindowResponse, PageLoadEvent};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
+use tauri::{AppHandle, Manager, Runtime, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use url::Url;
 
 pub const MAIN: &str = "main";
@@ -60,6 +63,28 @@ pub fn create(app: &AppHandle, cfg: &Config) -> Result<WebviewWindow> {
             }
             None => true,
         })
+        .on_download({
+            // Where each download in progress is going, by its URL: on a Mac the web view doesn't
+            // say once it is done.
+            let saving = Mutex::new(HashMap::<Url, PathBuf>::new());
+            move |webview, event| {
+                match event {
+                    DownloadEvent::Requested { url, destination } => {
+                        if let Ok(mut saving) = saving.lock() {
+                            saving.insert(url, destination.clone());
+                        }
+                    }
+                    DownloadEvent::Finished { url, path, success } => {
+                        let wanted = saving.lock().ok().and_then(|mut saving| saving.remove(&url));
+                        if let Some(saved) = path.or(wanted) {
+                            tell_downloaded(&webview, &saved, success);
+                        }
+                    }
+                    _ => {}
+                }
+                true // saved where the web view would anyway: the Downloads folder
+            }
+        })
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Finished {
                 let status = webview.app_handle().state::<AppState>().update();
@@ -81,6 +106,25 @@ pub fn open_web_link(url: &Url) -> Result<()> {
         return Err(anyhow!("not a web link: {url}"));
     }
     open::that(url.as_str()).context("opening the default browser")
+}
+
+/// Tells the chat page that a download it started is done, so it can say so: the web view saves
+/// the file to the Downloads folder (a number added when the name is taken) and shows nothing.
+/// Only the file's name and its folder's name go to the page, never the rest of the path.
+fn tell_downloaded<R: Runtime>(webview: &Webview<R>, saved: &Path, ok: bool) {
+    let Some(name) = saved.file_name() else {
+        return;
+    };
+    let folder = saved.parent().and_then(Path::file_name).map(|f| f.to_string_lossy().into_owned());
+    let message = serde_json::json!({
+        "name": name.to_string_lossy(),
+        "folder": folder.unwrap_or_default(),
+        "ok": ok,
+    });
+    // `cedarDownloaded` is a top-level function of the chat's app.js.
+    let _ = webview.eval(format!(
+        "if (typeof cedarDownloaded === 'function') cedarDownloaded({message});"
+    ));
 }
 
 /// Runs before every page the window loads. On the chat's own origin it hands the page the access
