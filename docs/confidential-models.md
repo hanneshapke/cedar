@@ -40,7 +40,15 @@ cedar ──http──▶ pap serve ──TLS, key attested by the VM──▶ [
 - [private-ai-gateway](https://github.com/Dstack-TEE/private-ai-gateway), vLLM and a model that
   supports tool calls, in one compose file.
 - pap, the [Private AI Proxy CLI](https://github.com/Dstack-TEE/private-ai-gateway/releases), on the
-  cedar host. Check the download against its signed `SHA256SUMS`.
+  cedar host, at a version you pin. Install it the way pap's guide
+  [verifies a pinned release](https://github.com/Dstack-TEE/private-ai-gateway/blob/main/docs/private-ai-proxy-install.md#verify-and-install-a-pinned-release):
+  confirm the signing key's fingerprint (`1857 9A14 41C5 278F B2B1 A943 060C 5C65 1FC4 6140` for
+  0.12.2), then the signature on `SHA256SUMS`, then the archive's checksum. We ran 0.12.2's Linux
+  archive in a small container, checked those three ways when the image was built.
+
+  pap is what checks the VM, so it is as trusted as the rest of the cedar host: whoever can change
+  pap's binary there, or the compose hash it is started with, can switch the checks off. cedar itself
+  only knows pap's address.
 
 ## Setting it up
 
@@ -137,6 +145,11 @@ cedar ──http──▶ pap serve ──TLS, key attested by the VM──▶ [
   - a wrong compose hash;
   - a TLS man-in-the-middle that relayed the VM's genuine attestation but presented its own key;
   - a plain-HTTP relay that passed on the VM's genuine attestation.
+- **A receipt that fails.** With a test copy of the compose whose TLS front changed each answer after
+  the gateway signed it, pap verified that VM (its hash was the one pap was given) and relayed, and its
+  audit of every answer's receipt failed (`receipt-4`: the hash of what arrived differs from the
+  receipt's). pap kept relaying the next calls. Given the reviewed compose's hash instead, pap refused
+  that VM before relaying anything.
 
 ## What it does and doesn't protect
 
@@ -153,6 +166,10 @@ It does not protect:
   the browser and community tools reach their own services from the cedar host.
 - **Metadata.** Timing, sizes, the model's name and the cedar host's address are visible on the way.
 - **Availability**, or side channels.
+- **An answer that fails its receipt check.** pap checks each answer's receipt after it has delivered
+  the answer. pap 0.12.2 then reports a failure in its event log (`--json-events`) and on its control
+  listener (`GET /receipts`, with `--control`), but keeps relaying later calls. Watch for failures,
+  and stop sending to the model until you know why one failed.
 
 How much the attestation proves also depends on what is checked beyond pap. pap checks the TDX quote,
 the binding of the keyset to its nonce, the compose and the TLS key. It checks the quote's signatures
