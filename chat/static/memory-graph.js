@@ -27,6 +27,25 @@ const cedarMemoryGraph = (() => {
   const DIRECTED = ['superseded', 'merged'];
   // What the legend has switched off; kept while the page stays open, across redraws.
   const hidden = new Set();
+  // Whether the picture fills the window; kept across redraws, which choosing a memory causes.
+  let expanded = false;
+  // Escape leaves the full-window picture, wherever it is.
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape' || !expanded) return;
+    document.querySelector('.cedar-mgraph.expanded .cedar-mgraph-expand')?.click();
+  });
+
+  // The zoom buttons' icons, drawn rather than taken from a font, which may lack them.
+  const ICONS = {
+    fit: 'M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4M7 10h6M10 7v6',
+    expand: 'M12 3h5v5M17 3l-6 6M8 17H3v-5M3 17l6-6',
+    collapse: 'M16 9h-5V4M11 9l6-6M4 11h5v5M9 11l-6 6',
+  };
+  function icon(name) {
+    const s = svg('svg', { viewBox: '0 0 20 20', width: 14, height: 14, 'aria-hidden': 'true' });
+    s.append(svg('path', { d: ICONS[name], fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    return s;
+  }
 
   const groupOf = (node) => (node.kind === 'episode' ? 'episodes' : node.kind === 'procedure' ? 'procedures' : 'about');
   const isActive = (node) => !node.archived_at && !node.superseded_by;
@@ -277,13 +296,15 @@ const cedarMemoryGraph = (() => {
     const tip = el('div', 'cedar-mgraph-tip');
     tip.hidden = true;
     const zoom = el('div', 'cedar-mgraph-zoom');
-    const zoomButton = (label, text, fn) => {
-      const b = el('button', 'cedar-mgraph-zoom-btn', text);
+    const zoomButton = (label, content, fn) => {
+      const b = el('button', 'cedar-mgraph-zoom-btn');
       b.type = 'button';
+      b.append(content);
       b.title = label;
       b.setAttribute('aria-label', label);
       b.addEventListener('click', fn);
       zoom.append(b);
+      return b;
     };
     const zoomBy = (factor, cx = view.x + view.w / 2, cy = view.y + view.h / 2) => {
       const w = Math.min(Math.max(view.w * factor, fit.w / 12), fit.w * 2.5);
@@ -293,7 +314,24 @@ const cedarMemoryGraph = (() => {
     };
     zoomButton(tr('memory.graph.zoomIn'), '+', () => zoomBy(1 / 1.4));
     zoomButton(tr('memory.graph.zoomOut'), '−', () => zoomBy(1.4));
-    zoomButton(tr('memory.graph.fit'), '⤢', () => { view = { ...fit }; setView(); });
+    zoomButton(tr('memory.graph.fit'), icon('fit'), () => { view = { ...fit }; setView(); });
+    // Full window: the picture, its legend and the chosen memory over the whole app window.
+    // Not the browser's full screen, which the desktop app's web view does not offer and which
+    // would end each time choosing a memory draws the picture again.
+    const expand = zoomButton('', '', () => setExpanded(!expanded));
+    expand.classList.add('cedar-mgraph-expand');
+    const setExpanded = (on) => {
+      expanded = on;
+      root.classList.toggle('expanded', on);
+      document.documentElement.classList.toggle('cedar-mgraph-open', on);
+      const label = tr(on ? 'memory.graph.collapse' : 'memory.graph.expand');
+      expand.title = label;
+      expand.setAttribute('aria-label', label);
+      expand.setAttribute('aria-pressed', String(on));
+      expand.replaceChildren(icon(on ? 'collapse' : 'expand'));
+      // The picture's size changes; the ResizeObserver redraws it at the new one.
+    };
+    setExpanded(expanded);
     stage.append(picture, zoom, tip);
 
     // -- what is shown, and what is lit ---------------------------------------------------------

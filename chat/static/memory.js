@@ -10,7 +10,7 @@
 // pinned (always shown to Cedar), archived or restored, and removed for good. The Graph view
 // draws the same memories as a network (`/api/memory/graph`, with memory-graph.js, when that is
 // loaded): what came from one conversation, shares a topic, was used together or replaced
-// another, with the chosen memory and what it is linked to listed beside the picture. knows.js
+// another, with the chosen memory and what it is linked to in a panel over the picture. knows.js
 // hands it a section to draw in: cedarMemoryPage.render(section, { graph }), the lists or the graph.
 
 const cedarMemoryPage = (() => {
@@ -219,22 +219,26 @@ const cedarMemoryPage = (() => {
     }
     parts.push(el('p', 'cedar-set-note', tr('memory.graph.intro')));
     if (graph.left_out) parts.push(el('p', 'cedar-set-note', tr('memory.graph.leftOut', { count: graph.nodes.length, total: graph.total })));
-    const detail = el('div', 'cedar-mgraph');
+    // The chosen memory and what it is linked to float over the picture's corner; nothing shows until one is chosen.
+    const detail = el('div', 'cedar-mgraph cedar-knows-detail');
     const choose = (id) => {
       graphSelected = id;
       draw(section);
     };
+    const close = button('×', () => choose(null), 'settings-ghost cedar-knows-detail-close');
+    close.setAttribute('aria-label', tr('settings.close'));
     const showDetail = () => {
       const item = graph.nodes.find((n) => n.id === graphSelected);
+      detail.hidden = !item;
       if (!item) {
-        detail.replaceChildren(el('p', 'cedar-set-note', tr('memory.graph.choose')));
+        detail.replaceChildren();
         return;
       }
       const list = el('div', 'cedar-set-models');
       list.append(row(item, section));
       const linked = cedarMemoryGraph.links(graph, item.id);
       if (!linked.length) {
-        detail.replaceChildren(list, el('p', 'cedar-set-note', tr('memory.graph.noLinks')));
+        detail.replaceChildren(close, list, el('p', 'cedar-set-note', tr('memory.graph.noLinks')));
         return;
       }
       const links = el('ul', 'cedar-mgraph-links');
@@ -247,14 +251,16 @@ const cedarMemoryPage = (() => {
         li.append(b);
         links.append(li);
       }
-      detail.replaceChildren(list, el('span', 'settings-eyebrow', tr('memory.graph.linkedTo', { count: linked.length })), links);
+      detail.replaceChildren(close, list, el('span', 'settings-eyebrow', tr('memory.graph.linkedTo', { count: linked.length })), links);
     };
-    // The picture takes the page; the chosen memory and its links sit beside it (under it on a phone).
+    // The picture takes the full width; the chosen memory sits over it.
     const split = el('div', 'cedar-knows-graph');
-    split.append(cedarMemoryGraph.element(graph, {
+    const picture = cedarMemoryGraph.element(graph, {
       selected: graphSelected,
       onSelect: (id) => { graphSelected = id; showDetail(); },
-    }), detail);
+    });
+    (picture.querySelector('.cedar-mgraph-stage') || picture).append(detail);
+    split.append(picture);
     showDetail();
     parts.push(split);
     return parts;

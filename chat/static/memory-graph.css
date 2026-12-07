@@ -33,7 +33,8 @@
 
 /* ---- legend ---- */
 
-.cedar-mgraph-legend { display: flex; flex-direction: column; gap: 6px; }
+/* Marks, then lines, in one row; it wraps where the width runs out. */
+.cedar-mgraph-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .cedar-mgraph-keys { display: flex; flex-wrap: wrap; gap: 6px; }
 .cedar-mgraph-key {
   display: inline-flex;
@@ -111,7 +112,22 @@
   font: 15px/1 var(--sans, system-ui, sans-serif);
   cursor: pointer;
 }
+.cedar-mgraph-zoom-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 .cedar-mgraph-zoom-btn:hover { background: var(--wash, rgba(128, 128, 128, .08)); }
+
+/* ---- full window ---- */
+
+/* The picture over the whole window, its legend above it; the page under it does not scroll. */
+.cedar-mgraph.expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  padding: 16px;
+  background: var(--mg-surface);
+}
+.cedar-mgraph.expanded > .cedar-mgraph-stage { flex: 1; min-height: 0; }
+.cedar-mgraph.expanded .cedar-mgraph-svg { height: 100%; }
+html.cedar-mgraph-open, html.cedar-mgraph-open body { overflow: hidden; }
 
 /* ---- tooltip ---- */
 
