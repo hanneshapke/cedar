@@ -32,6 +32,9 @@ pub struct CedarClient {
     /// The user the requests are for (`X-Cedar-User`); `None` for this service's own key, which
     /// is also who the primary user's runs, memories and records belong to.
     user: Option<Uuid>,
+    /// pap's checks of the confidential VM the model runs in, if it does: everything that makes
+    /// cedar use the model waits on them ([`Self::hold`]).
+    confidential: Option<std::sync::Arc<crate::confidential::Gate>>,
 }
 
 /// The header that names the user a request is for. cedar takes it from a key in its
@@ -63,7 +66,22 @@ impl CedarClient {
     pub fn new(base_url: &str, api_key: &str) -> anyhow::Result<Self> {
         // No overall timeout on the client: event streams stay open for the whole run.
         let http = reqwest::Client::builder().connect_timeout(Duration::from_secs(10)).build()?;
-        Ok(Self { http, base_url: base_url.trim_end_matches('/').to_string(), api_key: api_key.to_string(), user: None })
+        Ok(Self { http, base_url: base_url.trim_end_matches('/').to_string(), api_key: api_key.to_string(), user: None, confidential: None })
+    }
+
+    /// The same client, holding model work back while `gate`'s checks fail.
+    pub fn with_confidential(self, gate: Option<std::sync::Arc<crate::confidential::Gate>>) -> Self {
+        Self { confidential: gate, ..self }
+    }
+
+    /// With a model in a confidential VM, nothing that makes cedar use it is sent unless pap's
+    /// checks hold: runs (messages, asks, scheduled agents), a plan's or an approval's answer
+    /// that resumes one, compaction and drafting an action.
+    async fn hold(&self) -> Result<(), AppError> {
+        match &self.confidential {
+            Some(gate) => gate.require_ok().await,
+            None => Ok(()),
+        }
     }
 
     /// The same client, for `user`'s runs, memories and records (`None`: the key's own).
@@ -105,6 +123,7 @@ impl CedarClient {
 
     /// Start a run. With `opts.parent`, it continues that run's conversation and sandbox workspace.
     pub async fn create_run(&self, prompt: &str, opts: &RunOptions<'_>) -> Result<RemoteRun, AppError> {
+        self.hold().await?;
         let mut body = json!({ "prompt": prompt });
         if let Some(m) = opts.model {
             body["model"] = json!(m);
@@ -308,6 +327,7 @@ impl CedarClient {
     /// The steps a model reads from a screen recording (`POST /v1/actions/draft`). One model
     /// call over a video or dozens of images, so it gets the time a tool call gets.
     pub async fn draft_action(&self, recording: &Value) -> Result<Value, AppError> {
+        self.hold().await?;
         self.json_within(self.http.post(self.url("/actions/draft")).json(recording), TOOL_CALL_TIMEOUT).await
     }
 
@@ -615,11 +635,13 @@ impl CedarClient {
 
     /// Agree to the plan a run is waiting on: `{"steps": [{id, title}, ...]}`.
     pub async fn answer_plan(&self, id: Uuid, body: &Value) -> Result<Value, AppError> {
+        self.hold().await?;
         self.json(self.http.post(self.url(&format!("/runs/{id}/plan"))).json(body)).await
     }
 
     /// Answer an approval a run is waiting on: `{"decision": "allow" | "allow_always" | "deny"}`.
     pub async fn decide_approval(&self, id: Uuid, approval_id: &str, body: &Value) -> Result<Value, AppError> {
+        self.hold().await?;
         let path = format!("/runs/{id}/approvals/{}", encode_path(approval_id));
         self.json(self.http.post(self.url(&path)).json(body)).await
     }
@@ -696,6 +718,7 @@ impl CedarClient {
     }
 
     async fn compact(&self, mut body: Value, model: Option<&str>) -> Result<String, AppError> {
+        self.hold().await?;
         if let Some(m) = model {
             body["model"] = Value::String(m.to_string());
         }

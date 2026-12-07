@@ -12,7 +12,12 @@
 // this is only what the page shows. Without a proxy the server says `configured: false` and
 // nothing is shown or held.
 //
-// The page hands over its helpers through cedarConfidential.init({ authHeaders, form }).
+// A failed receipt keeps it red until whoever manages the models acknowledges it (the badge's
+// Acknowledge button, POST /api/confidential/acknowledge); one that fails after that counts again.
+//
+// The page hands over its helpers through cedarConfidential.init({ authHeaders, form, row?,
+// before?, send? }): the badge goes into `row` before `before`, and `send` is dimmed while held.
+// The chat page's composer is the default; the Today page names its own.
 
 window.cedarConfidential = (() => {
   const POLL_MS = 10_000;
@@ -21,12 +26,14 @@ window.cedarConfidential = (() => {
   let timer = null;
   let blocked = false;
 
+  const answers = (n) => `${n} answer${n === 1 ? '' : 's'}`;
+
   function label(s) {
     const n = s.receipts && s.receipts.reachable ? s.receipts.verified : 0;
     switch (s.state) {
       case 'verified': return s.vm && s.vm.verified
-        ? `Confidential · VM verified${n ? ` · ${n} answers` : ''}`
-        : `Confidential · ${n} answers verified`;
+        ? `Confidential · VM verified${n ? ` · ${answers(n)}` : ''}`
+        : `Confidential · ${answers(n)} verified`;
       case 'waiting': return 'Confidential · not checked yet';
       case 'failed': return 'Confidential · NOT VERIFIED, sending held';
       default: return 'Confidential · can\'t verify, sending held';
@@ -52,6 +59,7 @@ window.cedarConfidential = (() => {
     const r = s.receipts || {};
     if (r.reachable) {
       lines.push(`After each answer: pap audited ${r.checked} receipts: ${r.verified} verified, ${r.failed} failed${r.pending ? `, ${r.pending} pending` : ''}.`);
+      if (r.acknowledged) lines.push(`  ${r.acknowledged} failed receipt${r.acknowledged === 1 ? '' : 's'} acknowledged`);
       if (r.last_verified_at) lines.push(`  last verified ${new Date(r.last_verified_at * 1000).toLocaleTimeString()}`);
       if (r.latest && r.latest[0]) lines.push(`  latest ${r.latest[0].receipt_id}`);
     } else {
@@ -62,7 +70,28 @@ window.cedarConfidential = (() => {
 
   function hold(on) {
     blocked = on;
-    if (deps.form) deps.form.classList.toggle('cedar-confidential-held', on);
+    const send = deps.send || (deps.form && deps.form.querySelector('.send'));
+    if (send) send.classList.toggle('cedar-confidential-held', on);
+  }
+
+  // Only a failed receipt can be acknowledged: an unverified VM or an unreachable pap can't.
+  const acknowledgeable = (s) => s.state === 'failed' && s.receipts && s.receipts.failed > 0
+    && s.reason === "an answer's receipt did not verify";
+
+  async function acknowledge(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const ok = window.confirm('Acknowledge the failed receipts and send to the model again?\n\n'
+      + 'Do this only once you know why they failed. A receipt that fails after this holds sending again.');
+    if (!ok) return;
+    // The admin token Settings keeps for this browser session, for a server where only admins
+    // manage the models (CHAT_MODELS_ACCESS=admins).
+    let admin = '';
+    try { admin = sessionStorage.getItem('cedar-chat-admin') || ''; } catch (_) { /* none */ }
+    const headers = { ...(deps.authHeaders ? deps.authHeaders() : {}), ...(admin ? { 'X-Admin-Token': admin } : {}) };
+    const res = await fetch('/api/confidential/acknowledge', { method: 'POST', headers });
+    if (res.ok) render(await res.json());
+    else window.alert(res.status === 403 ? 'Only whoever manages the models can acknowledge this.' : `Could not acknowledge (${res.status}).`);
   }
 
   function render(s) {
@@ -71,15 +100,18 @@ window.cedarConfidential = (() => {
       badge = document.createElement('span');
       badge.className = 'cedar-confidential';
       badge.setAttribute('role', 'status');
-      badge.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path class="ok" d="M8.5 12l2.5 2.5 4.5-5"/></svg><span class="cedar-confidential-text"></span>';
-      const row = deps.form && deps.form.querySelector('.composer-row');
+      badge.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path class="ok" d="M8.5 12l2.5 2.5 4.5-5"/></svg><span class="cedar-confidential-text"></span><button type="button" class="cedar-confidential-ack" hidden>Acknowledge</button>';
+      badge.querySelector('.cedar-confidential-ack').addEventListener('click', acknowledge);
+      const row = deps.row || (deps.form && deps.form.querySelector('.composer-row'));
       if (!row) return;
-      row.insertBefore(badge, row.querySelector('.private-offer, [data-private-toggle]') || row.querySelector('.send'));
+      const before = deps.before || row.querySelector('.private-offer, [data-private-toggle]') || row.querySelector('.send');
+      row.insertBefore(badge, before && before.parentNode === row ? before : null);
     }
     badge.hidden = false;
     badge.dataset.state = s.state;
     badge.querySelector('.cedar-confidential-text').textContent = label(s);
     badge.title = tip(s);
+    badge.querySelector('.cedar-confidential-ack').hidden = !acknowledgeable(s);
     hold(s.ok === false);
   }
 

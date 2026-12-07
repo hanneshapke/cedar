@@ -12,6 +12,8 @@
 .cedar-confidential[data-state="unreachable"] { color: #d0453a; border-color: rgba(208, 69, 58, .6); background: rgba(208, 69, 58, .1); }
 @media (max-width: 560px) { .cedar-confidential-text { display: none; } }
 /* Held while the model's VM can't be said to be attested: Send looks and acts off. */
-.cedar-confidential-held .send { opacity: .35; pointer-events: none; }
+.cedar-confidential-held { opacity: .35; pointer-events: none; }
+.cedar-confidential-ack { margin-left: 4px; padding: 1px 7px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
+.cedar-confidential-ack[hidden] { display: none; }
 .cedar-confidential { white-space: normal; }
 .cedar-confidential-text { white-space: nowrap; }

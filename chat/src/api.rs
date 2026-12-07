@@ -338,6 +338,9 @@ pub struct AppState {
     google_in_browser: Arc<std::sync::Mutex<Vec<String>>>,
     /// The Slack app people talk to Cedar through, when one is set up (`slack`).
     pub slack: Arc<crate::slack::SlackHub>,
+    /// pap's checks of the confidential VM the model runs in, when `CHAT_CONFIDENTIAL_PROXY` is
+    /// set; the cedar client holds model work back while they fail.
+    pub confidential: Option<Arc<crate::confidential::Gate>>,
 }
 
 /// How many "Connect Google" sign-ins started in the browser are remembered at once.
@@ -345,7 +348,8 @@ const GOOGLE_IN_BROWSER_MAX: usize = 16;
 
 impl AppState {
     pub fn new(cfg: Config, store: Store) -> anyhow::Result<Self> {
-        let cedar = CedarClient::new(&cfg.cedar_url, &cfg.cedar_api_key)?;
+        let confidential = crate::confidential::Gate::from_config(&cfg)?.map(Arc::new);
+        let cedar = CedarClient::new(&cfg.cedar_url, &cfg.cedar_api_key)?.with_confidential(confidential.clone());
         let token_digest = cfg.access_token.as_deref().map(|t| Sha256::digest(t.as_bytes()).into());
         let admin_digest = cfg.admin_token.as_deref().map(|t| Sha256::digest(t.as_bytes()).into());
         let (notices, _) = broadcast::channel(notify::NOTICE_BUFFER);
@@ -354,7 +358,7 @@ impl AppState {
         let apns = Arc::new(channels::Apns::new(cfg.apns_url.clone())?);
         let primary = store.user();
         let slack = Arc::new(crate::slack::SlackHub::new(cfg.slack.clone(), cfg.slack_api_url.clone())?);
-        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), google_in_browser: Arc::default(), slack })
+        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), google_in_browser: Arc::default(), slack, confidential })
     }
 }
 
@@ -472,6 +476,7 @@ pub fn router(state: AppState) -> Router {
         .route("/tools", get(list_tools))
         .route("/models", get(list_models))
         .route("/confidential", get(confidential::get))
+        .route("/confidential/acknowledge", post(confidential::acknowledge))
         .route("/memory", get(list_memory).post(add_memory).delete(delete_all_memory))
         .route("/memory/profile", get(get_memory_profile).put(put_memory_profile))
         .route("/memory/export", get(export_memory))
@@ -1667,8 +1672,6 @@ pub(crate) enum ConversationRef<'a> {
 /// messages this way. `409` while the conversation's last response is still going.
 pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef<'_>, message: NewMessage<'_>) -> Result<Turn, AppError> {
     let NewMessage { content, model: requested, reasoning, plan, locale, timezone, attachments, infos } = message;
-    // With a model in a confidential VM, nothing goes to it unless pap's attestation holds.
-    confidential::require_ok(state).await?;
     let mut prefs = state.store.preferences().await?;
     // The device's zone is kept for the runs nobody sends a message for (agents, Slack), so
     // their "today" is the user's too.

@@ -170,6 +170,11 @@ struct Harness {
 
 impl Harness {
     async fn new() -> Self {
+        Self::with_env(&[]).await
+    }
+
+    /// The same, with more of the chat's environment.
+    async fn with_env(extra: &[(&'static str, String)]) -> Self {
         let cedar = Shared::default();
         let cedar_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let cedar_url = format!("http://{}", cedar_listener.local_addr().unwrap());
@@ -194,6 +199,8 @@ impl Harness {
             ("CHAT_CONTRIBUTIONS_URL", "off".into()),
             ("CHAT_ADMIN_TOKEN", "admin-token".into()),
         ]);
+        let mut env = env;
+        env.extend(extra.iter().cloned());
         let cfg = Config::from_lookup(|k| env.get(k).cloned()).unwrap();
         let store = Store::connect_memory().await.unwrap();
         let state = AppState::new(cfg, store).unwrap();
@@ -509,4 +516,32 @@ async fn tokens_from_the_environment_cant_be_changed_in_settings() {
     assert_eq!(status, StatusCode::CONFLICT);
     let (status, _) = call(&h.app, "DELETE", "/api/slack/app", None, Some("admin-token")).await;
     assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn a_message_from_slack_is_held_while_the_confidential_model_cant_be_verified() {
+    // pap's control listener lists a receipt that failed, so nothing goes to the model.
+    let pap = Router::new().route(
+        "/receipts",
+        get(|| async { Json(json!([{ "receipt_id": "r1", "path": "/v1/chat/completions", "status": 200, "at": 1, "verified": false }])) }),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let pap_url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(axum::serve(listener, pap).into_future());
+    let mut h = Harness::with_env(&[("CHAT_CONFIDENTIAL_PROXY", pap_url)]).await;
+
+    h.message(dm("U1", "hello", "1.000", None)).await;
+    let posted = h.wait_calls("chat.postMessage", 1).await;
+    let code = code_in(posted[0]["text"].as_str().unwrap());
+    let (status, _) = h.request("POST", "/api/slack/link", Some(json!({ "code": code }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+    h.wait_calls("chat.postMessage", 2).await;
+
+    // The message is answered in its thread with why it wasn't sent, and no run starts.
+    h.message(dm("U1", "what is cedar?", "5.000", None)).await;
+    let posted = h.wait_calls("chat.postMessage", 3).await;
+    assert_eq!(posted[2]["thread_ts"], "5.000");
+    let text = posted[2]["text"].as_str().unwrap();
+    assert!(text.contains("Not sent: an answer's receipt did not verify"), "{text}");
+    assert!(h.cedar.created.lock().unwrap().is_empty());
 }

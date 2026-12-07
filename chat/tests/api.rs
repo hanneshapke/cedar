@@ -5928,3 +5928,128 @@ async fn voice_input_is_changed_by_whoever_manages_the_models() {
     // A body that does not say on or off changes nothing.
     assert_eq!(admin_call(&h, Method::PUT, "/api/voice", Some("admin"), Some(json!({}))).await.0, StatusCode::BAD_REQUEST);
 }
+
+// -- a model in a confidential VM ------------------------------------------------------------
+
+/// pap's control listener (`GET /receipts`) and a status source for its check of the VM
+/// (`GET /attestation`), on one port.
+#[derive(Default)]
+struct FakePap {
+    receipts: Mutex<Vec<Value>>,
+    attestation: Mutex<Value>,
+}
+
+async fn fake_pap(keyset_not_after: i64) -> (String, Arc<FakePap>) {
+    let pap = Arc::new(FakePap::default());
+    *pap.attestation.lock().unwrap() = json!({
+        "available": true, "verified": true, "seen_at": "2026-12-07T09:00:00Z", "tee_type": "tdx",
+        "checks": [{ "id": "id-1", "status": "pass", "title": "hardware quote" }],
+        "accepted_composes": ["abc"], "tls_spki": "def", "keyset_not_after": keyset_not_after,
+    });
+    let app = Router::new()
+        .route("/receipts", get(|State(p): State<Arc<FakePap>>| async move { Json(Value::Array(p.receipts.lock().unwrap().clone())) }))
+        .route("/attestation", get(|State(p): State<Arc<FakePap>>| async move { Json(p.attestation.lock().unwrap().clone()) }))
+        .with_state(pap.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (url, pap)
+}
+
+fn receipt(id: &str, at: i64, verified: bool) -> Value {
+    json!({ "receipt_id": id, "path": "/v1/chat/completions", "status": 200, "at": at, "verified": verified })
+}
+
+#[tokio::test]
+async fn a_failed_receipt_holds_every_model_call_until_acknowledged() {
+    let (pap_url, pap) = fake_pap(Utc::now().timestamp() + 3600).await;
+    pap.receipts.lock().unwrap().push(receipt("r1", 100, true));
+    let h = Harness::new(&[("CHAT_CONFIDENTIAL_PROXY", pap_url.as_str()), ("CHAT_CONFIDENTIAL_STATUS", pap_url.as_str())]).await;
+
+    let (_, s) = h.json(Method::GET, "/api/confidential", None).await;
+    assert_eq!(s["state"], "verified");
+    assert_eq!(s["ok"], true);
+    // While it holds, a message goes through, and an agent can be set up.
+    let (cid, _) = h.finished_conversation("hi", "hello").await;
+    let (_, sched) = h.json(Method::POST, "/api/schedules", Some(schedule_body(&cid))).await;
+    let started = h.runs_started();
+
+    // An answer's receipt fails.
+    pap.receipts.lock().unwrap().push(receipt("r2", 200, false));
+    let (_, s) = h.json(Method::GET, "/api/confidential", None).await;
+    assert_eq!(s["state"], "failed");
+    assert_eq!(s["ok"], false);
+    assert_eq!(s["receipts"]["failed"], 1);
+
+    // Nothing that would use the model goes to cedar: a message, an ask on the Today page, a
+    // scheduled agent, compaction.
+    let (status, err) = h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(json!({ "content": "again" }))).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(err["error"]["code"], "confidential_unverified");
+    let (status, err) = h.json(Method::POST, "/api/asks", Some(json!({ "content": "Summarise the lease" }))).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(err["error"]["code"], "confidential_unverified");
+    let due = ts(&sched["next_run_at"]) + Duration::hours(1);
+    let _ = schedule::tick(&h.state, due).await;
+    let (status, _) = h.json(Method::POST, &format!("/api/conversations/{cid}/compact"), None).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(h.runs_started(), started, "no run reached cedar while held");
+    assert!(h.cedar.compactions.lock().unwrap().is_empty());
+
+    // Someone looked into it: the failure stops counting, and messages go through again.
+    let (status, s) = h.json(Method::POST, "/api/confidential/acknowledge", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(s["ok"], true);
+    assert_eq!(s["receipts"]["acknowledged"], 1);
+    let (status, _) = h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(json!({ "content": "again" }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(h.runs_started(), started + 1);
+
+    // A later failure counts again.
+    pap.receipts.lock().unwrap().push(receipt("r3", 300, false));
+    let (status, _) = h.json(Method::POST, "/api/asks", Some(json!({ "content": "Summarise the lease" }))).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+}
+
+#[tokio::test]
+async fn an_expired_keyset_or_an_unreadable_vm_check_holds_messages() {
+    let (pap_url, _pap) = fake_pap(Utc::now().timestamp() - 1).await;
+    let h = Harness::new(&[("CHAT_CONFIDENTIAL_PROXY", pap_url.as_str()), ("CHAT_CONFIDENTIAL_STATUS", pap_url.as_str())]).await;
+    let (_, s) = h.json(Method::GET, "/api/confidential", None).await;
+    assert_eq!(s["state"], "failed");
+    assert_eq!(s["vm"]["expired"], true);
+    let (status, _) = h.json(Method::POST, "/api/asks", Some(json!({ "content": "Summarise the lease" }))).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+
+    // The status source is down: nothing can be said about the VM, so nothing is sent.
+    let (pap_url, _pap) = fake_pap(Utc::now().timestamp() + 3600).await;
+    let h = Harness::new(&[("CHAT_CONFIDENTIAL_PROXY", pap_url.as_str()), ("CHAT_CONFIDENTIAL_STATUS", "http://127.0.0.1:1")]).await;
+    let (_, s) = h.json(Method::GET, "/api/confidential", None).await;
+    assert_eq!(s["state"], "unreachable");
+    let (status, _) = h.json(Method::POST, "/api/asks", Some(json!({ "content": "Summarise the lease" }))).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(h.runs_started(), 0);
+}
+
+#[tokio::test]
+async fn acknowledging_needs_models_access_and_a_confidential_model() {
+    let (pap_url, _pap) = fake_pap(Utc::now().timestamp() + 3600).await;
+    let h = Harness::new(&[
+        ("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin"), ("CHAT_MODELS_ACCESS", "admins"),
+        ("CHAT_CONFIDENTIAL_PROXY", pap_url.as_str()),
+    ]).await;
+    let (status, _) = admin_call(&h, Method::POST, "/api/confidential/acknowledge", None, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = admin_call(&h, Method::POST, "/api/confidential/acknowledge", Some("admin"), None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Without one, nothing is shown, held or acknowledged.
+    let h = Harness::new(&[]).await;
+    let (_, s) = h.json(Method::GET, "/api/confidential", None).await;
+    assert_eq!(s, json!({ "configured": false }));
+    let (status, _) = h.json(Method::POST, "/api/confidential/acknowledge", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (cid, _) = h.finished_conversation("hi", "hello").await;
+    let (status, _) = h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(json!({ "content": "again" }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+}
