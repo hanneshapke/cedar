@@ -143,8 +143,8 @@ docker build -t cedar-sandbox:latest sandbox/
 ```
 
 Cedar finds the `openshell` command in Homebrew's folder (set `OPENSHELL_BIN` in cedar's
-environment otherwise). To let the agent `pip install` packages, set `SANDBOX_POLICY=packages`
-there too.
+environment otherwise). OpenShell sandboxes reach PyPI and npm (read-only, only from Python and
+Node.js), so the agent can `pip install` packages; set `SANDBOX_POLICY=offline` there to stop it.
 
 **Windows** has no OpenShell support, so the switch in Settings → Advanced settings stays off
 there and sandboxes run on Docker.

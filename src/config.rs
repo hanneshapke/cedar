@@ -112,10 +112,14 @@ pub struct SandboxConfig {
     /// either runtime holds the volumes of workspaces and personal tools' packages.
     pub docker_bin: String,
     pub image: String,
-    /// What a conversation's sandbox may reach (`SANDBOX_POLICY`): `offline` (the default),
-    /// `packages`, or a policy file. See `policy`. OpenShell enforces it host by host; Docker
-    /// gives a policy that reaches anything the whole of `network`.
+    /// What a conversation's Docker container may reach (`SANDBOX_POLICY`): `offline` (the
+    /// default), `packages`, or a policy file. See `policy`. Docker gives a policy that reaches
+    /// anything the whole of `network`.
     pub policy: Policy,
+    /// What a conversation's OpenShell sandbox starts from: the same setting, but `packages` when
+    /// neither `SANDBOX_POLICY` nor `SANDBOX_NETWORK` is set, since OpenShell lets only Python
+    /// and Node.js read PyPI and npm, and nothing else.
+    pub openshell_policy: Policy,
     /// The Docker network a conversation's container gets when its policy reaches anything
     /// (`SANDBOX_NETWORK`, `bridge` by default). Docker runtime only; see [`Self::docker_network`].
     pub network: String,
@@ -505,16 +509,17 @@ fn absolute(p: PathBuf) -> PathBuf {
 }
 
 /// The base policy of a conversation's sandbox: `SANDBOX_POLICY`, or what `SANDBOX_NETWORK` says
-/// when that is unset (`none`, the default, is `offline`; any network is `packages`, so that on
-/// OpenShell the sandbox reaches the package registries, and on Docker that network, as before).
-fn sandbox_policy(get: &impl Fn(&str) -> Option<String>) -> Result<Policy> {
+/// when that is unset (`none` is `offline`; any network is `packages`, so that on OpenShell the
+/// sandbox reaches the package registries, and on Docker that network, as before). `None` when
+/// neither is set: Docker is then offline and OpenShell reaches the package registries.
+fn sandbox_policy(get: &impl Fn(&str) -> Option<String>) -> Result<Option<Policy>> {
     if let Some(setting) = get("SANDBOX_POLICY") {
-        return Policy::from_setting(Some(&setting));
+        return Policy::from_setting(Some(&setting)).map(Some);
     }
-    Ok(match get("SANDBOX_NETWORK").as_deref().map(str::trim) {
-        None | Some("none") => Policy::offline(),
-        Some(_) => Policy::packages(),
-    })
+    Ok(get("SANDBOX_NETWORK").map(|network| match network.trim() {
+        "none" => Policy::offline(),
+        _ => Policy::packages(),
+    }))
 }
 
 impl Config {
@@ -880,7 +885,8 @@ impl Config {
                 openshell_workspace: get("OPENSHELL_WORKSPACE").unwrap_or_else(|| "default".into()),
                 docker_bin: docker_bin.clone(),
                 image: get("SANDBOX_IMAGE").unwrap_or_else(|| "cedar-sandbox:latest".into()),
-                policy: sandbox_policy(&get)?,
+                policy: sandbox_policy(&get)?.unwrap_or_else(Policy::offline),
+                openshell_policy: sandbox_policy(&get)?.unwrap_or_else(Policy::packages),
                 network: get("SANDBOX_NETWORK")
                     .filter(|n| n.trim() != "none")
                     .unwrap_or_else(|| "bridge".into()),
@@ -1022,6 +1028,15 @@ mod tests {
         assert_eq!(cfg.sandbox.docker_network(), "cedar-net");
         let cfg = with(&[]).unwrap();
         assert_eq!(cfg.sandbox.docker_network(), "none");
+        // Unset, OpenShell reaches the package registries (only from Python and Node.js), and
+        // Docker, which can't tell programs apart, nothing.
+        assert_eq!(cfg.sandbox.policy.name, "offline");
+        assert_eq!(cfg.sandbox.openshell_policy.name, "packages");
+        // Said outright, both runtimes follow it.
+        let cfg = with(&[("SANDBOX_POLICY", "offline")]).unwrap();
+        assert_eq!(cfg.sandbox.openshell_policy.name, "offline");
+        let cfg = with(&[("SANDBOX_NETWORK", "none")]).unwrap();
+        assert_eq!(cfg.sandbox.openshell_policy.name, "offline");
         assert_eq!(cfg.sandbox.tools_network, "bridge");
         let cfg = with(&[("SANDBOX_POLICY", "packages")]).unwrap();
         assert_eq!(cfg.sandbox.docker_network(), "bridge");

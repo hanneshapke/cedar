@@ -660,6 +660,7 @@ mod tests {
             docker_bin: "docker".into(),
             image: "img:1".into(),
             policy: Policy::offline(),
+            openshell_policy: Policy::offline(),
             network: "bridge".into(),
             memory: "256m".into(),
             cpus: "2".into(),

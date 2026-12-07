@@ -696,8 +696,8 @@ pub enum Reach {
 impl Reach {
     pub fn of(runtime: Runtime, cfg: &SandboxConfig) -> Self {
         match runtime {
-            _ if !cfg.policy.networked() => Reach::Nothing,
-            Runtime::OpenShell => Reach::Hosts(cfg.policy.hosts()),
+            Runtime::OpenShell if !cfg.openshell_policy.networked() => Reach::Nothing,
+            Runtime::OpenShell => Reach::Hosts(cfg.openshell_policy.hosts()),
             Runtime::Docker => match cfg.docker_network() {
                 "none" => Reach::Nothing,
                 network => Reach::Network(network.to_string()),
@@ -716,15 +716,19 @@ impl Reach {
 /// policy's name; `hosts` are the hosts an OpenShell policy reaches, `null` on Docker.
 pub fn describe(runtime: Runtime, cfg: &SandboxConfig) -> Value {
     let reach = Reach::of(runtime, cfg);
+    let policy = match runtime {
+        Runtime::OpenShell => &cfg.openshell_policy,
+        Runtime::Docker => &cfg.policy,
+    };
     let (network, hosts) = match &reach {
         Reach::Nothing => ("none".to_string(), json!([])),
-        Reach::Hosts(hosts) => (cfg.policy.name.clone(), json!(hosts)),
+        Reach::Hosts(hosts) => (policy.name.clone(), json!(hosts)),
         Reach::Network(network) => (network.clone(), Value::Null),
     };
     json!({
         "runtime": runtime.as_str(),
         "network": network,
-        "policy": cfg.policy.name,
+        "policy": policy.name,
         "hosts": hosts,
         "memory": cfg.memory,
         // A number when it is one ("1", "0.5"), as Docker takes it.
@@ -848,6 +852,7 @@ mod tests {
             docker_bin: "docker".into(),
             image: "img:1".into(),
             policy: Policy::offline(),
+            openshell_policy: Policy::offline(),
             network: "bridge".into(),
             memory: "256m".into(),
             cpus: "2".into(),
@@ -875,6 +880,7 @@ mod tests {
         assert_eq!(Reach::of(Runtime::OpenShell, &offline), Reach::Nothing);
         let packages = SandboxConfig {
             policy: Policy::packages(),
+            openshell_policy: Policy::packages(),
             ..cfg()
         };
         // OpenShell reaches the policy's hosts; Docker can only give the whole network.

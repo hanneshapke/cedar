@@ -917,8 +917,8 @@ Settings come from environment variables. The important ones:
 | `GMAIL_MCP_URL` / `CALENDAR_MCP_URL` | `https://gmailmcp.googleapis.com/mcp/v1` / `https://calendarmcp.googleapis.com/mcp/v1` |
 | `DOCKER_BIN` | `docker` (the Docker CLI, as a name on `PATH` or an absolute path; the desktop app sets it) |
 | `CEDAR_EXIT_ON_STDIN_EOF` | `off` (set `1` to shut down when stdin reaches end-of-file: a launcher holding a pipe to cedar then takes it down with itself) |
-| `SANDBOX_IMAGE` / `SANDBOX_NETWORK` | `cedar-sandbox:latest` / `none` (set `bridge` to let the agent `pip install` packages; on Docker the container then reaches all of that network, on OpenShell it means `SANDBOX_POLICY=packages`) |
-| `SANDBOX_POLICY` | `offline`, or `packages` when `SANDBOX_NETWORK` names a network (what a conversation's sandbox may reach: `offline`, `packages`, or a JSON policy file; OpenShell enforces it host by host, Docker gives anything but `offline` the whole `SANDBOX_NETWORK`; see [OpenShell sandboxes](#openshell-sandboxes-opt-in)) |
+| `SANDBOX_IMAGE` / `SANDBOX_NETWORK` | `cedar-sandbox:latest` / `none` (set `bridge` to let the agent `pip install` packages on Docker, where the container then reaches all of that network; on OpenShell a network means `SANDBOX_POLICY=packages`, and `none` means `offline`) |
+| `SANDBOX_POLICY` | on Docker `offline`, on OpenShell `packages`; set, `SANDBOX_NETWORK` decides for both (`none` is `offline`, a network is `packages`) (what a conversation's sandbox may reach: `offline`, `packages`, or a JSON policy file; OpenShell enforces it host by host, Docker gives anything but `offline` the whole `SANDBOX_NETWORK`; see [OpenShell sandboxes](#openshell-sandboxes-opt-in)) |
 | `OPENSHELL_BIN` / `OPENSHELL_WORKSPACE` | `openshell` / `default` (the OpenShell CLI and the workspace cedar's sandboxes live in, when an admin turns OpenShell on in Settings → Advanced settings; run one cedar per workspace, since cedar removes the sandboxes it finds there at startup) |
 | `SANDBOX_MEMORY` / `SANDBOX_CPUS` | `512m` / `1` |
 | `TOOLS_DIR` | empty (a directory of [personal tools in Python](#personal-tools-in-python); each call runs in a container that sees only its own tool) |
@@ -1025,12 +1025,12 @@ it against the sandbox's **policy**: which program (by its real path) may reach 
 port, and for HTTP which methods and paths. Anything no rule allows is refused and logged, and so
 are private, loopback and cloud-metadata addresses unless a rule names them.
 
-A conversation's sandbox starts from the policy `SANDBOX_POLICY` names (on Docker, anything but `offline` gives the container all of `SANDBOX_NETWORK`):
+A conversation's sandbox starts from the policy `SANDBOX_POLICY` names (on Docker, anything but `offline` gives the container all of `SANDBOX_NETWORK`). Unset, with no `SANDBOX_NETWORK` either, an OpenShell sandbox starts from `packages`, so `pip install` works without asking, and a Docker container from `offline`:
 
 | `SANDBOX_POLICY` | What the sandbox reaches |
 | --- | --- |
-| `offline` (default) | nothing |
-| `packages` | `pypi.org` and `files.pythonhosted.org` from Python, and `registry.npmjs.org` from Node.js, read-only (`GET`), so `pip install` and `npm install` work and nothing else does |
+| `offline` (default on Docker) | nothing |
+| `packages` (default on OpenShell) | `pypi.org` and `files.pythonhosted.org` from Python, and `registry.npmjs.org` from Node.js, read-only (`GET`), so `pip install` and `npm install` work and nothing else does |
 | a path | the rules of a JSON policy file of your own ([OpenShell's schema](https://github.com/NVIDIA/OpenShell/blob/main/docs/how-it-works/policies/schema.mdx), written as JSON, which OpenShell reads as YAML). [sandbox/policies/](sandbox/policies) holds the two presets to start from |
 
 cedar adds what its own tools need (read-write `/workspace`), and rules for the connections the key's
