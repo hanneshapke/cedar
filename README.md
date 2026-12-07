@@ -1634,6 +1634,15 @@ with `nvidia-smi` for NVIDIA cards and from the `amdgpu` driver for AMD ones; wi
 Only x86_64 is covered so far. Every download is checked against a size and SHA-256 compiled into
 `cedar-llama`. `scripts/systemd/cedar-llama.service` runs `serve` under systemd.
 
+#### A model server in a confidential VM
+
+The model server can run in a confidential VM (Intel TDX, with an H100 in confidential-computing
+mode), so that what cedar sends the model and what it answers are readable only inside that VM.
+cedar needs no change: a proxy on the cedar host, `pap serve`, checks the VM's attestation and
+relays to it over a TLS key the VM attested, and is registered as the only model entry.
+[docs/confidential-models.md](docs/confidential-models.md) says how, what was checked, and what it
+does not protect (the cedar host itself, and what tools send to other services).
+
 ### Integrations
 
 Instead of putting `BRAVE_API_KEY`, `BESTBUY_API_KEY`, `SERPAPI_API_KEY`, `SLACK_BOT_TOKEN`, `GOOGLE_CLIENT_ID`,
