@@ -249,7 +249,7 @@ const cedarMemoryPage = (() => {
       }
       detail.replaceChildren(list, el('span', 'settings-eyebrow', tr('memory.graph.linkedTo', { count: linked.length })), links);
     };
-    // The picture takes the page; the chosen memory and its links sit beside it (under it on a phone).
+    // The picture takes the full width; the chosen memory and its links sit under it.
     const split = el('div', 'cedar-knows-graph');
     split.append(cedarMemoryGraph.element(graph, {
       selected: graphSelected,
