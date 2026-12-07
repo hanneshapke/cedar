@@ -237,7 +237,7 @@ mod tests {
         hosts.sort();
         hosts.dedup();
         assert_eq!(hosts.len(), count, "two providers share a host");
-        assert_eq!(list.providers[..3].iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Baseten", "Nebius", "Doubleword"]);
+        assert_eq!(list.providers[..3].iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Doubleword", "Baseten", "Nebius"]);
         assert_eq!(
             list.presets.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
             ["Ollama", "LM Studio", "vLLM", "llama.cpp", "SGLang"]

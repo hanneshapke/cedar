@@ -1,8 +1,8 @@
 {
   "providers": [
+    { "name": "Doubleword", "base_url": "https://api.doubleword.ai/v1", "docs": "https://docs.doubleword.ai/" },
     { "name": "Baseten", "base_url": "https://inference.baseten.co/v1", "docs": "https://docs.baseten.co/" },
     { "name": "Nebius", "base_url": "https://api.tokenfactory.nebius.com/v1", "docs": "https://docs.tokenfactory.nebius.com/" },
-    { "name": "Doubleword", "base_url": "https://api.doubleword.ai/v1", "docs": "https://docs.doubleword.ai/" },
     { "name": "Cerebras", "base_url": "https://api.cerebras.ai/v1", "docs": "https://inference-docs.cerebras.ai/" },
     { "name": "DeepInfra", "base_url": "https://api.deepinfra.com/v1/openai", "docs": "https://docs.deepinfra.com/" },
     { "name": "DeepSeek", "base_url": "https://api.deepseek.com/v1", "docs": "https://api-docs.deepseek.com/" },
