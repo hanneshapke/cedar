@@ -190,6 +190,7 @@ async fn the_tool_can_be_kept_from_the_agent() {
 }
 
 /// The tool result at the end of the messages sent in the model's second call.
+#[cfg(unix)]
 fn tool_result(app: &TestApp) -> Value {
     app.llm.requests()[1]["messages"].as_array().unwrap().last().unwrap()["content"][0].clone()
 }
