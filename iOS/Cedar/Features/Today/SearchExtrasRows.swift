@@ -27,7 +27,7 @@ struct SearchExtrasRows: View {
         if !extras.memories.isEmpty {
             Section {
                 ForEach(extras.memories) { memory in
-                    SearchExtraRow(title: memory.text, detail: nil, systemImage: "bookmark")
+                    SearchExtraRow(title: memory.text, detail: nil, systemImage: "lightbulb")
                         .sidebarRow()
                 }
             } header: {

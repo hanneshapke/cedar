@@ -25,7 +25,6 @@ import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.BackHand
 import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckBox
@@ -41,6 +40,7 @@ import androidx.compose.material.icons.outlined.Error
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Flight
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Psychology
@@ -821,7 +821,7 @@ private fun toolIcon(name: String): ImageVector = when (name) {
     "search_products" -> Icons.Outlined.ShoppingBag
     "search_flights" -> Icons.Outlined.Flight
     "ask_user" -> Icons.AutoMirrored.Outlined.HelpOutline
-    "remember", "forget", "recall" -> Icons.Outlined.BookmarkBorder
+    "remember", "forget", "recall" -> Icons.Outlined.Lightbulb
     FollowUpSuggestion.TOOL -> Icons.Outlined.Alarm
     else -> Icons.Outlined.Build
 }

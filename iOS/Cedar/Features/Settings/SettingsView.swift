@@ -339,7 +339,7 @@ struct SettingsView: View {
             NavigationLink {
                 MemoryView()
             } label: {
-                SettingsRow("What Cedar Remembers", systemImage: "bookmark", tint: Theme.accent) {
+                SettingsRow("What Cedar Remembers", systemImage: "lightbulb", tint: Theme.accent) {
                     if app.memoryLoaded && app.memorySupported {
                         // Every kind, not just the ones the Memory screen's picker shows.
                         let count = app.memoryTotal ?? app.memoryItems.count

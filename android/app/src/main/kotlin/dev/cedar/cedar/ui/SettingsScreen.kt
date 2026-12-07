@@ -29,7 +29,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Error
@@ -334,7 +334,7 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                     Section(stringResource(R.string.memory))
                     // Opens its own screen; deletions there apply at once, not on Save.
                     SettingsRow(
-                        stringResource(R.string.memory_settings_row), Icons.Outlined.BookmarkBorder, MaterialTheme.colorScheme.primary,
+                        stringResource(R.string.memory_settings_row), Icons.Outlined.Lightbulb, MaterialTheme.colorScheme.primary,
                         value = if (app.memoryLoaded && app.memorySupported) (app.memoryTotal ?: app.memoryItems.size).let { plural(R.plurals.memory_count, it, it) } else null,
                     ) { app.showingMemory = true }
                     Footnote(stringResource(R.string.memory_settings_footnote))
