@@ -25,6 +25,9 @@ const cedarViewer = (() => {
   let fileBlob = null; // the PDF or image being shown, for "Open in new tab"
   let fileUrl = null;
   let request = 0;     // bumped on every open and close, so a slow fetch can't draw into a newer view
+  // The desktop app's window opens new tabs in the default browser, and only web links there, so
+  // a file shown from a blob: URL can't be opened in one.
+  const canOpenTab = () => window.__CEDAR_DESKTOP_APP__ !== true;
 
   /** The image type for `path` when image-view.js is loaded and knows it, else null. */
   const imageType = (path) => (typeof cedarImages === 'undefined' ? null : cedarImages.type(path));
@@ -68,6 +71,7 @@ const cedarViewer = (() => {
     title.id = 'viewer-title';
     const actions = el('div', 'viewer-actions');
     const openTab = button(tr('files.openTab'), openInNewTab);
+    openTab.title = tr('files.openTabHint');
     const download = button(tr('files.download'), (e) => current && deps.download(current.path, e.currentTarget));
     const close = button(tr('files.close'), () => hide());
     actions.append(openTab, download, close);
@@ -108,11 +112,36 @@ const cedarViewer = (() => {
     reset();
   }
 
+  const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+  /** The page "Open in new tab" shows: the file at full size under its own name. An image or a
+   *  PDF from a blob: URL would be titled with that URL's random id, and a page can't rename a
+   *  tab it didn't write, so the tab gets this page, which shows the file. It runs nothing: its
+   *  policy allows the file and its own style only. */
+  function tabPage(name, fileUrlForTab, pdf) {
+    const title = escapeHtml(name);
+    const shown = pdf
+      ? `<iframe src="${fileUrlForTab}" title="${title}"></iframe>`
+      : `<img src="${fileUrlForTab}" alt="${title}">`;
+    return '<!doctype html><html><head><meta charset="utf-8">'
+      + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src blob:; frame-src blob:; style-src \'unsafe-inline\'">'
+      + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+      + `<title>${title}</title><style>`
+      + 'html,body{margin:0;height:100%;background:#0e0f17;color-scheme:dark}'
+      + 'body{display:grid;place-items:center}'
+      + 'img{display:block;max-width:100%;max-height:100vh;object-fit:contain;background:#fff}'
+      + 'iframe{display:block;width:100vw;height:100vh;border:0}'
+      + `</style></head><body>${shown}</body></html>`;
+  }
+
   function openInNewTab() {
-    if (!fileBlob) return;
-    const url = URL.createObjectURL(fileBlob); // its own URL, so closing the dialog can't pull the file away
-    window.open(url, '_blank', 'noopener');
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    if (!fileBlob || !current) return;
+    // Their own URLs, so closing the dialog can't pull the file away from the tab.
+    const file = URL.createObjectURL(fileBlob);
+    const name = current.path.split('/').pop() || current.path;
+    const page = URL.createObjectURL(new Blob([tabPage(name, file, current.kind === 'pdf')], { type: 'text/html' }));
+    window.open(page, '_blank', 'noopener');
+    setTimeout(() => { URL.revokeObjectURL(page); URL.revokeObjectURL(file); }, 60_000);
   }
 
   async function showMarkdown(res, id) {
@@ -145,7 +174,7 @@ const cedarViewer = (() => {
     img.src = fileUrl;
     setBody(img, 'image');
     // A tab of its own would run an SVG's scripts with this page's origin, so only raster images get one.
-    ui.openTab.hidden = type === 'image/svg+xml';
+    ui.openTab.hidden = !canOpenTab() || type === 'image/svg+xml';
   }
 
   async function showPdf(res, id, name) {
@@ -162,7 +191,7 @@ const cedarViewer = (() => {
     frame.title = tr('files.pdfTitle', { name });
     frame.src = fileUrl;
     setBody(frame, 'pdf');
-    ui.openTab.hidden = false;
+    ui.openTab.hidden = !canOpenTab();
   }
 
   async function open(path) {

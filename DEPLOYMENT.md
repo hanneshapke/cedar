@@ -136,9 +136,16 @@ cd ~/cedar
 cargo build --release --workspace
 sudo install -m 0755 target/release/cedar target/release/cedar-chat /usr/local/bin/
 
-# The image the agent's tools run in (Debian with python3, pip, git, curl, jq, and the PDF renderer)
+# The image the agent's tools run in (Debian with python3, pip, git, curl, jq, ffmpeg, and the PDF renderer)
 docker build -t cedar-sandbox sandbox/
 ```
+
+Speech to text and image generation are optional and off: turn them on later in the chat UI
+(Settings → Voice input, Settings → Pictures). Run on the server itself, each downloads its
+program and model then, about 700 MB and 6.7 GB, into `voice/` and `images/` beside cedar's
+database (`VOICE_DIR`, `IMAGE_DIR`), so the user cedar runs as must be able to write there.
+Making pictures on the server itself needs a graphics card. Either can instead be run by a
+provider, which needs `CEDAR_SECRET_KEY` for its key. See [Speech and pictures](README.md#speech-and-pictures).
 
 The chat UI's HTML, CSS, and JavaScript are compiled into the `cedar-chat` binary, so there is
 nothing else to deploy.

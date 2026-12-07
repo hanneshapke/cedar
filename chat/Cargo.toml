@@ -50,7 +50,5 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 
 [dev-dependencies]
-# Stand-ins for the wheels voice input downloads (tests/api.rs).
-zip = { version = "4", default-features = false, features = ["deflate"] }
 http-body-util = "0.1"
 tower = { version = "0.5", features = ["util"] }

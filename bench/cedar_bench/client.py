@@ -143,6 +143,22 @@ class Cedar:
     def defaults(self) -> dict:
         return self._request("GET", "/v1/defaults")
 
+    def speech(self) -> dict:
+        """`GET /v1/speech`: `{state: unsupported|off|installing|ready|failed, got, total, ...}`."""
+        return self._request("GET", "/v1/speech")
+
+    def set_speech(self, spec: dict) -> dict:
+        """`PUT /v1/admin/speech`: `{"enabled": true}` (this computer, on any cedar), or `{"mode":
+        "remote", "base_url", "model", "api_key"}`, which cedar checks by listing the models."""
+        return self._request("PUT", "/v1/admin/speech", spec, admin=True, timeout=120)
+
+    def images(self) -> dict:
+        return self._request("GET", "/v1/images")
+
+    def set_images(self, spec: dict) -> dict:
+        """`PUT /v1/admin/images`; cedar asks a provider for its models before saving it."""
+        return self._request("PUT", "/v1/admin/images", spec, admin=True, timeout=120)
+
 
 def _sse(resp) -> Iterator[dict]:
     data: list[str] = []

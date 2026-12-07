@@ -51,7 +51,7 @@ saved on the server, and Settings → Language changes it.
 
 The dialog's pages are grouped by where a person would look, not by subsystem: **What Cedar can
 do** (Tools, Slack, Feedback), **What Cedar knows** (Memory, Records, Contribute; also linked
-beside Agents and Actions), **Your setup** (Models, Phone, Notifications, Language) and, for
+beside Agents and Actions), **Your setup** (Models, Voice, Pictures, Phone, Notifications, Language) and, for
 whoever runs the server, **Running Cedar** (Advanced settings, Server). A tool that isn't set up
 says so plainly and has a **Connect** button that opens the key's form in place (after the admin
 password, where keys need it); the tools' function names, the models' addresses and ids, the
@@ -328,8 +328,6 @@ remove the tool.
 | `CHAT_ACCESS_TOKEN` | unset | If set, the page asks for this token and the API requires it |
 | `CHAT_ADMIN_TOKEN` | unset | If set, Settings offers [the models](#models) and the [integrations](#integrations) (cedar's API keys and Google account) to whoever enters it. Must differ from `CHAT_ACCESS_TOKEN` |
 | `CHAT_MODELS_ACCESS` | `users` | Who may add, change and remove [the models](#models): `users` (everyone the access token lets in) or `admins` (the admin token; set this on a server several people use). API keys and the Google account stay with admins either way |
-| `CHAT_VOICE_DIR` | `voice` beside the database | Where the speech program and model of [voice input](#voice-input) are downloaded to, once someone turns it on |
-| `CHAT_VOICE_COMMAND` | unset | A program of your own that writes recordings down, in place of the downloaded model: given the path of a WAV file, it prints the text |
 | `CHAT_PUBLIC_URL` | `http://<CHAT_BIND_ADDR>` | This server's address as the browser reaches it; "Connect Google" sends Google `<CHAT_PUBLIC_URL>/api/oauth/google/callback`, except for a browser that opened the chat at a loopback address (`127.0.0.1`, `localhost`), which is sent back to that address |
 | `CHAT_ATTENTION_DELAY_SECS` | `20` | How long a response may wait for you (an approval, a plan to agree to) before you are told by your notification method (see [When a response waits for you](#when-a-response-waits-for-you)) |
 | `CHAT_FEEDBACK_ISSUES_URL` | `https://github.com/hanneshapke/cedar/issues/new` | Where *Report it to the project* opens an issue for [a report](#feedback) the person files themselves: an `https` "new issue" address that takes `title` and `body`. `off` removes the link. The server sends nothing there |
@@ -1139,7 +1137,7 @@ in the run's workspace under `attachments/` and tells the agent, which reads a P
 `read_document` tool; a CSV or JSON file is also imported into a [record set](#records) named
 after the file, unless the cedar server has that off, and the agent is told where its rows went. Images go only to a model registered as accepting images (Cedar works that out when the model is added; see [Models](#models))), and only while the send button names it (the default model, until another is
 picked); such a model is also shown the first pages of each PDF as images. PNG, JPEG, GIF, WebP,
-PDF, CSV and JSON files are taken, at most 10 per message, 20 MB each and 32 MB together; the chosen files
+PDF, CSV and JSON files are taken, and audio recordings (MP3, M4A, AAC, WAV, Ogg, Opus, WebM, FLAC) while [voice input](#voice-input) is on, which the agent writes down with its `transcribe_audio` tool; at most 10 per message, 20 MB each and 32 MB together; the chosen files
 are shown as chips, with a thumbnail for images, until the message is sent, and a message still
 needs some text. Picking a model without the box drops chosen images and keeps the other files. The browser
 sends the files as base64 with the message, and cedar puts them in front of the prompt as
@@ -1152,15 +1150,31 @@ and the error is relayed.
 
 ### Voice input
 
-Off until someone turns it on in Settings → Voice input. Then a microphone button sits beside
-Send in the message box (and in Today's): press it, speak, press it again, and what you said is
-put into the box at the cursor for you to read and correct before you send it. Esc discards a
-recording; one may be up to 120 seconds long.
+Off until someone chooses, in Settings → Voice input, where recordings are written down: on
+this computer, or by a provider. Then a microphone button sits beside Send in the message box
+(and in Today's): press it, speak, press it again, and what you said is put into the box at the
+cursor for you to read and correct before you send it. Esc discards a recording; one may be up
+to 120 seconds long.
 
-The speech is written down on the computer cedar-chat runs on, by
+The page has two cards, as Pictures has:
+
+- **On this computer**, the speech is written down by cedar, on the computer it runs on, by
+  [Parakeet TDT 0.6B v3] (described below). Nothing of a recording leaves that computer.
+- **A provider** is any server that speaks OpenAI's audio API (`/audio/transcriptions`), for
+  larger models and more languages than this computer runs. The page offers Groq, DeepInfra and
+  Together AI (Whisper large v3), Mistral (Voxtral) and OpenAI, each with a model to start from
+  (the `speech_providers` of [`static/model-servers.json`](static/model-servers.json)), or any
+  other address, such as a faster-whisper or whisper.cpp server of your own. Name the model and
+  the API key; cedar asks the provider for its models before it saves anything, keeps the key
+  encrypted and sends it only to that host. The provider then gets the sound of what is
+  dictated and of the recordings the agent writes down, and nothing else of the conversation.
+  While a provider elsewhere is chosen, private chats have no microphone and the agent writes no
+  recordings down in them; one on this computer (`localhost`) keeps them.
+
+The model for this computer is
 [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (NVIDIA, CC-BY-4.0):
 25 European languages, English, German, French and Spanish among them, and the model finds out
-by itself which one is spoken. Turning it on downloads about 700 MB into `CHAT_VOICE_DIR`:
+by itself which one is spoken. Choosing it downloads about 700 MB into cedar's `VOICE_DIR`:
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), the program that runs the model (its
 wheels from PyPI, of which only `sherpa-onnx-offline` and its libraries are kept), and the model
 in 8-bit form (from `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8` on Hugging Face).
@@ -1170,21 +1184,60 @@ is interrupted goes on where it stopped. There are builds for macOS (Apple Silic
 Linux (x64 and arm64) and Windows (x64); elsewhere the page says that voice input is not
 available.
 
-The browser records, converts the recording to 16 kHz mono WAV and posts it. cedar-chat writes it
-to a file only its own user can read, runs `sherpa-onnx-offline` on it, and deletes the file
-when the program ends. The program runs once per recording, on the processor: nothing listens on
-a port and no memory is held between recordings, at the price of loading the model each time, so
-the text takes a few seconds. One recording is written down at a time. Recordings and their text
-are not stored; neither goes to cedar or anywhere else until you send the message.
+The browser records, converts the recording to 16 kHz mono WAV and posts it to this server,
+which passes it to cedar (`POST /v1/speech/transcribe`), which passes it to the provider where
+one is chosen. On this computer, cedar writes it to a file only its own user can read, runs
+`sherpa-onnx-offline` on it, and deletes the file when the program ends. The
+program runs once per recording, on the processor: nothing listens on a port and no memory is
+held between recordings, at the price of loading the model each time, so the text takes a few
+seconds. One recording is written down at a time. Recordings and their text are not stored, and
+the text goes into no conversation until you send the message.
 
-*Turn off* keeps the download, *Remove the download* deletes it. Turning it on, off and removing
-it is for whoever may manage the models (`CHAT_MODELS_ACCESS`); dictating is for every user.
+While it is on, the agent can use the same model, wherever it runs: a recording attached to a message (see
+[Attachments](#attachments)), or one it finds in its files, is written down with
+`transcribe_audio`, up to two hours of it. The model can mishear, numbers and names above all.
+
+*Turn off* keeps the download and the provider for next time, *Remove the download* deletes what
+was downloaded for this computer. Choosing and removing are for whoever may manage the models (`CHAT_MODELS_ACCESS`); dictating is for every user.
 A browser gives a page the microphone only over HTTPS or on this computer itself (`localhost`, `127.0.0.1`), which the Tailscale
 address and the desktop app both are.
 
-`CHAT_VOICE_COMMAND` puts a program of your own in the model's place, and then nothing is
+cedar's `VOICE_COMMAND` puts a program of your own in the model's place, and then nothing is
 downloaded: it is run with the recording's path (16 kHz mono 16-bit WAV) as its only argument
-and prints the text, or a line of JSON with it under `text`.
+and prints the text, or a line of JSON with it under `text`. Up to 0.14.1 this server ran the
+model itself, and the settings were `CHAT_VOICE_DIR` and `CHAT_VOICE_COMMAND`; they are no longer
+read (the server says so when it starts with one set). Set `VOICE_DIR` and `VOICE_COMMAND` for
+cedar instead, and move the old `voice` folder there, or turn voice input on again to download
+it anew.
+
+### Pictures
+
+Off until someone chooses, in Settings → Pictures, where pictures are made. Then the agent has a
+`generate_image` tool: asked for an illustration, a photo-like scene or a background, it writes
+a description, the picture is saved in the conversation's files and shown under the answer like
+any image the agent makes. There are two places to choose from:
+
+- **On this computer.** cedar downloads
+  [Z-Image Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo) (Alibaba, Apache-2.0) and
+  [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), about 6.7 GB, pinned
+  by size and SHA-256 like the speech model (`image/assets.txt`,
+  `scripts/update-image-manifest.sh`). The description and the picture stay on the computer. It
+  is offered only where a picture takes seconds: an Apple Silicon Mac with 16 GB of memory or
+  more, or a Windows or Linux computer with a graphics card of 6 GB or more; elsewhere the page
+  says why not. The model shares the graphics card with the chat model, one picture at a time,
+  and gives the card back after each.
+- **A provider.** A company that hosts larger open image models (or its own) behind OpenAI's
+  images API. The page lists the ones known to work, Together AI, DeepInfra and OpenAI, with a
+  model to start from, and takes any other address that speaks that API. You need an account
+  and an API key there. The pictures are better and take seconds, and they are made on someone
+  else's computer: **the description of each picture is sent to the provider**, and nothing
+  else, not the conversation, your files or what Cedar knows about you. What the provider does
+  with it is under its terms, not Cedar's. The key is stored encrypted on the cedar server
+  (which needs `CEDAR_SECRET_KEY` for that), is shown again nowhere, and is sent only to that
+  provider. [Private chats](#private-chats) make no pictures while a provider is chosen.
+
+Choosing is for whoever may manage the models (`CHAT_MODELS_ACCESS`). See
+[Speech and pictures](../README.md#speech-and-pictures) for what cedar does with each.
 
 ### Integrations
 
@@ -1362,10 +1415,13 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/tools` | cedar's tool groups (`GET /v1/tools`), relayed |
 | `GET /api/models` | cedar's registered models (`GET /v1/models`), relayed, for the pickers: `{models, selection}`. `selection` is cedar's `model_selection` setting: `false` (the default) means cedar chooses the model of every message, the pickers are hidden, and a `model` or `reasoning` sent with a message, saved in Settings or on an agent is not passed on |
 | `PUT /api/integrations/model-selection` | Turn choosing models on or off (`{"enabled": true \| false}`, cedar's `model_selection`); open to whoever may manage the models (`CHAT_MODELS_ACCESS`). Returns `{selection}`. The Advanced settings page's "Choose the model yourself" |
-| `GET /api/voice` | [Voice input](#voice-input): `{state, enabled, installed, custom, step, got, total, error, download_bytes, model, runtime, max_seconds}`. `state` is `unsupported` (no build for this computer), `off`, `installing` (`step` is `runtime` or `model`, with `got` of `total` bytes), `ready` or `failed` (`error` says why). `/api/config` has `voice: true` on a chat server with these routes |
-| `PUT /api/voice` | Turn voice input on or off (`{"enabled": true \| false}`); on starts the download if it is not there yet (202 until it is). For whoever may manage the models (`CHAT_MODELS_ACCESS`) |
-| `DELETE /api/voice` | Turn it off and delete what was downloaded. Same access |
-| `POST /api/voice/transcribe` | The body is a WAV recording (16-bit PCM or 32-bit float, 8 to 48 kHz, at most 120 seconds; 16 kHz mono is what the model takes, so send that). Returns `{text}`, empty for silence. 409 unless the state is `ready`, 400 for a recording it cannot read, 503 if the speech program failed. Any user |
+| `GET /api/voice` | [Voice input](#voice-input): cedar's `GET /v1/speech`: `{mode, state, enabled, remote, local, storage, leaves_computer, private_runs, max_seconds, ...}`. `mode` is `off`, `local` or `remote`; `state` is that of the choice: `unsupported` (off, and no build for this computer), `off`, `installing`, `ready` or `failed` (`error` says why). `remote` is `{base_url, model, host, key_saved, leaves_computer}`, never the key; `local` is the model for this computer (`installed`, `custom`, `model`, `runtime`, `download_bytes`, and while it downloads `step` with `got` of `total` bytes), its fields also at the top as older apps read them. `/api/config` has `voice: true` on a chat server with these routes |
+| `PUT /api/voice` | Choose where recordings are written down: `{"mode": "off" \| "local" \| "remote", "base_url"?, "model"?, "api_key"?}`, or `{"enabled": true \| false}` (this computer, or off) as the apps send it. `local` starts the download if it is not there yet (202 until it is); a provider is asked for its models first (400 if it refuses). For whoever may manage the models (`CHAT_MODELS_ACCESS`) |
+| `DELETE /api/voice` | Delete what was downloaded for this computer (and turn voice input off, if that was the choice). Same access |
+| `POST /api/voice/transcribe` | The body is a WAV recording (16-bit PCM or 32-bit float, 8 to 48 kHz, at most 120 seconds; 16 kHz mono is what the model takes, so send that). Returns `{text}`, empty for silence. 409 unless the state is `ready`, 400 for a recording it cannot read, 503 if the speech program or the provider failed. Any user |
+| `GET /api/images` | [Pictures](#pictures): where the agent's pictures are made, relayed from cedar's `GET /v1/images`: `{mode, tool, storage, remote, local, private_runs}`. Any user |
+| `PUT /api/images` | Choose it: `{"mode": "off" \| "local" \| "remote", "base_url"?, "model"?, "api_key"?}`. The key is passed to cedar and comes back in no answer. 202 while the model for this computer downloads. For whoever may manage the models (`CHAT_MODELS_ACCESS`) |
+| `DELETE /api/images/local` | Delete the image model downloaded for this computer. Same access |
 | `GET /api/memory` | What cedar remembers about the user (`GET /v1/memory`): `{supported, items, limits}`, each item `{id, text, run_id, created_at, updated_at}` plus the `conversation_id` and `title` of the conversation it was saved in (`null` when there is none here). A cedar from before memory gives `supported: false` and no items. See [Memory](#memory) |
 | `GET /api/memory/graph` | Memory as a network (`GET /v1/memory/graph`): `{supported, nodes, edges, total, left_out}`, each node with its `conversation_id` and `title` as above. `?archived=true` and `?limit=` are passed on. A cedar from before the graph gives `supported: false` |
 | `POST /api/memory` | `{"text"}`: remember something by hand, relayed to `POST /v1/memory` |

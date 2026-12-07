@@ -41,6 +41,8 @@ pub enum Error {
     Empty,
     TooLong {
         seconds: u32,
+        /// The most that would have been taken.
+        max_seconds: u32,
     },
 }
 
@@ -50,9 +52,9 @@ impl fmt::Display for Error {
             Self::NotWav(why) => write!(f, "not a WAV recording: {why}"),
             Self::Unsupported(what) => write!(f, "a WAV recording Cedar can't read: {what}"),
             Self::Empty => write!(f, "the recording is empty"),
-            Self::TooLong { seconds } => write!(
+            Self::TooLong { seconds, max_seconds } => write!(
                 f,
-                "the recording is {seconds} seconds long; at most {MAX_SECONDS} are written down"
+                "the recording is {seconds} seconds long; at most {max_seconds} are written down"
             ),
         }
     }
@@ -73,9 +75,14 @@ fn u32_at(bytes: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
 }
 
-/// Reads a WAV file: 16-bit samples or 32-bit floats, one channel or several (which are
-/// averaged into one). Chunks other than the format and the sound are skipped.
+/// Reads a dictated recording: a WAV file of at most [`MAX_SECONDS`] (see [`parse_within`]).
 pub fn parse(bytes: &[u8]) -> Result<Audio, Error> {
+    parse_within(bytes, MAX_SECONDS)
+}
+
+/// Reads a WAV file of at most `max_seconds`: 16-bit samples or 32-bit floats, one channel or
+/// several (which are averaged into one). Chunks other than the format and the sound are skipped.
+pub fn parse_within(bytes: &[u8], max_seconds: u32) -> Result<Audio, Error> {
     if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return Err(Error::NotWav("it does not start as one"));
     }
@@ -142,8 +149,8 @@ pub fn parse(bytes: &[u8]) -> Result<Audio, Error> {
         return Err(Error::Empty);
     }
     let seconds = (frames as u64).div_ceil(sample_rate as u64) as u32;
-    if frames as u64 > MAX_SECONDS as u64 * sample_rate as u64 {
-        return Err(Error::TooLong { seconds });
+    if frames as u64 > max_seconds as u64 * sample_rate as u64 {
+        return Err(Error::TooLong { seconds, max_seconds });
     }
     let sample = |frame: usize, channel: usize| -> f32 {
         let at = (frame * channels + channel) * width;
@@ -194,6 +201,65 @@ pub fn encode(audio: &Audio) -> Vec<u8> {
         out.extend_from_slice(&sample.to_le_bytes());
     }
     out
+}
+
+/// The longest piece a long recording is cut into, in seconds: what the model writes down well
+/// in one go, and what keeps its memory small.
+pub const PIECE_SECONDS: u32 = 30;
+/// How much of a piece's end is searched for a pause to cut at.
+const SEARCH_SECONDS: u32 = 10;
+/// The stretch of sound whose loudness is compared, in milliseconds.
+const FRAME_MS: u32 = 100;
+
+/// A part of a longer recording, and where in it the part starts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Piece {
+    /// Seconds from the start of the whole recording.
+    pub start: f32,
+    pub audio: Audio,
+}
+
+/// Cuts a recording into pieces of at most [`PIECE_SECONDS`], each cut placed at the quietest
+/// moment of the piece's last seconds, so that words are not cut in two where the speaker
+/// pauses at all. A recording that short already is one piece.
+pub fn split(audio: &Audio) -> Vec<Piece> {
+    let rate = audio.sample_rate.max(1) as usize;
+    let longest = PIECE_SECONDS as usize * rate;
+    let search = SEARCH_SECONDS as usize * rate;
+    let frame = (FRAME_MS as usize * rate / 1000).max(1);
+    let mut pieces = Vec::new();
+    let mut from = 0;
+    while from < audio.samples.len() {
+        let rest = audio.samples.len() - from;
+        let to = if rest <= longest {
+            audio.samples.len()
+        } else {
+            // The frame with the least energy among those that end the piece in time.
+            let first = from + longest - search;
+            let mut best = (u64::MAX, from + longest);
+            let mut at = first;
+            while at + frame <= from + longest {
+                let energy: u64 = audio.samples[at..at + frame]
+                    .iter()
+                    .map(|s| (*s as i64 * *s as i64) as u64)
+                    .sum();
+                if energy < best.0 {
+                    best = (energy, at + frame / 2);
+                }
+                at += frame;
+            }
+            best.1
+        };
+        pieces.push(Piece {
+            start: from as f32 / rate as f32,
+            audio: Audio {
+                sample_rate: audio.sample_rate,
+                samples: audio.samples[from..to].to_vec(),
+            },
+        });
+        from = to;
+    }
+    pieces
 }
 
 #[cfg(test)]
@@ -318,11 +384,44 @@ mod tests {
         let long = vec![0u8; (MAX_SECONDS as usize * 8_000 + 1) * 2];
         assert_eq!(
             parse(&wav(1, 1, 8_000, 16, &[], &long)),
-            Err(Error::TooLong { seconds: MAX_SECONDS + 1 })
+            Err(Error::TooLong { seconds: MAX_SECONDS + 1, max_seconds: MAX_SECONDS })
         );
         // Exactly the limit is taken.
         assert!(parse(&wav(1, 1, 8_000, 16, &[], &long[..long.len() - 2])).is_ok());
         // The largest recording that is taken fits the limit the server puts on the request.
         assert!(MAX_BYTES >= 44 + (MAX_SECONDS * MAX_RATE * 8) as usize);
+    }
+
+    #[test]
+    fn a_long_recording_is_cut_where_it_is_quiet() {
+        let rate = 8_000usize;
+        // 70 seconds of sound with a pause of half a second at 25 s and at 52 s.
+        let mut samples = vec![8_000i16; 70 * rate];
+        for pause in [25, 52] {
+            samples[pause * rate..pause * rate + rate / 2].fill(0);
+        }
+        let audio = Audio { sample_rate: rate as u32, samples };
+        let pieces = split(&audio);
+        assert_eq!(pieces.len(), 3);
+        assert_eq!(pieces[0].start, 0.0);
+        // Each cut is inside its pause.
+        assert!((25.0..25.5).contains(&pieces[1].start), "{}", pieces[1].start);
+        assert!((52.0..52.5).contains(&pieces[2].start), "{}", pieces[2].start);
+        // Nothing is lost or said twice.
+        let total: usize = pieces.iter().map(|p| p.audio.samples.len()).sum();
+        assert_eq!(total, audio.samples.len());
+        assert!(pieces.iter().all(|p| p.audio.seconds() <= PIECE_SECONDS as f32));
+
+        // A short one stays whole; an empty one has no pieces.
+        let short = Audio { sample_rate: 16_000, samples: vec![1; 16_000] };
+        assert_eq!(split(&short), vec![Piece { start: 0.0, audio: short.clone() }]);
+        assert!(split(&Audio { sample_rate: 16_000, samples: vec![] }).is_empty());
+    }
+
+    #[test]
+    fn a_longer_limit_for_files() {
+        let two_minutes_and_a_bit = wav(PCM, 1, 8_000, 16, &[], &vec![0u8; 8_000 * 2 * 130]);
+        assert!(matches!(parse(&two_minutes_and_a_bit), Err(Error::TooLong { seconds: 130, max_seconds: 120 })));
+        assert_eq!(parse_within(&two_minutes_and_a_bit, 600).unwrap().samples.len(), 8_000 * 130);
     }
 }

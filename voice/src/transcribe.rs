@@ -119,33 +119,19 @@ impl Drop for Scratch {
     }
 }
 
-/// Writes down what is said in `audio`. The recording is kept in a folder of its own under
-/// `scratch` (readable by this user only) for as long as the program runs, then deleted.
-/// Silence gives an empty text.
-pub async fn transcribe(engine: &Engine, audio: &Audio, scratch: &Path, id: &str) -> Result<String, Error> {
-    let dir = Scratch(scratch.join(id));
-    tokio::fs::create_dir_all(&dir.0).await.map_err(Error::Io)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        tokio::fs::set_permissions(&dir.0, std::fs::Permissions::from_mode(0o700))
-            .await
-            .map_err(Error::Io)?;
-    }
-    let recording = dir.0.join("recording.wav");
-    tokio::fs::write(&recording, wav::encode(audio))
-        .await
-        .map_err(Error::Io)?;
-
+/// Runs the engine on recordings that are files already, and gives back what it printed.
+async fn run(engine: &Engine, recordings: &[PathBuf], timeout: Duration) -> Result<String, Error> {
     let mut command = match engine {
         Engine::Sherpa { exe, model } => {
             let mut command = tokio::process::Command::new(exe);
-            command.args(args(model, threads(), &recording));
+            let mut line = args(model, threads(), &recordings[0]);
+            line.extend(recordings[1..].iter().map(|r| r.as_os_str().to_owned()));
+            command.args(line);
             command
         }
         Engine::Command(program) => {
             let mut command = tokio::process::Command::new(program);
-            command.arg(&recording);
+            command.args(recordings);
             command
         }
     };
@@ -159,7 +145,7 @@ pub async fn transcribe(engine: &Engine, audio: &Audio, scratch: &Path, id: &str
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
     let child = command.spawn().map_err(Error::Start)?;
-    let output = match tokio::time::timeout(TIMEOUT, child.wait_with_output()).await {
+    let output = match tokio::time::timeout(timeout, child.wait_with_output()).await {
         Err(_) => return Err(Error::TimedOut),
         Ok(Err(e)) => return Err(Error::Io(e)),
         Ok(Ok(output)) => output,
@@ -173,7 +159,152 @@ pub async fn transcribe(engine: &Engine, audio: &Audio, scratch: &Path, id: &str
         };
         return Err(Error::Failed(tail(said)));
     }
-    Ok(parse_output(&String::from_utf8_lossy(&output.stdout)))
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// A folder of its own under `scratch`, readable by this user only.
+async fn scratch_dir(scratch: &Path, id: &str) -> Result<Scratch, Error> {
+    let dir = Scratch(scratch.join(id));
+    tokio::fs::create_dir_all(&dir.0).await.map_err(Error::Io)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        tokio::fs::set_permissions(&dir.0, std::fs::Permissions::from_mode(0o700))
+            .await
+            .map_err(Error::Io)?;
+    }
+    Ok(dir)
+}
+
+/// Writes down what is said in `audio`. The recording is kept in a folder of its own under
+/// `scratch` (readable by this user only) for as long as the program runs, then deleted.
+/// Silence gives an empty text.
+pub async fn transcribe(engine: &Engine, audio: &Audio, scratch: &Path, id: &str) -> Result<String, Error> {
+    let dir = scratch_dir(scratch, id).await?;
+    let recording = dir.0.join("recording.wav");
+    tokio::fs::write(&recording, wav::encode(audio))
+        .await
+        .map_err(Error::Io)?;
+    let stdout = run(engine, &[recording], TIMEOUT).await?;
+    Ok(parse_output(&stdout))
+}
+
+/// A sentence, or as much as was said in one breath, and when it starts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sentence {
+    /// Seconds from the start of the whole recording.
+    pub start: f32,
+    pub text: String,
+}
+
+/// How many pieces the program is given at once: the model is loaded once for them, and a
+/// failure costs no more than these.
+pub const BATCH: usize = 40;
+
+/// The time a batch of pieces lasting `seconds` in all may take: loading the model, and a slow
+/// processor that writes down no faster than it is spoken.
+pub fn batch_timeout(seconds: f32) -> Duration {
+    Duration::from_secs(60 + seconds.max(0.0).ceil() as u64)
+}
+
+/// The sentences in one line of what sherpa-onnx printed for a piece that starts at `start`:
+/// its tokens are put together until one ends a sentence, and each sentence takes the time of
+/// its first token. `None` when the line is not such a result.
+fn sentences_of(line: &str, start: f32) -> Option<Vec<Sentence>> {
+    let value: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
+    let object = value.as_object()?;
+    let text = object.get("text")?.as_str()?;
+    let one_line = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    let tokens = object.get("tokens").and_then(|t| t.as_array());
+    let times = object.get("timestamps").and_then(|t| t.as_array());
+    let (Some(tokens), Some(times)) = (tokens, times) else {
+        let text = one_line(text);
+        return Some(if text.is_empty() { vec![] } else { vec![Sentence { start, text }] });
+    };
+    if tokens.is_empty() || tokens.len() != times.len() {
+        let text = one_line(text);
+        return Some(if text.is_empty() { vec![] } else { vec![Sentence { start, text }] });
+    }
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut began = 0.0f32;
+    for (token, time) in tokens.iter().zip(times) {
+        let token = token.as_str().unwrap_or("");
+        if current.trim().is_empty() {
+            began = time.as_f64().unwrap_or(0.0) as f32;
+        }
+        current.push_str(token);
+        if current.trim_end().ends_with(['.', '?', '!', '\u{3002}']) {
+            out.push(Sentence { start: start + began, text: one_line(&current) });
+            current.clear();
+        }
+    }
+    let rest = one_line(&current);
+    if !rest.is_empty() {
+        out.push(Sentence { start: start + began, text: rest });
+    }
+    Some(out)
+}
+
+/// Writes down a long recording that was cut into `pieces` (see [`wav::split`]), a batch of
+/// them at a time; `heard` is told after each batch how many pieces are done. sherpa-onnx is
+/// given a whole batch and loads the model once for it; a program of the owner's own is run on
+/// one piece at a time, since all that is known of it is that it takes one recording.
+pub async fn transcribe_pieces(
+    engine: &Engine,
+    pieces: &[wav::Piece],
+    scratch: &Path,
+    id: &str,
+    mut heard: impl FnMut(usize),
+) -> Result<Vec<Sentence>, Error> {
+    let dir = scratch_dir(scratch, id).await?;
+    let per_run = match engine {
+        Engine::Sherpa { .. } => BATCH,
+        Engine::Command(_) => 1,
+    };
+    let mut sentences = Vec::new();
+    let mut done = 0;
+    for batch in pieces.chunks(per_run) {
+        let mut files = Vec::with_capacity(batch.len());
+        for (i, piece) in batch.iter().enumerate() {
+            let file = dir.0.join(format!("{:05}.wav", done + i));
+            tokio::fs::write(&file, wav::encode(&piece.audio)).await.map_err(Error::Io)?;
+            files.push(file);
+        }
+        let seconds: f32 = batch.iter().map(|p| p.audio.seconds()).sum();
+        let stdout = run(engine, &files, batch_timeout(seconds)).await?;
+        for file in &files {
+            let _ = tokio::fs::remove_file(file).await;
+        }
+        match engine {
+            Engine::Sherpa { .. } => {
+                // One line of JSON per piece, in the order they were given.
+                let lines: Vec<Vec<Sentence>> = stdout
+                    .lines()
+                    .filter(|line| line.trim_start().starts_with('{'))
+                    .enumerate()
+                    .filter_map(|(i, line)| sentences_of(line, batch.get(i).map_or(0.0, |p| p.start)))
+                    .collect();
+                if lines.len() != batch.len() {
+                    return Err(Error::Failed(format!(
+                        "it wrote down {} of {} pieces",
+                        lines.len(),
+                        batch.len()
+                    )));
+                }
+                sentences.extend(lines.into_iter().flatten());
+            }
+            Engine::Command(_) => {
+                let text = parse_output(&stdout);
+                if !text.is_empty() {
+                    sentences.push(Sentence { start: batch[0].start, text });
+                }
+            }
+        }
+        done += batch.len();
+        heard(done);
+    }
+    Ok(sentences)
 }
 
 #[cfg(test)]
@@ -286,6 +417,53 @@ mod tests {
         let audio = Audio { sample_rate: 16_000, samples: vec![0; 8] };
         let text = transcribe(&engine, &audio, &dir.join("scratch"), "id").await.unwrap();
         assert_eq!(text, format!("--model-type=nemo_transducer --num-threads={} recording.wav", threads()));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn sentences_and_when_they_start() {
+        let line = r#"{"text": " Hello there. How are you", "timestamps": [0.24, 0.5, 0.9, 1.6, 1.9, 2.1], "tokens":[" Hel", "lo", " there.", " How", " are", " you"]}"#;
+        assert_eq!(
+            sentences_of(line, 30.0).unwrap(),
+            vec![
+                Sentence { start: 30.24, text: "Hello there.".into() },
+                Sentence { start: 31.6, text: "How are you".into() },
+            ]
+        );
+        // Without times the piece is one sentence; silence is none.
+        assert_eq!(sentences_of(r#"{"text": " hi  there"}"#, 5.0).unwrap(), vec![Sentence { start: 5.0, text: "hi there".into() }]);
+        assert_eq!(sentences_of(r#"{"text": "", "timestamps": [], "tokens": []}"#, 5.0).unwrap(), vec![]);
+        assert!(sentences_of("Started", 0.0).is_none());
+        assert_eq!(batch_timeout(120.2), Duration::from_secs(181));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn pieces_go_to_the_program_a_batch_at_a_time() {
+        let dir = temp("pieces");
+        let piece = |start: f32| wav::Piece { start, audio: Audio { sample_rate: 16_000, samples: vec![0; 16] } };
+        let pieces: Vec<wav::Piece> = (0..BATCH + 2).map(|i| piece(i as f32 * 30.0)).collect();
+        // Prints a line per recording it was given (the arguments after the six of the model).
+        let exe = script(&dir, r#"shift 6; echo "Started"; for f in "$@"; do printf '{"text": " piece %s.", "timestamps": [1.0], "tokens": [" piece %s."]}\n' "$(basename "$f" .wav)" "$(basename "$f" .wav)"; done"#);
+        let engine = Engine::Sherpa { exe, model: model() };
+        let mut progress = Vec::new();
+        let scratch = dir.join("scratch");
+        let got = transcribe_pieces(&engine, &pieces, &scratch, "long", |n| progress.push(n)).await.unwrap();
+        assert_eq!(progress, [BATCH, BATCH + 2]);
+        assert_eq!(got.len(), BATCH + 2);
+        assert_eq!(got[0], Sentence { start: 1.0, text: "piece 00000.".into() });
+        assert_eq!(got[BATCH + 1], Sentence { start: (BATCH + 1) as f32 * 30.0 + 1.0, text: format!("piece {:05}.", BATCH + 1) });
+        assert!(!scratch.join("long").exists());
+
+        // A program that writes down fewer pieces than it was given is not believed.
+        let short = Engine::Sherpa { exe: script(&dir, r#"echo '{"text": "one"}'"#), model: model() };
+        let err = transcribe_pieces(&short, &pieces[..2], &scratch, "short", |_| {}).await.unwrap_err();
+        assert!(matches!(&err, Error::Failed(why) if why.contains("1 of 2")), "{err}");
+
+        // A program of the owner's own takes one recording at a time.
+        let own = Engine::Command(script(&dir, r#"[ $# = 1 ] && echo "said $(basename "$1")""#));
+        let got = transcribe_pieces(&own, &pieces[..2], &scratch, "own", |_| {}).await.unwrap();
+        assert_eq!(got, vec![Sentence { start: 0.0, text: "said 00000.wav".into() }, Sentence { start: 30.0, text: "said 00001.wav".into() }]);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

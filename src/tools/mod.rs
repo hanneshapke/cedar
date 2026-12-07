@@ -30,6 +30,7 @@ mod sheets;
 mod slides;
 pub mod slack;
 mod google;
+mod image;
 mod map;
 mod mcp;
 mod memory;
@@ -43,6 +44,7 @@ mod recipe;
 mod stocks;
 mod tasks;
 mod transit;
+mod transcribe;
 mod weather;
 mod web_search;
 
@@ -60,6 +62,7 @@ pub use document::ReadDocument;
 pub use fetch::{DownloadFile, FetchUrl, WebClient};
 pub use files::{ReadFile, WriteFile};
 pub use flights::SearchFlights;
+pub use image::{GenerateImage, NAME as GENERATE_IMAGE};
 pub use map::ShowMap;
 pub use mcp::{McpServer, McpTool};
 pub use memory::{Forget, RecallTool, Remember, FORGET, RECALL, REMEMBER};
@@ -74,6 +77,7 @@ pub use recipe::ShowRecipe;
 pub use slack::SlackApi;
 pub use stocks::CompareStocks;
 pub use transit::PlanTrip;
+pub use transcribe::{TranscribeAudio, MAX_SECONDS as TRANSCRIBE_MAX_SECONDS, NAME as TRANSCRIBE_AUDIO};
 pub use weather::WeatherForecast;
 pub use web_search::BraveSearch;
 
@@ -480,6 +484,19 @@ impl ToolSet {
         if cfg.computer.enabled {
             set.tools.push(Arc::new(ComputerTool::new(&cfg.computer)));
         }
+        // Offered once an admin turned speech to text on; while it still downloads, the tool
+        // says so.
+        if let Some(media) = overrides.media.as_ref().filter(|_| cfg.transcription) {
+            if media.speech.enabled() {
+                set.tools.push(Arc::new(TranscribeAudio::new(media.speech.clone())));
+            }
+        }
+        // Offered once an admin chose where pictures are made: here, or by a provider.
+        if let Some(media) = overrides.media.as_ref().filter(|_| cfg.image_generation) {
+            if media.images.offered() {
+                set.tools.push(Arc::new(GenerateImage(media.images.clone())));
+            }
+        }
         // The client from the environment wins over a saved one, as elsewhere; a refresh token
         // from the environment only ever belongs to the environment's client.
         let oauth = cfg
@@ -723,6 +740,8 @@ const GROUP_WORDS: &[(&str, &[&str])] = &[
     ("products", &["buy", "purchase", "shop", "shopping", "product", "gift", "cheapest", "deal", "price"]),
     ("browser", &["browser", "click", "javascript", "button", "form", "login", "website"]),
     ("computer", &["computer", "desktop", "screen", "screenshot", "gui", "mouse", "window", "application", "app", "libreoffice", "firefox"]),
+    ("transcription", &["transcribe", "transcript", "transcription", "recording", "audio", "podcast", "voice", "memo", "interview", "subtitle", "mp3", "m4a", "wav"]),
+    (IMAGE_GROUP, &["image", "picture", "illustration", "illustrate", "draw", "drawing", "logo", "poster", "artwork", "sketch", "wallpaper", "icon"]),
     ("gmail", &["email", "mail", "gmail", "inbox", "newsletter", "draft"]),
     ("calendar", &["calendar", "meeting", "schedule", "appointment", "agenda", "availability", "event", "busy", "free"]),
     ("drive", &["drive", "doc", "docs", "gdoc", "folder", "google"]),
@@ -763,6 +782,8 @@ pub struct Overrides {
     pub google_client: Option<crate::config::GoogleClientConfig>,
     /// The secrets saved for personal tools.
     pub tool_secrets: custom::SavedSecrets,
+    /// The server's speech and image models, whose tools are offered while they are turned on.
+    pub media: Option<crate::media::Media>,
 }
 
 /// At most this many entries in a run's tool selection.
@@ -789,6 +810,8 @@ pub const GROUPS: &[(&str, &str)] = &[
     ("actions", "Saved actions"),
     ("browser", "Browser"),
     ("computer", "Computer use"),
+    ("transcription", "Transcription"),
+    (IMAGE_GROUP, "Image generation"),
     ("gmail", "Gmail"),
     ("calendar", "Calendar"),
     ("drive", "Google Drive & Docs"),
@@ -798,6 +821,10 @@ pub const GROUPS: &[(&str, &str)] = &[
     (slack::PREFIX, "Slack"),
     (custom::GROUP, "Personal tools"),
 ];
+
+/// The group of `generate_image`. A private run is not offered it while pictures are made by a
+/// provider, to whom the description of each would go (see [`crate::media::images`]).
+pub const IMAGE_GROUP: &str = "image_generation";
 
 /// The groups that act for the connected Google account; each tool's name starts with its group.
 pub const GOOGLE_GROUPS: &[&str] = &["gmail", "calendar", "drive", "sheets", "slides", "tasks"];
@@ -827,6 +854,8 @@ pub fn group_of(name: &str) -> &'static str {
         SAVED_ACTIONS => "actions",
         "browser" => "browser",
         "computer" => "computer",
+        TRANSCRIBE_AUDIO => TRANSCRIPTION_GROUP,
+        GENERATE_IMAGE => IMAGE_GROUP,
         n if n.starts_with("gmail_") => "gmail",
         n if n.starts_with("calendar_") => "calendar",
         n if n.starts_with("drive_") => "drive",
@@ -865,6 +894,21 @@ pub struct ToolView<'a> {
 /// The groups that keep things about the user beyond a conversation: a private run has none
 /// of their tools.
 pub const KEEPING_GROUPS: &[&str] = &["memory", "records"];
+/// The group of `transcribe_audio`. A private run is not offered it while recordings are
+/// written down by a provider, to whom their sound would go (see [`crate::media::speech`]).
+pub const TRANSCRIPTION_GROUP: &str = "transcription";
+
+/// What a private run goes without: the groups that keep things about the user, and the media
+/// tools whose models run at a provider (`generate_image` would send it a description of each
+/// picture, `transcribe_audio` the sound of each recording).
+pub fn private_without(images_leave: bool, speech_leaves: bool) -> &'static [&'static str] {
+    match (images_leave, speech_leaves) {
+        (false, false) => KEEPING_GROUPS,
+        (true, false) => &["memory", "records", IMAGE_GROUP],
+        (false, true) => &["memory", "records", TRANSCRIPTION_GROUP],
+        (true, true) => &["memory", "records", IMAGE_GROUP, TRANSCRIPTION_GROUP],
+    }
+}
 
 impl<'a> ToolView<'a> {
     /// The same tools without those of `groups`, even where the selection names them.

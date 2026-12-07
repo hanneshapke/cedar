@@ -22,4 +22,3 @@ pub mod slack;
 pub mod store;
 pub mod trigger;
 pub mod update;
-pub mod voice;

@@ -1,7 +1,7 @@
-<!-- translated-from: PRIVACY.md 743283394fb7 -->
+<!-- translated-from: PRIVACY.md 7f1ad79cc3d6 -->
 # Datenschutzerklärung
 
-_Stand: 31. Oktober 2026_
+_Stand: 6. Dezember 2026_
 
 > Dies ist eine Übersetzung. Maßgeblich ist die [englische Fassung](https://github.com/hanneshapke/cedar/blob/main/PRIVACY.md).
 
@@ -23,7 +23,9 @@ Um herauszufinden, ob eine neuere Version erschienen ist, fragen die Mac- und Wi
 
 Nur wenn du auf *Docker für mich einrichten* oder *Tailscale für mich einrichten* klickst, lädt die Mac- und Windows-App das Installationsprogramm dieses Programms von seinem Hersteller herunter (Docker Desktop von desktop.docker.com, Tailscale von pkgs.tailscale.com) und installiert es. Wie jeder Download enthält die Anfrage nichts über dich oder deine Unterhaltungen. `scripts/cedar-stack.sh` macht unter Linux dasselbe (get.docker.com, tailscale.com), wenn du mit Ja antwortest. Für Docker und Tailscale gelten dann deren eigene Datenschutzerklärungen.
 
-Erst wenn jemand in den Einstellungen die Spracheingabe einschaltet, lädt der Chat-Server das Programm und das Modell herunter, die Gesprochenes aufschreiben (sherpa-onnx von PyPI, Parakeet von Hugging Face). Wie bei jedem Download enthält die Anfrage nichts über dich oder deine Unterhaltungen. Was du diktierst, wird dann auf deinem eigenen cedar-Server aufgeschrieben; Aufnahmen werden gelöscht, sobald das geschehen ist, und verlassen ihn nie.
+Gesprochenes wird erst aufgeschrieben, wenn jemand in den Einstellungen wählt, wo. *Auf diesem Computer* lädt das Programm und das Modell herunter, die Gesprochenes aufschreiben (sherpa-onnx von PyPI, Parakeet von Hugging Face); wie bei jedem Download enthält die Anfrage nichts über dich oder deine Unterhaltungen. Was du diktierst, und jede Aufnahme, die du anhängst, damit der Agent sie aufschreibt, wird dann auf deinem eigenen cedar-Server aufgeschrieben, und keine verlässt ihn. *Ein Anbieter* ist ein Unternehmen, das du nennst und bei dem du ein Konto hast: cedar sendet diesem Anbieter dann den Ton dessen, was du diktierst, und der Aufnahmen, die der Agent aufschreibt, und sonst nichts, weder den Rest deiner Unterhaltung noch deine Dateien oder dein Gedächtnis. Was der Anbieter mit dem Ton tut, regelt seine eigene Datenschutzerklärung, nicht wir. Private Chats haben kein Mikrofon, und der Agent schreibt in ihnen keine Aufnahmen auf, solange ein Anbieter gewählt ist. Diktierte Aufnahmen werden gelöscht, sobald sie aufgeschrieben sind.
+
+Bilder entstehen erst, wenn jemand in den Einstellungen wählt, wo. *Auf diesem Computer* lädt das Programm und das Modell herunter, die sie erstellen (stable-diffusion.cpp von GitHub, Z-Image Turbo von Hugging Face), wieder ein Download, der nichts über dich enthält; die Beschreibungen und die Bilder bleiben dann auf deinem cedar-Server. *Ein Anbieter* ist eine Firma, die du nennst und bei der du ein Konto hast: Wenn der Agent ein Bild erstellt, sendet cedar diesem Anbieter die Beschreibung des Bildes und sonst nichts, weder deine Unterhaltung noch deine Dateien oder dein Gedächtnis. Was der Anbieter mit der Beschreibung macht, regelt seine eigene Datenschutzerklärung, nicht wir. Private Chats erstellen keine Bilder, solange ein Anbieter gewählt ist.
 
 Für alles, womit du cedar verbindest (zum Beispiel deinen LLM-Server oder ein Werkzeug eines Drittanbieters, das du aus der Community-Registry installierst), gilt die Datenschutzerklärung dieses Dienstes, nicht unsere.
 
@@ -55,7 +57,7 @@ Die Apps fragen nach einigen Berechtigungen, die nur auf deinem Gerät und nur f
 
 - **Kamera** – um den QR-Code zu scannen, der die App mit deinem cedar-Server koppelt, und um ein Foto aufzunehmen, wenn du *Foto aufnehmen* wählst, um eines an eine Nachricht anzuhängen. Die Bilder des Scanners werden nie gespeichert oder irgendwohin gesendet; ein Foto, das du aufnimmst, geht mit der Nachricht nur an deinen eigenen cedar-Server und wird nicht in deiner Fotomediathek gespeichert.
 - **Lokales Netzwerk / Internet** – um deinen eigenen cedar-Server zu erreichen.
-- **Mikrofon** (Mac- und Windows-App, Web-Chat) – nur wenn die Spracheingabe eingeschaltet ist und du die Mikrofontaste drückst, um aufzunehmen, was du diktierst. Die Aufnahme geht an deinen eigenen cedar-Server und wird gelöscht, sobald sie aufgeschrieben ist.
+- **Mikrofon** (Mac- und Windows-App, Web-Chat) – nur wenn die Spracheingabe eingeschaltet ist und du die Mikrofontaste drückst, um aufzunehmen, was du diktierst. Die Aufnahme geht an deinen eigenen cedar-Server, und an den Sprachanbieter, falls in den Einstellungen einer gewählt ist, und wird gelöscht, sobald sie aufgeschrieben ist.
 - **Benachrichtigungen** (Android) – um dir mitzuteilen, wenn ein Lauf fertig ist.
 
 

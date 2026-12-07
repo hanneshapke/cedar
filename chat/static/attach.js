@@ -1,9 +1,11 @@
 'use strict';
 
-// Attaching images and PDFs to a message, shared by every UI. PDFs go with any
+// Attaching images, PDFs and recordings to a message, shared by every UI. PDFs go with any
 // model (cedar saves them in the run's workspace for the agent to read); images only while the
 // model the picker has chosen is registered as accepting them (see models.js; the app calls
-// setImages as the picker changes, which also shows the button). Three ways in:
+// setImages as the picker changes, which also shows the button); recordings (a voice memo, a
+// meeting) only while the agent can write them down, which takes voice input to be turned on
+// (voice.js calls setAudio with what GET /api/voice says). Three ways in:
 // a paperclip button by the model picker, dropping files on the message box, and pasting an
 // image. Files are read in the browser as base64 and go with the message as
 // `attachments: [{name, media_type, data}]`; the limits here mirror the server's.
@@ -29,10 +31,16 @@ const cedarAttach = (() => {
   // What any model takes: PDFs and tables are saved in the workspace, never shown as images.
   const FILES = [PDF, 'text/csv', 'application/json'];
   const FILES_ACCEPT = FILES.join(',');
+  // Recordings, by the type cedar takes them as; a browser names some of them differently.
+  const AUDIO = ['audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/webm', 'audio/flac', 'audio/opus'];
+  const AUDIO_ALIASES = { 'audio/mp3': 'audio/mpeg', 'audio/m4a': 'audio/mp4', 'audio/wave': 'audio/wav', 'audio/vnd.wave': 'audio/wav', 'audio/x-flac': 'audio/flac', 'audio/x-aac': 'audio/aac' };
+  const AUDIO_EXTENSIONS = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/opus', weba: 'audio/webm', flac: 'audio/flac' };
+  const AUDIO_ACCEPT = ['audio/*', ...Object.keys(AUDIO_EXTENSIONS).map((e) => `.${e}`)].join(',');
 
   let deps = null;
   let enabled = false;  // set once the app knows the model
   let images = false;   // the chosen model takes images too
+  let audio = false;    // the agent can write recordings down
   let files = [];       // [{name, media_type, size, data, url}]
   let button = null;
   let picker = null;
@@ -58,6 +66,12 @@ const cedarAttach = (() => {
     if (/\.pdf$/i.test(file.name)) return 'application/pdf';
     if (/\.csv$/i.test(file.name)) return 'text/csv';
     if (/\.json$/i.test(file.name)) return 'application/json';
+    // "audio/ogg; codecs=opus" is audio/ogg.
+    const type = String(file.type || '').split(';')[0].trim().toLowerCase();
+    if (AUDIO.includes(type)) return type;
+    if (AUDIO_ALIASES[type]) return AUDIO_ALIASES[type];
+    const ext = /\.([a-z0-9]+)$/i.exec(file.name);
+    if (ext && AUDIO_EXTENSIONS[ext[1].toLowerCase()] && (!type || type.startsWith('audio/') || type === 'video/webm' || type === 'video/ogg')) return AUDIO_EXTENSIONS[ext[1].toLowerCase()];
     return null;
   }
 
@@ -77,7 +91,8 @@ const cedarAttach = (() => {
     for (const file of Array.from(list)) {
       const media_type = kindOf(file);
       if (!media_type) { deps.toast(tr('attach.wrongType', { name: file.name })); continue; }
-      if (!FILES.includes(media_type) && !images) { deps.toast(tr('attach.noImages', { name: file.name })); continue; }
+      if (AUDIO.includes(media_type) && !audio) { deps.toast(tr('attach.noAudio', { name: file.name })); continue; }
+      if (!FILES.includes(media_type) && !AUDIO.includes(media_type) && !images) { deps.toast(tr('attach.noImages', { name: file.name })); continue; }
       if (!file.size) { deps.toast(tr('attach.empty', { name: file.name })); continue; }
       if (file.size > MAX_BYTES) { deps.toast(tr('attach.tooLarge', { name: file.name, size: fmtSize(MAX_BYTES) })); continue; }
       if (files.length >= MAX_FILES) { deps.toast(tr('attach.tooMany', { count: MAX_FILES })); break; }
@@ -89,7 +104,7 @@ const cedarAttach = (() => {
         deps.toast(e.message);
         continue;
       }
-      if (!enabled || (!FILES.includes(media_type) && !images)) return; // the model changed while reading
+      if (!enabled || (!FILES.includes(media_type) && !AUDIO.includes(media_type) && !images)) return; // the model changed while reading
       const url = media_type.startsWith('image/') ? URL.createObjectURL(file) : null;
       files.push({ name: file.name, media_type, size: file.size, data, url });
     }
@@ -111,7 +126,7 @@ const cedarAttach = (() => {
       img.alt = '';
       c.append(img);
     } else {
-      const kind = { 'application/pdf': 'PDF', 'text/csv': 'CSV', 'application/json': 'JSON' }[info.media_type] || 'IMG';
+      const kind = { 'application/pdf': 'PDF', 'text/csv': 'CSV', 'application/json': 'JSON' }[info.media_type] || (String(info.media_type).startsWith('audio/') ? 'AUDIO' : 'IMG');
       c.append(el('span', 'cedar-attach-kind', kind));
     }
     c.append(el('span', 'cedar-attach-name', info.name), el('span', 'cedar-attach-size', fmtSize(info.size)));
@@ -143,11 +158,17 @@ const cedarAttach = (() => {
     enabled = true;
     images = Boolean(on);
     syncButton();
-    if (!images && files.some((f) => !FILES.includes(f.media_type))) {
+    if (!images && files.some((f) => f.media_type.startsWith('image/'))) {
       for (const f of files) if (f.url) URL.revokeObjectURL(f.url);
-      files = files.filter((f) => FILES.includes(f.media_type));
+      files = files.filter((f) => !f.media_type.startsWith('image/'));
       render();
     }
+  }
+
+  /** Take recordings too if `on`: the agent can write them down (voice input is turned on). */
+  function setAudio(on) {
+    audio = Boolean(on);
+    syncButton();
   }
 
   function clear() {
@@ -162,7 +183,7 @@ const cedarAttach = (() => {
     button.hidden = !enabled;
     button.title = what;
     button.setAttribute('aria-label', what);
-    picker.accept = images ? ACCEPT : FILES_ACCEPT;
+    picker.accept = (images ? ACCEPT : FILES_ACCEPT) + (audio ? `,${AUDIO_ACCEPT}` : '');
   }
 
   /** What goes with the message: `[{name, media_type, data}]`. */
@@ -231,5 +252,5 @@ const cedarAttach = (() => {
     else bind();
   }
 
-  return { init, setImages, enabled: () => enabled, count: () => files.length, payload, clear, chips, fmtSize };
+  return { init, setImages, setAudio, enabled: () => enabled, count: () => files.length, payload, clear, chips, fmtSize };
 })();

@@ -45,6 +45,7 @@ mod timeline;
 mod handover;
 mod slack;
 mod users;
+mod images;
 mod voice;
 use users::{create_user, delete_user, get_me, list_users, rename_user, rotate_user_token};
 pub mod hooks;
@@ -73,7 +74,12 @@ const MAX_MESSAGE_BODY_BYTES: usize = 48 << 20;
 /// 8 MiB bundles.
 const MAX_BUNDLE_BODY_BYTES: usize = 9 << 20;
 const MAX_ATTACHMENT_NAME_CHARS: usize = 200;
-const ATTACHMENT_TYPES: [&str; 7] = ["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/csv", "application/json"];
+/// What a message may come with. cedar decides about the recordings among them: it takes one
+/// only while the agent can write it down (speech to text is turned on), and says so otherwise.
+const ATTACHMENT_TYPES: [&str; 17] = [
+    "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/csv", "application/json",
+    "audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/ogg", "audio/webm", "audio/flac", "audio/opus",
+];
 /// Where Google sends the browser back after "Connect Google" (under `CHAT_PUBLIC_URL`).
 pub const GOOGLE_CALLBACK_PATH: &str = "/api/oauth/google/callback";
 const ADMIN_HEADER: &str = "x-admin-token";
@@ -161,7 +167,10 @@ const I18N_CATALOGS: &[(&str, &str)] = &[
     ("v3.js", include_str!("../static/i18n/v3.js")),
     ("today.js", include_str!("../static/i18n/today.js")),
     ("voice.js", include_str!("../static/i18n/voice.js")),
+    ("pictures.js", include_str!("../static/i18n/pictures.js")),
 ];
+/// The Pictures page of Settings: where the agent's pictures are made.
+const PICTURES_JS: &str = include_str!("../static/pictures.js");
 /// Voice input: the microphone button of the message boxes and the Voice page of Settings;
 /// every page with a message box loads it.
 const VOICE_JS: &str = include_str!("../static/voice.js");
@@ -325,8 +334,6 @@ pub struct AppState {
     google_in_browser: Arc<std::sync::Mutex<Vec<String>>>,
     /// The Slack app people talk to Cedar through, when one is set up (`slack`).
     pub slack: Arc<crate::slack::SlackHub>,
-    /// Voice input: whether it is on and what writes recordings down (`voice`).
-    pub voice: Arc<crate::voice::Voice>,
 }
 
 /// How many "Connect Google" sign-ins started in the browser are remembered at once.
@@ -343,8 +350,7 @@ impl AppState {
         let apns = Arc::new(channels::Apns::new(cfg.apns_url.clone())?);
         let primary = store.user();
         let slack = Arc::new(crate::slack::SlackHub::new(cfg.slack.clone(), cfg.slack_api_url.clone())?);
-        let voice = Arc::new(crate::voice::Voice::open(cfg.voice_dir.clone(), cfg.voice_command.clone()));
-        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), google_in_browser: Arc::default(), slack, voice })
+        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), google_in_browser: Arc::default(), slack })
     }
 }
 
@@ -455,6 +461,8 @@ pub fn router(state: AppState) -> Router {
         .route("/pairing", get(get_pairing))
         .route("/update", get(get_update).post(install_update))
         .route("/update/check", post(check_update))
+        .route("/images", get(images::get).put(images::put))
+        .route("/images/local", axum::routing::delete(images::remove_local))
         .route("/voice", get(voice::get).put(voice::put).delete(voice::remove))
         .route("/voice/transcribe", post(voice::transcribe).layer(DefaultBodyLimit::max(voice::MAX_RECORDING_BYTES)))
         .route("/tools", get(list_tools))
@@ -552,6 +560,7 @@ pub fn router(state: AppState) -> Router {
         .route("/attach.js", get(|| async { asset(JS, ATTACH_JS) }))
         .route("/attach.css", get(|| async { asset(CSS, ATTACH_CSS) }))
         .route("/voice.js", get(|| async { asset(JS, VOICE_JS) }))
+        .route("/pictures.js", get(|| async { asset(JS, PICTURES_JS) }))
         .route("/voice.css", get(|| async { asset(CSS, VOICE_CSS) }))
         .route("/agents.js", get(|| async { asset(JS, AGENTS_JS) }))
         .route("/agents.css", get(|| async { asset(CSS, AGENTS_CSS) }))
@@ -1493,7 +1502,7 @@ fn clean_attachments(attachments: Vec<Attachment>) -> Result<(Vec<Attachment>, V
             return Err(which("name is malformed"));
         }
         if !ATTACHMENT_TYPES.contains(&a.media_type.as_str()) {
-            return Err(which("only PNG, JPEG, GIF, WebP and PDF files can be attached"));
+            return Err(which("only images (PNG, JPEG, GIF, WebP), PDF, CSV and JSON files and audio recordings can be attached"));
         }
         let data = a.data.as_bytes();
         if data.is_empty() {

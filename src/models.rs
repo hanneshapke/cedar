@@ -280,6 +280,22 @@ pub const ALLOWED_ATTACHMENT_TYPES: [&str; 7] = [
     "application/json",
 ];
 
+/// Recordings a prompt may come with while the agent can write them down (speech to text is
+/// turned on, see [`crate::media::speech`]): what phones' voice memos, browsers' recorders and
+/// meeting tools save.
+pub const AUDIO_ATTACHMENT_TYPES: [&str; 10] = [
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/x-m4a",
+    "audio/aac",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/ogg",
+    "audio/webm",
+    "audio/flac",
+    "audio/opus",
+];
+
 /// A file sent with a run's prompt, base64 as received (an image over the `max_image_side`
 /// setting downscaled first, see [`crate::images`]). It is saved in the workspace when the run
 /// starts, and an image is shown to the model in the opening user message (see
@@ -306,6 +322,11 @@ impl Attachment {
 
     pub fn is_pdf(&self) -> bool {
         self.media_type == "application/pdf"
+    }
+
+    /// A recording, for `transcribe_audio` (see [`AUDIO_ATTACHMENT_TYPES`]).
+    pub fn is_audio(&self) -> bool {
+        self.media_type.starts_with("audio/")
     }
 
     /// The content block the attachment becomes in the conversation: `image` for images,

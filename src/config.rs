@@ -342,6 +342,25 @@ pub struct Config {
     /// the requests come from the cedar host.
     pub web_fetch_allow_private: bool,
     /// Offer the `weather_forecast` tool (on by default).
+    /// Whether the agent may write recordings down (`TRANSCRIPTION`), once speech to text is
+    /// turned on (see [`crate::media::speech`]).
+    pub transcription: bool,
+    /// Where speech to text keeps what it downloads (`VOICE_DIR`): a `voice` folder beside the
+    /// database unless set.
+    pub voice_dir: std::path::PathBuf,
+    /// A program of the owner's own that writes recordings down (`VOICE_COMMAND`): it is given
+    /// a WAV file's path and prints the text. Nothing is downloaded then.
+    pub voice_command: Option<std::path::PathBuf>,
+    /// Whether the agent may make pictures (`IMAGE_GENERATION`), once an admin chose where they
+    /// are made (see [`crate::media::images`]).
+    pub image_generation: bool,
+    /// Where the image model for this computer is downloaded to (`IMAGE_DIR`): an `images`
+    /// folder beside the database unless set.
+    pub image_dir: std::path::PathBuf,
+    /// A program of the owner's own that makes pictures on this computer (`IMAGE_COMMAND`): it
+    /// is run with `--prompt`, `--width`, `--height`, `--output` (a PNG file to write) and,
+    /// when one is asked for, `--seed`. Nothing is downloaded then.
+    pub image_command: Option<std::path::PathBuf>,
     pub weather: bool,
     /// Open-Meteo forecast endpoint; overridable for a self-hosted instance or so tests can mock it.
     pub weather_base_url: String,
@@ -733,6 +752,30 @@ impl Config {
                 .unwrap_or_else(|| DEFAULT_BRAVE_BASE_URL.into()),
             web_fetch: flag("WEB_FETCH", true)?,
             web_fetch_allow_private: flag("WEB_FETCH_ALLOW_PRIVATE", false)?,
+            transcription: flag("TRANSCRIPTION", true)?,
+            voice_dir: get("VOICE_DIR")
+                .map(|d| std::path::PathBuf::from(d.trim()))
+                .unwrap_or_else(|| {
+                    crate::media::speech::dir_beside(
+                        &get("DATABASE_URL").unwrap_or_else(|| "sqlite://cedar.db".into()),
+                        "voice",
+                    )
+                }),
+            voice_command: get("VOICE_COMMAND")
+                .map(|p| std::path::PathBuf::from(p.trim()))
+                .filter(|p| !p.as_os_str().is_empty()),
+            image_generation: flag("IMAGE_GENERATION", true)?,
+            image_dir: get("IMAGE_DIR")
+                .map(|d| std::path::PathBuf::from(d.trim()))
+                .unwrap_or_else(|| {
+                    crate::media::speech::dir_beside(
+                        &get("DATABASE_URL").unwrap_or_else(|| "sqlite://cedar.db".into()),
+                        "images",
+                    )
+                }),
+            image_command: get("IMAGE_COMMAND")
+                .map(|p| std::path::PathBuf::from(p.trim()))
+                .filter(|p| !p.as_os_str().is_empty()),
             weather: flag("WEATHER", true)?,
             weather_base_url: get("WEATHER_BASE_URL")
                 .unwrap_or_else(|| DEFAULT_WEATHER_BASE_URL.into()),

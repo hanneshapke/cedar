@@ -37,6 +37,10 @@ struct FakeCedar {
     bodies: Mutex<Vec<Value>>,
     /// cedar's `model_selection` setting, once set; a cedar from before it reports none.
     model_selection: Mutex<Option<bool>>,
+    /// Speech to text as cedar reports it; nothing until someone switched it.
+    speech: Mutex<Value>,
+    /// Image generation as cedar reports it; nothing until someone chose.
+    images: Mutex<Value>,
     /// Admin calls: (route, body).
     admin_calls: Mutex<Vec<(String, Value)>>,
     /// When set, the admin routes refuse the key, as cedar does for a key not in CEDAR_ADMIN_KEYS.
@@ -994,6 +998,78 @@ impl Harness {
                     Json(json!({ "base_url": body["base_url"], "models": ["m-1", "m-2"] })).into_response()
                 }),
             )
+            // Speech to text, as cedar answers it: off until an admin's PUT, which this mock
+            // answers as a download under way; a recording is "written down" as its size.
+            .route("/v1/speech", get(|State(s): State<Shared>| async move {
+                let status = s.speech.lock().unwrap().clone();
+                Json(if status.is_null() { json!({ "state": "off", "enabled": false, "max_seconds": 120 }) } else { status })
+            }))
+            .route(
+                "/v1/admin/speech",
+                axum::routing::put(|State(s): State<Shared>, Json(body): Json<Value>| async move {
+                    if let Some(refused) = admin(&s, "put_speech", body.clone()).await {
+                        return refused;
+                    }
+                    let mode = body["mode"].as_str().unwrap_or(if body["enabled"] == true { "local" } else { "off" }).to_string();
+                    let on = mode != "off";
+                    let remote = (mode == "remote").then(|| json!({ "base_url": body["base_url"], "model": body["model"], "key_saved": body["api_key"].is_string() }));
+                    let state = match mode.as_str() { "local" => "installing", "remote" => "ready", _ => "off" };
+                    let status = json!({ "mode": mode, "state": state, "enabled": on, "remote": remote, "max_seconds": 120 });
+                    let on = mode == "local";
+                    *s.speech.lock().unwrap() = status.clone();
+                    (if on { StatusCode::ACCEPTED } else { StatusCode::OK }, Json(status)).into_response()
+                })
+                .delete(|State(s): State<Shared>| async move {
+                    if let Some(refused) = admin(&s, "delete_speech", Value::Null).await {
+                        return refused;
+                    }
+                    let status = json!({ "state": "off", "enabled": false, "installed": false, "max_seconds": 120 });
+                    *s.speech.lock().unwrap() = status.clone();
+                    Json(status).into_response()
+                }),
+            )
+            // Image generation, as cedar answers it: off until an admin's PUT; the key is kept
+            // and never answered.
+            .route("/v1/images", get(|State(s): State<Shared>| async move {
+                let status = s.images.lock().unwrap().clone();
+                Json(if status.is_null() { json!({ "mode": "off", "remote": null }) } else { status })
+            }))
+            .route(
+                "/v1/admin/images",
+                axum::routing::put(|State(s): State<Shared>, Json(body): Json<Value>| async move {
+                    if let Some(refused) = admin(&s, "put_images", body.clone()).await {
+                        return refused;
+                    }
+                    let status = json!({ "mode": body["mode"], "remote": { "base_url": body["base_url"], "model": body["model"],
+                                         "key_saved": body["api_key"].is_string() } });
+                    *s.images.lock().unwrap() = status.clone();
+                    Json(status).into_response()
+                }),
+            )
+            .route(
+                "/v1/admin/images/local",
+                axum::routing::delete(|State(s): State<Shared>| async move {
+                    if let Some(refused) = admin(&s, "delete_local_images", Value::Null).await {
+                        return refused;
+                    }
+                    Json(json!({ "mode": "off", "remote": null })).into_response()
+                }),
+            )
+            .route(
+                "/v1/speech/transcribe",
+                post(|State(s): State<Shared>, headers: axum::http::HeaderMap, body: axum::body::Bytes| async move {
+                    if s.speech.lock().unwrap()["enabled"] != true {
+                        return cedar_error(StatusCode::CONFLICT, "conflict", "speech to text is not turned on");
+                    }
+                    if body.starts_with(b"fail") {
+                        return cedar_error(StatusCode::BAD_GATEWAY, "bad_gateway", "the speech program failed: the model file is missing");
+                    }
+                    if !body.starts_with(b"RIFF") {
+                        return cedar_error(StatusCode::BAD_REQUEST, "bad_request", "not a WAV recording: it does not start as one");
+                    }
+                    Json(json!({ "text": format!("heard {} bytes of {}", body.len(), headers["content-type"].to_str().unwrap()) })).into_response()
+                }),
+            )
             .route("/v1/admin/integrations", get(integrations))
             .route(
                 "/v1/admin/integrations/brave",
@@ -1345,7 +1421,7 @@ async fn attachment_messages_are_validated() {
     for (attachments, needle) in [
         (json!(vec![png(); 11]), "at most 10"),
         (json!([file("  ", "image/png", "aGk=")]), "name must not be empty"),
-        (json!([file("a.txt", "text/plain", "aGk=")]), "only PNG"),
+        (json!([file("a.txt", "text/plain", "aGk=")]), "audio recordings can be attached"),
         (json!([file("a.png", "image/png", "")]), "empty"),
         (json!([file("a.png", "image/png", "aGk")]), "not valid base64"),
         (json!([file("a.png", "image/png", "a Gk=")]), "not valid base64"),
@@ -5758,17 +5834,7 @@ async fn an_agent_may_ask_and_the_answer_goes_on_with_its_run() {
 }
 
 // -- voice input ----------------------------------------------------------------------------
-
-fn voice_dir(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("cedar-chat-voice-api-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
-}
-
-/// A WAV recording of `samples` 16-bit samples at 16,000 a second.
-fn recording(samples: usize) -> Vec<u8> {
-    cedar_voice::wav::encode(&cedar_voice::wav::Audio { sample_rate: 16_000, samples: vec![0; samples] })
-}
+// cedar runs speech to text (its tests/speech.rs); the chat passes requests on.
 
 async fn transcribe(app: &Router, body: Vec<u8>) -> (StatusCode, Value) {
     let req = Request::builder().method(Method::POST).uri("/api/voice/transcribe").header("content-type", "audio/wav").body(Body::from(body)).unwrap();
@@ -5779,126 +5845,73 @@ async fn transcribe(app: &Router, body: Vec<u8>) -> (StatusCode, Value) {
 }
 
 #[tokio::test]
-async fn voice_input_is_off_until_someone_turns_it_on() {
-    let dir = voice_dir("off");
-    let h = Harness::new(&[("CHAT_VOICE_DIR", dir.to_str().unwrap())]).await;
-    // Where Cedar installs nothing (a computer its speech program isn't published for), it says so.
-    let supported = cedar_voice::release::Platform::current().is_some();
+async fn voice_input_is_cedars_and_passed_on() {
+    let h = Harness::new(&[]).await;
     let (status, voice) = h.json(Method::GET, "/api/voice", None).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(voice["state"], if supported { "off" } else { "unsupported" }, "{voice}");
-    assert_eq!((voice["enabled"].as_bool(), voice["installed"].as_bool(), voice["custom"].as_bool()), (Some(false), Some(false), Some(false)));
-    assert_eq!(voice["model"]["label"], "Parakeet TDT 0.6B v3");
-    assert_eq!((voice["model"]["author"].as_str(), voice["model"]["license"].as_str()), (Some("NVIDIA"), Some("CC-BY-4.0")));
-    assert_eq!(voice["model"]["languages"].as_array().unwrap().len(), 25);
-    assert_eq!(voice["max_seconds"], 120);
-    if supported {
-        assert!(voice["download_bytes"].as_u64().unwrap() > 600_000_000, "{voice}");
-    }
-    // Nothing is written down while it is off, and nothing was put on the disk by asking.
-    let (status, refused) = transcribe(&h.app, recording(1600)).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
-    assert_eq!(refused["error"]["code"], "conflict");
-    assert!(!dir.exists());
+    assert_eq!((status, voice["state"].as_str()), (StatusCode::OK, Some("off")), "{voice}");
     // The pages and the apps offer a microphone only on a server that has the routes.
     let (_, cfg) = h.json(Method::GET, "/api/config", None).await;
     assert_eq!(cfg["voice"], true);
-}
+    // Off: cedar's refusal comes through as it is.
+    let (status, refused) = transcribe(&h.app, b"RIFF....".to_vec()).await;
+    assert_eq!((status, refused["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("conflict")), "{refused}");
 
-#[cfg(unix)]
-fn speech_program(dir: &std::path::Path, body: &str) -> std::path::PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::create_dir_all(dir).unwrap();
-    let path = dir.join("speech.sh");
-    std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    path
-}
-
-#[cfg(unix)]
-#[tokio::test]
-async fn a_recording_is_written_down_by_the_servers_program() {
-    let dir = voice_dir("command");
-    // The owner's own program: it gets the recording's file and prints the text, here the file's size.
-    let program = speech_program(&dir.join("bin"), r#"printf '{"text": " heard %s bytes "}\n' "$(wc -c < "$1" | tr -d ' ')""#);
-    let h = Harness::new(&[("CHAT_VOICE_DIR", dir.to_str().unwrap()), ("CHAT_VOICE_COMMAND", program.to_str().unwrap())]).await;
-    let (_, voice) = h.json(Method::GET, "/api/voice", None).await;
-    assert_eq!((voice["state"].as_str(), voice["custom"].as_bool(), voice["installed"].as_bool()), (Some("off"), Some(true), Some(true)), "{voice}");
-
-    // Turning it on downloads nothing: it is ready at once, and stays on over a restart.
+    // On: cedar's 202 while it downloads is the page's too.
     let (status, voice) = h.json(Method::PUT, "/api/voice", Some(json!({ "enabled": true }))).await;
-    assert_eq!(status, StatusCode::OK, "{voice}");
-    assert_eq!(voice["state"], "ready");
-    assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), r#"{"enabled":true}"#);
-    assert!(!dir.join("runtime").exists() && !dir.join("models").exists());
+    assert_eq!((status, voice["state"].as_str()), (StatusCode::ACCEPTED, Some("installing")), "{voice}");
+    assert_eq!(h.json(Method::GET, "/api/voice", None).await.1["enabled"], true);
+    // The recording goes to cedar as it came.
+    let (status, written) = transcribe(&h.app, b"RIFF1234".to_vec()).await;
+    assert_eq!((status, written), (StatusCode::OK, json!({ "text": "heard 8 bytes of audio/wav" })));
+    let (status, refused) = transcribe(&h.app, b"not audio".to_vec()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    assert!(refused["error"]["message"].as_str().unwrap().contains("not a WAV"), "{refused}");
+    // A speech program that failed is said in its own words, as a server that can't right now.
+    let (status, failed) = transcribe(&h.app, b"fail".to_vec()).await;
+    assert_eq!((status, failed["error"]["code"].as_str()), (StatusCode::SERVICE_UNAVAILABLE, Some("unavailable")), "{failed}");
+    assert_eq!(failed["error"]["message"], "the speech program failed: the model file is missing");
+    // More than the longest recording in any format is refused here, by its size alone.
+    assert_eq!(transcribe(&h.app, vec![0; cedar_voice::wav::MAX_BYTES + 1]).await.0, StatusCode::PAYLOAD_TOO_LARGE);
 
-    let (status, written) = transcribe(&h.app, recording(1600)).await;
-    assert_eq!(status, StatusCode::OK, "{written}");
-    // The 44-byte header and 1600 samples of two bytes, as one channel of 16-bit PCM.
-    assert_eq!(written, json!({ "text": "heard 3244 bytes" }));
-    // The recording is not kept.
-    assert!(std::fs::read_dir(dir.join("tmp")).map(|d| d.count()).unwrap_or(0) == 0);
+    let (status, voice) = h.json(Method::DELETE, "/api/voice", None).await;
+    assert_eq!((status, voice["state"].as_str(), voice["installed"].as_bool()), (StatusCode::OK, Some("off"), Some(false)), "{voice}");
 
-    // A stereo recording with a chunk before the sound is read and handed on as one channel.
-    let mut stereo = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
-    stereo.extend_from_slice(&16u32.to_le_bytes());
-    for field in [1u16, 2] { stereo.extend_from_slice(&field.to_le_bytes()); }
-    stereo.extend_from_slice(&48_000u32.to_le_bytes());
-    stereo.extend_from_slice(&192_000u32.to_le_bytes());
-    for field in [4u16, 16] { stereo.extend_from_slice(&field.to_le_bytes()); }
-    stereo.extend_from_slice(b"LIST\x04\0\0\0INFOdata");
-    stereo.extend_from_slice(&400u32.to_le_bytes());
-    stereo.extend_from_slice(&[0; 400]);
-    let (status, written) = transcribe(&h.app, stereo).await;
-    assert_eq!((status, written["text"].as_str()), (StatusCode::OK, Some("heard 244 bytes")), "{written}");
-
-    // What is not a recording Cedar reads is refused before any program runs.
-    for (bad, why) in [(b"not audio at all".to_vec(), "not a WAV"), (recording(0), "empty"), (recording(16_000 * 121), "120")] {
-        let (status, refused) = transcribe(&h.app, bad).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
-        assert!(refused["error"]["message"].as_str().unwrap().contains(why), "{refused}");
-    }
-    // More than the longest recording in any format is refused by its size alone.
-    let (status, _) = transcribe(&h.app, vec![0; cedar_voice::wav::MAX_BYTES + 1]).await;
-    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
-
-    // Off again: nothing more is written down, and the choice is remembered.
-    let (status, voice) = h.json(Method::PUT, "/api/voice", Some(json!({ "enabled": false }))).await;
-    assert_eq!((status, voice["state"].as_str()), (StatusCode::OK, Some("off")), "{voice}");
-    assert_eq!(transcribe(&h.app, recording(1600)).await.0, StatusCode::CONFLICT);
-    assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), r#"{"enabled":false}"#);
-    let _ = std::fs::remove_dir_all(dir);
+    // A provider: the page's choice goes to cedar, key included, and comes back without it.
+    let spec = json!({ "mode": "remote", "base_url": "https://api.groq.com/openai/v1", "model": "whisper-large-v3-turbo", "api_key": "gsk-1" });
+    let (status, voice) = h.json(Method::PUT, "/api/voice", Some(spec)).await;
+    assert_eq!((status, voice["state"].as_str(), voice["remote"]["key_saved"].as_bool()), (StatusCode::OK, Some("ready"), Some(true)), "{voice}");
+    assert!(!voice.to_string().contains("gsk-1"));
+    // A body that says neither where nor whether is refused here.
+    assert_eq!(h.json(Method::PUT, "/api/voice", Some(json!({ "model": "x" }))).await.0, StatusCode::BAD_REQUEST);
 }
 
-#[cfg(unix)]
 #[tokio::test]
-async fn a_speech_program_that_fails_says_why() {
-    let dir = voice_dir("failing");
-    let program = speech_program(&dir.join("bin"), "echo 'the model file is missing' >&2; exit 2");
-    let h = Harness::new(&[("CHAT_VOICE_DIR", dir.to_str().unwrap()), ("CHAT_VOICE_COMMAND", program.to_str().unwrap())]).await;
-    h.json(Method::PUT, "/api/voice", Some(json!({ "enabled": true }))).await;
-    let (status, failed) = transcribe(&h.app, recording(1600)).await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{failed}");
-    assert_eq!(failed["error"]["code"], "unavailable");
-    assert_eq!(failed["error"]["message"], "the speech program failed: the model file is missing");
-    // One that prints nothing wrote nothing down: the page says nothing was heard.
-    std::fs::write(&program, "#!/bin/sh\nexit 0\n").unwrap();
-    assert_eq!(transcribe(&h.app, recording(1600)).await, (StatusCode::OK, json!({ "text": "" })));
-    let _ = std::fs::remove_dir_all(dir);
+async fn where_pictures_are_made_is_chosen_by_whoever_manages_the_models() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin"), ("CHAT_MODELS_ACCESS", "admins")]).await;
+    // Anyone who may chat sees where pictures are made; nobody without the access token does.
+    assert_eq!(h.json(Method::GET, "/api/images", None).await.0, StatusCode::UNAUTHORIZED);
+    let (status, images) = admin_call(&h, Method::GET, "/api/images", None, None).await;
+    assert_eq!((status, images["mode"].as_str()), (StatusCode::OK, Some("off")), "{images}");
+    // Choosing is the admin's, as the models are here.
+    let spec = json!({ "mode": "remote", "base_url": "https://api.together.ai/v1", "model": "flux", "api_key": "sk-1" });
+    for (method, uri, body) in [(Method::PUT, "/api/images", Some(spec.clone())), (Method::DELETE, "/api/images/local", None)] {
+        assert_eq!(admin_call(&h, method.clone(), uri, None, body.clone()).await.0, StatusCode::FORBIDDEN);
+        assert_eq!(admin_call(&h, method, uri, Some("wrong"), body).await.0, StatusCode::FORBIDDEN);
+    }
+    assert!(h.cedar.images.lock().unwrap().is_null());
+    // cedar gets what the page sent, key included, and answers without it.
+    let (status, images) = admin_call(&h, Method::PUT, "/api/images", Some("admin"), Some(spec.clone())).await;
+    assert_eq!((status, images["mode"].as_str(), images["remote"]["key_saved"].as_bool()), (StatusCode::OK, Some("remote"), Some(true)), "{images}");
+    assert!(!images.to_string().contains("sk-1"));
+    assert!(h.cedar.admin_calls.lock().unwrap().contains(&("put_images".to_string(), spec)));
+    assert_eq!(admin_call(&h, Method::DELETE, "/api/images/local", Some("admin"), None).await.0, StatusCode::OK);
+    // A body that names no mode changes nothing.
+    assert_eq!(admin_call(&h, Method::PUT, "/api/images", Some("admin"), Some(json!({ "model": "x" }))).await.0, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
 async fn voice_input_is_changed_by_whoever_manages_the_models() {
-    let dir = voice_dir("admin");
-    let command = dir.join("speech");
-    let h = Harness::new(&[
-        ("CHAT_ACCESS_TOKEN", "access"),
-        ("CHAT_ADMIN_TOKEN", "admin"),
-        ("CHAT_MODELS_ACCESS", "admins"),
-        ("CHAT_VOICE_DIR", dir.to_str().unwrap()),
-        ("CHAT_VOICE_COMMAND", command.to_str().unwrap()),
-    ])
-    .await;
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin"), ("CHAT_MODELS_ACCESS", "admins")]).await;
     // Anyone who may chat sees whether it is on; nobody without the access token does.
     assert_eq!(h.json(Method::GET, "/api/voice", None).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(admin_call(&h, Method::GET, "/api/voice", None, None).await.0, StatusCode::OK);
@@ -5907,134 +5920,11 @@ async fn voice_input_is_changed_by_whoever_manages_the_models() {
         assert_eq!(admin_call(&h, method.clone(), "/api/voice", None, body.clone()).await.0, StatusCode::FORBIDDEN);
         assert_eq!(admin_call(&h, method, "/api/voice", Some("wrong"), body).await.0, StatusCode::FORBIDDEN);
     }
-    assert!(!dir.join("state.json").exists());
+    assert!(h.cedar.speech.lock().unwrap().is_null());
     let (status, voice) = admin_call(&h, Method::PUT, "/api/voice", Some("admin"), Some(json!({ "enabled": true }))).await;
-    assert_eq!((status, voice["state"].as_str()), (StatusCode::OK, Some("ready")), "{voice}");
+    assert_eq!((status, voice["enabled"].as_bool()), (StatusCode::ACCEPTED, Some(true)), "{voice}");
     let (status, voice) = admin_call(&h, Method::DELETE, "/api/voice", Some("admin"), None).await;
     assert_eq!((status, voice["state"].as_str()), (StatusCode::OK, Some("off")), "{voice}");
     // A body that does not say on or off changes nothing.
     assert_eq!(admin_call(&h, Method::PUT, "/api/voice", Some("admin"), Some(json!({}))).await.0, StatusCode::BAD_REQUEST);
-    let _ = std::fs::remove_dir_all(dir);
-}
-
-/// A zip archive of `(path, contents)`, as a wheel is one.
-fn wheel(entries: &[(&str, &[u8])]) -> Vec<u8> {
-    use std::io::Write;
-    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    for (path, contents) in entries {
-        writer.start_file(*path, zip::write::SimpleFileOptions::default()).unwrap();
-        writer.write_all(contents).unwrap();
-    }
-    writer.finish().unwrap().into_inner()
-}
-
-#[tokio::test]
-async fn turning_voice_input_on_downloads_the_program_and_the_model() {
-    use cedar_chat::voice::Voice;
-    use cedar_voice::release::{Manifest, Platform, DECODER, ENCODER, JOINER, TOKENS};
-    use sha2::{Digest, Sha256};
-    let platform = Platform::LinuxX64;
-    let sha = |bytes: &[u8]| hex::encode(Sha256::digest(bytes));
-    let bin = wheel(&[("sherpa_onnx_bin-9.9.9.data/data/bin/sherpa-onnx-offline", b"the program"), ("sherpa_onnx_bin-9.9.9.data/data/bin/sherpa-onnx-offline-tts", b"another")]);
-    let core = wheel(&[("sherpa_onnx/lib/libonnxruntime.so", b"onnx"), ("sherpa_onnx/include/c-api.h", b"header")]);
-    let model: [(&str, Vec<u8>); 4] = [(ENCODER, vec![7; 300_000]), (DECODER, b"decoder".to_vec()), (JOINER, b"joiner".to_vec()), (TOKENS, b"a 0\n".to_vec())];
-    let [bin_name, core_name] = platform.wheels("9.9.9");
-    let mut text = format!("runtime 9.9.9\nhttps://files.test/{bin_name} {} {}\nhttps://files.test/{core_name} {} {}\nmodel owner/repo abc\n", bin.len(), sha(&bin), core.len(), sha(&core));
-    for (name, body) in &model {
-        text.push_str(&format!("{name} {} {}\n", body.len(), sha(body)));
-    }
-    // A file server standing in for PyPI and Hugging Face: the last part of the path names the file.
-    let mut files: HashMap<String, Vec<u8>> = model.iter().map(|(n, b)| (n.to_string(), b.clone())).collect();
-    files.insert(bin_name, bin);
-    files.insert(core_name, core);
-    let files = Arc::new(files);
-    let server = Router::new().fallback(move |uri: axum::http::Uri| {
-        let files = files.clone();
-        async move {
-            match files.get(uri.path().rsplit('/').next().unwrap_or_default()) {
-                Some(body) => body.clone().into_response(),
-                None => StatusCode::NOT_FOUND.into_response(),
-            }
-        }
-    });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
-    let mut manifest = Manifest::parse(&text).unwrap();
-    manifest.redirect_for_tests(&base);
-
-    let dir = voice_dir("install");
-    let h = Harness::new(&[("CHAT_VOICE_DIR", dir.to_str().unwrap())]).await;
-    let mut state = h.state.clone();
-    state.voice = Arc::new(Voice::with_manifest(dir.clone(), None, manifest.clone(), Some(platform)));
-    let app = api::router(state.clone());
-    let call = |method: Method, body: Option<Value>| {
-        let app = app.clone();
-        async move {
-            let req = Request::builder().method(method).uri("/api/voice").header("content-type", "application/json");
-            let resp = app.oneshot(req.body(body.map(|b| Body::from(b.to_string())).unwrap_or_else(Body::empty)).unwrap()).await.unwrap();
-            let status = resp.status();
-            let bytes = resp.into_body().collect().await.unwrap().to_bytes();
-            (status, serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null))
-        }
-    };
-    let (_, voice) = call(Method::GET, None).await;
-    assert_eq!((voice["state"].as_str(), voice["runtime"].as_str()), (Some("off"), Some("sherpa-onnx 9.9.9")), "{voice}");
-    let total = voice["download_bytes"].as_u64().unwrap();
-
-    // On: the answer comes at once, the download runs behind it.
-    let (status, voice) = call(Method::PUT, Some(json!({ "enabled": true }))).await;
-    assert!(matches!((status, voice["state"].as_str()), (StatusCode::ACCEPTED, Some("installing")) | (StatusCode::OK, Some("ready"))), "{status} {voice}");
-    if voice["state"] == "installing" {
-        assert_eq!(voice["total"].as_u64(), Some(total), "{voice}");
-    }
-    // A recording that arrives meanwhile is refused, not queued behind the download.
-    let mut ready = voice;
-    for _ in 0..200 {
-        if ready["state"] == "ready" { break; }
-        assert_eq!(ready["state"], "installing", "{ready}");
-        assert!(ready["got"].as_u64().unwrap() <= total);
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-        ready = call(Method::GET, None).await.1;
-    }
-    assert_eq!((ready["state"].as_str(), ready["installed"].as_bool()), (Some("ready"), Some(true)), "{ready}");
-    assert!(ready.get("step").is_none() && ready.get("error").is_none(), "{ready}");
-    // Only the one program and its libraries were unpacked, and the wheels are gone.
-    let runtime = dir.join("runtime/9.9.9-linux-x64");
-    let mut names: Vec<String> = std::fs::read_dir(&runtime).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    names.sort();
-    assert_eq!(names, ["libonnxruntime.so", "sherpa-onnx-offline"]);
-    assert_eq!(std::fs::read(dir.join("models/parakeet-tdt-0.6b-v3-int8").join(ENCODER)).unwrap().len(), 300_000);
-    assert!(!dir.join("downloads").exists());
-
-    // Off keeps the download; a server that starts again finds it and is ready without one.
-    let (_, off) = call(Method::PUT, Some(json!({ "enabled": false }))).await;
-    assert_eq!((off["state"].as_str(), off["installed"].as_bool()), (Some("off"), Some(true)), "{off}");
-    call(Method::PUT, Some(json!({ "enabled": true }))).await;
-    let again = Voice::with_manifest(dir.clone(), None, manifest.clone(), Some(platform));
-    assert_eq!(again.status().state, cedar_chat::voice::State::Ready);
-    assert!(Arc::new(again).ensure_installed().is_none());
-
-    // Remove: off, and nothing of it left on the disk but the choice.
-    let (status, removed) = call(Method::DELETE, None).await;
-    assert_eq!(status, StatusCode::OK, "{removed}");
-    assert_eq!((removed["state"].as_str(), removed["installed"].as_bool()), (Some("off"), Some(false)), "{removed}");
-    assert!(!dir.join("runtime").exists() && !dir.join("models").exists());
-
-    // A download that can't finish (the model's file is not the one pinned) says so, and
-    // turning it on again tries again.
-    let broken = text.replace(&sha(&model[1].1), &"0".repeat(64));
-    let mut broken = Manifest::parse(&broken).unwrap();
-    broken.redirect_for_tests(&base);
-    state.voice = Arc::new(Voice::with_manifest(dir.clone(), None, broken, Some(platform)));
-    state.voice.set_enabled(true).await.unwrap();
-    for _ in 0..200 {
-        if state.voice.status().state != cedar_chat::voice::State::Installing { break; }
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-    }
-    let failed = serde_json::to_value(state.voice.status()).unwrap();
-    assert_eq!(failed["state"], "failed", "{failed}");
-    assert_eq!(failed["error"], format!("{DECODER} is not the file Cedar expects, so it was not used"));
-    assert!(state.voice.transcribe(&recording(1600)).await.is_err());
-    let _ = std::fs::remove_dir_all(dir);
 }

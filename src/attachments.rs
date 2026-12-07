@@ -70,6 +70,8 @@ pub async fn prepare(
                 Some(outcome) => format!("{kind} file; {outcome}"),
                 None => format!("{kind} file; read it with read_file or run_python"),
             }
+        } else if a.is_audio() {
+            "audio recording; transcribe_audio writes down what is said in it".to_string()
         } else if !images || budget == 0 {
             "PDF; read its text with read_document".to_string()
         } else {

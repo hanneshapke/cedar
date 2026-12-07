@@ -16,6 +16,18 @@
     { "name": "Scaleway", "base_url": "https://api.scaleway.ai/v1", "docs": "https://www.scaleway.com/en/docs/generative-apis/" },
     { "name": "Together AI", "base_url": "https://api.together.ai/v1", "docs": "https://docs.together.ai/" }
   ],
+  "image_providers": [
+    { "name": "Together AI", "base_url": "https://api.together.ai/v1", "model": "black-forest-labs/FLUX.1-schnell", "docs": "https://docs.together.ai/docs/images-overview" },
+    { "name": "DeepInfra", "base_url": "https://api.deepinfra.com/v1/openai", "model": "black-forest-labs/FLUX-1-schnell", "docs": "https://deepinfra.com/models/text-to-image" },
+    { "name": "OpenAI", "base_url": "https://api.openai.com/v1", "model": "gpt-image-1-mini", "docs": "https://platform.openai.com/docs/guides/image-generation" }
+  ],
+  "speech_providers": [
+    { "name": "Groq", "base_url": "https://api.groq.com/openai/v1", "model": "whisper-large-v3-turbo", "docs": "https://console.groq.com/docs/speech-to-text" },
+    { "name": "DeepInfra", "base_url": "https://api.deepinfra.com/v1/openai", "model": "openai/whisper-large-v3-turbo", "docs": "https://deepinfra.com/openai/whisper-large-v3-turbo" },
+    { "name": "Together AI", "base_url": "https://api.together.ai/v1", "model": "openai/whisper-large-v3", "docs": "https://docs.together.ai/docs/speech-to-text" },
+    { "name": "Mistral", "base_url": "https://api.mistral.ai/v1", "model": "voxtral-mini-latest", "docs": "https://docs.mistral.ai/capabilities/audio_transcription" },
+    { "name": "OpenAI", "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini-transcribe", "docs": "https://platform.openai.com/docs/guides/speech-to-text" }
+  ],
   "presets": [
     { "name": "Ollama", "base_url": "http://127.0.0.1:11434/v1", "hint": "preset.ollama" },
     { "name": "LM Studio", "base_url": "http://127.0.0.1:1234/v1", "hint": "preset.lmstudio" },

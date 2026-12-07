@@ -216,9 +216,15 @@
 .cedar-set-hint { margin-top: 4px; }
 .cedar-set-steps { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 .cedar-set-steps a { color: var(--accent); }
-.cedar-set-integration-side { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.cedar-set-integration .copy-btn { border: 1px solid var(--line); background: var(--sheet); color: var(--ink); font-weight: 500; }
+.cedar-set-integration-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+/* A card's buttons, all one size. .primary is the card's main action: cobalt, as what a person can
+   act on, but outlined, since a view has one filled button (a form's, such as a provider's). */
+.cedar-set-integration .copy-btn { box-sizing: border-box; min-height: 30px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--sheet); color: var(--ink); font-size: 12.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; cursor: pointer; }
 .cedar-set-integration .copy-btn:hover { background: var(--wash); }
+.cedar-set-integration .copy-btn.primary { border-color: var(--accent-line); color: var(--accent); }
+.cedar-set-integration .copy-btn.primary:hover { background: var(--accent-wash); }
+.cedar-set-integration .copy-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cedar-set-integration .copy-btn:disabled { opacity: .5; cursor: default; }
 /* More specific than the .cedar-set-inline rule below, which would otherwise center the children. */
 .cedar-set-inline.cedar-set-endpoint { flex: 1 1 100%; flex-direction: column; align-items: stretch; margin-top: 4px; }
 .cedar-set-inline.cedar-set-endpoint > input { flex: none; }
