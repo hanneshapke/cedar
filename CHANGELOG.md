@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.1
+
+- **The memory graph takes the whole width.** On *What Cedar knows*, the graph runs the full width of the page, and the memory you choose opens over it instead of beside it. The legend's marks and lines sit in one row.
+- **A full-screen button for the memory graph.** It fills the window with the graph, its legend and the chosen memory; Escape leaves. *Show everything* (zoom and pan back to the whole picture) has its own fit-to-frame icon, as its corner arrows looked like full screen.
+
 ## 0.15.0
 
 - **The agent writes down recordings.** With voice input on, a new `transcribe_audio` tool writes down what is said in an audio or video file in the agent's workspace: a voice memo, a meeting, an interview, up to two hours, with timestamps or as subtitles (`.srt`) if asked. Recordings can be attached to a message in the web chat (MP3, M4A, WAV, Ogg, Opus, WebM, FLAC, AAC). The file is decoded by ffmpeg in the sandbox and written down by the same Parakeet model on the computer cedar runs on; nothing is sent anywhere. The model can mishear, numbers and names above all. `TRANSCRIPTION=off` keeps the tool from the agent. The iPhone and Android apps do not attach recordings yet.
