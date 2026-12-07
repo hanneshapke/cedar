@@ -15,5 +15,12 @@
 .cedar-confidential-held { opacity: .35; pointer-events: none; }
 .cedar-confidential-ack { margin-left: 4px; padding: 1px 7px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
 .cedar-confidential-ack[hidden] { display: none; }
-.cedar-confidential { white-space: normal; }
-.cedar-confidential-text { white-space: nowrap; }
+/* In a tight row (a longer language, a narrow window) the label is cut short with an ellipsis
+   rather than pushing Send onto a line of its own; the tooltip has it all. It starts from no width
+   so the row only wraps for it below 22em (then it gets a line of its own), and takes the free
+   space up to its own width. */
+.cedar-confidential { flex: 100 1 0; min-width: min(22em, 100%); max-width: max-content; }
+.cedar-confidential-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cedar-confidential-ack { flex: none; }
+/* On a phone the label is hidden (above), so the badge is just its shield and button. */
+@media (max-width: 560px) { .cedar-confidential { flex: none; min-width: 0; } }

@@ -18,6 +18,9 @@
 // The page hands over its helpers through cedarConfidential.init({ authHeaders, form, row?,
 // before?, send? }): the badge goes into `row` before `before`, and `send` is dimmed while held.
 // The chat page's composer is the default; the Today page names its own.
+//
+// Its text is in i18n/confidential.js. The server's reasons are English; reason() translates the
+// ones it knows. pap's own check names stay as pap reports them.
 
 window.cedarConfidential = (() => {
   const POLL_MS = 10_000;
@@ -26,44 +29,67 @@ window.cedarConfidential = (() => {
   let timer = null;
   let blocked = false;
 
-  const answers = (n) => `${n} answer${n === 1 ? '' : 's'}`;
+  // cedarI18n is a top-level const of i18n.js, so it isn't on window.
+  const tr = (key, params) => (typeof cedarI18n !== 'undefined' ? cedarI18n.t(key, params) : key);
+  const loc = typeof cedarI18n !== 'undefined' ? cedarI18n.locale : undefined;
+
+  // The server's reason for holding (src/confidential.rs), in the user's language.
+  const RECEIPT_FAILED = "an answer's receipt did not verify";
+  function reason(r) {
+    const known = {
+      [RECEIPT_FAILED]: tr('confidential.reason.receiptFailed'),
+      "pap's verification of the VM failed": tr('confidential.reason.vmFailed'),
+      "pap hasn't verified the VM": tr('confidential.reason.vmPending'),
+      "the VM's attested keyset has expired": tr('confidential.reason.vmExpired'),
+      "pap's check of the VM can't be read": tr('confidential.reason.vmUnreadable'),
+      "pap can't be reached": tr('confidential.reason.papUnreachable'),
+    };
+    return known[r] || r;
+  }
 
   function label(s) {
     const n = s.receipts && s.receipts.reachable ? s.receipts.verified : 0;
     switch (s.state) {
       case 'verified': return s.vm && s.vm.verified
-        ? `Confidential · VM verified${n ? ` · ${answers(n)}` : ''}`
-        : `Confidential · ${answers(n)} verified`;
-      case 'waiting': return 'Confidential · not checked yet';
-      case 'failed': return 'Confidential · NOT VERIFIED, sending held';
-      default: return 'Confidential · can\'t verify, sending held';
+        ? (n ? tr('confidential.label.verifiedAnswers', { count: n }) : tr('confidential.label.verified'))
+        : tr('confidential.label.answersVerified', { count: n });
+      case 'waiting': return tr('confidential.label.waiting');
+      case 'failed': return tr('confidential.label.failed');
+      default: return tr('confidential.label.unreachable');
     }
   }
 
   function tip(s) {
     const lines = [];
-    if (s.reason) lines.push(`Held: ${s.reason}.`, '');
+    if (s.reason) lines.push(tr('confidential.tip.held', { reason: reason(s.reason) }), '');
     const vm = s.vm;
     if (vm && vm.available) {
-      lines.push(`Before sending: pap verified the VM${vm.seen_at ? ` (${new Date(vm.seen_at).toLocaleString()})` : ''}: ${vm.verified ? 'VERIFIED' : 'NOT VERIFIED'}`);
+      lines.push(tr('confidential.tip.vm', {
+        when: vm.seen_at ? ` (${new Date(vm.seen_at).toLocaleString(loc)})` : '',
+        verdict: vm.verified ? tr('confidential.tip.vm.verified') : tr('confidential.tip.vm.notVerified'),
+      }));
       for (const c of vm.checks || []) lines.push(`  ${c.status === 'pass' ? '✓' : c.status === 'skip' ? '–' : '✗'} ${c.id} ${c.title}`);
-      if (vm.compose) lines.push(`  compose ${vm.compose.slice(0, 16)}…  TEE ${vm.tee_type || '?'}`);
-      if (vm.tls_spki) lines.push(`  TLS key ${vm.tls_spki.slice(0, 16)}… (pinned; made inside the VM)`);
-      if (vm.keyset_not_after) lines.push(`  keyset valid until ${new Date(vm.keyset_not_after * 1000).toLocaleString()}${vm.expired ? ' (EXPIRED)' : ''}`);
+      if (vm.compose) lines.push(`  ${tr('confidential.tip.compose', { compose: vm.compose.slice(0, 16), tee: vm.tee_type || '?' })}`);
+      if (vm.tls_spki) lines.push(`  ${tr('confidential.tip.tlsKey', { spki: vm.tls_spki.slice(0, 16) })}`);
+      if (vm.keyset_not_after) {
+        const until = tr('confidential.tip.keysetUntil', { time: new Date(vm.keyset_not_after * 1000).toLocaleString(loc) });
+        lines.push(`  ${until}${vm.expired ? ` ${tr('confidential.tip.expired')}` : ''}`);
+      }
     } else if (vm) {
-      lines.push("Before sending: pap's check of the VM can't be read.");
+      lines.push(tr('confidential.tip.vmUnreadable'));
     } else {
-      lines.push("Before sending: pap checks the VM before relaying anything, but no status source is set to show it here.");
+      lines.push(tr('confidential.tip.vmNoSource'));
     }
     lines.push('');
     const r = s.receipts || {};
     if (r.reachable) {
-      lines.push(`After each answer: pap audited ${r.checked} receipts: ${r.verified} verified, ${r.failed} failed${r.pending ? `, ${r.pending} pending` : ''}.`);
-      if (r.acknowledged) lines.push(`  ${r.acknowledged} failed receipt${r.acknowledged === 1 ? '' : 's'} acknowledged`);
-      if (r.last_verified_at) lines.push(`  last verified ${new Date(r.last_verified_at * 1000).toLocaleTimeString()}`);
-      if (r.latest && r.latest[0]) lines.push(`  latest ${r.latest[0].receipt_id}`);
+      lines.push(tr('confidential.tip.receipts', { count: r.checked, verified: r.verified, failed: r.failed }));
+      if (r.pending) lines.push(`  ${tr('confidential.tip.pending', { count: r.pending })}`);
+      if (r.acknowledged) lines.push(`  ${tr('confidential.tip.acknowledged', { count: r.acknowledged })}`);
+      if (r.last_verified_at) lines.push(`  ${tr('confidential.tip.lastVerified', { time: new Date(r.last_verified_at * 1000).toLocaleTimeString(loc) })}`);
+      if (r.latest && r.latest[0]) lines.push(`  ${tr('confidential.tip.latest', { id: r.latest[0].receipt_id })}`);
     } else {
-      lines.push("After each answer: pap can't be reached, so no model call goes through either.");
+      lines.push(tr('confidential.tip.papUnreachable'));
     }
     return lines.join('\n');
   }
@@ -76,13 +102,12 @@ window.cedarConfidential = (() => {
 
   // Only a failed receipt can be acknowledged: an unverified VM or an unreachable pap can't.
   const acknowledgeable = (s) => s.state === 'failed' && s.receipts && s.receipts.failed > 0
-    && s.reason === "an answer's receipt did not verify";
+    && s.reason === RECEIPT_FAILED;
 
   async function acknowledge(e) {
     e.preventDefault();
     e.stopPropagation();
-    const ok = window.confirm('Acknowledge the failed receipts and send to the model again?\n\n'
-      + 'Do this only once you know why they failed. A receipt that fails after this holds sending again.');
+    const ok = window.confirm(tr('confidential.acknowledge.confirm'));
     if (!ok) return;
     // The admin token Settings keeps for this browser session, for a server where only admins
     // manage the models (CHAT_MODELS_ACCESS=admins).
@@ -91,7 +116,7 @@ window.cedarConfidential = (() => {
     const headers = { ...(deps.authHeaders ? deps.authHeaders() : {}), ...(admin ? { 'X-Admin-Token': admin } : {}) };
     const res = await fetch('/api/confidential/acknowledge', { method: 'POST', headers });
     if (res.ok) render(await res.json());
-    else window.alert(res.status === 403 ? 'Only whoever manages the models can acknowledge this.' : `Could not acknowledge (${res.status}).`);
+    else window.alert(res.status === 403 ? tr('confidential.acknowledge.forbidden') : tr('confidential.acknowledge.failed', { status: res.status }));
   }
 
   function render(s) {
@@ -100,8 +125,10 @@ window.cedarConfidential = (() => {
       badge = document.createElement('span');
       badge.className = 'cedar-confidential';
       badge.setAttribute('role', 'status');
-      badge.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path class="ok" d="M8.5 12l2.5 2.5 4.5-5"/></svg><span class="cedar-confidential-text"></span><button type="button" class="cedar-confidential-ack" hidden>Acknowledge</button>';
-      badge.querySelector('.cedar-confidential-ack').addEventListener('click', acknowledge);
+      badge.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path class="ok" d="M8.5 12l2.5 2.5 4.5-5"/></svg><span class="cedar-confidential-text"></span><button type="button" class="cedar-confidential-ack" hidden></button>';
+      const ack = badge.querySelector('.cedar-confidential-ack');
+      ack.textContent = tr('confidential.acknowledge');
+      ack.addEventListener('click', acknowledge);
       const row = deps.row || (deps.form && deps.form.querySelector('.composer-row'));
       if (!row) return;
       const before = deps.before || row.querySelector('.private-offer, [data-private-toggle]') || row.querySelector('.send');
@@ -119,9 +146,9 @@ window.cedarConfidential = (() => {
     try {
       const res = await fetch('/api/confidential', { headers: deps.authHeaders ? deps.authHeaders() : {} });
       if (res.ok) render(await res.json());
-      else if (badge) render({ configured: true, ok: false, state: 'unreachable', reason: 'the chat server could not check' });
+      else if (badge) render({ configured: true, ok: false, state: 'unreachable', reason: tr('confidential.reason.serverCheck') });
     } catch (_) {
-      if (badge) render({ configured: true, ok: false, state: 'unreachable', reason: 'the chat server could not be reached' });
+      if (badge) render({ configured: true, ok: false, state: 'unreachable', reason: tr('confidential.reason.serverUnreachable') });
     }
   }
 
