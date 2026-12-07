@@ -456,7 +456,7 @@ struct ToolCallView: View {
         case "ask_user": return "questionmark.bubble"
         case FollowUp.tool: return "calendar.badge.plus"
         case LimitationReport.tool: return "hand.raised"
-        case "remember", "forget", "recall": return "bookmark"
+        case "remember", "forget", "recall": return "lightbulb"
         case "browser": return "safari"
         default: return "wrench.and.screwdriver"
         }

@@ -533,7 +533,7 @@ private struct MemoryPicture: View {
                     Circle()
                         .fill(Theme.accent.opacity(0.12))
                         .frame(width: 84, height: 84)
-                    Image(systemName: "bookmark.fill")
+                    Image(systemName: "lightbulb.fill")
                         .font(.system(size: 34, weight: .medium))
                         .foregroundStyle(Theme.accent)
                     Image(systemName: "lock.fill")
@@ -555,7 +555,7 @@ private struct MemoryPicture: View {
 
     private func chip(_ text: LocalizedStringKey, _ index: Int) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "bookmark")
+            Image(systemName: "lightbulb")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.accent)
             Text(text)

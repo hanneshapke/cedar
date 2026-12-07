@@ -903,7 +903,7 @@ impl SandboxFactory for OpenShellSandboxFactory {
         )
         .await
         .context("preparing the workspace volume")?;
-        let policy = ctx.cfg.policy.for_workspace(&[]);
+        let policy = ctx.cfg.openshell_policy.for_workspace(&[]);
         let name = run_sandbox_name(run_id);
         let labels = [
             (KIND_LABEL, "run".to_string()),
@@ -1078,6 +1078,7 @@ mod tests {
             docker_bin: "docker".into(),
             image: "img:1".into(),
             policy: Policy::offline(),
+            openshell_policy: Policy::offline(),
             network: "bridge".into(),
             memory: "256m".into(),
             cpus: "2".into(),

@@ -15,8 +15,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
@@ -116,7 +116,7 @@ fun MemoryScreen(app: AppModel) {
                     !app.memoryLoaded -> if (app.memoryError == null) item { Loading() }
                     !app.memorySupported -> item {
                         EmptyState(
-                            Icons.Outlined.BookmarkBorder, stringResource(R.string.memory), stringResource(R.string.memory_unsupported),
+                            Icons.Outlined.Lightbulb, stringResource(R.string.memory), stringResource(R.string.memory_unsupported),
                             Modifier.padding(top = 80.dp),
                         )
                     }

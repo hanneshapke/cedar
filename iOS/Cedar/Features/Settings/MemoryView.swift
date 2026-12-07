@@ -29,7 +29,7 @@ struct MemoryView: View {
                     ProgressView().frame(maxWidth: .infinity)
                 }
             } else if !app.memorySupported {
-                ContentUnavailableView("Memory", systemImage: "bookmark",
+                ContentUnavailableView("Memory", systemImage: "lightbulb",
                                        description: Text("This Cedar doesn't remember anything between conversations yet. Update Cedar on your computer to use memory."))
             } else {
                 profileSection

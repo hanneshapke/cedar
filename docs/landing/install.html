@@ -617,7 +617,7 @@ ol.setup strong{color:var(--ink);font-weight:600}
       return `<div class="way-panel">
         <p>${tr('install.panel.hosted')}</p>
         <h3 class="sub">${tr('install.q.provider')}</h3>
-        ${opts('provider', [{ v: 'baseten', t: 'Baseten' }, { v: 'nebius', t: 'Nebius' }, { v: 'doubleword', t: 'Doubleword' }, { v: 'other', t: tr('install.opt.otherProvider'), s: tr('install.opt.otherProviderHint') }], s.provider)}
+        ${opts('provider', [{ v: 'doubleword', t: 'Doubleword' }, { v: 'baseten', t: 'Baseten' }, { v: 'nebius', t: 'Nebius' }, { v: 'other', t: tr('install.opt.otherProvider'), s: tr('install.opt.otherProviderHint') }], s.provider)}
         <h3 class="sub">${tr('install.panel.hostedModels')}</h3>
         <div class="models">${list.map((m, i) => hostedCard(m, i === 0)).join('')}</div>
       </div>`;

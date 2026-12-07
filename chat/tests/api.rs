@@ -1726,6 +1726,9 @@ async fn the_ui_is_served() {
     // The outcome of "Connect Google" comes back in the query, which the redirect keeps.
     let (status, headers, _) = fetch(&h, "/?integrations=connected").await;
     assert_eq!((status, headers["location"].to_str().unwrap()), (StatusCode::TEMPORARY_REDIRECT, "/chat/?integrations=connected"));
+    // The desktop app's "Settings…" menu item opens the dialog, which is on the main page.
+    let (status, headers, _) = fetch(&h, "/?app-locale=de-CH&app-settings=1").await;
+    assert_eq!((status, headers["location"].to_str().unwrap()), (StatusCode::TEMPORARY_REDIRECT, "/chat/?app-locale=de-CH&app-settings=1"));
     for gone in ["/v1/app.js", "/v2/app.js", "/v3/app.js", "/v3/ledger.js", "/v4/app.js", "/v3/dossier.js", "/v3/dossier.css", "/ui-pref.js", "/ui-previews/v3-light.webp", "/i18n/v1.js", "/i18n/v2.js", "/i18n/v4.js"] {
         assert_eq!(fetch(&h, gone).await.0, StatusCode::NOT_FOUND, "{gone}");
     }

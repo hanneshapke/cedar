@@ -437,8 +437,9 @@ sudo systemctl restart cedar
 Then open the chat, unlock Settings → Server with the admin token, and turn on **Run sandboxes
 with OpenShell** under Settings → Advanced settings. cedar checks the gateway first and says why if
 it can't use it; from the next message on, each conversation runs in an OpenShell sandbox, keeping
-its files. `SANDBOX_POLICY=packages` in `cedar.env` lets them reach PyPI and npm (with
-`SANDBOX_NETWORK=bridge` set and `SANDBOX_POLICY` unset, that is what they get). Each sandbox has an
+its files. They reach PyPI and npm, read-only and only from Python and Node.js, so the agent can
+`pip install` without asking; `SANDBOX_POLICY=offline` (or `SANDBOX_NETWORK=none`) in `cedar.env`
+takes that away. Each sandbox has an
 OpenShell supervisor container beside it (about 20 MB idle), and the gateway itself takes around
 400 MB.
 

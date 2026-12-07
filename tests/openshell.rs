@@ -22,7 +22,8 @@ fn config(policy: Policy) -> SandboxConfig {
         docker_bin: "docker".into(),
         image: std::env::var("CEDAR_TEST_SANDBOX_IMAGE")
             .unwrap_or_else(|_| "cedar-sandbox:latest".into()),
-        policy,
+        policy: policy.clone(),
+        openshell_policy: policy,
         network: "bridge".into(),
         memory: "256m".into(),
         cpus: "1".into(),

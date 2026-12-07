@@ -342,9 +342,11 @@ pub fn show_route(app: &AppHandle, hash: &str) -> Result<()> {
     present(&win)
 }
 
-/// Opens the chat's Settings dialog and brings the window forward. On the chat already, the
-/// page's own Settings button is clicked, so the page keeps its state; otherwise the chat is
-/// loaded with `?app-settings=1`, which settings.js takes as the same request.
+/// Opens the chat's Settings dialog and brings the window forward. On the chat's main page, its
+/// own Settings button is clicked, so the page keeps its state. A page of the chat without one
+/// (Today, the home screen) goes to the main page with `?app-settings=1`, which settings.js
+/// takes as the same request; off the chat, `/` is loaded with it, and the server sends that on
+/// to the main page too.
 pub fn show_settings(app: &AppHandle) -> Result<()> {
     let win = main_window(app)?;
     let chat = app.state::<AppState>().config().chat_url();
@@ -353,7 +355,10 @@ pub fn show_settings(app: &AppHandle) -> Result<()> {
         .map(|u| u.origin().ascii_serialization() == chat)
         .unwrap_or(false);
     if on_chat {
-        win.eval("document.getElementById('settings-btn')?.click();")?;
+        win.eval(
+            "{ const b = document.getElementById('settings-btn'); \
+             if (b) b.click(); else location.assign('/chat/?app-settings=1' + location.search.replace(/^\\?/, '&')); }",
+        )?;
     } else {
         let mut url = chat_address(&chat, &app.state::<AppState>().config().locale, "")?;
         url.query_pairs_mut().append_pair("app-settings", "1");

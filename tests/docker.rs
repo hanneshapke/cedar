@@ -27,6 +27,7 @@ fn config(network: &str) -> SandboxConfig {
         } else {
             Policy::packages()
         },
+        openshell_policy: Policy::offline(),
         network: network.into(),
         memory: "256m".into(),
         cpus: "1".into(),

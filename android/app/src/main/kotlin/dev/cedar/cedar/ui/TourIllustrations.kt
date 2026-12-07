@@ -22,9 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Bookmark
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Checklist
@@ -34,6 +33,7 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Place
@@ -490,7 +490,7 @@ private fun MemoryPicture(shown: Boolean) {
             Reveal(shown, 0) {
                 Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(84.dp).clip(CircleShape).background(accent.copy(alpha = 0.12f)))
-                    Icon(Icons.Outlined.Bookmark, null, Modifier.size(40.dp), tint = accent)
+                    Icon(Icons.Filled.Lightbulb, null, Modifier.size(40.dp), tint = accent)
                     Box(
                         Modifier.align(Alignment.Center).offset(x = 32.dp, y = 30.dp).size(26.dp).clip(CircleShape).background(CedarColors.attentionFill),
                         contentAlignment = Alignment.Center,
@@ -514,7 +514,7 @@ private fun MemoryChip(shown: Boolean, index: Int, text: String) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(Icons.Outlined.BookmarkBorder, null, Modifier.size(13.dp), tint = accent)
+            Icon(Icons.Outlined.Lightbulb, null, Modifier.size(13.dp), tint = accent)
             Text(text, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Outlined.Close, null, Modifier.size(11.dp), tint = CedarColors.secondaryText)
         }
