@@ -1,0 +1,13 @@
+/* The confidential-model badge (confidential.js) beside the message box. Relies only on --muted
+   and fixed status colours, so it reads the same in either style and theme. */
+
+.cedar-confidential { display: inline-flex; align-items: center; gap: 5px; margin-right: 8px; padding: 3px 9px; border: 1px solid rgba(128, 128, 128, .35); border-radius: 999px; color: var(--muted); font-size: 12px; line-height: 1.3; white-space: nowrap; cursor: help; }
+.cedar-confidential[hidden] { display: none; }
+.cedar-confidential svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cedar-confidential svg .ok { display: none; }
+.cedar-confidential[data-state="verified"] { color: #2e9e5b; border-color: rgba(46, 158, 91, .55); background: rgba(46, 158, 91, .1); }
+.cedar-confidential[data-state="verified"] svg .ok { display: inline; }
+.cedar-confidential[data-state="waiting"] { color: #b88a1b; border-color: rgba(184, 138, 27, .5); }
+.cedar-confidential[data-state="failed"],
+.cedar-confidential[data-state="unreachable"] { color: #d0453a; border-color: rgba(208, 69, 58, .6); background: rgba(208, 69, 58, .1); }
+@media (max-width: 560px) { .cedar-confidential-text { display: none; } }

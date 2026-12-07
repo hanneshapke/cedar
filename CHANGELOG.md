@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **A model server in a confidential VM.** A new page, [docs/confidential-models.md](docs/confidential-models.md), says how to run the model in an Intel TDX VM with an H100 in confidential-computing mode, so that what cedar sends the model, and what it answers, are readable only inside that VM. cedar needs no change: a local proxy, `pap serve`, verifies the VM's attestation and is registered as the only model. The page also says what was checked with cedar and what it does not protect.
+- **A badge for a confidential model.** With `CHAT_CONFIDENTIAL_PROXY` set to `pap serve`'s control listener, the web chat shows beside the message box whether the model's answers came from the attested confidential VM: green when every answer's receipt verified, yellow before the first answer, red when a receipt failed or pap can't be reached. Hovering says what pap checked and shows the latest receipt. cedar-chat reads pap's audits from its own server (`GET /api/confidential`) and never passes pap's address to the page. Unset, nothing changes.
 
 ## 0.15.0
 

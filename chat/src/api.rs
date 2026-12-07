@@ -47,6 +47,7 @@ mod slack;
 mod users;
 mod images;
 mod voice;
+mod confidential;
 use users::{create_user, delete_user, get_me, list_users, rename_user, rotate_user_token};
 pub mod hooks;
 
@@ -192,6 +193,9 @@ const SEARCH_CSS: &str = include_str!("../static/search.css");
 const STAR_JS: &str = include_str!("../static/star.js");
 const PRIVATE_JS: &str = include_str!("../static/private.js");
 const PRIVATE_CSS: &str = include_str!("../static/private.css");
+/// The badge that says whether the model's answers came from the attested confidential VM.
+const CONFIDENTIAL_JS: &str = include_str!("../static/confidential.js");
+const CONFIDENTIAL_CSS: &str = include_str!("../static/confidential.css");
 const MORE_MENU_JS: &str = include_str!("../static/more-menu.js");
 const STAR_CSS: &str = include_str!("../static/star.css");
 /// The inbox of finished responses, the unread count in the title, the Notifications settings and
@@ -467,6 +471,7 @@ pub fn router(state: AppState) -> Router {
         .route("/voice/transcribe", post(voice::transcribe).layer(DefaultBodyLimit::max(voice::MAX_RECORDING_BYTES)))
         .route("/tools", get(list_tools))
         .route("/models", get(list_models))
+        .route("/confidential", get(confidential::get))
         .route("/memory", get(list_memory).post(add_memory).delete(delete_all_memory))
         .route("/memory/profile", get(get_memory_profile).put(put_memory_profile))
         .route("/memory/export", get(export_memory))
@@ -569,6 +574,8 @@ pub fn router(state: AppState) -> Router {
         .route("/star.js", get(|| async { asset(JS, STAR_JS) }))
         .route("/private.js", get(|| async { asset(JS, PRIVATE_JS) }))
         .route("/private.css", get(|| async { asset(CSS, PRIVATE_CSS) }))
+        .route("/confidential.js", get(|| async { asset(JS, CONFIDENTIAL_JS) }))
+        .route("/confidential.css", get(|| async { asset(CSS, CONFIDENTIAL_CSS) }))
         .route("/search.js", get(|| async { asset(JS, SEARCH_JS) }))
         .route("/search.css", get(|| async { asset(CSS, SEARCH_CSS) }))
         .route("/more-menu.js", get(|| async { asset(JS, MORE_MENU_JS) }))

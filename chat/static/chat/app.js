@@ -1578,6 +1578,7 @@ async function init() {
   cedarPictures.init({ toast, authHeaders });
   // The Private button goes after the paperclip; its note sits above the message box.
   cedarPrivate.init({ api, toast, form: els.composer, anchor: els.reasoning, before: els.input });
+  cedarConfidential.init({ authHeaders, form: els.composer });
   bindLayout();
   try { state.config = await (await fetch('/api/config')).json(); } catch { toast(tr('v3.unreachable')); }
   sendMenu = cedarModels.sendMenu({ send: els.send, modelSelect: els.model, levelSelect: els.reasoning });
