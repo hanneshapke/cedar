@@ -503,6 +503,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "cedar-share"
+version = "0.14.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "chacha20poly1305",
+ "chrono",
+ "hex",
+ "hmac",
+ "http-body-util",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "subtle",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
 name = "cedar-voice"
 version = "0.14.1"
 dependencies = [

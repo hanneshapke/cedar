@@ -1,0 +1,26 @@
+# HTTPS in front of cedar-share. Caddy gets and renews the certificate for SHARE_DOMAIN itself
+# (the name's A record has to point here first) and keeps it on the data disk.
+#
+# No access log: the service never logs a request or stores an address, and neither does this.
+# Caddy sets X-Forwarded-For to the address it saw, which is what the service's per-client
+# rate limit reads.
+{$SHARE_DOMAIN} {
+	encode gzip
+
+	# The API is called by the share page's script and by the browser coming back from GitHub.
+	# Nothing here is meant to be framed, sniffed or cached.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# The largest request body is a post's address or a GitHub name.
+	request_body {
+		max_size 16KB
+	}
+
+	reverse_proxy cedar-share:8091
+}

@@ -1,13 +1,15 @@
-<!-- translated-from: PRIVACY.md 743283394fb7 -->
+<!-- translated-from: PRIVACY.md 9d36827dbc87 -->
 # Politique de confidentialité
 
-_Dernière mise à jour : 31 octobre 2026_
+_Dernière mise à jour : 6 décembre 2026_
 
 > Ceci est une traduction. Seule la [version anglaise](https://github.com/hanneshapke/cedar/blob/main/PRIVACY.md) fait foi.
 
 **cedar ne collecte aucune donnée. Point.**
 
 Cela vaut pour le serveur cedar et pour chaque application cedar : iOS, Android, ordinateur et le chat web.
+
+Le seul endroit où nous conservons des données sur des personnes ne fait pas partie de cedar : le programme de partage sur le site web de cedar, auquel vous ne participez qu'en vous y connectant. Il est décrit plus bas, sous *Le programme de partage sur le site web*.
 
 ## Ce que cela signifie
 
@@ -49,6 +51,17 @@ cedar peut vous permettre de *donner* une conversation à un corpus partagé ser
 - **Vous pouvez retirer une contribution.** Votre serveur conserve un reçu pour chaque contribution, avec un jeton que lui seul connaît, et Réglages → Contribuer vous permet d'en retirer une. Une contribution retirée est supprimée de la file d'entrée du corpus et exclue de toute publication ultérieure ; une publication déjà diffusée est un instantané immuable et ne peut pas être reprise à ceux qui l'ont téléchargée.
 - **Licence.** Vous placez ce que vous avez écrit sous la licence que vous avez choisie (CC0 ou CC BY 4.0). Les réponses de l'agent sont la sortie du modèle que votre serveur a exécuté ; le corpus ne publie que les modèles dont les conditions le permettent.
 
+## Le programme de partage sur le site web (sur demande)
+
+Le site web de cedar comporte une page où vous pouvez donner une étoile à cedar sur GitHub ou publier un message à son sujet, recevoir pour cela du crédit d'inférence chez Doubleword (un fournisseur de modèles) et inviter des amis. Elle est distincte de cedar lui-même : le serveur cedar et les applications ne la contactent jamais, et rien de vos conversations ne lui parvient. Elle ne conserve des données que sur les personnes qui se connectent sur cette page et les amis qu'elles nomment, ainsi que, pour vérifier les étoiles, une copie de la liste publique de GitHub des personnes qui ont donné une étoile à cedar (numéro de compte et date), remplacée à chaque vérification.
+
+- **Ce qu'elle conserve à votre sujet.** Le numéro et le nom de votre compte GitHub, la date de sa création, et s'il était assez ancien et utilisé pour participer (ses dépôts et ses abonnés sont comptés une fois pour cela, et ces nombres ne sont pas conservés). Si vous indiquez un message : votre nom sur X et le numéro du message. Si votre étoile et votre message sont toujours là. Qui vous a invité et qui vous avez invité, le crédit que vous avez reçu, et votre clé d'API Doubleword, chiffrée.
+- **Les amis que vous nommez.** Si vous réservez une place à un ami par son nom GitHub, le numéro et le nom de son compte GitHub sont conservés avec les vôtres avant qu'il ait rejoint le programme. Le retirer de votre liste supprime cela.
+- **Ce qu'elle ne conserve pas.** Aucune adresse e-mail et aucun mot de passe. Aucun accès à votre compte GitHub : la connexion ne demande aucune autorisation à GitHub, et le jeton que GitHub délivre est utilisé une fois, pour lire qui vous êtes, puis jeté. Aucune adresse IP et aucun journal des requêtes ; la limite de requêtes par adresse est comptée en mémoire, pendant une minute.
+- **Dans votre navigateur.** La page garde votre session et, jusqu'à votre connexion, le code de la personne dont le lien vous a amené, dans le stockage de votre navigateur pour le site. La connexion dépose un cookie pendant dix minutes. Il n'y a ni mesure d'audience ni suivi.
+- **Qui d'autre intervient.** GitHub, pour vous connecter et pour voir si votre étoile est là, ce qui est public. X, qui est interrogé sur le message que vous avez indiqué, comme n'importe qui pourrait le faire. Doubleword, où un compte nommé `cedar-gh-<number>`, affichant votre nom GitHub, est créé pour porter votre crédit et votre clé ; ce que vous envoyez avec cette clé va à Doubleword, selon sa politique de confidentialité, et non à nous. Le service lui-même fonctionne sur un serveur que le projet loue chez Google Cloud. Rien n'est vendu, et rien n'est partagé au-delà de cela.
+- **Combien de temps, et comment en sortir.** L'enregistrement est conservé tant que le programme dure. Vous pouvez le supprimer à tout moment sur la page de partage, avec *Supprimer mes données* : votre clé et votre compte Doubleword sont supprimés, le crédit que vous n'avez pas utilisé est repris, et tout ce qui précède disparaît, y compris votre place sur la liste d'autres personnes. Sont conservées deux empreintes, calculées avec une clé secrète à partir de votre numéro de compte GitHub et de votre nom X, qui ne contiennent ni l'un ni l'autre, ainsi que le montant que vous aviez dépensé : elles empêchent les mêmes comptes de gagner à nouveau et gardent le budget juste. Ce compte GitHub ne peut pas revenir. Si vous ne pouvez plus vous connecter, ouvrez une issue à l'adresse indiquée sous Contact, ou joignez le mainteneur par son profil GitHub.
+
 ## Autorisations de l'appareil
 
 Les applications demandent quelques autorisations, utilisées uniquement sur votre appareil et uniquement pour ce qui suit :
@@ -60,7 +73,7 @@ Les applications demandent quelques autorisations, utilisées uniquement sur vot
 
 ## Enfants
 
-Comme nous ne collectons aucune donnée, nous n'en collectons pas non plus auprès des enfants.
+Comme nous ne collectons aucune donnée, nous n'en collectons pas non plus auprès des enfants. Le programme de partage nécessite un compte GitHub, que GitHub n'accorde qu'aux personnes de 13 ans et plus.
 
 ## Modifications
 
