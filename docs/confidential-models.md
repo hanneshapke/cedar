@@ -57,7 +57,10 @@ cedar ──http──▶ pap serve ──TLS, key attested by the VM──▶ [
      SHA-256 before vLLM starts, and don't let vLLM fetch anything else (`HF_HUB_OFFLINE=1`). Then the
      compose hash says which model answers.
 
-   Review the compose and note its hash.
+   Review the compose and note its hash. The one we tested is
+   [`confidential-models/docker-compose.yaml`](confidential-models/docker-compose.yaml): Qwen3.8-27B
+   on vLLM, with the weights checked by SHA-256, on dstack on GCP. Its header says what to change
+   for another host.
 
 2. **Verify**, once by hand or in a script:
 

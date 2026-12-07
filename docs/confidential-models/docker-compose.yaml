@@ -1,0 +1,348 @@
+# The compose tested with cedar (see ../confidential-models.md): Qwen3.8-27B on vLLM behind
+# private-ai-gateway, with TLS terminated inside the VM. Tested on GCP (Intel TDX + one H100 in CC
+# mode) with dstack 0.6.7. Everything that defines behaviour is a literal here, so the compose hash
+# covers it. pap pins that hash (--accept-compose) and the TLS key the gateway publishes in its
+# attested keyset.
+#
+# Before you use it:
+# - Review it yourself. Then take the compose hash from your own deployment (pap verify reports it):
+#   dstack's hash also covers its app settings around this file, so don't copy ours.
+# - dstack-v05-shim is a workaround for dstack on GCP (Dstack-TEE/private-ai-gateway#746). Its :8087
+#   endpoint serves GCP's evidence for an independent client-side check. Other dstack hosts may not
+#   need the shim; we haven't tried one.
+# - The name cedar-cc.internal is arbitrary and needs no DNS: clients map it to the VM's address.
+# - Only the comments differ from what ran.
+services:
+  model-fetch:
+    # Pins the model: Qwen/Qwen3.8-27B at a fixed revision, every file checked by SHA-256 against the
+    # manifest below (part of the measured compose). vLLM starts only if this succeeds.
+    image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    command: ["python3", "-u", "/model-fetch.py"]
+    configs:
+      - source: model-fetch-script
+        target: /model-fetch.py
+      - source: model-manifest
+        target: /model-manifest.txt
+    volumes:
+      - models:/models
+    restart: "no"
+
+  vllm:
+    # No published port: only the gateway (same compose, internal network) reaches it.
+    image: vllm/vllm-openai:v0.34.0@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1
+    command: ["--model", "/models/qwen3.8-27b", "--served-model-name", "qwen3.8-27b",
+              "--host", "0.0.0.0", "--port", "8000",
+              "--max-model-len", "131072", "--max-num-seqs", "4", "--gpu-memory-utilization", "0.92",
+              "--enable-auto-tool-choice", "--tool-call-parser", "qwen3_coder", "--reasoning-parser", "qwen3"]
+    environment:
+      # No network fetches at runtime: weights and tokenizer come only from the verified folder.
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    ipc: host
+    volumes:
+      - models:/models:ro
+    depends_on:
+      model-fetch:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  tls-init:
+    # A P-256 key and self-signed certificate for cedar-cc.internal, made inside the CVM on first boot and kept
+    # on dstack's encrypted data disk (named volumes; tmpfs would lose the key when this container exits).
+    # It is NOT regenerated on reboot: the gateway may keep publishing the keyset it built at first start,
+    # and a new key would no longer match the attested SPKI (seen after a VM reset).
+    # The key never leaves the CVM. Clients trust it because the gateway publishes the certificate's SPKI
+    # in its attested keyset (downstream_tls_binding), not because of a CA. The gateway sees only the cert.
+    image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    command: ["sh", "-ec", "umask 077; [ -s /tls-key/leaf.key ] || openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -subj /CN=cedar-cc.internal -addext subjectAltName=DNS:cedar-cc.internal -keyout /tls-key/leaf.key -out /tls-key/leaf.pem 2>/dev/null; cp /tls-key/leaf.pem /tls-cert/leaf.pem; chmod 644 /tls-cert/leaf.pem; openssl x509 -in /tls-cert/leaf.pem -noout -pubkey | openssl pkey -pubin -outform DER | openssl dgst -sha256 | sed 's/^.*= /tls leaf spki sha256: /'"]
+    volumes:
+      - tls-key:/tls-key
+      - tls-cert:/tls-cert
+    restart: "no"
+
+  tls-term:
+    image: nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+    ports:
+      - "8443:8443"
+    configs:
+      - source: nginx-conf
+        target: /etc/nginx/nginx.conf
+    volumes:
+      - tls-key:/tls:ro
+    depends_on:
+      tls-init:
+        condition: service_completed_successfully
+      private-ai-gateway:
+        condition: service_started
+    restart: unless-stopped
+
+  dstack-v05-shim:
+    # Workaround (Dstack-TEE/private-ai-gateway#746): the gateway refuses dstack's GCP (TDX + vTPM) Attest
+    # format. The shim reports guest version 0.5 so the gateway uses the legacy GetQuote API (plain TDX
+    # quote + event log). It also serves the read-only :8087/v1/gcp-attestation evidence passthrough.
+    image: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    command: ["python3", "-u", "/shim.py"]
+    ports:
+      - "8087:8087"
+    configs:
+      - source: shim-script
+        target: /shim.py
+    volumes:
+      - /var/run/dstack.sock:/var/run/dstack.sock
+      - dstack-shim:/shim
+    restart: unless-stopped
+
+  private-ai-gateway:
+    # No published port: reached only through tls-term.
+    image: docker.io/dstacktee/git-launcher@sha256:4437dce18ec713b0991d34bd926d324966b1a0b90fad485b8ddb3f4ed2af138b
+    command: ["/etc/git-launcher/gateway.conf"]
+    configs:
+      - source: gateway-pin
+        target: /etc/git-launcher/gateway.conf
+      - source: gateway-config
+        target: /etc/private-ai-gateway/gateway.config.json
+      - source: gateway-upstreams
+        target: /etc/private-ai-gateway/upstreams.seed.json
+    environment:
+      PRIVATE_AI_GATEWAY_CONFIG_PATH: /etc/private-ai-gateway/gateway.config.json
+      PRIVATE_AI_GATEWAY_CACHE_DIR: /var/lib/private-ai-gateway/cache
+    volumes:
+      - gateway-checkout:/var/lib/git-launcher
+      - gateway-state:/var/lib/private-ai-gateway
+      - dstack-shim:/var/run/dstack-shim
+      - tls-cert:/run/tls:ro
+    depends_on:
+      dstack-v05-shim:
+        condition: service_started
+      tls-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+configs:
+  model-manifest:
+    content: |
+      config.json 4312 191e0af232104ed8b65258cf3fb2b842e288008baca7633c11b82a1ac7203aab
+      generation_config.json 202 e70c136c1b78ddc1fb0905bac8e733a4dc448d4f852a5dd75143fffc70be550e
+      tokenizer_config.json 9984 207c03c41a06a9c3b0cc527d8a56115159c1eac6b59a4ffae85b646e773d074e
+      vocab.json 6722759 ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003
+      merges.txt 3353259 a9d356d7bdf1ef4949e3e748e95b8e10ad9d4e2e838eddc38a0a7b6b94d1db8d
+      chat_template.jinja 9004 af16f654968d47d09a6c604e00370b12dbc21f76456f59c9e98b82e84d9f6375
+      preprocessor_config.json 390 27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516
+      video_preprocessor_config.json 385 7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13
+      model.safetensors.index.json 112216 77042094076611b69791a610065f28b7013b8c621795fa86ddccc8bac7d1b9df
+      model-00001-of-00018.safetensors 3966730552 ba0ce20aae489ad196733da5064bcdf159a1fe84f53336648196e1ebb7751b1c
+      model-00002-of-00018.safetensors 3043080328 06a148c01bfbe3faa14a5f184a7ff29a706f7ae1c8b2705d2058e26d17a001fb
+      model-00003-of-00018.safetensors 2542796952 2e1bf62cbcd406eaa64b60d10353e1f0ef4039d0976e56f05cabe953454f9968
+      model-00004-of-00018.safetensors 3988973152 511e34063187882659753c4d93f3859f93c019fd438d8813071921c81d9a3f1a
+      model-00005-of-00018.safetensors 2099339864 635cb53446dc74f219740fc59e18b774f877b803b9722e289ca62575a6efa701
+      model-00006-of-00018.safetensors 3979553696 0bc5214fac607f0e6cc92eec3789d4b8559410ef9fce66621ba8158e8410dae0
+      model-00007-of-00018.safetensors 2108759344 80b0c49033e9a0d5762562aa12f4acdb7f54da586f3d0110f28c48d91cf07892
+      model-00008-of-00018.safetensors 3979553696 7192c5b66185d3592927daabee1cc19e6f6e0ce75988ee20e824b624765fda79
+      model-00009-of-00018.safetensors 2108759344 af3c48cc37af44f3db6ae0579baf019180d48d9c527caa0a1f03ff85813a56d8
+      model-00010-of-00018.safetensors 3979553696 163490a76f3bea3a40855b7efc04ce6d27afaf1a34f0bbde495b9491f76457c9
+      model-00011-of-00018.safetensors 2108759344 5f3ae1b948aeee39da77aec558e8236cd65fe4d7cb7686a76bb007acc563c6d8
+      model-00012-of-00018.safetensors 3979553696 a3de1c7114677a8f5ac5c4892c90e8238ea5c1e2038c80e757dfc87c3902ca55
+      model-00013-of-00018.safetensors 2108759344 06ab79a41f74c9c5cb734816feb0c7fc364104b227165ee7391231e1155aa02a
+      model-00014-of-00018.safetensors 3979553696 4138ed94603065ba884bbcadedb04d7718bb40117e85e6f5c6fc5b9c05b7a85b
+      model-00015-of-00018.safetensors 2108759344 69224e27b9de4e7dbf6fc936c6eaae08447bda3b80a6c31a871ab451173afd22
+      model-00016-of-00018.safetensors 3979564040 73cb9a1089fb6155cb648609478d6633be8a5c7d9ca5a05bc8925ce8a553cefe
+      model-00017-of-00018.safetensors 2108759344 beb51f01056142ac4984bd800507b0dd0fd18de57f8e9ef6ea41d1a3598983a8
+      model-00018-of-00018.safetensors 3392197344 1d3479509e21494658f9b64d317f5ea8e55c4025d28c702d6c4d0b356ce8ea06
+      tokenizer.json 12809320 0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3
+
+  model-fetch-script:
+    content: |
+      # Downloads every file in the manifest at the pinned revision and checks its size and SHA-256.
+      # Exits non-zero on any mismatch, so vLLM (which depends on this service) never starts.
+      # Files already on the (encrypted) data disk are re-hashed on every boot, not trusted.
+      import hashlib, os, sys, time, urllib.request
+      from concurrent.futures import ThreadPoolExecutor
+      REPO, REV = "Qwen/Qwen3.8-27B", "37561816e66b5b9153b1b64c10968c18c1e6f4a0"
+      HF = "https://huggingface.co/%s/resolve/%s/" % (REPO, REV)
+      TK = "https://openaipublic.blob.core.windows.net/encodings/"
+      DEST = "/models/qwen3.8-27b"
+      entries = [l.split() for l in open("/model-manifest.txt") if l.strip()]
+      def sha(path):
+          h = hashlib.sha256()
+          with open(path, "rb") as f:
+              for b in iter(lambda: f.read(1 << 22), b""):
+                  h.update(b)
+          return h.hexdigest()
+      def one(e):
+          name, size, want = e[0], int(e[1]), e[2]
+          path = os.path.join(DEST, name)
+          if os.path.exists(path) and os.path.getsize(path) == size and sha(path) == want:
+              return name, "ok (cached)"
+          url = (TK + name.split("/", 1)[1]) if name.startswith("tiktoken/") else HF + name
+          os.makedirs(os.path.dirname(path), exist_ok=True)
+          for attempt in range(10):  # a first boot failed on a transient download error
+              try:
+                  h, part = hashlib.sha256(), path + ".part"
+                  with urllib.request.urlopen(url, timeout=120) as r, open(part, "wb") as f:
+                      for b in iter(lambda: r.read(1 << 22), b""):
+                          h.update(b); f.write(b)
+                  got, n = h.hexdigest(), os.path.getsize(part)
+                  if n != size:  # short read (connection dropped mid-file): retry, it is not tampering
+                      os.unlink(part)
+                      raise IOError("short read %s: %d of %d bytes" % (name, n, size))
+                  if got != want:  # full-size file with the wrong hash: refuse, never retry
+                      os.unlink(part)
+                      raise SystemExit("HASH MISMATCH %s: got %s want %s" % (name, got, want))
+                  os.replace(part, path)
+                  return name, "ok (downloaded)"
+              except SystemExit:
+                  raise
+              except Exception as exc:
+                  print("retry", name, attempt, exc, flush=True); time.sleep(min(60, 10 * (attempt + 1)))
+          raise SystemExit("download failed: " + name)
+      with ThreadPoolExecutor(4) as ex:
+          for name, status in ex.map(one, entries):
+              print(name, status, flush=True)
+      keep = {e[0] for e in entries}
+      for root, _, files in os.walk(DEST):
+          for f in files:
+              rel = os.path.relpath(os.path.join(root, f), DEST)
+              if rel not in keep:
+                  os.unlink(os.path.join(root, f)); print("removed unexpected file", rel)
+      print("model verified: %s@%s, %d files" % (REPO, REV, len(entries)), flush=True)
+
+  gateway-pin:
+    content: |
+      REPO_URL=https://github.com/Dstack-TEE/private-ai-gateway.git
+      COMMIT_SHA=9bbd127fae1de738e591ee78b6cf2b68e7bd5845
+      WORK_DIR=/var/lib/git-launcher/private-ai-gateway
+
+  gateway-config:
+    content: |
+      {
+        "bind": "0.0.0.0:8086",
+        "state_dir": "/var/lib/private-ai-gateway",
+        "upstream_config_seed_path": "/etc/private-ai-gateway/upstreams.seed.json",
+        "dstack_endpoint": "unix:/var/run/dstack-shim/dstack.sock",
+        "direct_serving": true,
+        "keyset_not_after_seconds": 86400,
+        "allow_non_tee_domains": ["cedar-cc.internal"],
+        "tls": {
+          "domain_certificates": [
+            {"domain": "cedar-cc.internal", "certificate_path": "/run/tls/leaf.pem"}
+          ]
+        }
+      }
+
+  gateway-upstreams:
+    content: |
+      [
+        {
+          "name": "local-vllm",
+          "provider": "openai-compatible",
+          "base_url": "http://vllm:8000",
+          "models": {"qwen3.8-27b": "qwen3.8-27b"}
+        }
+      ]
+
+  nginx-conf:
+    content: |
+      worker_processes 1;
+      error_log /dev/stderr warn;
+      events { worker_connections 256; }
+      http {
+        access_log off;
+        server_tokens off;
+        server {
+          listen 8443 ssl;
+          server_name cedar-cc.internal;
+          ssl_certificate /tls/leaf.pem;
+          ssl_certificate_key /tls/leaf.key;
+          ssl_protocols TLSv1.3;
+          client_max_body_size 64m;
+          proxy_read_timeout 900s;
+          proxy_send_timeout 900s;
+          location / {
+            proxy_pass http://private-ai-gateway:8086;
+            proxy_http_version 1.1;
+            proxy_set_header Host $$host;
+            proxy_set_header Connection "";
+            proxy_buffering off;
+            proxy_request_buffering off;
+          }
+        }
+      }
+
+  shim-script:
+    content: |
+      import http.client, json, os, socket, socketserver, urllib.parse
+      from http.server import BaseHTTPRequestHandler
+      UP, SOCK = "/var/run/dstack.sock", "/shim/dstack.sock"
+      class Conn(http.client.HTTPConnection):
+          def connect(self):
+              self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+              self.sock.connect(UP)
+      class H(BaseHTTPRequestHandler):
+          protocol_version = "HTTP/1.1"
+          def address_string(self):
+              return "unix"
+          def reply(self, code, body, ctype="application/json"):
+              self.send_response(code)
+              self.send_header("Content-Type", ctype)
+              self.send_header("Content-Length", str(len(body)))
+              self.end_headers()
+              self.wfile.write(body)
+          def handle_any(self):
+              n = int(self.headers.get("Content-Length") or 0)
+              body = self.rfile.read(n) if n else b""
+              path = urllib.parse.urlsplit(self.path).path  # SDK may send absolute-form targets
+              if path == "/v1/Version":
+                  return self.reply(404, b"not found", "text/plain")
+              if path == "/Version":
+                  return self.reply(200, json.dumps({"version": "0.5.99", "rev": "spike-shim"}).encode())
+              c = Conn("localhost")
+              hdrs = {k: v for k, v in self.headers.items() if k.lower() in ("content-type", "content-length")}
+              c.request(self.command, self.path, body=body, headers=hdrs)
+              r = c.getresponse()
+              self.reply(r.status, r.read(), r.getheader("Content-Type") or "application/json")
+              c.close()
+          do_GET = do_POST = handle_any
+      class S(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+          daemon_threads = True
+      class E(BaseHTTPRequestHandler):
+          # GET /v1/gcp-attestation?report_data=<128 hex>: full dstack v1 Attest evidence (TDX + vTPM
+          # quotes, event logs, vm_config) and the boot-time NVIDIA record, for a client-chosen
+          # report_data. Read-only; the caller verifies everything.
+          protocol_version = "HTTP/1.1"
+          def do_GET(self):
+              u = urllib.parse.urlsplit(self.path)
+              q = urllib.parse.parse_qs(u.query)
+              rd = (q.get("report_data") or [""])[0]
+              if u.path != "/v1/gcp-attestation" or len(rd) != 128 or any(ch not in "0123456789abcdef" for ch in rd):
+                  return self.reply(400, b'{"error":"bad request"}')
+              c = Conn("localhost")
+              c.request("POST", "/v1/Attest", body=json.dumps(
+                  {"report_data": rd, "include_boottime_gpu_evidence": True}),
+                  headers={"Content-Type": "application/json"})
+              r = c.getresponse()
+              self.reply(r.status, r.read())
+              c.close()
+          reply = H.reply
+      class T(socketserver.ThreadingMixIn, socketserver.TCPServer):
+          daemon_threads = True
+          allow_reuse_address = True
+      import threading
+      threading.Thread(target=T(("0.0.0.0", 8087), E).serve_forever, daemon=True).start()
+      if os.path.exists(SOCK):
+          os.unlink(SOCK)
+      S(SOCK, H).serve_forever()
+
+volumes:
+  models:
+  dstack-shim:
+  gateway-checkout:
+  gateway-state:
+  tls-key:
+  tls-cert:
