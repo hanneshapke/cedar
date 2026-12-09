@@ -18,8 +18,10 @@
 // are written down, as the Pictures page (pictures.js) does for pictures: nowhere (the default),
 // on this computer (the first time downloads the model, with a progress bar), or by a provider
 // the person names, with its key; the providers offered are the `speech_providers` of
-// /model-servers.json, and any other address that speaks OpenAI's audio API can be typed. It
-// registers only where the Settings dialog is.
+// /model-servers.json. A speech server of the person's own that speaks OpenAI's audio API is
+// named by its address, as a model server is in Settings → Models: the `speech_presets` fill
+// in the usual ones, and Cohere Transcribe comes with the steps to start it. It registers only
+// where the Settings dialog is.
 //
 // A page hands over its elements and helpers through cedarVoice.init():
 //
@@ -52,6 +54,7 @@ const cedarVoice = (() => {
   let section = null;     // the Settings page, while it is open
   let poll = null;
   let providers = [];     // /model-servers.json's speech_providers
+  let presets = [];       // and its speech_presets: speech servers people run themselves
   /** What is typed in the provider form, kept over a redraw. */
   let form = null;
   const OTHER = '';
@@ -408,12 +411,70 @@ const cedarVoice = (() => {
     return i;
   }
 
+  /** A command to copy, with a Copy button (as settings.js shows the ones of its guides). */
+  function codeBlock(text) {
+    const wrap = el('div', 'cedar-set-install-code');
+    const pre = el('pre');
+    pre.append(el('code', '', text));
+    const copy = el('button', 'copy-btn', tr('voice.copy'));
+    copy.type = 'button';
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        copy.textContent = tr('voice.copied');
+      } catch { /* not over plain HTTP from another machine; the text can still be selected */ }
+    });
+    wrap.append(pre, copy);
+    return wrap;
+  }
+
+  /** How to run Cohere Transcribe with vLLM, as its model card says (`preset.repo` on Hugging
+   *  Face), down to what goes into the fields here. Open while that preset is chosen. */
+  function cohereGuide(preset, open) {
+    const port = (() => { try { return new URL(preset.base_url).port || '80'; } catch { return '8000'; } })();
+    const guide = el('details', 'cedar-set-install');
+    guide.open = open;
+    guide.addEventListener('toggle', () => { form.guide = guide.open; });
+    guide.append(el('summary', '', tr('voice.guide.title', { name: preset.name })));
+    const steps = el('ol');
+    const step = (text, command) => {
+      const li = el('li');
+      li.append(el('p', '', text));
+      if (command) li.append(codeBlock(command));
+      steps.append(li);
+    };
+    step(tr('voice.guide.start'), [
+      `docker run -d --name cohere-asr --gpus all --ipc host -p ${port}:8000 \\`,
+      '  -e VLLM_USE_V2_MODEL_RUNNER=1 \\',
+      `  vllm/vllm-openai:cohere-asr-v2 ${preset.repo} \\`,
+      `  --served-model-name ${preset.model} --trust-remote-code`,
+    ].join('\n'));
+    step(tr('voice.guide.wait'), 'docker logs -f cohere-asr');
+    step(tr('voice.guide.test'), `curl -s localhost:${port}/v1/audio/transcriptions -F model=${preset.model} -F file=@speech.wav`);
+    step(tr('voice.guide.fill', { address: preset.base_url, model: preset.model }));
+    const more = el('p');
+    const link = el('a', '', tr('voice.guide.more'));
+    link.href = `https://huggingface.co/${preset.repo}`;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    more.append(link);
+    guide.append(steps, more);
+    return guide;
+  }
+
+  const trimmed = (address) => String(address || '').trim().replace(/\/+$/, '');
+  /** The preset the fields hold: its address and, where two share one, its model. */
+  function presetOf(f) {
+    const at = presets.filter((p) => p.base_url === trimmed(f.base_url));
+    return at.find((p) => p.model === f.model) || (at.length === 1 ? at[0] : null);
+  }
+
   function remoteCard(s) {
     const saved = s.remote;
     const chosen = s.mode === 'remote';
     // Nothing saved yet: the first provider of the list, with the model it suggests.
-    form ??= saved ? { base_url: saved.base_url, model: saved.model, api_key: '' }
-      : { base_url: providers[0]?.base_url || '', model: providers[0]?.model || '', api_key: '' };
+    form ??= saved ? { base_url: saved.base_url, model: saved.model, api_key: '', own: !providers.some((p) => p.base_url === saved.base_url) }
+      : { base_url: providers[0]?.base_url || '', model: providers[0]?.model || '', api_key: '', own: !providers.length };
     const row = el('div', 'cedar-set-integration');
     const main = el('div', 'cedar-set-integration-main');
     const side = el('div', 'cedar-set-integration-side');
@@ -422,32 +483,64 @@ const cedarVoice = (() => {
     if (chosen) side.append(badge(tr('voice.state.on'), 'ok'), act(tr('voice.turnOff'), () => choose('off')));
     row.append(main, side);
 
-    const known = providers.find((p) => p.base_url === form.base_url);
+    // A hosted provider of the list, or a server of the person's own (as Settings → Models has
+    // both): that one gets an address field, and presets for the servers known to work.
+    const known = form.own ? null : providers.find((p) => p.base_url === form.base_url);
+    const preset = form.own ? presetOf(form) : null;
     const pick = el('select');
     for (const p of providers) pick.append(new Option(p.name, p.base_url));
     pick.append(new Option(tr('voice.remote.other'), OTHER));
     pick.value = known ? known.base_url : OTHER;
-    const address = input(form.base_url, 'https://…/v1', 'url');
-    const model = input(form.model, known?.model || '');
-    const key = input(form.api_key, saved?.key_saved && saved.base_url === form.base_url ? tr('voice.remote.keySaved') : '', 'password');
+    const address = input(form.base_url, 'http://127.0.0.1:8000/v1', 'url');
+    const model = input(form.model, known?.model || preset?.model || '');
+    const keySaved = saved?.key_saved && saved.base_url === trimmed(form.base_url);
+    const key = input(form.api_key, keySaved ? tr('voice.remote.keySaved') : form.own ? tr('voice.own.keyOptional') : '', 'password');
     pick.addEventListener('change', () => {
       const p = providers.find((x) => x.base_url === pick.value);
+      form.own = !p;
       form.base_url = p ? p.base_url : '';
       form.model = p?.model || '';
+      form.guide = undefined;
       draw();
     });
+    // Another address is another server: its preset, hint and guide follow once it is typed.
     address.addEventListener('input', () => { form.base_url = address.value.trim(); });
+    address.addEventListener('change', draw);
     model.addEventListener('input', () => { form.model = model.value.trim(); });
     key.addEventListener('input', () => { form.api_key = key.value.trim(); });
 
     const fields = el('div', 'cedar-set-fields');
     fields.append(field(tr('voice.remote.provider'), pick), field(tr('voice.remote.model'), model), field(tr('voice.remote.key'), key));
     const parts = [row, fields];
-    if (!known) parts.push(field(tr('voice.remote.address'), address));
+    if (form.own) {
+      if (presets.length) {
+        const bar = el('div', 'cedar-set-presets');
+        bar.append(el('span', '', tr('voice.own.presets')));
+        for (const p of presets) {
+          const b = el('button', `settings-ghost${p === preset ? ' chosen' : ''}`, p.name);
+          b.type = 'button';
+          b.setAttribute('aria-pressed', String(p === preset));
+          b.addEventListener('click', () => {
+            form.base_url = p.base_url;
+            form.model = p.model || '';
+            form.guide = undefined;
+            draw();
+          });
+          bar.append(b);
+        }
+        parts.push(bar);
+      }
+      parts.push(field(tr('voice.remote.address'), address));
+      parts.push(el('small', 'cedar-set-field-note', preset?.hint ? tr(preset.hint) : tr('voice.own.about')));
+      // The guide stays in reach under any of the presets; it is open under Cohere's own.
+      const guided = preset?.repo ? preset : presets.find((p) => p.repo);
+      if (guided) parts.push(cohereGuide(guided, form.guide ?? Boolean(preset?.repo)));
+    }
 
-    const save = act(chosen ? tr('voice.remote.save') : tr('voice.remote.use'), () => {
-      if (!form.base_url || !form.model) throw new Error(tr('voice.remote.incomplete'));
-      const body = { base_url: form.base_url, model: form.model };
+    const save = act(chosen ? tr('voice.remote.save') : form.own ? tr('voice.own.use') : tr('voice.remote.use'), () => {
+      const base_url = trimmed(form.base_url);
+      if (!base_url || !form.model) throw new Error(tr('voice.remote.incomplete'));
+      const body = { base_url, model: form.model };
       if (form.api_key) body.api_key = form.api_key;
       return choose('remote', body);
     }, 'copy-btn primary');
@@ -463,7 +556,9 @@ const cedarVoice = (() => {
     parts.push(bar);
 
     const host = hostOf(form.base_url) || tr('voice.remote.theProvider');
-    const lines = [tr('voice.remote.note.sent', { host }), tr('voice.remote.note.private'), tr('voice.remote.note.own'), tr('voice.remote.note.key')];
+    // A server of one's own is no company with terms: what matters is which computer it is on.
+    const lines = form.own ? [tr('voice.own.note.where'), tr('voice.remote.note.key')]
+      : [tr('voice.remote.note.sent', { host }), tr('voice.remote.note.private'), tr('voice.remote.note.own'), tr('voice.remote.note.key')];
     if (s.storage === false) lines.push(tr('voice.remote.note.noStorage'));
     parts.push(notes(lines));
     return parts;
@@ -497,6 +592,7 @@ const cedarVoice = (() => {
     const servers = fetch('/model-servers.json').then((r) => r.json()).catch(() => ({}));
     await refresh();
     providers = (await servers).speech_providers || [];
+    presets = (await servers).speech_presets || [];
     draw();
   }
 

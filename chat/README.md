@@ -1163,9 +1163,14 @@ The page has two cards, as Pictures has:
 - **A provider** is any server that speaks OpenAI's audio API (`/audio/transcriptions`), for
   larger models and more languages than this computer runs. The page offers Groq, DeepInfra and
   Together AI (Whisper large v3), Mistral (Voxtral) and OpenAI, each with a model to start from
-  (the `speech_providers` of [`static/model-servers.json`](static/model-servers.json)), or any
-  other address, such as a faster-whisper or whisper.cpp server of your own. Name the model and
-  the API key; cedar asks the provider for its models before it saves anything, keeps the key
+  (the `speech_providers` of [`static/model-servers.json`](static/model-servers.json)). *A
+  server you run yourself* in the same list takes any other address, as *Use a model server you
+  already run* does for the chat model: presets fill in the address and model of
+  [Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-vllm) and its
+  Nano (Apache 2.0, 14 languages, served by vLLM on an NVIDIA GPU), Speaches (faster-whisper)
+  and whisper.cpp (the file's `speech_presets`), each with what that server needs, and Cohere's
+  with the commands to start it, to copy. Name the model and the API key, if the server asks
+  for one; cedar asks the provider for its models before it saves anything, keeps the key
   encrypted and sends it only to that host. The provider then gets the sound of what is
   dictated and of the recordings the agent writes down, and nothing else of the conversation.
   While a provider elsewhere is chosen, private chats have no microphone and the agent writes no
