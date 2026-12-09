@@ -257,6 +257,40 @@ compiled into the binary, so there is no Node build step. Restart the server aft
 files. The logo and icons are not in `static/`: they come from `../docs/assets/` (shared with the
 root README and the landing page) and are served under `/assets/`.
 
+### Trying the confidential-model badge with a local model
+
+The [confidential-model badge](../docs/confidential-models.md) and the hold on sending
+(`CHAT_CONFIDENTIAL_PROXY`) can be tried without a confidential VM or a GPU server.
+[`scripts/fake-pap.py`](../scripts/fake-pap.py) stands in for pap. With `--upstream`, it also
+relays cedar's model calls to an OpenAI-compatible server on this machine, such as LM Studio,
+Ollama or llama.cpp, and records a receipt for each answer, so the badge counts real answers. It
+is a demo: prompts reach the local server unencrypted, and nothing is attested or audited.
+
+Run each step in its own terminal, from the repository root:
+
+```sh
+# 1. A model with a context of at least 32k tokens (cedar's prompt and tools don't fit in 8k), e.g. in LM Studio
+lms load google/gemma-4-e2b --context-length 32768
+
+# 2. fake-pap, relaying to it (LM Studio listens on 1234)
+python3 scripts/fake-pap.py --upstream http://127.0.0.1:1234
+
+# 3. cedar, with the model registered at fake-pap's /v1, where a real setup would have pap's
+CEDAR_API_KEYS=devkey CEDAR_ADMIN_KEYS=devkey cargo run -p cedar
+curl -fsS -X PUT -H "Authorization: Bearer devkey" -H 'content-type: application/json' \
+  -d '{"base_url": "http://127.0.0.1:4190/v1", "model": "google/gemma-4-e2b", "is_default": true}' \
+  localhost:8080/v1/admin/models/local
+
+# 4. The chat, reading the badge from fake-pap; open http://127.0.0.1:3000
+CEDAR_API_KEY=devkey CHAT_CONFIDENTIAL_PROXY=http://127.0.0.1:4190 \
+  CHAT_CONFIDENTIAL_STATUS=http://127.0.0.1:4190 cargo run -p cedar-chat
+```
+
+Send a message: the local model answers and the badge counts one more answer.
+`curl -X POST 127.0.0.1:4190/demo/failed` fails a receipt: the badge turns red and sending is held
+until you click Acknowledge. `curl 127.0.0.1:4190/demo` shows the current state, and
+`python3 scripts/fake-pap.py --help` lists the others.
+
 ### Images
 
 Every image the page shows comes through this server's `/api/conversations/{id}/files/{path}`
@@ -345,7 +379,7 @@ remove the tool.
 | `CHAT_SLACK_APP_TOKEN` | unset | The Slack app's app-level token (`xapp-…`, scope `connections:write`), which opens the Socket Mode connection people talk to Cedar through (see [Slack](#slack)). Set with `CHAT_SLACK_BOT_TOKEN`, or neither; without them an admin can save both in Settings → Slack instead |
 | `CHAT_SLACK_BOT_TOKEN` | unset | The same app's bot token (`xoxb-…`), which answers in Slack. It may be the token cedar's `SLACK_BOT_TOKEN` has |
 | `CHAT_SLACK_API_URL` | `https://slack.com/api` | The root of Slack's Web API, for tokens from the environment or Settings (for tests) |
-| `CHAT_CONFIDENTIAL_PROXY` | unset | The control listener of `pap serve` (such as `http://127.0.0.1:4183`), when the model runs in a [confidential VM](../docs/confidential-models.md): a badge beside the message box (in the chat and on the Today page) then says whether the model's answers came from the attested VM, from pap's audit of each answer's receipt (`GET /api/confidential`). While an answer's receipt failed, or pap can't be reached, nothing that would make cedar use the model is sent: messages, asks, scheduled agents, answers to a plan or an approval, compaction and drafting an action get `503 confidential_unverified`, and so does a message from Slack. A failed receipt counts until whoever manages the models acknowledges it (the badge's Acknowledge button, `POST /api/confidential/acknowledge`); one that fails later counts again, and a restart counts them all again. To try it without a confidential VM, [`scripts/fake-pap.py`](../scripts/fake-pap.py) stands in for pap and switches between its states. Unset, no badge and nothing held |
+| `CHAT_CONFIDENTIAL_PROXY` | unset | The control listener of `pap serve` (such as `http://127.0.0.1:4183`), when the model runs in a [confidential VM](../docs/confidential-models.md): a badge beside the message box (in the chat and on the Today page) then says whether the model's answers came from the attested VM, from pap's audit of each answer's receipt (`GET /api/confidential`). While an answer's receipt failed, or pap can't be reached, nothing that would make cedar use the model is sent: messages, asks, scheduled agents, answers to a plan or an approval, compaction and drafting an action get `503 confidential_unverified`, and so does a message from Slack. A failed receipt counts until whoever manages the models acknowledges it (the badge's Acknowledge button, `POST /api/confidential/acknowledge`); one that fails later counts again, and a restart counts them all again. To try it without a confidential VM, [`scripts/fake-pap.py`](../scripts/fake-pap.py) stands in for pap and switches between its states, also [with a local model](#trying-the-confidential-model-badge-with-a-local-model). Unset, no badge and nothing held |
 | `CHAT_CONFIDENTIAL_STATUS` | unset | Where pap's own verification of the VM is served (`GET /attestation`), since pap 0.12.2 only logs it. With it the badge also shows that check, made before anything is sent, and messages are held back while it failed, its keyset expired, or it can't be read. [`scripts/pap-status.py`](../scripts/pap-status.py) serves it until pap does: for pap in Docker with `--json-events`, `python3 scripts/pap-status.py <pap's container> 127.0.0.1:4184` and `http://127.0.0.1:4184` here. Needs `CHAT_CONFIDENTIAL_PROXY` |
 
 Without `CHAT_ACCESS_TOKEN`, anyone who can reach the chat server can run the agent with your

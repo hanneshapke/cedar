@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A stand-in for pap, to try cedar-chat's confidential-model badge and the hold on sending
 without a confidential VM (see chat/README.md and docs/confidential-models.md). It is a demo:
-nothing it serves was verified, and it never relays to a model.
+nothing it serves was verified. By default it never relays to a model; with --upstream it relays
+cedar's calls to a model server on this machine, in the clear, and verifies nothing about it.
 
 It serves, on loopback, what cedar-chat reads from pap:
 
@@ -27,16 +28,47 @@ Stop the script to see "pap can't be reached".
     cargo run -p cedar-chat
   curl -X POST 127.0.0.1:4190/demo/failed
 
+To try it against real answers from a model on this machine (LM Studio, Ollama, llama.cpp, any
+OpenAI-compatible server on loopback), give it the model server as --upstream (or
+FAKE_PAP_UPSTREAM) and register the model in cedar with fake-pap's /v1 as its base URL, where
+the real setup has pap's (http://<pap>:4180/v1):
+
+  python3 scripts/fake-pap.py --upstream http://127.0.0.1:1234     # LM Studio's default port
+
+Then fake-pap also relays /v1/* to the upstream (streamed answers too), and appends one verified
+receipt for each answer it delivered (a 2xx POST), as pap audits each answer after delivery.
+It refuses to relay (503) while its VM is "unverified", "expired" or "starting", as pap checks
+the VM before relaying; /demo/failed still lets you fail a receipt mid-conversation. The upstream
+must be on loopback too. Nothing is attested, encrypted or audited: the receipts only count
+answers.
+
 Python 3 and its standard library only.
 
-usage: python3 scripts/fake-pap.py [LISTEN=127.0.0.1:4190]"""
-import http.server, json, sys, threading, time
+usage: python3 scripts/fake-pap.py [--upstream URL] [LISTEN=127.0.0.1:4190]"""
+import http.client, http.server, json, os, sys, threading, time, urllib.parse
 
-if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
+args, UPSTREAM = sys.argv[1:], os.environ.get("FAKE_PAP_UPSTREAM") or None
+if args and args[0] in ("-h", "--help"):
     sys.exit(__doc__)
-HOST, PORT = (sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1:4190").rsplit(":", 1)
-if HOST not in ("127.0.0.1", "localhost", "::1"):
+if args and args[0].startswith("--upstream"):
+    flag = args.pop(0)
+    UPSTREAM = flag.partition("=")[2] if "=" in flag else (args.pop(0) if args else "")
+if len(args) > 1 or (args and args[0].startswith("-")):
+    sys.exit("usage: python3 scripts/fake-pap.py [--upstream URL] [LISTEN=127.0.0.1:4190]")
+HOST, PORT = (args[0] if args else "127.0.0.1:4190").rsplit(":", 1)
+if HOST not in LOOPBACK:
     sys.exit("fake-pap listens on loopback only")
+if UPSTREAM is not None:
+    up = urllib.parse.urlsplit(UPSTREAM)
+    if up.scheme != "http" or up.hostname not in LOOPBACK or up.query or up.fragment:
+        sys.exit("--upstream must be an http:// URL on loopback, such as http://127.0.0.1:1234")
+    # Accept the server's root or its /v1; cedar's /v1/... paths are appended to the root.
+    UP_HOST, UP_PORT = up.hostname, up.port or 80
+    UP_ROOT = up.path.rstrip("/").removesuffix("/v1")
+# Hop-by-hop headers, and the ones fake-pap sets itself.
+HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer",
+       "transfer-encoding", "upgrade", "host", "content-length", "accept-encoding"}
 
 CHECKS = [
     ("id-1", "TDX quote verifies and binds the keyset"),
@@ -54,11 +86,11 @@ def now():
     return int(time.time())
 
 
-def receipt(ok):
+def receipt(ok, path="/v1/chat/completions", status=200, detail=None):
     n = len(state["receipts"]) + 1
-    return {"receipt_id": f"rcpt-demo-{n:04d}", "path": "/v1/chat/completions", "status": 200,
+    return {"receipt_id": f"rcpt-demo-{n:04d}", "path": path, "status": status,
             "at": now(), "verified": ok,
-            "detail": "Post-delivery receipt audit: " + ("verified" if ok else
+            "detail": detail or "Post-delivery receipt audit: " + ("verified" if ok else
                       "receipt-4 FAILED: the answer's hash differs from the receipt's (fake)")}
 
 
@@ -114,7 +146,53 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return {"state": state["name"], "vm": state["vm"], "receipts": len(r),
                 "failed": sum(1 for x in r if x["verified"] is False)}
 
+    def relay(self):
+        """Relays one call to the upstream and streams the answer back as it comes."""
+        with lock:
+            vm = state["vm"]
+        if vm != "verified":
+            return self.send(503, {"error": {"message": f"fake-pap: the VM is {vm} (a demo state), "
+                                             "so nothing is relayed", "type": "fake_pap_vm_" + vm}})
+        n = int(self.headers.get("content-length") or 0)
+        body = self.rfile.read(n) if n else None
+        headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
+        conn = http.client.HTTPConnection(UP_HOST, UP_PORT, timeout=600)
+        try:
+            conn.request(self.command, UP_ROOT + self.path, body=body, headers=headers)
+            resp = conn.getresponse()
+        except OSError as e:
+            conn.close()
+            return self.send(502, {"error": {"message": f"fake-pap: the upstream can't be reached: {e}",
+                                             "type": "fake_pap_upstream"}})
+        try:
+            length = resp.getheader("content-length")
+            chunked = (resp.getheader("transfer-encoding") or "").lower() == "chunked"
+            self.send_response(resp.status)
+            for k, v in resp.getheaders():
+                if k.lower() not in HOP:
+                    self.send_header(k, v)
+            if length and not chunked:
+                self.send_header("content-length", length)
+            # HTTP/1.0: without a length, the end of the answer is the end of the connection.
+            self.send_header("connection", "close")
+            self.end_headers()
+            while chunk := resp.read1(65536):
+                self.wfile.write(chunk)
+                self.wfile.flush()
+        except OSError:
+            return  # cedar hung up before the answer ended: nothing delivered, no receipt
+        finally:
+            conn.close()
+        if self.command == "POST" and 200 <= resp.status < 300:
+            with lock:
+                state["receipts"].append(receipt(True, self.path.split("?")[0], resp.status,
+                    "Post-delivery receipt audit: verified (fake: fake-pap relayed this answer "
+                    "from a local model and checked nothing)"))
+                print(f"fake-pap: relayed {self.path}, receipt {len(state['receipts'])}", flush=True)
+
     def do_GET(self):
+        if UPSTREAM is not None and self.path.startswith("/v1/"):
+            return self.relay()
         with lock:
             if self.path == "/receipts":
                 return self.send(200, list(reversed(state["receipts"])))
@@ -125,6 +203,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send(404, {"error": "not found"})
 
     def do_POST(self):
+        if UPSTREAM is not None and self.path.startswith("/v1/"):
+            return self.relay()
         name = self.path.removeprefix("/demo/")
         with lock:
             if self.path.startswith("/demo/") and switch(name):
@@ -138,5 +218,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 reset()
-print(f"fake-pap (a demo, nothing is verified) on http://{HOST}:{PORT}", flush=True)
+print(f"fake-pap (a demo, nothing is verified) on http://{HOST}:{PORT}"
+      + (f", relaying /v1 to {UPSTREAM} in the clear" if UPSTREAM is not None else ""), flush=True)
 http.server.ThreadingHTTPServer((HOST, int(PORT)), Handler).serve_forever()
