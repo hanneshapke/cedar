@@ -27,6 +27,7 @@ const cedarLock = (() => {
   let status = null;       // GET /api/vault, as last loaded
   let recoveryKey = '';    // shown until the person says they have it
   let pageSection = null;
+  let adminEnabled = false;  // this Cedar has an admin password (/api/config)
 
   const nativeFetch = window.fetch.bind(window);
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -244,6 +245,29 @@ const cedarLock = (() => {
     return f;
   }
 
+  /** What someone who may not change anything sees: on a Cedar with an admin password, the box
+   *  for it, so that whoever knows it can go on from here; otherwise who can. */
+  function adminGate(section) {
+    if (!adminEnabled) return note(tr('lock.notYours'));
+    const gate = form(
+      [{ label: tr('lock.adminPassword'), attrs: { autocomplete: 'off', required: true } }],
+      tr('lock.adminContinue'),
+      async ([token]) => {
+        try { sessionStorage.setItem(ADMIN_KEY, token.trim()); } catch { throw new Error(tr('lock.adminNoStorage')); }
+        const s = await call('GET', '/vault');
+        if (!s.manage) {
+          try { sessionStorage.removeItem(ADMIN_KEY); } catch { /* nothing was kept then */ }
+          throw new Error(tr('lock.adminWrong'));
+        }
+        status = s;
+        render(section);
+      },
+    );
+    const wrap = el('div', 'cedar-lock-gate');
+    wrap.append(note(tr('lock.needsAdmin')), gate);
+    return wrap;
+  }
+
   function newPassword(password, again) {
     if (password.length < MIN_PASSWORD) throw new Error(tr('lock.tooShort', { count: MIN_PASSWORD }));
     if (password !== again) throw new Error(tr('lock.mismatch'));
@@ -310,7 +334,7 @@ const cedarLock = (() => {
           },
         ));
       } else {
-        intro.push(note(tr('lock.notYours')));
+        intro.push(adminGate(section));
       }
       parts.push(block(tr('lock.encryption'), ...intro));
     } else {
@@ -370,7 +394,7 @@ const cedarLock = (() => {
           'copy-btn cedar-lock-danger',
         )));
       } else {
-        parts.push(note(tr('lock.notYours')));
+        parts.push(block(tr('lock.manage'), adminGate(section)));
       }
     }
     section.replaceChildren(...parts);
@@ -382,6 +406,7 @@ const cedarLock = (() => {
     section.replaceChildren(note(tr('lock.loading')));
     try {
       status = await call('GET', '/vault');
+      if (!status.manage) adminEnabled = (await (await nativeFetch('/api/config')).json()).admin_enabled === true;
     } catch (e) {
       status = null;
       section.replaceChildren(note(tr('lock.loadFailed', { error: e.message }), 'cedar-set-error'));

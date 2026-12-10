@@ -22,3 +22,4 @@ dialog.cedar-lock button:disabled { opacity: .6; cursor: default; }
 .cedar-lock-key { display: block; padding: 12px 14px; border: 1px solid var(--line, #ccd); border-radius: 8px; background: var(--paper, #fff); color: var(--ink, #111); font: 13.5px/1.7 var(--mono, ui-monospace, monospace); letter-spacing: .04em; overflow-wrap: anywhere; user-select: all; }
 .cedar-set-block .cedar-lock-acts { justify-content: flex-start; }
 .copy-btn.cedar-lock-danger { padding: 6px 12px; border: 1px solid var(--error, #c4264b); color: var(--error, #c4264b); }
+.cedar-lock-gate { display: flex; flex-direction: column; gap: 8px; }
