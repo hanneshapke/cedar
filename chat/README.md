@@ -1114,7 +1114,7 @@ kept in the chat's database like its other credentials.
 
 ### Lock and encryption
 
-Settings → Lock encrypts what Cedar keeps on its computer and puts a password in front of it
+Settings → Encryption encrypts what Cedar keeps on its computer and puts a password in front of it
 (cedar's [encryption at rest](../README.md#encryption-at-rest), which this page drives). Setting
 a password encrypts cedar's database and this server's own (`CHAT_DATABASE_URL`: conversations,
 schedules, notification credentials, users' tokens), and shows a recovery key once. From then on

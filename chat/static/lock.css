@@ -1,4 +1,4 @@
-/* The lock screen and the "Lock & encryption" page of Settings (lock.js). Every page loads it, so
+/* The lock screen and the "Encryption" page of Settings (lock.js). Every page loads it, so
    it stands on the variables they all have, with fallbacks. */
 
 dialog.cedar-lock { width: min(380px, calc(100vw - 32px)); padding: 28px 24px 22px; border: 1px solid var(--line, #ccd); border-radius: 14px; background: var(--sheet, var(--paper, #fff)); color: var(--ink, #111); text-align: center; font-family: inherit; }

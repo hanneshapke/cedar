@@ -808,7 +808,7 @@ site: on a desktop there is no page address to check before typing it.
 ## Encryption at rest
 
 cedar can keep its database encrypted and stay **locked** until someone enters a password. It is
-off until an admin turns it on (`POST /v1/vault`, or Settings → Lock in the chat).
+off until an admin turns it on (`POST /v1/vault`, or Settings → Encryption in the chat).
 
 - **What is encrypted.** `cedar.db` and its write-ahead log, with [SQLCipher](https://www.zetetic.net/sqlcipher/) (AES-256, every page authenticated): runs, conversations, events, traces, memories, records, actions and the saved credentials. A cedar-chat in front encrypts its own database under a key it gets from an unlocked cedar, so the two lock and unlock together. A database that was plain is encrypted in place at the first unlock.
 - **The key file.** `<database>.keys` beside the database (`cedar.db.keys`) holds one random 256-bit master key, wrapped once per way of opening it: the password (Argon2id, 64 MiB), a recovery key shown once when encryption is turned on, and one key per enrolled device. Changing the password rewrites one entry and re-encrypts nothing. Nothing in the file opens the database by itself. **Back the key file up with the database**: one is useless without the other. Without the password and the recovery key the data cannot be recovered by anyone.

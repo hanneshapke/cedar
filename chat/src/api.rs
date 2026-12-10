@@ -170,7 +170,7 @@ const I18N_CATALOGS: &[(&str, &str)] = &[
     ("pictures.js", include_str!("../static/i18n/pictures.js")),
     ("lock.js", include_str!("../static/i18n/lock.js")),
 ];
-/// The lock screen every page shows on a locked server, and the Lock & encryption page of
+/// The lock screen every page shows on a locked server, and the Encryption page of
 /// Settings (see `crate::vault`).
 const LOCK_JS: &str = include_str!("../static/lock.js");
 const LOCK_CSS: &str = include_str!("../static/lock.css");

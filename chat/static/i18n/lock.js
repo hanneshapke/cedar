@@ -1,6 +1,6 @@
 'use strict';
 
-// Text of the lock screen and the "Lock & encryption" page of Settings (lock.js). See i18n.js
+// Text of the lock screen and the "Encryption" page of Settings (lock.js). See i18n.js
 // for the format.
 
 cedarI18n.add({
@@ -16,8 +16,8 @@ cedarI18n.add({
     'lock.wrong': "That does not unlock Cedar. Check it and try again.",
     'lock.tooMany': "Too many wrong attempts. Wait a minute, then try again.",
     'lock.failed': "The request failed ({status}).",
-    'lock.label': "Lock",
-    'lock.pageTitle': "Lock & encryption",
+    'lock.label': "Encryption",
+    'lock.pageTitle': "Encryption & password",
     'lock.description': "Encrypt what Cedar keeps on this computer, and open it with a password.",
     'lock.loading': "Checking…",
     'lock.loadFailed': "Could not load this page: {error}",
@@ -78,8 +78,8 @@ cedarI18n.add({
     'lock.wrong': "Damit lässt sich Cedar nicht entsperren. Prüfe die Eingabe und versuche es noch einmal.",
     'lock.tooMany': "Zu viele falsche Versuche. Warte eine Minute und versuche es dann noch einmal.",
     'lock.failed': "Die Anfrage ist fehlgeschlagen ({status}).",
-    'lock.label': "Sperre",
-    'lock.pageTitle': "Sperre & Verschlüsselung",
+    'lock.label': "Verschlüsselung",
+    'lock.pageTitle': "Verschlüsselung & Passwort",
     'lock.description': "Verschlüssle, was Cedar auf diesem Computer speichert, und öffne es mit einem Passwort.",
     'lock.loading': "Wird geprüft…",
     'lock.loadFailed': "Diese Seite konnte nicht geladen werden: {error}",
@@ -140,8 +140,8 @@ cedarI18n.add({
     'lock.wrong': "Cela ne déverrouille pas Cedar. Vérifiez et réessayez.",
     'lock.tooMany': "Trop de tentatives erronées. Patientez une minute, puis réessayez.",
     'lock.failed': "La requête a échoué ({status}).",
-    'lock.label': "Verrouillage",
-    'lock.pageTitle': "Verrouillage et chiffrement",
+    'lock.label': "Chiffrement",
+    'lock.pageTitle': "Chiffrement et mot de passe",
     'lock.description': "Chiffrez ce que Cedar conserve sur cet ordinateur et ouvrez-le avec un mot de passe.",
     'lock.loading': "Vérification…",
     'lock.loadFailed': "Impossible de charger cette page : {error}",
@@ -202,8 +202,8 @@ cedarI18n.add({
     'lock.wrong': "Eso no desbloquea Cedar. Revísalo e inténtalo de nuevo.",
     'lock.tooMany': "Demasiados intentos fallidos. Espera un minuto e inténtalo de nuevo.",
     'lock.failed': "La solicitud falló ({status}).",
-    'lock.label': "Bloqueo",
-    'lock.pageTitle': "Bloqueo y cifrado",
+    'lock.label': "Cifrado",
+    'lock.pageTitle': "Cifrado y contraseña",
     'lock.description': "Cifra lo que Cedar guarda en este ordenador y ábrelo con una contraseña.",
     'lock.loading': "Comprobando…",
     'lock.loadFailed': "No se pudo cargar esta página: {error}",

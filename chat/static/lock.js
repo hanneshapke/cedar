@@ -7,7 +7,7 @@
 //     "locked": true and every other /api call answers 423. This file then covers the page with
 //     a dialog that takes the password (or the recovery key), sends it to POST /api/unlock,
 //     waits for the server to come back unlocked, and reloads. It needs no access token.
-//   * The "Lock & encryption" page of Settings (framed by settings-shell.js, id `security`):
+//   * The "Encryption" page of Settings (framed by settings-shell.js, id `security`):
 //     turn encryption on with a password (the recovery key is shown once), lock now, change the
 //     password, remove a device that was enrolled to unlock by itself (POST /api/vault/devices), turn it off again.
 //     Turning it on or off restarts the servers, so the page waits for them (`changing`).
