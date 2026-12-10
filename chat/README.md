@@ -1156,25 +1156,28 @@ this computer, or by a provider. Then a microphone button sits beside Send in th
 cursor for you to read and correct before you send it. Esc discards a recording; one may be up
 to 120 seconds long.
 
-The page has two cards, as Pictures has:
+The page has three cards:
 
 - **On this computer**, the speech is written down by cedar, on the computer it runs on, by
   [Parakeet TDT 0.6B v3] (described below). Nothing of a recording leaves that computer.
 - **A provider** is any server that speaks OpenAI's audio API (`/audio/transcriptions`), for
   larger models and more languages than this computer runs. The page offers Groq, DeepInfra and
   Together AI (Whisper large v3), Mistral (Voxtral) and OpenAI, each with a model to start from
-  (the `speech_providers` of [`static/model-servers.json`](static/model-servers.json)). *A
-  server you run yourself* in the same list takes any other address, as *Use a model server you
-  already run* does for the chat model: presets fill in the address and model of
+  (the `speech_providers` of [`static/model-servers.json`](static/model-servers.json)), or
+  another company's address.
+- **A server you run yourself**, as *Use a model server you already run* is for the chat
+  model: an address, and presets that fill in the address and model of
   [Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-vllm) and its
   Nano (Apache 2.0, 14 languages, served by vLLM on an NVIDIA GPU), Speaches (faster-whisper)
-  and whisper.cpp (the file's `speech_presets`), each with what that server needs, and Cohere's
-  with the commands to start it, to copy. Name the model and the API key, if the server asks
-  for one; cedar asks the provider for its models before it saves anything, keeps the key
-  encrypted and sends it only to that host. The provider then gets the sound of what is
-  dictated and of the recordings the agent writes down, and nothing else of the conversation.
-  While a provider elsewhere is chosen, private chats have no microphone and the agent writes no
-  recordings down in them; one on this computer (`localhost`) keeps them.
+  and whisper.cpp (the file's `speech_presets`), each with what that server needs. The page
+  shows the steps to start Cohere's model, with the commands to copy.
+
+For either of the last two, name the model and the API key, if the server asks for one; cedar
+asks the server for its models before it saves anything, keeps the key encrypted and sends it
+only to that host. The server then gets the sound of what is dictated and of the recordings the
+agent writes down, and nothing else of the conversation. While a server on another computer is
+chosen, private chats have no microphone and the agent writes no recordings down in them; one
+on this computer (`localhost`) keeps them.
 
 The model for this computer is
 [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (NVIDIA, CC-BY-4.0):
