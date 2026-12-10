@@ -61,7 +61,13 @@ const MAX_REASONING_LEVEL_LEN: usize = 32;
 /// The id the single model server saved by earlier versions becomes.
 const LEGACY_MODEL_ID: &str = "default";
 
+#[path = "integrations_mcp.rs"]
+mod mcp_admin;
+pub use mcp_admin::{ApproveTool, ProbeServer, PutServer, ReviewTool};
+
 pub struct Integrations {
+    /// The MCP servers an admin added (see [`crate::mcp::registry`]).
+    mcp: Arc<crate::mcp::McpRegistry>,
     cfg: Arc<Config>,
     store: Store,
     secrets: Option<SecretStore>,
@@ -210,6 +216,7 @@ impl Integrations {
             None => shared.with_account(&AccountTools::none()),
         };
         Ok(Self {
+            mcp: Arc::new(crate::mcp::McpRegistry::new(cfg.clone())),
             media,
             shared: ArcSwap::from_pointee(shared),
             accounts: Mutex::default(),
@@ -541,6 +548,10 @@ impl Integrations {
         self.shared.store(Arc::new(shared));
         self.google_client.store(client.map(Arc::new));
         self.forget_account_tools(None);
+        self.save_file_servers().await?;
+        if let Err(e) = self.mcp.sync(&self.store, self.secrets.as_ref()).await {
+            tracing::warn!(error = %format!("{e:#}"), "loading the MCP servers");
+        }
         Ok(())
     }
 

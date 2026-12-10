@@ -13,7 +13,7 @@ use crate::events::EventHub;
 use crate::images;
 use crate::locale;
 use crate::timezone;
-use crate::integrations::{Integrations, ModelSpec, ServerModelsQuery};
+use crate::integrations::{ApproveTool, Integrations, ModelSpec, ProbeServer, PutServer, ReviewTool, ServerModelsQuery};
 use crate::llm::LlmRouter;
 use crate::manager::{self, RunManager};
 use crate::marketplace::{InstallRequest, Marketplace};
@@ -368,6 +368,14 @@ pub fn router_with(
             axum::routing::delete(uninstall_tool),
         )
         .route("/admin/marketplace/{name}/install", post(install_tool))
+        .route("/admin/mcp", get(list_mcp_servers))
+        .route("/admin/mcp/probe", post(probe_mcp_server))
+        .route("/admin/mcp/{id}", axum::routing::put(put_mcp_server).delete(delete_mcp_server))
+        .route("/admin/mcp/{id}/refresh", post(refresh_mcp_server))
+        .route("/admin/mcp/{id}/tools", get(list_mcp_tools))
+        .route("/admin/mcp/{id}/tools/approve", post(approve_mcp_tools))
+        .route("/admin/mcp/{id}/tools/{remote}", axum::routing::patch(review_mcp_tool))
+        .route("/admin/mcp/{id}/reviews", get(list_mcp_reviews))
         // Before `route_layer`, so the added routes need a key like the rest.
         .merge(extra_v1)
         .route_layer(middleware::from_fn_with_state(
@@ -699,7 +707,7 @@ async fn create_run(
     let tools = match req.tools {
         None => parent.as_ref().and_then(|p| p.tools.clone()),
         Some(mut tools) => {
-            let current = state.integrations.tools_for(&owner.0).await;
+            let current = state.integrations.tools_now(&owner.0).await;
             current
                 .validate_selection(&tools)
                 .map_err(AppError::BadRequest)?;
@@ -795,7 +803,7 @@ async fn list_tools(
     State(state): State<AppState>,
     Extension(owner): Extension<Owner>,
 ) -> Json<serde_json::Value> {
-    let tools = state.integrations.tools_for(&owner.0).await;
+    let tools = state.integrations.tools_now(&owner.0).await;
     let mut catalog = tools.catalog(&state.integrations.unavailable_reasons());
     // What can be called outside a run besides the tools marked `pollable`.
     catalog["sources"] = match state.cfg.web_fetch {
@@ -824,7 +832,7 @@ async fn call_tool(
     if !body.input.is_object() && !body.input.is_null() {
         return Err(AppError::BadRequest("input must be an object".into()));
     }
-    let tools = state.integrations.tools_for(&owner.0).await;
+    let tools = state.integrations.tools_now(&owner.0).await;
     let called = state
         .polls
         .call(
@@ -1383,7 +1391,7 @@ async fn draft_action(
     // The steps are written for the tools this owner's runs have.
     let tools: Vec<(String, String)> = state
         .integrations
-        .tools_for(&owner.0)
+        .tools_now(&owner.0)
         .await
         .definitions()
         .iter()
@@ -1806,6 +1814,98 @@ async fn browse_marketplace(
 
 /// Install or update a community tool. The body (`{"accept": {network, secrets, pip,
 /// health_data}}`) must repeat the permissions the release asks for.
+async fn list_mcp_servers(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.mcp_servers_status().await?))
+}
+
+async fn probe_mcp_server(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<ProbeServer>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.probe_mcp_server(body).await?))
+}
+
+async fn put_mcp_server(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+    ApiJson(body): ApiJson<PutServer>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.set_mcp_server(&id, body).await?))
+}
+
+async fn delete_mcp_server(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_mcp_server(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn refresh_mcp_server(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.refresh_mcp_server(&id).await?))
+}
+
+async fn list_mcp_tools(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.mcp_tools_status(&id).await?))
+}
+
+async fn review_mcp_tool(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Extension(owner): Extension<Owner>,
+    Path((id, remote)): Path<(String, String)>,
+    ApiJson(body): ApiJson<ReviewTool>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.review_mcp_tool(&id, &remote, body, &owner.0).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ApproveTools {
+    tools: Vec<ApproveTool>,
+}
+
+async fn approve_mcp_tools(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Extension(owner): Extension<Owner>,
+    Path(id): Path<String>,
+    ApiJson(body): ApiJson<ApproveTools>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.approve_mcp_tools(&id, &body.tools, &owner.0).await?))
+}
+
+async fn list_mcp_reviews(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.mcp_reviews_status(&id).await?))
+}
+
 async fn install_tool(
     State(state): State<AppState>,
     Extension(admin): Extension<Admin>,
@@ -2246,9 +2346,9 @@ async fn list_held(
 ) -> Result<Json<serde_json::Value>, AppError> {
     let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
     if let Some(s) = status {
-        if !matches!(s, "pending" | "sending" | "sent" | "failed" | "discarded") {
+        if !matches!(s, "pending" | "sending" | "sent" | "failed" | "unknown" | "discarded") {
             return Err(AppError::BadRequest(
-                "status must be pending, sending, sent, failed or discarded".into(),
+                "status must be pending, sending, sent, failed, unknown or discarded".into(),
             ));
         }
     }
@@ -2276,6 +2376,9 @@ struct HeldDecision {
     decision: String,
     /// For `approve`: the input to make the call with instead of the one the model wrote.
     input: Option<serde_json::Value>,
+    /// For `approve` of a call whose outcome is `unknown`: send it again anyway.
+    #[serde(default)]
+    force: bool,
 }
 
 /// `POST /v1/held/{id}`: decide about a held call. `approve` makes the call now, exactly as it
@@ -2318,13 +2421,28 @@ async fn decide_held(
                 )));
             }
             // The owner's tools as they are now: an account disconnected since can't send.
-            let tools = state.integrations.tools_for(&owner.0).await;
+            let tools = state.integrations.tools_now(&owner.0).await;
+            if held.status == "unknown" && !body.force {
+                return Err(AppError::Conflict(crate::mcp::MSG_HELD_UNKNOWN.into()));
+            }
             let Some(tool) = tools.get(&held.tool).filter(|t| t.holdable()) else {
                 return Err(AppError::Conflict(format!(
                     "{} is not available any more (is the account still connected?); the call stays in the outbox",
                     held.tool
                 )));
             };
+            // I8: the call goes to the server and the definition it was held for, or not at all.
+            if let Some(server) = &held.server {
+                let same = tool
+                    .mcp()
+                    .is_some_and(|o| &o.server_id == server && Some(&o.sha) == held.definition_sha.as_ref());
+                if !same {
+                    return Err(AppError::Conflict(format!(
+                        "{} changed since this call was held (its server or its definition); the call stays in the outbox",
+                        held.tool
+                    )));
+                }
+            }
             if !state.store.claim_held(&owner.0, id).await? {
                 return Err(settled());
             }
@@ -2332,6 +2450,9 @@ async fn decide_held(
             let clock = std::time::Instant::now();
             let result = polls::call_without_run(&state.cfg, tool, &input).await;
             let error = result.as_ref().err().map(|e| format!("{e:#}"));
+            let lost = result.as_ref().err().is_some_and(|e| {
+                e.chain().any(|c| matches!(c.downcast_ref::<crate::mcp::McpError>(), Some(crate::mcp::McpError::Lost(_))))
+            });
             tracing::info!(owner = %owner.0, tool = %held.tool, held = %id, edited,
                 failed = error.is_some(), "held call approved and made");
             if let Err(e) = state
@@ -2343,6 +2464,7 @@ async fn decide_held(
             }
             let (status, output) = match (result, error) {
                 (Ok(output), _) => ("sent", output),
+                (Err(_), error) if lost => ("unknown", error.unwrap_or_default()),
                 (Err(_), error) => ("failed", error.unwrap_or_default()),
             };
             state.store.settle_held(id, status, &input, edited, &output).await?;

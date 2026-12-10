@@ -1,0 +1,54 @@
+# MCP servers an admin adds
+
+Status: implemented, December 2026 (issue #294). How to use it is in the README's
+[MCP servers](../../README.md#mcp-servers); this is how it is built, and why.
+
+## Layers
+
+- `src/mcp/transport.rs` and `src/mcp/http.rs`: the protocol is rmcp's (both eras: 2026-07-28
+  without sessions, and the `initialize` handshake before it), spoken over cedar's own reqwest
+  client. No rmcp type leaves these two files: the rest of cedar sees `McpTransport` (discover,
+  list, call) and `McpError`, which says whether a call may be made again.
+- `src/mcp/acl.rs`: what a server says (names, schemas, descriptions, content) turned into what
+  cedar's tools and models take.
+- `src/mcp/review.rs`: pure functions. A tool's definition is its canonical JSON; its `sha` covers
+  that and the server's fingerprint (URL, header names, tool filter), so another address is another
+  tool. `next` moves a tool between `pending`, `approved`, `blocked` and `gone`; `offered` is
+  `approved` with `approved_sha == sha`. The lint looks for what tool poisoning uses.
+- `src/mcp/store.rs` (tables of `migrations/0027_mcp.sql`), `src/mcp/registry.rs` (one runtime per
+  server: its transport, breaker, last listing and the tools it offers now) and
+  `src/integrations_mcp.rs` (the admin routes and `MCP_SERVERS_FILE`).
+
+## Invariants
+
+1. A tool reaches the model only when its current definition is the one an admin approved, and an
+   approval names the `sha` the admin was shown, so a definition changed between reading and
+   clicking is not approved. The check is made again when the call is made.
+2. Calls that change something never run beside another call of the same turn.
+3. A write asks first in an interactive run (rule `mcp`), with every argument shown; "always" is
+   remembered for that tool's whole `sha` only.
+4. A call whose answer was lost is never made again by cedar: the model is told it may have been
+   done, the same write is refused for the rest of the run, and a held one becomes `unknown` and
+   needs `"force": true`.
+5. Header values are encrypted at rest and never leave in an answer, an event or a log; a saved
+   value is not sent to a URL on another host than the one it was saved for.
+6. Servers are reached at public `https` addresses only (IP literals included), with no redirect
+   and no proxy, unless `MCP_ALLOW_PRIVATE=on`.
+7. Private runs get no MCP tool.
+8. A held call is sent only if the tool's definition is still the one it was held with.
+9. A server's tools are named `<id>__<name>`; ids can't take the prefix of one of cedar's groups.
+10. A tool keeps its name for as long as its server lists it.
+
+Once a run has read what others wrote (rule `taint`), "always" no longer counts for MCP writes,
+and a run nobody watches doesn't make them unless it holds them.
+
+## Decisions
+
+- Review by definition rather than by server: one server's tools change independently, and an
+  approved server could otherwise add a poisoned tool unseen.
+- A header's value is not part of the fingerprint: rotating a token keeps the reviews. Its name is:
+  another header is another identity at the server.
+- Discovery happens when a run starts, within a budget, not at startup: a slow server delays
+  nothing, and the next run sees what a late listing found.
+- Gmail and Calendar keep their own path (`GOOGLE_BACKEND=mcp`), through the same transport.
+- The run's taint lives in the agent loop's `Breaker`, with its other per-run state.

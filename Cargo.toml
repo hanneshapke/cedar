@@ -35,6 +35,8 @@ sse-stream = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+# The lint of MCP tool definitions (src/mcp/review.rs); already built for contrib.
+regex = "1"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 subtle = "2"
 thiserror = "2"
@@ -54,6 +56,10 @@ xcap = { version = "0.9", optional = true }
 http-body-util = "0.1"
 # MCP servers that speak only 2026-07-28, to test the client against (tests/mcp.rs).
 rmcp = { version = "~3.12.1", default-features = false, features = ["client", "server", "transport-streamable-http-server", "macros"] }
+# Properties of the MCP review state machine and tool names (src/mcp/review.rs, acl.rs).
+proptest = "1"
+# A paused clock for the MCP circuit breaker's test (src/mcp/registry.rs).
+tokio = { version = "1", features = ["test-util"] }
 # Stand-ins for the wheels speech to text is installed from (tests/speech.rs).
 zip = { version = "4", default-features = false, features = ["deflate"] }
 tower = { version = "0.5", features = ["util"] }

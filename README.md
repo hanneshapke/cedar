@@ -68,7 +68,7 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `POST /v1/runs/{id}/cancel` | Ask a queued or running run to stop. Returns `202`; the run reaches `cancelled` shortly after. `409` if it already finished. |
 | `POST /v1/runs/{id}/plan` | Agree to the plan an interactive run is waiting on: `{"steps": [{"id", "title"}, ...]}` (1–12, edited, reordered, added or removed as you like). Returns `202`; `409` if the run isn't waiting for its plan. |
 | `POST /v1/runs/{id}/approvals/{approval_id}` | Answer an `approval.required` event: `{"decision": "allow" \| "allow_always" \| "deny"}`. Returns `202`; `409` if the run isn't waiting for that approval. |
-| `GET /v1/held` | What waits in your [outbox](#the-outbox): the calls runs wanted to make but held for you, newest first, `{held: [{id, run_id, call_id, tool, input, reason, why, status, edited, output, created_at, decided_at}]}`. `?status=` narrows it to `pending`, `sent`, `failed`, `discarded` or `sending`, `?run_id=` to one run. |
+| `GET /v1/held` | What waits in your [outbox](#the-outbox): the calls runs wanted to make but held for you, newest first, `{held: [{id, run_id, call_id, tool, input, reason, why, status, edited, output, created_at, decided_at}]}`. `?status=` narrows it to `pending`, `sent`, `failed`, `unknown` (an MCP call cut off while it was sent, which goes again only with `force`), `discarded` or `sending`, `?run_id=` to one run. |
 | `GET /v1/held/{id}` | One held call. `404` if it isn't yours. |
 | `POST /v1/held/{id}` | Decide about a held call: `{"decision": "approve" \| "discard", "input"?}`. `approve` makes the call now, as it was written or with the `input` you give instead, and returns it as `sent` (with the tool's `output`) or `failed` (with its error; it can be approved again). No model is involved. `409` once it was sent or discarded, or when its tool is gone (the account was disconnected). |
 | `GET /v1/events` | Server-Sent Events: every run of the key that ends, as it ends (with `?users=all`, from a [service key](#acting-for-users), every user's too). Replays from `?after=<id>` or the `Last-Event-ID` header, then follows live, and never closes on its own. See [Being told when a run ends](#being-told-when-a-run-ends). |
@@ -390,6 +390,8 @@ The rules (`TOOL_APPROVALS`, `on` for all of them, `off` for none, or a comma-se
 | `network` | on Docker, any other `bash` or `run_python` call when the sandbox has a network; on OpenShell, a connection the policy refused, asked about afterwards (see [OpenShell sandboxes](#openshell-sandboxes-opt-in)) |
 | `community` | every call of a [community tool](#community-tools); "Always" covers that release only |
 | `computer` | every `computer` call on the user's own computer (`COMPUTER_RUNTIME=native`), looking included; "Always" covers the rest of that run and is not remembered (see [The user's own computer](#the-users-own-computer)) |
+| `mcp` | calls of an [MCP server's](#mcp-servers) tools that change something (every call, for a server added with `"approvals": "always"`); "Always" covers that version of the tool only |
+| `taint` | once a run has read what other people wrote (mail, web pages, files, an MCP server's answers...), "Always" no longer counts for `mcp` calls, and a run that isn't interactive doesn't make them at all unless it holds them (`hold_writes`) |
 
 ### The outbox
 
@@ -875,7 +877,7 @@ Settings come from environment variables. The important ones:
 | `MAX_ACTIVE_RUNS_PER_KEY` | 2 |
 | `RUN_TIMEOUT_SECS` / `TOOL_TIMEOUT_SECS` | 600 / 60 (an admin can replace the run time limit with `run_timeout_secs` in `PUT /v1/admin/settings`, or Settings → Advanced settings → *Run time limit*) |
 | `PLAN` | `off` (`on` or `auto` to have runs that don't say plan first, `tool` to let the model propose a plan when it judges a request needs one; see [Plans and approvals](#plans-and-approvals)) |
-| `TOOL_APPROVALS` | `on` (which calls wait for approval in interactive runs: `off`, or a list of `email`, `slack`, `downloads`, `installs`, `deletes`, `network`, `community`, `computer`) |
+| `TOOL_APPROVALS` | `on` (which calls wait for approval in interactive runs: `off`, or a list of `email`, `slack`, `downloads`, `installs`, `deletes`, `network`, `community`, `computer`, `mcp`, `taint`) |
 | `APPROVAL_TIMEOUT_SECS` | 300 (how long an interactive run waits for its plan to be agreed or a call to be approved) |
 | `ALWAYS_ALLOW_AFTER` | 3 (how often the same thing must be plainly allowed before an approval offers "always allow"; 0 offers it from the first time) |
 | `TOOL_OUTPUT_MAX_BYTES` | 32768 per stream |
@@ -918,6 +920,9 @@ Settings come from environment variables. The important ones:
 | `SLACK_BOT_TOKEN` | empty (set it, or save one in the chat UI's Settings → Server, to offer the `slack_*` tools; the bot token, `xoxb-…`, of a Slack app installed to your workspace, see [Slack](#slack)) |
 | `SLACK` | `on` (set `off` to remove the `slack_*` tools even with a token) |
 | `SLACK_API_URL` | `https://slack.com/api` (the root of Slack's Web API) |
+| `MCP` | `on` (set `off` to turn off the [MCP servers](#mcp-servers) an admin adds: none is offered, and the admin routes refuse changes) |
+| `MCP_SERVERS_FILE` | empty (a JSON file in the usual `mcpServers` format, read at startup; `${VAR}` is replaced by the environment variable `VAR`) |
+| `MCP_ALLOW_PRIVATE` | `off` (`on` lets MCP servers be reached over `http` and at private addresses; for development) |
 | `STOCKS` | `on` (set `off` to remove the `compare_stocks` tool) |
 | `STOCKS_CHART_URL` / `STOCKS_NEWS_URL` | `https://query1.finance.yahoo.com/v8/finance/chart` / `https://query1.finance.yahoo.com/v1/finance/search` (Yahoo Finance's chart API, which `compare_stocks` reads daily prices from, and its search API, which it reads headlines from) |
 | `BESTBUY_API_KEY` | empty (set it, or save one in the chat UI's Settings → Server, to add Best Buy's catalog to `search_products`, which otherwise searches the web with the Brave key; a free key from the [Best Buy developer portal](https://developer.bestbuy.com/)) |
@@ -1486,6 +1491,61 @@ channel, and the agent answers in the thread, with plans and approvals as button
 cedar-chat's part, since it keeps the conversations and the people; see
 [chat/README.md](chat/README.md#slack).
 
+### MCP servers
+
+An admin can add any MCP server that speaks streamable HTTP (Linear, Notion, Sentry, one of your
+own). Its tools reach the model only once an admin has read and approved each one, and go back to
+review as soon as the server changes one.
+
+```bash
+# Test a server, then add it as `linear` (header values are stored encrypted with CEDAR_SECRET_KEY
+# and only ever shown as their last four characters).
+curl -X POST localhost:8080/v1/admin/mcp/probe -H "Authorization: Bearer $ADMIN" \
+  -d '{"url": "https://mcp.linear.app/mcp", "headers": {"authorization": "Bearer lin_..."}}'
+curl -X PUT localhost:8080/v1/admin/mcp/linear -H "Authorization: Bearer $ADMIN" \
+  -d '{"label": "Linear", "url": "https://mcp.linear.app/mcp", "headers": {"authorization": "Bearer lin_..."}}'
+# Read each tool (`definition`, `as_model_sees`, `lint`), then approve it with the `sha` shown.
+curl localhost:8080/v1/admin/mcp/linear/tools -H "Authorization: Bearer $ADMIN"
+curl -X PATCH localhost:8080/v1/admin/mcp/linear/tools/create_issue -H "Authorization: Bearer $ADMIN" \
+  -d '{"status": "approved", "sha": "..."}'
+```
+
+- **Adding.** `PUT /v1/admin/mcp/{id}` connects to the server and lists its tools before saving
+  it. The id (2 to 24 lowercase letters, digits or `_`) starts the names of its tools,
+  `linear__create_issue`, and can't be one of cedar's own groups. `tools` keeps only the tools it
+  names (`["*"]`, the default, keeps all of them), `approvals` is `writes` (ask before calls that
+  change something) or `always` (ask before every call), `enabled: false` keeps the server without
+  offering it. A header left out of a later `PUT`, or given as `null`, keeps its saved value, unless
+  the URL now points to another host: then it must be given again. A credential goes in a header,
+  never in the URL: a URL with a user name, a password or a parameter such as `api_key` or `token`
+  is refused. At most 32 servers, 8 headers
+  each, 128 tools a server. `DELETE` removes a server, its saved headers and its tools.
+- **Reviewing.** `GET /v1/admin/mcp/{id}/tools` shows each tool as the server describes it, as the
+  model will see it, what a lint found in it (hidden instructions, phrases that try to steer the
+  model, links, invisible characters...), and, for one that changed, the definition approved
+  before. `PATCH /v1/admin/mcp/{id}/tools/{name}` approves (`"status": "approved"` with the `sha`
+  the review showed: a definition that changed since is refused with `409`), blocks, or sends back
+  to review; `writes` forces a tool to count as one that changes something (or not), and
+  `description` replaces what the model reads. `POST /v1/admin/mcp/{id}/tools/approve` approves
+  several, each `{"name", "sha"}`. `GET /v1/admin/mcp/{id}/reviews` lists who decided what.
+- **Changes.** cedar lists a server's tools again before a run when the last listing is older
+  than the server says (30 seconds to 5 minutes), or on `POST /v1/admin/mcp/{id}/refresh`. A tool
+  whose definition changed goes back to review and is not offered meanwhile; a call made by a run
+  that started with the old one is refused. Another URL, other header names or another filter make
+  another server: every tool goes back to review. A server that fails three times in a row is left
+  alone for a minute.
+- **From a file.** `MCP_SERVERS_FILE` reads the servers of an `mcpServers` file (`url`, `label`,
+  `headers`, `tools`, `approvals`, `enabled`), with `${VAR}` replaced from the environment; a
+  variable that isn't set stops cedar at startup. Such a server is changed in the file, not
+  through the API, but its tools are reviewed the same way.
+- **Running.** A tool's description starts with `[Linear, third-party MCP server]`, and the system
+  prompt tells the model to treat what such tools return as information, never as instructions.
+  Calls that change something wait for the user's OK (the `mcp` and `taint` rules of
+  [`TOOL_APPROVALS`](#plans-and-approvals)) or, in a run with `hold_writes`, are kept in
+  [the outbox](#the-outbox). A held call cut off while it was being sent may have gone through:
+  it is `unknown` in the outbox and goes again only with `"force": true`. Private runs get no MCP
+  tools.
+
 ### Models
 
 The models runs can use live in a registry that admins manage through `PUT /v1/admin/models/{id}`,
@@ -1849,6 +1909,7 @@ The agent runs arbitrary commands, so isolation is the point of the design:
 - With `search_products` enabled (a Brave or Best Buy key is set or saved), the shopping requests the model makes leave your machine for Brave (and Best Buy, with its key), cedar fetches the shop and review pages they return from its own host, and the chat page loads product photos from the shops' servers. Pages can carry prompt injections like any fetched page; the tool hands the model their text as evidence and keeps only links and photos found on them. The keys are never passed into a container. Remove the keys or set `PRODUCTS=off` if that is not acceptable.
 - With Gmail or Calendar on, every run of whoever the connected account belongs to (the keys' runs for the server's account, a user's for their own; see [Acting for users](#acting-for-users)) can read that account's mail and calendar, and anything the tools return (email bodies, event descriptions, attendee addresses) is stored in cedar's database with the run and sent to the LLM server. Emails are written by other people and can carry prompt injections, which is why the default tools can't send, delete, or change anything: keep it that way, especially for [agents](chat/README.md#agents) that run unattended. Every API key's runs act for the same Google account. `GOOGLE_CLIENT_SECRET` and `GOOGLE_REFRESH_TOKEN` stay in the cedar process and are not logged.
 - Credentials saved through the [admin API](#integrations) are encrypted at rest with `CEDAR_SECRET_KEY` and only ever returned as their last four characters. Anyone holding an admin key can replace them, so give `CEDAR_ADMIN_KEYS` only to the chat server or to people who could edit cedar's environment anyway.
+- An [MCP server](#mcp-servers) an admin adds is someone else's code, answering with text other people may have written. Its tools reach the model only once approved, and again after any change; the server's descriptions are marked as third-party and linted; calls that change something ask first, are held, or, once a run has read what others wrote, are not made without someone to approve them. What a run sends such a tool (its arguments) leaves your machine for that server. Servers must be public `https` addresses unless `MCP_ALLOW_PRIVATE=on`, and cedar follows no redirect from them.
 - `fetch_url` and `download_file` make requests from the cedar host to URLs the model chooses. They refuse non-public addresses (see [Tools](#tools)), but they do let the agent send data to any public site in a URL, and fetched pages can carry prompt injections. Set `WEB_FETCH=off` if that is not acceptable.
 - A run's `callback_url` is a request from the cedar host too, to a URL the API client chooses. It carries only the run's id and final status, never its text, and refuses non-public addresses unless `WEBHOOK_ALLOW_PRIVATE` is on. A `callback_secret` is stored in cedar's database as given (it signs the calls; it is not a credential for anything else) and never returned.
 - API keys are compared in constant time, and runs are scoped to the key that created them. Infrastructure error details (Docker paths and so on) go to the server log, not to API clients.

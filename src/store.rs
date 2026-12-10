@@ -141,7 +141,7 @@ pub enum InsertRefused {
 }
 
 const HELD_COLS: &str =
-    "id, run_id, call_id, tool, input, reason, why, status, edited, output, created_at, decided_at";
+    "id, run_id, call_id, tool, input, reason, why, status, edited, output, created_at, decided_at, server_id, definition_sha";
 
 fn held_from_row(r: &SqliteRow) -> Result<HeldCall> {
     Ok(HeldCall {
@@ -157,6 +157,8 @@ fn held_from_row(r: &SqliteRow) -> Result<HeldCall> {
         output: r.try_get("output")?,
         created_at: to_dt(r.try_get("created_at")?),
         decided_at: r.try_get::<Option<i64>, _>("decided_at")?.map(to_dt),
+        server: r.try_get::<Option<String>, _>("server_id")?,
+        definition_sha: r.try_get::<Option<String>, _>("definition_sha")?,
     })
 }
 
@@ -609,6 +611,7 @@ impl Store {
         input: &Value,
         reason: &str,
         why: &str,
+        origin: Option<(&str, &str)>,
     ) -> Result<HeldCall> {
         let input = serde_json::to_string(input)?;
         let waiting: Option<String> = sqlx::query_scalar(
@@ -624,8 +627,8 @@ impl Store {
             None => {
                 let id = Uuid::now_v7();
                 sqlx::query(
-                    "INSERT INTO held_calls (id, run_id, owner, call_id, tool, input, reason, why, status, created_at) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
+                    "INSERT INTO held_calls (id, run_id, owner, call_id, tool, input, reason, why, status, created_at, server_id, definition_sha) \
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
                 )
                 .bind(id.to_string())
                 .bind(run_id.to_string())
@@ -636,6 +639,8 @@ impl Store {
                 .bind(reason)
                 .bind(why)
                 .bind(now_ms())
+                .bind(origin.map(|o| o.0))
+                .bind(origin.map(|o| o.1))
                 .execute(&self.pool)
                 .await?;
                 id
@@ -689,7 +694,7 @@ impl Store {
     /// at a time. False if it is being sent, was sent or was discarded.
     pub async fn claim_held(&self, owner: &str, id: Uuid) -> Result<bool> {
         let done = sqlx::query(
-            "UPDATE held_calls SET status = 'sending' WHERE id = ? AND owner = ? AND status IN ('pending', 'failed')",
+            "UPDATE held_calls SET status = 'sending' WHERE id = ? AND owner = ? AND status IN ('pending', 'failed', 'unknown')",
         )
         .bind(id.to_string())
         .bind(owner)
@@ -698,7 +703,7 @@ impl Store {
         Ok(done.rows_affected() == 1)
     }
 
-    /// What became of a claimed call: `sent` or `failed`, with the input it was made with and
+    /// What became of a claimed call: `sent`, `failed` or `unknown`, with the input it was made with and
     /// what the tool said.
     pub async fn settle_held(&self, id: Uuid, status: &str, input: &Value, edited: bool, output: &str) -> Result<()> {
         sqlx::query(
@@ -715,10 +720,11 @@ impl Store {
         Ok(())
     }
 
-    /// Drop a held call without making it. False unless it was waiting (or had failed).
+    /// Drop a held call without making it. False unless it was waiting, had failed, or its
+    /// outcome is unknown.
     pub async fn discard_held(&self, owner: &str, id: Uuid) -> Result<bool> {
         let done = sqlx::query(
-            "UPDATE held_calls SET status = 'discarded', decided_at = ? WHERE id = ? AND owner = ? AND status IN ('pending', 'failed')",
+            "UPDATE held_calls SET status = 'discarded', decided_at = ? WHERE id = ? AND owner = ? AND status IN ('pending', 'failed', 'unknown')",
         )
         .bind(now_ms())
         .bind(id.to_string())
@@ -729,10 +735,11 @@ impl Store {
     }
 
     /// Calls that were being sent when cedar stopped: whether they went out is unknown, so they
-    /// are marked failed with a note saying so, and the owner decides. Returns how many.
+    /// are marked failed with a note saying so (`unknown` for an MCP server's tool, which then
+    /// needs `force` to be sent again), and the owner decides. Returns how many.
     pub async fn fail_interrupted_held(&self) -> Result<u64> {
         let done = sqlx::query(
-            "UPDATE held_calls SET status = 'failed', decided_at = ?, output = ? WHERE status = 'sending'",
+            "UPDATE held_calls SET status = CASE WHEN server_id IS NULL THEN 'failed' ELSE 'unknown' END, decided_at = ?, output = ? WHERE status = 'sending'",
         )
         .bind(now_ms())
         .bind("cedar stopped while this was being sent, so it may or may not have gone out. Check before sending it again.")

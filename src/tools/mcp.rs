@@ -1,19 +1,21 @@
-//! Tools from remote MCP servers (Gmail, Calendar). Like `web_search` they run in the cedar
-//! process: the OAuth tokens stay here, and the sandbox has no network.
+//! Tools from remote MCP servers: a Google account's (Gmail, Calendar) and those an admin added
+//! (see `crate::mcp::registry`). Like `web_search` they run in the cedar process: the tokens stay
+//! here, and the sandbox has no network.
 //!
 //! A server's tools are discovered the first time a run starts after cedar does, not at startup,
 //! so an unreachable server delays nothing and is retried by the next run.
 
-use super::{Tool, ToolContext, ToolOutput};
+use super::{Effects, Tool, ToolContext, ToolOutput};
 use crate::config::McpServerConfig;
 use crate::mcp::{
-    acl, CallOutcome, GoogleAuth, GoogleOAuth, McpError, McpTransport, RemoteTool, RmcpTransport,
-    MSG_INPUT_REQUIRED, MSG_LOST,
+    acl, Approvals, CallOutcome, GoogleAuth, GoogleOAuth, McpError, McpTransport, RemoteTool,
+    RmcpTransport, ServerRuntime, MSG_BREAKER_OPEN, MSG_DEFINITION_CHANGED, MSG_INPUT_REQUIRED,
+    MSG_LOST, MSG_SERVER_GONE,
 };
 use anyhow::{bail, Result};
 use async_trait::async_trait;
 use serde_json::Value;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 use tokio::sync::OnceCell;
 
@@ -86,6 +88,22 @@ impl McpServer {
 pub enum Origin {
     /// One of the servers of a Google account (`GOOGLE_BACKEND=mcp`).
     Account { prefix: String },
+    /// A server an admin added.
+    Server(ServerOrigin),
+}
+
+/// What cedar knows of a tool of a server an admin added, beyond what the model sees.
+pub struct ServerOrigin {
+    pub server_id: String,
+    pub label: String,
+    pub remote_name: String,
+    /// What the user is shown: the annotations' title, the tool's, or its name made readable.
+    pub title: String,
+    /// The definition the admin approved, which is the one offered.
+    pub sha: String,
+    pub effects: Effects,
+    pub approvals: Approvals,
+    pub runtime: Weak<ServerRuntime>,
 }
 
 /// One remote tool, offered to the model under a name of cedar's.
@@ -116,9 +134,60 @@ impl McpTool {
         }
     }
 
+    /// A tool of a server an admin added, as `crate::mcp::registry` built it.
+    pub fn for_server(
+        name: String,
+        description: String,
+        schema: Value,
+        origin: ServerOrigin,
+        transport: Arc<dyn McpTransport>,
+    ) -> Self {
+        Self { name, remote_name: origin.remote_name.clone(), description, schema, origin: Origin::Server(origin), transport }
+    }
+
     /// Where the tool comes from.
     pub fn origin(&self) -> &Origin {
         &self.origin
+    }
+
+    pub fn mcp_origin(&self) -> Option<&ServerOrigin> {
+        match &self.origin {
+            Origin::Server(o) => Some(o),
+            Origin::Account { .. } => None,
+        }
+    }
+
+    async fn call_remote(&self, ctx: &ToolContext, args: &serde_json::Map<String, Value>) -> Result<CallOutcome, McpError> {
+        let Origin::Server(o) = &self.origin else {
+            return self.transport.call_tool(&self.remote_name, args, ctx.timeout).await;
+        };
+        let Some(runtime) = o.runtime.upgrade() else {
+            return Err(McpError::NotSent(MSG_SERVER_GONE.into()));
+        };
+        // I1 when the call is made: the definition the run was given is still the approved one.
+        if !runtime.offers(&o.remote_name, &o.sha) {
+            return Err(McpError::NotSent(MSG_DEFINITION_CHANGED.into()));
+        }
+        if !runtime.health.allow() {
+            return Err(McpError::NotSent(MSG_BREAKER_OPEN.into()));
+        }
+        let _permit = match runtime.health.permit(ctx.timeout).await {
+            Ok(p) => p,
+            Err(e) => {
+                // A request let through by a half-open breaker that never went frees its turn.
+                runtime.health.record(Err(&e));
+                return Err(e);
+            }
+        };
+        let outcome = self.transport.call_tool(&self.remote_name, args, ctx.timeout).await;
+        runtime.health.record(outcome.as_ref().map(|_| ()));
+        if let Err(McpError::Rpc { code: -32602, message }) = &outcome {
+            let m = message.to_ascii_lowercase();
+            if m.contains("unknown tool") || m.contains("not found") {
+                runtime.invalidate();
+            }
+        }
+        outcome
     }
 }
 
@@ -136,13 +205,30 @@ impl Tool for McpTool {
         self.schema.clone()
     }
 
+    fn effects(&self) -> Effects {
+        match &self.origin {
+            Origin::Server(o) => o.effects,
+            Origin::Account { .. } => {
+                if super::writes(&self.name) {
+                    Effects::UNKNOWN_WRITE
+                } else {
+                    Effects::Read
+                }
+            }
+        }
+    }
+
+    fn mcp(&self) -> Option<&ServerOrigin> {
+        self.mcp_origin()
+    }
+
     async fn call(&self, ctx: &ToolContext, input: &Value) -> Result<String> {
         self.call_output(ctx, input).await.map(|o| o.text)
     }
 
     async fn call_output(&self, ctx: &ToolContext, input: &Value) -> Result<ToolOutput> {
         let args = input.as_object().cloned().unwrap_or_default();
-        match self.transport.call_tool(&self.remote_name, &args, ctx.timeout).await {
+        match self.call_remote(ctx, &args).await {
             Ok(CallOutcome::Complete(r)) => {
                 let shaped = acl::shape(r, ctx.reads_images, ctx.max_image_side, ctx.max_output);
                 if shaped.is_error {
@@ -153,7 +239,13 @@ impl Tool for McpTool {
             }
             Ok(CallOutcome::InputRequired) => bail!(MSG_INPUT_REQUIRED),
             Err(e @ McpError::Lost(_)) => Err(anyhow::Error::new(e).context(MSG_LOST)),
+            Err(McpError::NotSent(m)) if self.mcp_origin().is_some() && is_cedar_message(&m) => bail!("{m}"),
             Err(e) => Err(anyhow::Error::new(e).context(format!("MCP tools/call {}", self.remote_name))),
         }
     }
+}
+
+/// Whether a refusal is cedar's own (said as is to the model), not the server's.
+fn is_cedar_message(m: &str) -> bool {
+    [MSG_SERVER_GONE, MSG_DEFINITION_CHANGED, MSG_BREAKER_OPEN, crate::mcp::MSG_BUSY].contains(&m)
 }
