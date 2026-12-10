@@ -678,6 +678,22 @@ async fn forget_memory(State(s): State<Shared>, Path(id): Path<String>) -> axum:
     StatusCode::NO_CONTENT.into_response()
 }
 
+/// cedar's encrypted export, stood in for by a file that names its passphrase.
+async fn export_memory(Json(body): Json<Value>) -> axum::response::Response {
+    match body["passphrase"].as_str() {
+        Some(p) if p.len() >= 8 => format!("-----BEGIN AGE ENCRYPTED FILE-----\n{p}\n-----END AGE ENCRYPTED FILE-----\n").into_response(),
+        _ => cedar_error(StatusCode::BAD_REQUEST, "bad_request", "passphrase must have at least 8 characters"),
+    }
+}
+
+async fn import_memory(Json(body): Json<Value>) -> axum::response::Response {
+    let (file, passphrase) = (body["encrypted"].as_str().unwrap_or_default(), body["passphrase"].as_str().unwrap_or_default());
+    if file.lines().nth(1) != Some(passphrase) {
+        return cedar_error(StatusCode::BAD_REQUEST, "bad_request", "wrong passphrase");
+    }
+    Json(json!({ "added": 3, "archived": 1 })).into_response()
+}
+
 async fn forget_all_memory(State(s): State<Shared>, headers: HeaderMap) -> axum::response::Response {
     s.wiped.lock().unwrap().push(("memory", user_of(&headers)));
     match s.memory.lock().unwrap().as_mut() {
@@ -926,6 +942,8 @@ impl Harness {
             .route("/v1/models", get(models))
             .route("/v1/memory", get(list_memory).post(add_memory).delete(forget_all_memory))
             .route("/v1/memory/graph", get(memory_graph))
+            .route("/v1/memory/export", post(export_memory))
+            .route("/v1/memory/import", post(import_memory))
             .route("/v1/memory/{id}", axum::routing::delete(forget_memory))
             .route("/v1/actions", get(list_actions).post(save_action))
             .route("/v1/actions/draft", post(draft_action))
@@ -3968,6 +3986,34 @@ async fn memory_is_relayed_with_the_conversation_it_came_from() {
     let (status, _) = h.call(Method::DELETE, "/api/memory/not-an-id", None, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(h.cedar.memory.lock().unwrap().as_ref().unwrap().len(), 3);
+
+    // An export leaves as an encrypted file only, and comes back with its passphrase.
+    let (status, _) = h.call(Method::GET, "/api/memory/export", None, None).await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+    let (status, err) = h.json(Method::POST, "/api/memory/export", Some(json!({ "passphrase": "short" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["error"]["message"], "passphrase must have at least 8 characters");
+    let export = Request::builder()
+        .method(Method::POST)
+        .uri("/api/memory/export")
+        .header("content-type", "application/json")
+        .body(Body::from(json!({ "passphrase": "correct horse" }).to_string()))
+        .unwrap();
+    let (status, headers, file) = h.call_full(export).await;
+    assert_eq!(status, StatusCode::OK, "{file}");
+    assert_eq!(headers["content-type"], "application/age");
+    assert!(headers["content-disposition"].to_str().unwrap().ends_with(".age\""));
+    assert!(file.starts_with("-----BEGIN AGE ENCRYPTED FILE-----"));
+    let (status, err) = h.json(Method::POST, "/api/memory/import", Some(json!({ "encrypted": file, "passphrase": "wrong horse" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["error"]["message"], "wrong passphrase");
+    let (status, imported) = h.json(Method::POST, "/api/memory/import", Some(json!({ "encrypted": file, "passphrase": "correct horse" }))).await;
+    assert_eq!(status, StatusCode::OK, "{imported}");
+    assert_eq!(imported, json!({ "added": 3, "archived": 1 }));
+    // A file larger than other requests may be still fits.
+    let big = format!("{file}{}", "A".repeat(300 * 1024));
+    let (status, _) = h.json(Method::POST, "/api/memory/import", Some(json!({ "encrypted": big, "passphrase": "correct horse" }))).await;
+    assert_eq!(status, StatusCode::OK);
 
     let (status, _) = h.call(Method::DELETE, "/api/memory", None, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);

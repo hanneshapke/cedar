@@ -39,6 +39,9 @@ pub struct CedarClient {
 pub const USER_HEADER: &str = "x-cedar-user";
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Encrypting or opening a memory export derives its key slowly on purpose, and an import then
+/// writes every row.
+const MEMORY_FILE_TIMEOUT: Duration = Duration::from_secs(120);
 /// A dictated recording: the wait for the one before it, and its own three minutes at most.
 const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(400);
 /// A tool called outside a run may start a container first, and may have to wait for a slot.
@@ -231,9 +234,20 @@ impl CedarClient {
         self.json(self.http.put(self.url("/memory/profile")).json(&json!({ "text": text }))).await
     }
 
-    /// Everything cedar remembers, for a backup.
-    pub async fn memory_export(&self) -> Result<Value, AppError> {
-        self.json(self.http.get(self.url("/memory/export"))).await
+    /// Everything cedar remembers, for a backup: a file encrypted to `passphrase` (armored age).
+    pub async fn memory_export(&self, passphrase: &str) -> Result<String, AppError> {
+        let req = self.http.post(self.url("/memory/export")).json(&json!({ "passphrase": passphrase }));
+        self.send(req.timeout(MEMORY_FILE_TIMEOUT))
+            .await?
+            .text()
+            .await
+            .map_err(|e| AppError::BadGateway(format!("unreadable response from cedar: {e}")))
+    }
+
+    /// Bring an encrypted export back; cedar answers `{added, archived}`.
+    pub async fn memory_import(&self, encrypted: &str, passphrase: &str) -> Result<Value, AppError> {
+        let req = self.http.post(self.url("/memory/import")).json(&json!({ "encrypted": encrypted, "passphrase": passphrase }));
+        self.json_within(req, MEMORY_FILE_TIMEOUT).await
     }
 
     /// Tell cedar what the person thought of a run (`"up"`, `"down"` or `None`), which promotes
