@@ -5,7 +5,7 @@
 //! A server's tools are discovered the first time a run starts after cedar does, not at startup,
 //! so an unreachable server delays nothing and is retried by the next run.
 
-use super::{Effects, Tool, ToolContext, ToolOutput};
+use super::{truncate_output, Effects, Tool, ToolContext, ToolOutput};
 use crate::config::McpServerConfig;
 use crate::mcp::{
     acl, Approvals, CallOutcome, GoogleAuth, GoogleOAuth, McpError, McpTransport, RemoteTool,
@@ -150,6 +150,41 @@ impl McpTool {
         &self.origin
     }
 
+    /// Write a result too long for the model to the sandbox, and say where; outside a run, or
+    /// when that fails, the result is cut.
+    async fn offload(&self, ctx: &ToolContext, full: &str, structured: Option<&Value>) -> String {
+        use crate::mcp::budget::{offload_note, offloaded, OFFLOAD_DIR};
+        let stem = format!("{OFFLOAD_DIR}/{}-{}", self.name, uuid::Uuid::now_v7());
+        let path = format!("{stem}.txt");
+        let written = async {
+            ctx.sandbox.write_file(&path, full.as_bytes()).await?;
+            let json = match structured {
+                Some(v) => {
+                    let p = format!("{stem}.json");
+                    ctx.sandbox.write_file(&p, serde_json::to_string(v)?.as_bytes()).await?;
+                    Some((p, v))
+                }
+                None => None,
+            };
+            Ok::<_, anyhow::Error>(json)
+        }
+        .await;
+        match written {
+            Ok(json) => {
+                let note = offload_note(full.len(), &path, json.as_ref().map(|(p, v)| (p.as_str(), *v)));
+                offloaded(full, ctx.max_output, &note)
+            }
+            Err(e) => {
+                if e.to_string() == crate::polls::NO_SANDBOX {
+                    tracing::debug!(tool = %self.name, "no sandbox to put a long MCP result in; cut");
+                } else {
+                    tracing::warn!(tool = %self.name, error = %format!("{e:#}"), "could not put a long MCP result in the sandbox; cut");
+                }
+                truncate_output(full, ctx.max_output)
+            }
+        }
+    }
+
     pub fn mcp_origin(&self) -> Option<&ServerOrigin> {
         match &self.origin {
             Origin::Server(o) => Some(o),
@@ -230,10 +265,15 @@ impl Tool for McpTool {
         let args = input.as_object().cloned().unwrap_or_default();
         match self.call_remote(ctx, &args).await {
             Ok(CallOutcome::Complete(r)) => {
-                let shaped = acl::shape(r, ctx.reads_images, ctx.max_image_side, ctx.max_output);
+                let structured = r.structured.clone();
+                // Whole, so a result too long for the model can be put in the sandbox.
+                let mut shaped = acl::shape(r, ctx.reads_images, ctx.max_image_side, usize::MAX);
                 if shaped.is_error {
-                    let text = shaped.output.text;
+                    let text = truncate_output(&shaped.output.text, ctx.max_output);
                     bail!("{}", if text.is_empty() { "the tool failed" } else { &text });
+                }
+                if shaped.output.text.len() > ctx.max_output {
+                    shaped.output.text = self.offload(ctx, &shaped.output.text, structured.as_ref()).await;
                 }
                 Ok(shaped.output)
             }

@@ -214,9 +214,15 @@ pub async fn run_agent(
     } else {
         &[]
     };
-    let tools = tool_set
-        .select(narrowed.as_deref().or(created.tools.as_deref()))
-        .without(kept_private);
+    let allow = narrowed.as_deref().or(created.tools.as_deref());
+    // Which of the admin's MCP tools the requests carry, and `mcp_search` for the others, when
+    // all of them would take too much of the window (see `crate::mcp::budget`).
+    let mcp_plan = plan_mcp(&tool_set, &tool_set.select(allow).without(kept_private), &budget, run, created.tools.as_deref(), &messages);
+    let tool_set = match &mcp_plan.search {
+        Some(search) => Arc::new(tool_set.with_mcp_search(search.clone())),
+        None => tool_set,
+    };
+    let tools = tool_set.select(allow).without(kept_private);
     // Looked up now, so an admin's change since the run was created applies. A model that reads
     // no images gets no tool that answers with one, and none of the screenshots an earlier run
     // of the conversation took on another model.
@@ -392,13 +398,14 @@ pub async fn run_agent(
     // A private run keeps no trace (see [`call_model`]).
     if !run.private {
         env.store
-            .record_sent_prompt(run.id, &system, &tool_defs)
+            .record_sent_prompt(run.id, &system, &mcp_plan.visible(&tool_defs, &tools, &messages))
             .await?;
     }
     let mut sources = Sources::default();
 
     // The system prompt and tools are the same in every request; only the messages grow.
-    let fixed_bytes = system.len() + serde_json::to_string(&tool_defs).map_or(0, |t| t.len());
+    let fixed_bytes = system.len()
+        + serde_json::to_string(&mcp_plan.visible(&tool_defs, &tools, &messages)).map_or(0, |t| t.len());
     let mut breaker = Breaker::default();
     // A conversation taken up again starts tainted if it already read what others wrote.
     let networked = env.sandbox.policy.networked();
@@ -459,12 +466,14 @@ pub async fn run_agent(
             };
             let sent: &[Value] = fitted.as_ref().map_or(current, |f| &f.messages);
             let sent_bytes = fixed_bytes + context::size(sent);
+            // MCP tools found by `mcp_search` or called since join the definitions.
+            let visible = mcp_plan.visible(&tool_defs, &tools, &messages);
             let req = MessageRequest {
                 model: &run.model,
                 max_tokens: budget.reply_tokens(budget.estimate(sent_bytes)),
                 reasoning_effort: run.reasoning.as_deref(),
                 system: &system,
-                tools: &tool_defs,
+                tools: &visible,
                 messages: sent,
             };
             let started = Instant::now();
@@ -1609,6 +1618,8 @@ pub struct Breaker {
     /// Writes of MCP tools whose answer was lost in this run: name and canonical arguments. Made
     /// again, one could be done twice.
     lost: std::collections::HashSet<(String, String)>,
+    /// Calls of MCP tools made in this run: name and canonical arguments.
+    repeats: std::collections::HashMap<(String, String), u32>,
 }
 
 /// The groups whose results come from outside: other people's mail, events, files and messages,
@@ -1619,8 +1630,12 @@ const TAINTING_GROUPS: &[&str] = &[
 ];
 
 /// Whether calling `name` (of `group`) taints the run. `bash` and `run_python` taint only when the
-/// sandbox can reach the network: then they can fetch anything.
+/// sandbox can reach the network: then they can fetch anything. `mcp_search` is in the `mcp` group
+/// but reads only definitions an admin approved, so it doesn't.
 fn taints(group: &str, name: &str, sandbox_networked: bool) -> bool {
+    if name == crate::mcp::budget::SEARCH_TOOL {
+        return false;
+    }
     TAINTING_GROUPS.contains(&group) || (sandbox_networked && matches!(name, "bash" | "run_python"))
 }
 
@@ -1720,6 +1735,84 @@ struct Prepared<'b> {
     since: SystemTime,
 }
 
+/// Which of the admin's MCP tools a run's requests carry (see [`plan_mcp`]).
+#[derive(Default)]
+struct McpPlan {
+    /// `None`: all of them.
+    offered: Option<std::collections::HashSet<String>>,
+    search: Option<Arc<crate::mcp::budget::McpSearch>>,
+}
+
+impl McpPlan {
+    /// The definitions of a request: the tools that aren't MCP servers', and of those that are,
+    /// the ones offered, loaded by `mcp_search`, or already called in the conversation.
+    fn visible(&self, defs: &[Value], tools: &ToolView<'_>, messages: &[Value]) -> Vec<Value> {
+        let Some(offered) = &self.offered else {
+            return defs.to_vec();
+        };
+        let loaded = self.search.as_ref().map(|s| s.loaded.lock().unwrap().clone()).unwrap_or_default();
+        let called = called_tools(messages);
+        defs.iter()
+            .filter(|d| {
+                let name = d["name"].as_str().unwrap_or_default();
+                tools.server_of(name).is_none()
+                    || offered.contains(name)
+                    || loaded.iter().any(|l| l == name)
+                    || called.contains(name)
+            })
+            .cloned()
+            .collect()
+    }
+}
+
+/// The names of the tools called in `messages`.
+fn called_tools(messages: &[Value]) -> std::collections::HashSet<String> {
+    messages
+        .iter()
+        .filter_map(|m| m["content"].as_array())
+        .flatten()
+        .filter(|b| b["type"] == "tool_use")
+        .filter_map(|b| b["name"].as_str().map(str::to_string))
+        .collect()
+}
+
+/// Choose the MCP tools a run's requests carry: all of them when their definitions take at most
+/// `SCHEMA_FRACTION` of a known window, else those named in the run's selection or called before,
+/// then those the request needs most (BM25), with `mcp_search` for the rest.
+fn plan_mcp(
+    set: &crate::tools::ToolSet,
+    view: &ToolView<'_>,
+    budget: &Budget,
+    run: &Run,
+    selection: Option<&[String]>,
+    messages: &[Value],
+) -> McpPlan {
+    use crate::mcp::budget::{select, Bm25, McpSearch, HISTORY_TURNS, SCHEMA_FRACTION};
+    let Some(window) = budget.window() else {
+        return McpPlan::default();
+    };
+    let mcp: Vec<&dyn crate::tools::Tool> = view.listed().into_iter().filter(|t| t.mcp().is_some()).collect();
+    if mcp.is_empty() {
+        return McpPlan::default();
+    }
+    let max = (f64::from(window) * SCHEMA_FRACTION).floor() as u32;
+    let cost = |t: &dyn crate::tools::Tool| budget.estimate(serde_json::to_vec(&t.definition()).map_or(0, |v| v.len()));
+    let mut pinned: Vec<String> = selection.unwrap_or_default().iter().filter(|n| view.server_of(n).is_some()).cloned().collect();
+    pinned.extend(called_tools(messages).into_iter().filter(|n| view.server_of(n).is_some()));
+    let users: Vec<&Value> = messages.iter().filter(|m| m["role"] == "user").collect();
+    let recent: Vec<Value> = users.iter().rev().take(HISTORY_TURNS).map(|m| (*m).clone()).collect();
+    let query = format!("{}\n{}", run.prompt, history_text(&recent));
+    let search_cost = cost(&McpSearch::new(Vec::new(), std::collections::HashMap::new(), max));
+    let selection = select(&Bm25::new(mcp.iter().copied()), &mcp, &pinned, &query, max, cost, search_cost);
+    let search = selection.search_offered.then(|| {
+        let deferred = selection.deferred.iter().filter_map(|n| set.mcp_tool(n)).collect();
+        let costs = mcp.iter().map(|t| (t.name().to_string(), cost(*t))).collect();
+        tracing::info!(run_id = %run.id, offered = selection.offered.len(), deferred = selection.deferred.len(), "MCP tools beyond the window's share are left to mcp_search");
+        Arc::new(McpSearch::new(deferred, costs, max))
+    });
+    McpPlan { offered: Some(selection.offered.into_iter().collect()), search }
+}
+
 /// An event about a call, with `server` when the tool is of an admin's MCP server.
 fn with_server(mut data: Value, tools: &ToolView<'_>, name: &str) -> Value {
     if let Some(server) = tools.server_of(name) {
@@ -1817,6 +1910,13 @@ async fn finish_call(
         // Errors go back to the model so it can recover.
         Err(e) => (format!("{e:#}"), Vec::new(), true),
     };
+    if call.refused.is_none() && call.held.is_none() && tools.server_of(name).is_some() {
+        let n = breaker.repeats.entry((name.to_string(), crate::mcp::review::canonical(input))).or_default();
+        *n += 1;
+        if *n >= crate::mcp::budget::REPEAT_LIMIT {
+            output = format!("{}\n\n{output}", crate::mcp::budget::repeated_note(*n));
+        }
+    }
     if call.refused.is_none() && call.held.is_none() {
         let writes = tools.get(name).and_then(|t| t.mcp()).is_some_and(|o| o.effects.is_write());
         if is_error && writes && output.starts_with(crate::mcp::MSG_LOST) {
@@ -1925,6 +2025,12 @@ async fn push_message(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn searching_mcp_tools_does_not_taint_a_run() {
+        assert!(!taints("mcp", crate::mcp::budget::SEARCH_TOOL, true));
+        assert!(taints("mcp", "linear__search", false));
+    }
 
     #[test]
     fn a_tool_that_keeps_failing_for_temporary_reasons_is_left_out() {

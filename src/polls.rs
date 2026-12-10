@@ -251,7 +251,7 @@ pub async fn call_without_run(cfg: &Config, tool: &dyn Tool, input: &Value) -> R
 /// reach for it; one that did would get an error, not a container.
 struct NoSandbox;
 
-const NO_SANDBOX: &str = "there is no sandbox outside a run";
+pub(crate) const NO_SANDBOX: &str = "there is no sandbox outside a run";
 
 #[async_trait]
 impl Sandbox for NoSandbox {
