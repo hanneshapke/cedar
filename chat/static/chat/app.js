@@ -1390,6 +1390,9 @@ const typewriter = (() => {
 function autosize() {
   els.input.style.height = 'auto';
   els.input.style.height = `${Math.min(els.input.scrollHeight, window.innerHeight * 0.4)}px`;
+  // The box's text changed without an input event (sent, an example, a first task): colour its
+  // skill commands again.
+  if (typeof cedarSkills !== 'undefined') cedarSkills.paint(els.input);
 }
 
 /** Send the answers from a question form; throws if they could not be sent, so the form stays open. */
@@ -1427,6 +1430,9 @@ async function sendMessage(answer) {
     if (els.reasoning.value) body.reasoning = els.reasoning.value;
     const attachments = typed ? cedarAttach.payload() : [];
     if (attachments.length) body.attachments = attachments;
+    // `/name` at the start invokes skills (skills.js); the text is sent as typed.
+    const skills = typed ? cedarSkills.invoked(content) : [];
+    if (skills.length) body.skills = skills;
     const turn = await api('POST', `/conversations/${conversation.id}/messages`, body);
     if (typed) {
       els.input.value = '';
@@ -1576,6 +1582,8 @@ async function init() {
   // The microphone sits beside the send button, once voice input is on (Settings -> Voice).
   cedarVoice.init({ api, toast, authHeaders, textarea: els.input, before: els.send });
   cedarPictures.init({ toast, authHeaders });
+  // Settings -> Skills, and the slash menu of the message box (typing / lists the skills).
+  cedarSkills.init({ api, toast, textarea: els.input });
   // The Private button goes after the paperclip; its note sits above the message box.
   cedarPrivate.init({ api, toast, form: els.composer, anchor: els.reasoning, before: els.input });
   bindLayout();

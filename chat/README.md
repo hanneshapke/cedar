@@ -50,7 +50,7 @@ saved on the server, and Settings → Language changes it.
 ### Settings
 
 The dialog's pages are grouped by where a person would look, not by subsystem: **What Cedar can
-do** (Tools, Slack, Feedback), **What Cedar knows** (Memory, Records, Contribute; also linked
+do** (Tools, Skills, Slack, Feedback), **What Cedar knows** (Memory, Records, Contribute; also linked
 beside Agents and Actions), **Your setup** (Models, Voice, Pictures, Phone, Notifications, Language) and, for
 whoever runs the server, **Running Cedar** (Advanced settings, Server). A tool that isn't set up
 says so plainly and has a **Connect** button that opens the key's form in place (after the admin
@@ -953,6 +953,26 @@ sent with every message (as the entry's id and the level), cedar checks them aga
 and the conversation remembers them, so opening it again shows the choice its last message used.
 Until cedar has a model registered, the message box says so and sending is off.
 
+### Skills
+
+**Settings → Skills** lists the [skills](../README.md#skills) installed on the cedar server
+(`SKILLS_DIR`), each with its description, version and number of files, a switch, and its
+instructions to read. A skill that is on is offered to the agent by its description, and the agent
+reads it when a task calls for it; switching one off stops that for you (each user has their own
+switches, kept by cedar). With no `SKILLS_DIR` the page says how to add some.
+
+Typing `/` at the start of the message box lists the skills that are on, filtered as you type;
+arrow keys move, Enter or Tab picks one (it becomes `/csv-report ` in the box) and Escape closes
+the list. A message that starts with one or more `/name` words naming installed skills, switched
+off or not, sends them as `skills`: cedar reads their instructions before the run starts, so the
+answer follows them from its first step, and the conversation's later messages keep them. The text
+goes to the model as typed. At most five skills per message. The commands that will be sent are
+drawn in the accent colour, on a tint of it, in the message box itself; a `/word` that names no
+skill stays plain text. The Mac and Windows apps show this same page, so they work the same way.
+The iPhone and Android apps have the same commands: a `/` at the start of the message box lists the
+skills above it, and the commands are coloured in the box (on the iPhone, as tokens before the text
+that a tap removes).
+
 ### Memory
 
 cedar remembers you across conversations (see [Memory](../README.md#memory)): the facts,
@@ -1361,7 +1381,7 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/conversations/{id}` | `{conversation, turns, agent?, followups, limitations}`. Unfinished turns are refreshed from cedar; each turn carries `stop_reason`, `finished_at` and `seen`. `agent` is `{id, title, trigger_kind}` when the conversation is an [agent](#agents)'s run; `followups` lists what was decided about the [follow-ups suggested](#follow-ups-the-agent-suggests) in its turns (one not listed is still open) |
 | `PATCH /api/conversations/{id}` | Rename: `{"title": "..."}` |
 | `DELETE /api/conversations/{id}` | Delete. Returns 409 while a response is running, except for a private chat, whose response is stopped |
-| `POST /api/conversations/{id}/messages` | Send `{"content": "...", "model"?: "<registry id>", "reasoning"?: "<level>", "plan"?: "off"\|"on"\|"auto"\|"tool", "locale"?: "de-CH", "attachments"?: [{"name", "media_type", "data"}]}` (`data` is base64; see [Attachments](#attachments) for the types and limits, and the body may be up to 48 MiB). Starts a cedar run with the [settings](#tools-and-settings) (`plan`, the phone apps' Plans setting, overrides the Settings one for this message; `locale`, the language the page or app is shown in, overrides the saved one) and returns the turn, whose `attachments` lists `{name, media_type, size}` for each file. `model` and `reasoning` go to cedar as they are and its verdict is relayed (400 for an unregistered model or a level it doesn't offer); the conversation then reports them as `model` and `reasoning`. Images to a model registered without "accepts images" are a 400 from cedar, relayed. Returns 409 if a response is still running |
+| `POST /api/conversations/{id}/messages` | Send `{"content": "...", "model"?: "<registry id>", "reasoning"?: "<level>", "plan"?: "off"\|"on"\|"auto"\|"tool", "locale"?: "de-CH", "attachments"?: [{"name", "media_type", "data"}], "skills"?: ["csv-report"]}` (`data` is base64; see [Attachments](#attachments) for the types and limits, and the body may be up to 48 MiB). Starts a cedar run with the [settings](#tools-and-settings) (`plan`, the phone apps' Plans setting, overrides the Settings one for this message; `locale`, the language the page or app is shown in, overrides the saved one) and returns the turn, whose `attachments` lists `{name, media_type, size}` for each file. `model` and `reasoning` go to cedar as they are and its verdict is relayed (400 for an unregistered model or a level it doesn't offer); the conversation then reports them as `model` and `reasoning`. Images to a model registered without "accepts images" are a 400 from cedar, relayed. `skills` (at most 5 [skill](#skills) names, as the `/name` slash commands send them) names skills for the run; absent or empty, the conversation keeps those it had. Returns 409 if a response is still running |
 | `PUT /api/conversations/{id}/tools` | `{"tools": [...]}` gives the conversation its own tools; `{"tools": null}` returns it to the defaults |
 | `GET /api/conversations/{id}/files` | The workspace files of the latest turn's run, as cedar reports them (`{workspace_id, files, truncated}`); empty for a conversation without turns |
 | `GET /api/conversations/{id}/files/{path}` | Download one file, relayed from cedar with its type, length, and file name |
@@ -1421,6 +1441,9 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `PUT /api/settings` | Replace them (all but `locale`, which has its own route). Tool names are checked against cedar's `/v1/tools` and `model` against its `/v1/models`. A default model cedar no longer has is dropped when a message is sent, so cedar's own default applies |
 | `GET /api/pairing` | What the iOS and Android apps connect with (Settings → Phone): `{platform, server, on_tailnet, access_token, link, qr_svg, tailscale: {state, name, detail}}`. `server` (and `link`, `qr_svg`) is `null` unless `CHAT_PUBLIC_URL` is `https://`; `tailscale.state` is `missing`, `unavailable`, `logged_out`, `stopped`, `connecting`, `no_magic_dns`, `no_https` or `ready` |
 | `GET /api/tools` | cedar's tool groups (`GET /v1/tools`), relayed |
+| `GET /api/skills` | cedar's skills (`GET /v1/skills`) with this user's `enabled` for each; `{"enabled": false, "skills": []}` from a cedar without skills |
+| `GET /api/skills/{name}` | One skill with its `instructions` |
+| `PUT /api/skills/{name}` | `{"enabled": bool}`: switch a skill on or off for this user ([Skills](#skills)) |
 | `GET /api/models` | cedar's registered models (`GET /v1/models`), relayed, for the pickers: `{models, selection}`. `selection` is cedar's `model_selection` setting: `false` (the default) means cedar chooses the model of every message, the pickers are hidden, and a `model` or `reasoning` sent with a message, saved in Settings or on an agent is not passed on |
 | `PUT /api/integrations/model-selection` | Turn choosing models on or off (`{"enabled": true \| false}`, cedar's `model_selection`); open to whoever may manage the models (`CHAT_MODELS_ACCESS`). Returns `{selection}`. The Advanced settings page's "Choose the model yourself" |
 | `GET /api/voice` | [Voice input](#voice-input): cedar's `GET /v1/speech`: `{mode, state, enabled, remote, local, storage, leaves_computer, private_runs, max_seconds, ...}`. `mode` is `off`, `local` or `remote`; `state` is that of the choice: `unsupported` (off, and no build for this computer), `off`, `installing`, `ready` or `failed` (`error` says why). `remote` is `{base_url, model, host, key_saved, leaves_computer}`, never the key; `local` is the model for this computer (`installed`, `custom`, `model`, `runtime`, `download_bytes`, and while it downloads `step` with `got` of `total` bytes), its fields also at the top as older apps read them. `/api/config` has `voice: true` on a chat server with these routes |

@@ -20,6 +20,10 @@ The same as the iOS app:
 - The conversation list as cedar-chat keeps it, with a dot and a bold title on an unread
   response and a **Needs answer** chip when the agent asked a question; pull to refresh, and
   star, rename, open on the web or delete from a long press
+- Skills by slash command: a `/` at the start of the message box lists the server's
+  [skills](../chat/README.md#skills) that are on, above it; pick one or type its name. The
+  `/csv-report` commands a message starts with are coloured in the accent colour in the box, and
+  the message is sent with those skills, so the answer follows their instructions from its first step
 - Private chats: the crossed-out eye in a new chat's top bar makes it a
   [private chat](../chat/README.md#private-chats), which is in no list, is not remembered, sends
   no notifications and is deleted when you leave it

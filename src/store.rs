@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 const RUN_COLS: &str = "id, owner, status, prompt, system, model_id, model, reasoning, max_turns, \
     turns, final_text, stop_reason, error, input_tokens, output_tokens, parent_id, workspace_id, \
-    workspace_reused, tools, plan, interactive, hold_writes, locale, timezone, callback_url, rating, import_attachments, model_auto, private, created_at, started_at, finished_at";
+    workspace_reused, tools, skills, plan, interactive, hold_writes, locale, timezone, callback_url, rating, import_attachments, model_auto, private, created_at, started_at, finished_at";
 
 /// What `GET /v1/events` and the webhook worker read for a notification: the row joined with
 /// its run's final state.
@@ -76,6 +76,11 @@ fn run_from_row(r: &SqliteRow) -> Result<Run> {
             .try_get::<Option<&str>, _>("tools")?
             .map(serde_json::from_str)
             .transpose()?,
+        skills: r
+            .try_get::<Option<&str>, _>("skills")?
+            .map(serde_json::from_str)
+            .transpose()?
+            .unwrap_or_default(),
         callback_url: r.try_get("callback_url")?,
         plan: PlanMode::parse(r.try_get("plan")?).unwrap_or_default(),
         interactive: r.try_get("interactive")?,
@@ -396,8 +401,8 @@ impl Store {
 
         sqlx::query(
             "INSERT INTO runs (id, owner, status, prompt, system, model_id, model, reasoning, max_turns, \
-             parent_id, workspace_id, workspace_reused, tools, callback_url, callback_secret, plan, interactive, hold_writes, locale, timezone, import_attachments, model_auto, private, created_at) \
-             VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             parent_id, workspace_id, workspace_reused, tools, skills, callback_url, callback_secret, plan, interactive, hold_writes, locale, timezone, import_attachments, model_auto, private, created_at) \
+             VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(id.to_string())
         .bind(&new.owner)
@@ -411,6 +416,7 @@ impl Store {
         .bind(workspace_id.to_string())
         .bind(reused)
         .bind(new.tools.as_ref().map(serde_json::to_string).transpose()?)
+        .bind((!new.skills.is_empty()).then(|| serde_json::to_string(&new.skills)).transpose()?)
         .bind(&callback.0)
         .bind(&callback.1)
         .bind(new.plan.as_str())
@@ -518,6 +524,34 @@ impl Store {
     }
 
     /// Everything `owner` always allows for `rule`, oldest first.
+    /// The skills `owner` switched off (see [`crate::skills`]).
+    pub async fn skills_off(&self, owner: &str) -> Result<std::collections::HashSet<String>> {
+        let rows: Vec<(String,)> = sqlx::query_as("SELECT name FROM skills_off WHERE owner = ?")
+            .bind(owner)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows.into_iter().map(|(name,)| name).collect())
+    }
+
+    /// Switch the skill `name` on or off for `owner`.
+    pub async fn set_skill_on(&self, owner: &str, name: &str, on: bool) -> Result<()> {
+        if on {
+            sqlx::query("DELETE FROM skills_off WHERE owner = ? AND name = ?")
+                .bind(owner)
+                .bind(name)
+                .execute(&self.pool)
+                .await?;
+        } else {
+            sqlx::query("INSERT OR IGNORE INTO skills_off (owner, name, created_at) VALUES (?, ?, ?)")
+                .bind(owner)
+                .bind(name)
+                .bind(now_ms())
+                .execute(&self.pool)
+                .await?;
+        }
+        Ok(())
+    }
+
     pub async fn grants(&self, owner: &str, rule: &str) -> Result<Vec<String>> {
         let rows: Vec<(String,)> = sqlx::query_as(
             "SELECT scope FROM approval_grants WHERE owner = ? AND rule = ? ORDER BY created_at, scope",
@@ -1462,6 +1496,7 @@ mod tests {
             max_turns: 5,
             parent_id: None,
             tools: None,
+            skills: vec![],
             attachments: vec![],
             callback_url: None,
             callback_secret: None,

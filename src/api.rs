@@ -20,6 +20,7 @@ use crate::marketplace::{InstallRequest, Marketplace};
 use crate::memory::{self, Actor, Memories, Refused};
 use crate::records::{self, Records, SaveOptions};
 use crate::routing;
+use crate::skills;
 use crate::polls::{self, Polls};
 use crate::models::{
     Attachment, CreateRunRequest, HeldCall, ModelEntry, NewRun, Rating, Run, RunStatus,
@@ -188,6 +189,7 @@ impl AppState {
             memory_consolidate_after: if cfg.memory_consolidate { cfg.memory_consolidate_after } else { 0 },
             records: cfg.records.then(|| records.clone()),
             actions: cfg.actions.then(|| actions.clone()),
+            skills: cfg.skills.then(|| crate::skills::Skills::new(cfg.skills_dir.clone())),
         };
         let manager = RunManager::new(
             store.clone(),
@@ -268,6 +270,8 @@ pub fn router_with(
         .route("/events", get(stream_notifications))
         .route("/compact", post(compact_conversation))
         .route("/tools", get(list_tools))
+        .route("/skills", get(list_skills))
+        .route("/skills/{name}", get(get_skill).put(put_skill))
         .route("/google", get(get_own_google).delete(delete_own_google))
         .route("/google/authorize", post(authorize_own_google))
         .route("/google/callback", post(own_google_callback))
@@ -709,6 +713,11 @@ async fn create_run(
         }
     };
 
+    let skills = match req.skills {
+        None => parent.as_ref().map(|p| p.skills.clone()).unwrap_or_default(),
+        Some(names) => named_skills(cfg, names)?,
+    };
+
     let max_turns = match req.max_turns {
         None => cfg.max_turns_cap,
         Some(0) => return Err(AppError::BadRequest("max_turns must be at least 1".into())),
@@ -761,6 +770,7 @@ async fn create_run(
         max_turns,
         parent_id: req.parent_id,
         tools,
+        skills,
         attachments,
         callback_url,
         callback_secret,
@@ -1438,6 +1448,87 @@ async fn delete_action(
         return Err(AppError::NotFound("action not found"));
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Check the skills a run names: installed ones, at most [`skills::MAX_NAMED`], each once.
+fn named_skills(cfg: &Config, names: Vec<String>) -> Result<Vec<String>, AppError> {
+    let mut out: Vec<String> = Vec::new();
+    for name in names.iter().map(|n| n.trim()).filter(|n| !n.is_empty()) {
+        if !out.iter().any(|o| o == name) {
+            out.push(name.to_string());
+        }
+    }
+    if out.is_empty() {
+        return Ok(out);
+    }
+    if !cfg.skills || cfg.skills_dir.is_none() {
+        return Err(AppError::BadRequest("this server offers no skills (see SKILLS_DIR)".into()));
+    }
+    if out.len() > skills::MAX_NAMED {
+        return Err(AppError::BadRequest(format!("a run may name at most {} skills", skills::MAX_NAMED)));
+    }
+    let (installed, _) = skills::Skills::new(cfg.skills_dir.clone()).load();
+    for name in &out {
+        if !installed.iter().any(|s| &s.name == name) {
+            return Err(AppError::BadRequest(format!("there is no skill named {name:?}")));
+        }
+    }
+    Ok(out)
+}
+
+/// The server's skills, for clients that let people choose them, with what each needs. An admin
+/// also sees the folders that were left out, and why.
+async fn list_skills(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Extension(admin): Extension<Admin>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let cfg = &state.cfg;
+    let (found, left_out) = skills::Skills::new(cfg.skills_dir.clone()).load();
+    let off = state.store.skills_off(&owner.0).await?;
+    let mut out = json!({
+        "enabled": cfg.skills && cfg.skills_dir.is_some(),
+        "skills": found.iter().map(|s| skills::summary_for(s, !off.contains(&s.name))).collect::<Vec<_>>(),
+        "limits": { "named_per_run": skills::MAX_NAMED },
+    });
+    if admin.0 {
+        out["left_out"] = json!(left_out);
+    }
+    Ok(Json(out))
+}
+
+/// One skill with its instructions.
+async fn get_skill(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Path(name): Path<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let (found, _) = skills::Skills::new(state.cfg.skills_dir.clone()).load();
+    let skill = found.into_iter().find(|s| s.name == name).ok_or(AppError::NotFound("skill not found"))?;
+    let off = state.store.skills_off(&owner.0).await?;
+    let mut out = skills::summary_for(&skill, !off.contains(&skill.name));
+    out["instructions"] = json!(skill.body);
+    Ok(Json(out))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SkillSwitch {
+    enabled: bool,
+}
+
+/// Switch a skill on or off for this key's owner (a user, when the chat acts for one): runs of
+/// theirs are not told of a skill that is off and can't read it, unless a run names it.
+async fn put_skill(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Path(name): Path<String>,
+    ApiJson(body): ApiJson<SkillSwitch>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let (found, _) = skills::Skills::new(state.cfg.skills_dir.clone()).load();
+    let skill = found.into_iter().find(|s| s.name == name).ok_or(AppError::NotFound("skill not found"))?;
+    state.store.set_skill_on(&owner.0, &skill.name, body.enabled).await?;
+    Ok(Json(skills::summary_for(&skill, body.enabled)))
 }
 
 fn require_admin(admin: Admin) -> Result<(), AppError> {

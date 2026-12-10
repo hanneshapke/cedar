@@ -465,6 +465,7 @@
     <string name="choose_files">Dateien auswählen</string>
     <string name="choose_pdfs">PDFs auswählen</string>
     <string name="message_placeholder">Nachricht an Cedar</string>
+    <string name="skills">Skills</string>
     <string name="answer_placeholder">Oder antworte mit eigenen Worten</string>
     <string name="stop">Stoppen</string>
     <string name="send">Senden</string>

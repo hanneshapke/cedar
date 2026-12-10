@@ -18,11 +18,12 @@ use crate::plan;
 use crate::routing;
 use crate::policy::Endpoint;
 use crate::sandbox::{Reach, Runtime, Sandbox, SandboxFatal};
+use crate::skills::{self, Skills};
 use crate::sources::{Sources, CITE_NOTE};
 use crate::store::Store;
 use crate::tools::{
-    question_text, Handover, ToolContext, ToolModel, ToolOutput, ToolView, ACCOUNT_GROUPS, ASK_USER,
-    RECORDS_SAVE, REMEMBER, SAVED_ACTIONS,
+    question_text, Handover, SkillsContext, ToolContext, ToolModel, ToolOutput, ToolView,
+    ACCOUNT_GROUPS, ASK_USER, RECORDS_SAVE, REMEMBER, SAVED_ACTIONS, SKILL,
 };
 use crate::trace;
 use crate::waits::{Answer, Waits};
@@ -70,6 +71,8 @@ pub struct AgentEnv {
     pub records: Option<Records>,
     /// What owners showed the agent how to do; `None` when actions are turned off.
     pub actions: Option<Actions>,
+    /// The server's skills; `None` when skills are turned off.
+    pub skills: Option<Skills>,
     /// `RUN_TIMEOUT_SECS`: how long a run may take (time spent waiting for the user not counted)
     /// while no admin has saved `run_timeout_secs`; the model is told when little of the limit is
     /// left (see [`time_note`]).
@@ -165,6 +168,8 @@ pub async fn run_agent(
             owner: run.owner.clone(),
             hands: Hands::default(),
         }),
+        // Which skills the run may read is known once its tools are (see below).
+        skills: None,
     };
     // Connections the key's owner always allows, which the sandbox's base policy doesn't. Only an
     // OpenShell policy can let them through one by one.
@@ -247,6 +252,26 @@ pub async fn run_agent(
     if let Some(actions) = &mut ctx.actions {
         actions.hands = hands;
     }
+    // The server's skills, read again for every run so a folder added or changed applies at
+    // once. The run may read those whose tools it has; those it named are read now.
+    let installed = env.skills.as_ref().map(|s| s.load().0).unwrap_or_default();
+    // Those the owner switched off are neither listed nor readable, unless the run names them.
+    let off = if installed.is_empty() { Default::default() } else { env.store.skills_off(&run.owner).await? };
+    let usable: Vec<skills::Skill> = if tools.get(SKILL).is_some() {
+        skills::usable(&installed, |entry| tools.offers(entry))
+            .into_iter()
+            .filter(|s| !off.contains(&s.name))
+            .cloned()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    if tools.get(SKILL).is_some() {
+        // Those it named too, so their files can be read with the tool.
+        let mut readable = usable.clone();
+        readable.extend(installed.iter().filter(|s| run.skills.contains(&s.name) && !usable.contains(s)).cloned());
+        ctx.skills = Some(SkillsContext { skills: Arc::new(readable) });
+    }
     let mut tool_defs = tools.definitions();
     // On the user's own computer the tool is described as what it is there.
     if own_computer {
@@ -309,6 +334,44 @@ pub async fn run_agent(
             note.push_str("\n\n");
             note.push_str(&crate::actions::note(&saved, hands));
         }
+    }
+    // Skills: those the run named, whole, and the others it may read, by name and description.
+    if env.skills.is_some() && !run.skills.is_empty() {
+        let mut loaded = Vec::new();
+        let mut missing = Vec::new();
+        for name in &run.skills {
+            let Some(skill) = installed.iter().find(|s| &s.name == name) else {
+                missing.push(name.clone());
+                continue;
+            };
+            let load = skills::load(skill, sandbox.as_ref());
+            let result = tokio::select! {
+                biased;
+                _ = cancel.cancelled() => return Err(AgentError::Cancelled),
+                r = load => r,
+            };
+            match result {
+                Ok(l) => {
+                    events.emit(event::SKILL_LOADED, l.event("named")).await?;
+                    loaded.push(l);
+                }
+                Err(e) => {
+                    tracing::warn!(run_id = %run.id, skill = %name, error = %format!("{e:#}"), "could not read a skill the run named");
+                    missing.push(name.clone());
+                }
+            }
+        }
+        let preloaded = skills::preloaded_note(&loaded, &missing);
+        if !preloaded.is_empty() {
+            note.push_str("\n\n");
+            note.push_str(&preloaded);
+        }
+    }
+    // The list leaves out what the run named: those are in the note whole.
+    let listed: Vec<&skills::Skill> = usable.iter().filter(|s| !run.skills.contains(&s.name)).collect();
+    if !listed.is_empty() {
+        note.push_str("\n\n");
+        note.push_str(&skills::note(&listed, budget.is_small()));
     }
     // Read per request, so a memory deleted in Settings is gone from the very next run. The
     // `memory` group switches reading and writing together. The profile and pinned
@@ -1630,7 +1693,7 @@ pub fn is_temporary(error: &str) -> bool {
 /// the same time.
 fn runs_alone(tools: &ToolView<'_>, name: &str) -> bool {
     let group = tools.group(name);
-    matches!(group, "core" | "browser" | "computer" | "ask_user" | "memory" | "records")
+    matches!(group, "core" | "browser" | "computer" | "ask_user" | "memory" | "records" | skills::GROUP)
         || name == "download_file"
         || name == plan::TOOL
         || crate::tools::writes(name)
@@ -1729,8 +1792,12 @@ async fn finish_call(
     took: Duration,
 ) -> Result<Value, AgentError> {
     let (id, name, input) = (call.id.as_str(), call.name.as_str(), &call.block["input"]);
+    let mut reference = false;
     let (mut output, images, is_error) = match result {
-        Ok(out) => (out.text, out.images, false),
+        Ok(out) => {
+            reference = out.reference;
+            (out.text, out.images, false)
+        }
         Err(e) if e.downcast_ref::<SandboxFatal>().is_some() => {
             return Err(AgentError::Failed(e.to_string()))
         }
@@ -1763,6 +1830,17 @@ async fn finish_call(
         data["image"] = Value::Bool(true);
     }
     events.emit(event::TOOL_RESULT, data).await?;
+    if name == SKILL && reference {
+        let skill = input["name"].as_str().unwrap_or_default().trim();
+        let version = ctx
+            .skills
+            .as_ref()
+            .and_then(|c| c.skills.iter().find(|s| s.name == skill))
+            .and_then(|s| s.version.clone());
+        events
+            .emit(event::SKILL_LOADED, json!({ "name": skill, "version": version, "how": "read" }))
+            .await?;
+    }
 
     // A result with images (the `computer`'s screenshot, a saved action's pictures) is the text
     // and the images as parts.
@@ -1776,6 +1854,10 @@ async fn finish_call(
     let mut block = json!({ "type": "tool_result", "tool_use_id": id, "content": content });
     if is_error {
         block["is_error"] = Value::Bool(true);
+    }
+    // Instructions the run goes back to are kept whole where other results are cut down.
+    if reference {
+        block["reference"] = Value::Bool(true);
     }
     Ok(block)
 }

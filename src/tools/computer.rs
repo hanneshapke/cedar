@@ -307,6 +307,7 @@ fn output(reply: &Value, screen: (u32, u32), shown: (u32, u32), native: bool) ->
             data: data.to_string(),
             reference: false,
         }],
+        reference: false,
     })
 }
 

@@ -439,6 +439,12 @@ pub struct Config {
     /// browser type the secrets kept with them (`ACTIONS`, on by default; see
     /// [`crate::actions`]).
     pub actions: bool,
+    /// Tell runs which skills the server has and offer the `skill` tool (`SKILLS`, on by
+    /// default; see [`crate::skills`]). Nothing is offered without `SKILLS_DIR`.
+    pub skills: bool,
+    /// A directory of skills, one folder per skill with a `SKILL.md` (`SKILLS_DIR`). A relative
+    /// path is resolved against the directory cedar starts in.
+    pub skills_dir: Option<PathBuf>,
     /// How many record sets one API key's owner may keep (`RECORDS_MAX_SETS`, 50 by default).
     pub records_max_sets: usize,
     /// How many records one set may hold (`RECORDS_MAX_ITEMS`, 10,000 by default).
@@ -830,6 +836,8 @@ impl Config {
             memory_recall_tokens: parse("MEMORY_RECALL_TOKENS", get("MEMORY_RECALL_TOKENS"), 600usize)?,
             records: flag("RECORDS", true)?,
             actions: flag("ACTIONS", true)?,
+            skills: flag("SKILLS", true)?,
+            skills_dir: get("SKILLS_DIR").filter(|d| !d.trim().is_empty()).map(|d| absolute(PathBuf::from(d))),
             records_import_attachments: flag("RECORDS_IMPORT_ATTACHMENTS", true)?,
             records_max_sets: parse(
                 "RECORDS_MAX_SETS",

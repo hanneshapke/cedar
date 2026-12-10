@@ -107,6 +107,10 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
         mcp = ?cfg.mcp_servers.iter().map(|s| s.prefix.as_str()).collect::<Vec<_>>(),
         "tools configured"
     );
+    if cfg.skills {
+        // Read again by every run; checked here so a broken folder is logged where admins look.
+        crate::skills::Skills::new(cfg.skills_dir.clone()).check();
+    }
     if cfg.browser.enabled {
         tracing::warn!(
             network = %cfg.browser.network,

@@ -468,6 +468,7 @@
     <string name="choose_files">Choose Files</string>
     <string name="choose_pdfs">Choose PDFs</string>
     <string name="message_placeholder">Message Cedar</string>
+    <string name="skills">Skills</string>
     <string name="answer_placeholder">Or answer in your own words</string>
     <string name="stop">Stop</string>
     <string name="send">Send</string>

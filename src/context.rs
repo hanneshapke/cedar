@@ -330,7 +330,9 @@ pub fn fit(messages: &[Value], max_bytes: usize, earlier: &Cuts) -> Fitted {
             continue;
         }
         let before = message_size(&out[i]);
-        let n = cut_results(&mut out[i], &messages[i], OLD_RESULT_CHARS, &mut cuts);
+        // Instructions read to follow (a skill's) are kept whole here: they are cut only as a
+        // last resort, below.
+        let n = cut_results(&mut out[i], &messages[i], OLD_RESULT_CHARS, &mut cuts, true);
         if n > 0 {
             trimmed += n;
             used = used - before + message_size(&out[i]);
@@ -361,18 +363,24 @@ pub fn fit(messages: &[Value], max_bytes: usize, earlier: &Cuts) -> Fitted {
     // Then the oldest messages after the task, never the newest exchange (the model's last
     // calls and their results), and never leaving results whose calls are gone.
     let mut dropped = 0;
+    let mut instructions_dropped = false;
     while used > max_bytes && out.len() > 3 {
         used -= message_size(&out[1]);
+        instructions_dropped |= has_reference(&out[1]);
         out.remove(1);
         dropped += 1;
         if out.len() > 3 && out[1]["role"] == "user" && has_tool_results(&out[1]) {
             used -= message_size(&out[1]);
+            instructions_dropped |= has_reference(&out[1]);
             out.remove(1);
             dropped += 1;
         }
     }
     if dropped > 0 {
-        let note = format!("({dropped} earlier message(s) left out to fit the model's context window)");
+        let mut note = format!("({dropped} earlier message(s) left out to fit the model's context window)");
+        if instructions_dropped {
+            note.push_str(&format!(" {INSTRUCTIONS_GONE}"));
+        }
         out.insert(1, json!({ "role": "user", "content": note }));
         used = size(&out);
     }
@@ -382,9 +390,19 @@ pub fn fit(messages: &[Value], max_bytes: usize, earlier: &Cuts) -> Fitted {
         let n = out[last]["content"].as_array().map_or(0, |b| b.len()).max(1);
         let each = (max_bytes.saturating_sub(used - message_size(&out[last])) / n).max(LAST_RESORT_CHARS);
         let original = messages.last().expect("not empty");
-        trimmed += cut_results(&mut out[last], original, each, &mut cuts);
+        trimmed += cut_results(&mut out[last], original, each, &mut cuts, false);
     }
     Fitted { messages: out, trimmed, dropped, cuts }
+}
+
+/// Said where messages that held a skill's instructions were left out.
+pub const INSTRUCTIONS_GONE: &str = "Among them were a skill's instructions you read with the skill tool: read that skill again before you go on with its task.";
+
+/// Whether a message holds a tool result kept for reference (a skill's instructions).
+fn has_reference(message: &Value) -> bool {
+    message["content"]
+        .as_array()
+        .is_some_and(|blocks| blocks.iter().any(|b| b["type"] == "tool_result" && b["reference"] == true))
 }
 
 /// What the newest tool results are cut to when nothing else is left to cut, in characters.
@@ -398,12 +416,16 @@ fn has_tool_results(message: &Value) -> bool {
 
 /// Cut every tool result of `message` that is longer than `max_chars`, from the stored text in
 /// `original` (the same message as stored); returns how many were cut.
-fn cut_results(message: &mut Value, original: &Value, max_chars: usize, cuts: &mut Cuts) -> usize {
+fn cut_results(message: &mut Value, original: &Value, max_chars: usize, cuts: &mut Cuts, spare_references: bool) -> usize {
     let (Some(blocks), Some(stored)) = (message["content"].as_array_mut(), original["content"].as_array()) else {
         return 0;
     };
     let mut n = 0;
-    for (block, stored) in blocks.iter_mut().zip(stored).filter(|(b, _)| b["type"] == "tool_result") {
+    for (block, stored) in blocks
+        .iter_mut()
+        .zip(stored)
+        .filter(|(b, _)| b["type"] == "tool_result" && !(spare_references && b["reference"] == true))
+    {
         let shown = result_text(block);
         // A result already cut shows its note too, so it is measured by what it kept.
         let kept = block["tool_use_id"].as_str().and_then(|id| cuts.0.get(id)).copied();
@@ -521,6 +543,23 @@ mod tests {
         let big = f.messages[4]["content"][0]["content"].as_str().unwrap();
         assert!(big.contains("cut to fit"));
         assert_eq!(f.messages[4]["content"][1], m[4]["content"][1]);
+    }
+
+    #[test]
+    fn a_skill_read_earlier_is_kept_whole_while_its_neighbours_are_cut() {
+        let mut m = convo(&"o".repeat(20_000), &[&"n".repeat(5_000), "short"]);
+        let instructions = "i".repeat(4_000);
+        m.insert(1, json!({ "role": "assistant", "content": [{ "type": "tool_use", "id": "s", "name": "skill", "input": { "name": "x" } }] }));
+        m.insert(2, json!({ "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "s", "content": instructions, "reference": true }] }));
+        let f = fit(&m, 14_000, &Cuts::default());
+        assert_eq!(f.dropped, 0);
+        assert_eq!(f.messages[2], m[2], "the skill's instructions were cut");
+        assert!(f.messages[4]["content"][0]["content"].as_str().unwrap().contains("cut to fit"));
+        // With no room at all, it goes with the oldest messages, and the note says to read it again.
+        let f = fit(&m, 3_000, &Cuts::default());
+        assert!(f.dropped >= 2);
+        let note = f.messages[1]["content"].as_str().unwrap();
+        assert!(note.contains(INSTRUCTIONS_GONE), "{note}");
     }
 
     #[test]

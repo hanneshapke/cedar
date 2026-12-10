@@ -1,0 +1,394 @@
+'use strict';
+
+// Agent skills (cedar's SKILLS_DIR): the Skills page of Settings, which lists the server's skills
+// and switches each on or off for this user, and the message box's slash commands, which invoke
+// one by name.
+//
+// A skill that is on is offered to the agent by its description: the agent reads its
+// instructions when a task calls for them. Typing `/` at the start of the message box lists the
+// skills that are on; picking one puts `/name ` in the box, and a message that starts with such
+// names sends them along (`skills` of the message), so the run has their instructions from the
+// start. The typed text is sent as it is, slash commands included. A skill that is off can still
+// be invoked by name: switching it off only stops it being offered.
+
+const cedarSkills = (() => {
+  let api = null;
+  let toast = () => {};
+  /** `GET /api/skills`: `{ enabled, skills: [{ name, description, version, enabled, files, ... }], left_out? }`. */
+  let data = null;
+  let loading = null;
+  let failed = false;
+  const open = new Set();      // names whose instructions are shown
+  const texts = new Map();     // name -> instructions
+  const boxes = new Set();     // the message boxes the menu is on, to colour again once skills load
+
+  function el(tag, className, text) {
+    const e = document.createElement(tag);
+    if (className) e.className = className;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function load(force) {
+    if (!api) return Promise.resolve(null);
+    if (loading && !force) return loading;
+    loading = api('GET', '/skills')
+      .then((d) => { data = d; failed = false; boxes.forEach(paint); return d; })
+      .catch(() => { failed = true; data = null; return null; })
+      .finally(() => { cedarSettingsShell?.refresh('skills'); });
+    return loading;
+  }
+
+  const installed = () => data?.skills || [];
+  const find = (name) => installed().find((s) => s.name === name);
+
+  // -- invoking ----------------------------------------------------------------------------------
+
+  /**
+   * The `/name` words a message starts with that name skills the server has, as
+   * `{ start, end, name }`: at most `limits.named_per_run` (five) different skills. These are what
+   * the message invokes, and what the message box colours.
+   */
+  function commands(text) {
+    const out = [];
+    const max = data?.limits?.named_per_run || 5;
+    const re = /\s*(\/([a-z0-9-]+))(?=\s|$)/y;
+    const value = String(text);
+    const names = new Set();
+    let m;
+    while ((m = re.exec(value)) && find(m[2])) {
+      if (!names.has(m[2]) && names.size === max) break;
+      names.add(m[2]);
+      const start = m.index + m[0].length - m[1].length;
+      out.push({ start, end: start + m[1].length, name: m[2] });
+    }
+    return out;
+  }
+
+  /** The skills a message invokes (see `commands`), each once. */
+  function invoked(text) {
+    return [...new Set(commands(text).map((c) => c.name))];
+  }
+
+  // -- colouring the commands --------------------------------------------------------------------
+
+  /**
+   * A layer behind the message box that draws its text, with the skill commands in the accent
+   * colour. A textarea can't colour part of its text, so while the box starts with commands its
+   * own text is made transparent (the caret and the selection stay) and this layer shows through,
+   * laid out exactly as the box is.
+   */
+  const layers = new WeakMap();
+
+  function layerFor(textarea) {
+    let layer = layers.get(textarea);
+    if (layer) return layer;
+    layer = el('div', 'cedar-skill-layer');
+    layer.setAttribute('aria-hidden', 'true');
+    textarea.insertAdjacentElement('beforebegin', layer);
+    layers.set(textarea, layer);
+    textarea.addEventListener('scroll', () => { layer.scrollTop = textarea.scrollTop; });
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => paint(textarea)).observe(textarea);
+    return layer;
+  }
+
+  /** Copies what decides where the box's text goes, so the layer's lines break where the box's do. */
+  function place(textarea, layer) {
+    const cs = getComputedStyle(textarea);
+    for (const prop of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'wordSpacing',
+      'textTransform', 'textIndent', 'tabSize', 'paddingTop', 'paddingLeft', 'paddingBottom',
+      'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'direction']) {
+      layer.style[prop] = cs[prop];
+    }
+    // Room for the box's scrollbar, when it has one.
+    const borders = parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+    const bar = textarea.offsetWidth - textarea.clientWidth - borders;
+    layer.style.paddingRight = `${parseFloat(cs.paddingRight) + Math.max(0, bar)}px`;
+    layer.style.top = `${textarea.offsetTop}px`;
+    layer.style.left = `${textarea.offsetLeft}px`;
+    layer.style.width = `${textarea.offsetWidth}px`;
+    layer.style.height = `${textarea.offsetHeight}px`;
+  }
+
+  /** Colour the box's skill commands, or show it plain when it starts with none. */
+  function paint(textarea) {
+    if (!textarea) return;
+    const found = data ? commands(textarea.value) : [];
+    const layer = found.length ? layerFor(textarea) : layers.get(textarea);
+    textarea.classList.toggle('cedar-skill-colored', found.length > 0);
+    if (!layer) return;
+    layer.hidden = !found.length;
+    if (!found.length) { layer.textContent = ''; return; }
+    place(textarea, layer);
+    const value = textarea.value;
+    layer.textContent = '';
+    let at = 0;
+    for (const c of found) {
+      layer.append(value.slice(at, c.start), el('span', 'cedar-skill-command', value.slice(c.start, c.end)));
+      at = c.end;
+    }
+    // A last line break still takes a line, as in the box.
+    layer.append(`${value.slice(at)}\u200b`);
+    layer.scrollTop = textarea.scrollTop;
+  }
+
+  // -- the slash menu ----------------------------------------------------------------------------
+
+  /**
+   * Put the slash menu on a message box: typing `/` (and more of a name) at the start of a word
+   * at the start of the box lists the skills that are on and match; arrow keys move, Enter or Tab
+   * picks, Escape closes.
+   */
+  function attach(textarea) {
+    if (!textarea || textarea.dataset.skillsMenu) return;
+    textarea.dataset.skillsMenu = '1';
+    boxes.add(textarea);
+    const menu = el('div', 'cedar-skill-menu');
+    menu.id = `cedar-skill-menu-${Math.random().toString(36).slice(2, 8)}`;
+    menu.setAttribute('role', 'listbox');
+    menu.setAttribute('aria-label', tr('skills.menu.label'));
+    menu.hidden = true;
+    textarea.insertAdjacentElement('beforebegin', menu);
+    textarea.setAttribute('aria-controls', menu.id);
+    let matches = [];
+    let active = 0;
+    let span = null;   // [start, end) of the `/word` being typed
+
+    /** The `/word` before the caret, when it is one of the box's leading slash commands. */
+    function typedWord() {
+      const caret = textarea.selectionStart;
+      if (caret !== textarea.selectionEnd) return null;
+      const before = textarea.value.slice(0, caret);
+      const m = /(^|\s)\/([a-z0-9-]*)$/.exec(before);
+      if (!m) return null;
+      const start = caret - m[2].length - 1;
+      // Only slash commands at the start: before it, nothing or other slash commands.
+      if (!/^\s*(\/[a-z0-9-]+\s+)*$/.test(before.slice(0, start))) return null;
+      let end = caret;
+      while (end < textarea.value.length && /[a-z0-9-]/.test(textarea.value[end])) end += 1;
+      return { start, end, prefix: m[2] };
+    }
+
+    function close() {
+      menu.hidden = true;
+      matches = [];
+      span = null;
+      textarea.removeAttribute('aria-activedescendant');
+      textarea.setAttribute('aria-expanded', 'false');
+    }
+
+    function draw() {
+      menu.textContent = '';
+      matches.forEach((s, i) => {
+        const item = el('div', 'cedar-skill-item');
+        item.id = `${menu.id}-${i}`;
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', String(i === active));
+        item.append(el('span', 'cedar-skill-item-name', `/${s.name}`), el('span', 'cedar-skill-item-desc', s.description || ''));
+        // mousedown, not click: the box keeps its focus and caret.
+        item.addEventListener('mousedown', (e) => { e.preventDefault(); pick(i); });
+        menu.append(item);
+      });
+      menu.hidden = !matches.length;
+      textarea.setAttribute('aria-expanded', String(!menu.hidden));
+      if (!menu.hidden) {
+        textarea.setAttribute('aria-activedescendant', `${menu.id}-${active}`);
+        menu.children[active]?.scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    async function update() {
+      const word = typedWord();
+      if (!word) { close(); return; }
+      if (!data && !failed) await load();
+      const again = typedWord();
+      if (!again) { close(); return; }
+      span = [again.start, again.end];
+      const before = matches.map((s) => s.name).join();
+      matches = installed().filter((s) => s.enabled !== false && s.name.startsWith(again.prefix));
+      if (matches.map((s) => s.name).join() !== before) active = 0;
+      draw();
+    }
+
+    function pick(i) {
+      const s = matches[i];
+      if (!s || !span) return;
+      const [start, end] = span;
+      const rest = textarea.value.slice(end).replace(/^\s*/, '');
+      textarea.value = `${textarea.value.slice(0, start)}/${s.name} ${rest}`;
+      const caret = start + s.name.length + 2;
+      textarea.setSelectionRange(caret, caret);
+      close();
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    textarea.addEventListener('input', () => { paint(textarea); update(); });
+    textarea.addEventListener('click', update);
+    textarea.addEventListener('blur', close);
+    // In the capture phase, so the box's own Enter (send) and Tab (take the example) don't
+    // happen while the menu is open.
+    textarea.addEventListener('keydown', (e) => {
+      if (menu.hidden || e.isComposing) return;
+      const keys = { ArrowDown: 1, ArrowUp: -1 };
+      if (e.key in keys) {
+        active = (active + keys[e.key] + matches.length) % matches.length;
+        draw();
+      } else if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && !e.shiftKey)) {
+        pick(active);
+      } else if (e.key === 'Escape') {
+        close();
+      } else {
+        return;
+      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+  }
+
+  // -- Settings ----------------------------------------------------------------------------------
+
+  function switchFor(skill, onDone) {
+    const sw = el('button', 'cedar-set-switch');
+    sw.type = 'button';
+    sw.setAttribute('role', 'switch');
+    sw.setAttribute('aria-label', skill.name);
+    sw.setAttribute('aria-checked', String(skill.enabled !== false));
+    sw.addEventListener('click', async () => {
+      const on = sw.getAttribute('aria-checked') !== 'true';
+      sw.disabled = true;
+      try {
+        const now = await api('PUT', `/skills/${encodeURIComponent(skill.name)}`, { enabled: on });
+        skill.enabled = now?.enabled ?? on;
+        sw.setAttribute('aria-checked', String(skill.enabled));
+        onDone();
+      } catch (e) {
+        toast(tr('skills.switchFailed', { error: e.message }));
+      } finally {
+        sw.disabled = false;
+      }
+    });
+    return sw;
+  }
+
+  async function showInstructions(skill, box, button) {
+    if (open.has(skill.name)) {
+      open.delete(skill.name);
+      box.hidden = true;
+      button.textContent = tr('skills.show');
+      button.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    open.add(skill.name);
+    button.setAttribute('aria-expanded', 'true');
+    button.textContent = tr('skills.hide');
+    box.hidden = false;
+    if (!texts.has(skill.name)) {
+      box.textContent = tr('skills.loading');
+      try {
+        const one = await api('GET', `/skills/${encodeURIComponent(skill.name)}`);
+        texts.set(skill.name, one?.instructions || '');
+      } catch (e) {
+        open.delete(skill.name);
+        box.textContent = tr('skills.loadOneFailed', { error: e.message });
+        return;
+      }
+    }
+    box.textContent = texts.get(skill.name);
+  }
+
+  function row(skill, onChange) {
+    const wrap = el('div', 'cedar-skill');
+    const r = el('div', 'cedar-set-row');
+    const main = el('div', 'cedar-skill-main');
+    const head = el('div', 'cedar-set-row-main');
+    head.append(el('span', 'cedar-set-row-name', `/${skill.name}`));
+    if (skill.version) head.append(el('span', 'cedar-set-row-sub', `v${skill.version}`));
+    main.append(head, el('p', 'cedar-skill-desc', skill.description || ''));
+    const side = el('span', 'cedar-set-row-side');
+    const files = Array.isArray(skill.files) ? skill.files.length : 0;
+    if (files) side.append(el('span', '', tr('skills.files', { count: files })));
+    const more = el('button', 'linkish cedar-skill-more', tr('skills.show'));
+    more.type = 'button';
+    more.setAttribute('aria-expanded', 'false');
+    side.append(more);
+    r.append(switchFor(skill, onChange), main, side);
+    const box = el('pre', 'cedar-skill-text');
+    box.hidden = true;
+    more.addEventListener('click', () => showInstructions(skill, box, more));
+    if (open.has(skill.name)) { open.delete(skill.name); showInstructions(skill, box, more); }
+    wrap.append(r, box);
+    return wrap;
+  }
+
+  function render(section) {
+    section.textContent = '';
+    if (!data) {
+      section.append(el('p', 'cedar-set-note', tr(failed ? 'skills.loadFailed' : 'skills.loading')));
+      return;
+    }
+    const list = installed();
+    if (!data.enabled && !list.length) {
+      section.append(el('p', 'cedar-set-note', tr('skills.none')));
+      return;
+    }
+    section.append(el('p', 'cedar-set-note cedar-skill-how', tr('skills.howTo')));
+    if (!list.length) section.append(el('p', 'cedar-set-note', tr('skills.empty')));
+    const rows = el('div', 'cedar-skill-list');
+    for (const skill of list) rows.append(row(skill, () => cedarSettingsShell.refresh('skills')));
+    section.append(rows);
+    if (data.left_out?.length) {
+      const left = el('details', 'cedar-skill-left');
+      left.append(el('summary', '', tr('skills.leftOut', { count: data.left_out.length })));
+      const ul = el('ul');
+      for (const l of data.left_out) ul.append(el('li', '', `${l.folder}: ${l.reason}`));
+      left.append(ul);
+      section.append(left);
+    }
+  }
+
+  function summary() {
+    if (failed) return null;
+    if (!data) return null;
+    const list = installed();
+    if (!list.length) return tr('skills.summary.none');
+    const on = list.filter((s) => s.enabled !== false).length;
+    return tr('skills.summary.on', { on, count: list.length });
+  }
+
+  function bindSettings() {
+    if (typeof cedarSettingsShell === 'undefined') return;
+    const body = document.getElementById('settings-body');
+    if (!body) return;
+    if (!body.querySelector('.settings-page[data-page="skills"]')) {
+      const section = el('section', 'settings-page');
+      section.dataset.page = 'skills';
+      section.id = 'skills-section';
+      section.hidden = true;
+      body.append(section);
+    }
+    cedarSettingsShell.register({
+      id: 'skills',
+      label: tr('skills.title'),
+      title: tr('skills.title'),
+      description: tr('skills.description'),
+      // What is shown at once, then again as the server has it now.
+      render(section) {
+        render(section);
+        load(true).then(() => { if (cedarSettingsShell.current() === 'skills') render(section); });
+      },
+      summary,
+      footer: false,
+    });
+  }
+
+  /** Start: `api(method, path, body)` as the page's other modules get it, and the message box. */
+  function init(opts) {
+    api = opts.api;
+    toast = opts.toast || toast;
+    bindSettings();
+    attach(opts.textarea);
+    load();
+  }
+
+  return { init, attach, invoked, commands, paint, load };
+})();

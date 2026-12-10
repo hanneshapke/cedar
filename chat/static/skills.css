@@ -1,0 +1,31 @@
+/* Agent skills (skills.js): the slash menu above the message box, and Settings -> Skills. */
+
+/* The menu opens upwards from the message box, over the conversation. */
+form:has(> .cedar-skill-menu) { position: relative; }
+.cedar-skill-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 40; max-height: 260px; overflow-y: auto; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--sheet); box-shadow: var(--shadow-card); font-size: 13.5px; color: var(--ink); }
+.cedar-skill-item { display: flex; align-items: baseline; gap: 10px; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+.cedar-skill-item[aria-selected="true"] { background: var(--wash, rgba(0, 0, 0, .05)); }
+.cedar-skill-item-name { flex: none; font: 500 13px var(--mono); }
+.cedar-skill-item-desc { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
+
+.cedar-skill-how { margin-bottom: 8px; }
+.cedar-skill-list { display: flex; flex-direction: column; }
+.cedar-skill .cedar-set-row { align-items: start; }
+.cedar-skill .cedar-set-switch { margin-top: 2px; }
+.cedar-skill-main { min-width: 0; }
+.cedar-skill-main .cedar-set-row-name { font-family: var(--mono); }
+.cedar-skill-desc { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.cedar-skill-more { font-size: 12.5px; }
+.cedar-skill-text { margin: 0 0 10px 44px; max-height: 320px; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); font: 11.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cedar-skill-left { margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+.cedar-skill-left summary { cursor: pointer; }
+.cedar-skill-left ul { margin: 6px 0 0; padding-left: 18px; }
+
+/* The skill commands a message starts with, in the accent colour: the layer draws the text and
+   the box's own goes transparent over it (see paint() in skills.js). The commands keep the text's
+   weight, so the layer's lines break where the box's do. */
+.cedar-skill-layer { position: absolute; z-index: 0; box-sizing: border-box; margin: 0; overflow: hidden; border-style: solid; border-color: transparent; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; color: var(--ink); pointer-events: none; }
+.cedar-skill-layer[hidden] { display: none; }
+.cedar-skill-command { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 4px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent); }
+textarea.cedar-skill-colored { position: relative; z-index: 1; color: transparent !important; caret-color: var(--ink); }
+textarea.cedar-skill-colored::selection { color: transparent; }

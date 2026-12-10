@@ -59,7 +59,7 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 
 | Route | What it does |
 | --- | --- |
-| `POST /v1/runs` | Start a run. Body: `{"prompt", "model"?, "reasoning"?, "system"?, "max_turns"?, "parent_id"?, "tools"?, "attachments"?, "plan"?, "interactive"?, "hold_writes"?, "locale"?, "timezone"?, "import_attachments"?, "private"?, "callback_url"?, "callback_secret"?}`. Returns `202` with the run. `429` if the key already has `MAX_ACTIVE_RUNS_PER_KEY` queued or running. See [Models](#models) for `model` and `reasoning`, [Choosing tools](#choosing-tools) for `tools`, [Attachments](#attachments) for `attachments` and `import_attachments`, [Plans and approvals](#plans-and-approvals) for `plan` and `interactive`, [The outbox](#the-outbox) for `hold_writes`, [Languages](#languages) for `locale`, [Time zones](#time-zones) for `timezone`, [Private runs](#private-runs) for `private`, and [Being told when a run ends](#being-told-when-a-run-ends) for the callback. |
+| `POST /v1/runs` | Start a run. Body: `{"prompt", "model"?, "reasoning"?, "system"?, "max_turns"?, "parent_id"?, "tools"?, "skills"?, "attachments"?, "plan"?, "interactive"?, "hold_writes"?, "locale"?, "timezone"?, "import_attachments"?, "private"?, "callback_url"?, "callback_secret"?}`. Returns `202` with the run. `429` if the key already has `MAX_ACTIVE_RUNS_PER_KEY` queued or running. See [Models](#models) for `model` and `reasoning`, [Choosing tools](#choosing-tools) for `tools`, [Skills](#skills) for `skills`, [Attachments](#attachments) for `attachments` and `import_attachments`, [Plans and approvals](#plans-and-approvals) for `plan` and `interactive`, [The outbox](#the-outbox) for `hold_writes`, [Languages](#languages) for `locale`, [Time zones](#time-zones) for `timezone`, [Private runs](#private-runs) for `private`, and [Being told when a run ends](#being-told-when-a-run-ends) for the callback. |
 | `GET /v1/runs` | Your runs, newest first. Query: `status`, `limit` (max 100), `before` (a run id; use `next_before` from the previous page). |
 | `GET /v1/runs/{id}` | Status, `model_id`, `model`, `reasoning`, `turns`, `final_text`, `stop_reason`, `error`, token `usage`, `callback_url`, timestamps. |
 | `GET /v1/runs/{id}/messages` | The stored conversation, as content blocks (`text`, `tool_use`, `tool_result`, and `image` / `document` for [attachments](#attachments), base64 included). A `tool_result`'s `content` is a string, or for a call that answered with images (the [`computer`](#the-computer)'s screenshot, a [saved action](#actions)'s pictures, whose blocks carry `"reference": true`) a list of a `text` block and the `image` blocks. |
@@ -77,6 +77,9 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `DELETE /v1/runs/{id}` | Delete a finished run with its messages and events. `409` while it is still active. |
 | `POST /v1/compact` | Turn a conversation into one self-contained prompt (see [below](#compacting-a-run-into-a-prompt)). Body: `{"run_id"}` or `{"transcript"}`, plus `"model"?`. Returns `{prompt, model, model_id, usage}`. |
 | `GET /v1/tools` | The tool groups a run can choose from, with the tools this server offers in each, and why a group has none: `{groups: [{id, label, available, reason?, tools: [{name, description, writes, pollable}]}], sources}`. `pollable` marks the tools that can be [called outside a run](#calling-a-tool-outside-a-run), and `sources` lists what else can (`url`, unless `WEB_FETCH` is off). |
+| `GET /v1/skills` | The server's [skills](#skills): `{enabled, skills: [{name, description, version, author, license, compatibility, requires, files: [{path, bytes}], source}], limits: {named_per_run}}`. An admin key also gets `left_out: [{folder, reason}]`, the folders in `SKILLS_DIR` that can't be used |
+| `GET /v1/skills/{name}` | One skill as listed, with its `instructions` |
+| `PUT /v1/skills/{name}` | `{"enabled": bool}`: switch a skill on or off for the key's owner (the user, when the chat acts for one). A skill that is off isn't listed in their runs' prompts and can't be read with `skill`, unless a run names it. Each skill in `GET /v1/skills` carries `enabled` for the caller |
 | `POST /v1/tools/{name}/call` | Call one pollable tool, or the `url` source, without starting a run: `{"input": {...}}` → `{output, is_error, json?, truncated}`. `400` for a tool that isn't pollable, `404` for one that isn't offered. See [Calling a tool outside a run](#calling-a-tool-outside-a-run). |
 | `GET /v1/models` | The registered models a run can name, in picker order: `{models: [{id, label, model, reasoning_levels, default_reasoning, multimodal, max_tokens, context_window, is_default, price}], model_selection}` (see [Models](#models)). `model_selection` is whether users choose the model themselves; off, cedar chooses for a run that names none (see [Which model a run gets](#which-model-a-run-gets)). |
 | `GET /v1/defaults` | What a run gets when it doesn't say: `{model, model_id, model_selection, system, locale, locales, max_turns_cap, plan, tool_approvals}` (`model` and `model_id` are `null` until a model is registered; `model_selection` is whether users choose the model, see [Which model a run gets](#which-model-a-run-gets); `tool_approvals` is whether any calls can need approval, `always_allow_after` how many plain "allow" answers it takes before "always allow" is offered), plus the `attachments` limits (`{max_count, max_bytes, max_total_bytes, media_types, max_image_side}`) the `memory` limits (`{max_items, max_chars, max_profile_chars, budgets: {facts, episodes, procedures}, recall_tokens}`, or `null` with `MEMORY=off`), and the `records` limits (`{max_sets, max_items, max_record_chars, max_batch, import_attachments}`, or `null` with `RECORDS=off`). |
@@ -181,6 +184,7 @@ can use), the personal tools in `TOOLS_DIR`, and `MAX_CONCURRENT_RUNS`, which al
 | `computer` | `computer` |
 | `gmail`, `calendar`, `drive`, `sheets`, `slides`, `tasks` | every `gmail_*`, `calendar_*`, `drive_*`, `sheets_*`, `slides_*` or `tasks_*` tool, or name single ones (`gmail_search_threads`) |
 | `slack` | every `slack_*` tool, or name single ones (`slack_read_messages` to read without posting) |
+| `skills` | `skill`, and the list of the server's [skills](#skills) in the prompt |
 | `custom` | every [personal Python tool](#personal-tools-in-python) in `TOOLS_DIR`, or name single ones |
 
 The sandbox tools (`bash`, the file, Python, document, PDF, and chart tools) are always included,
@@ -325,6 +329,7 @@ Each SSE message has `id:` (a per-run sequence number), `event:` (the type), and
 | `memory.recalled` | What the run was shown from memory at its start: `profile` (whether there is one), `cues` (`recall`, `time`), `left_out` (how many matched but didn't fit), `items: [{id, short_id, kind, why, score}]` with `why` `pinned`, `core`, `match` or `cue` (see [Memory](#memory)). Only when something was shown |
 | `memory.updated` | What the run noted once it was done: `saved: [{status, memory}]` (`status` `added`, `superseded` or `replaced`; facts the user stated, and a procedure the run learned), `skipped: [{text, reason}]` (what the model proposed and the checks refused, rows for records included), `episode` (the row for this conversation, or `null`), `records: [{set, added, updated}]` (data the user handed over, saved as records). After the last `assistant.text` |
 | `records.updated` | `imported: [{file, set, added, updated, key}]`: the run's CSV and JSON attachments that went into record sets when it started (see [Records](#records)). Before the first turn, only when something was imported |
+| `skill.loaded` | `name`, `version`, `how`: a [skill](#skills)'s instructions were given to the run, because it named the skill (`named`, before the first turn) or because the model read it with `skill` (`read`) |
 | `run.completed` | `final_text`, `stop_reason` |
 | `run.failed` | `error` |
 | `run.cancelled` | `reason` |
@@ -805,6 +810,93 @@ recording shows in a desktop application is written down too, with a note on wha
 need the user for. A saved password is still only typed by the browser tool, on the action's
 site: on a desktop there is no page address to check before typing it.
 
+## Skills
+
+A skill is a folder of instructions for one kind of task, with the scripts, reference texts and
+templates those instructions use: how to turn a CSV export into a report, how to fill in a form,
+how to review a contract against a checklist. cedar reads the open
+[Agent Skills](https://agentskills.io) format, so skills written for other agents work here as
+they are. Where [actions](#actions) are steps the user recorded on a screen and
+[procedures](#memory) are what the agent noted about its own runs, a skill is written down on
+purpose by a person, and carries files. The design is in [docs/design/skills.md](docs/design/skills.md).
+
+```
+~/.cedar/skills/              # SKILLS_DIR
+└── csv-report/
+    ├── SKILL.md
+    ├── scripts/profile.py
+    └── references/layout.md
+```
+
+`SKILL.md` starts with YAML frontmatter and goes on with the instructions in Markdown:
+
+```markdown
+---
+name: csv-report
+description: Turn a CSV file into a short written report with a chart, as a PDF. Use when the
+  user attaches or names a CSV and asks what is in it.
+metadata:
+  version: "1.0.0"
+---
+
+1. Profile the file first: `python3 /home/agent/skills/csv-report/scripts/profile.py <file.csv>`
+...
+```
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Required: the folder's name, lowercase letters, digits and single hyphens, at most 64 characters |
+| `description` | Required, at most 1,024 characters: what the skill does and when to use it. Until the model reads the skill, this is all it knows of it |
+| `license`, `compatibility` | Shown in `GET /v1/skills`; `compatibility` (at most 500 characters) is also shown to the model with the instructions |
+| `metadata.version`, `metadata.author` | Shown in `GET /v1/skills` and in the `skill.loaded` event |
+| `metadata.cedar-requires` | Tool groups or tool names the instructions need, separated by spaces (`drive`, `browser`, `gmail_search_threads`). A run without any one of them is not told of the skill |
+| `allowed-tools` | Read and ignored: a run's `tools` and the approval rules decide what it may call, never a skill |
+
+The instructions may take 32 KB, and a skill up to 50 other files of at most 2 MB each, 8 MB in
+all. Hidden files are skipped, and a folder with a link in it (which could point out of it) is
+left out. A folder that can't be used is logged at startup with the reason (`skill left out`)
+and listed under `left_out` in `GET /v1/skills` for admins; the others are used. [examples/skills](examples/skills)
+holds `csv-report`; `SKILLS_DIR=examples/skills` tries it out.
+
+- **Runs are told what there is.** A run whose tools include the `skills` group gets a list of
+  the skills it can use, by name and description (40 at most, or 8 with a small context window;
+  the rest are listed by `skill` without a name), and is told to read one before a task it
+  covers. A skill whose `cedar-requires` the run's tools don't meet is left off the list. The
+  folder is read again at the start of every run, so a skill added or changed applies at once,
+  with no restart.
+- **Reading a skill.** `skill` with `{"name"}` returns the instructions, the list of the skill's
+  files, and copies the folder into the run's sandbox at `/home/agent/skills/<name>/`, outside the
+  workspace, so they don't show up among the user's files. The scripts run there with `bash` or
+  `run_python` like the agent's own commands: in the run's sandbox, with its network (none by
+  default), its limits and its approvals, and with no secrets. A skill adds instructions, never
+  reach. A file marked executable stays executable. The folder is copied once per conversation
+  and again when the skill changed (a `.cedar-skill` file in it holds the release's SHA-256).
+  `{"name", "file"}` returns one of its text files (the first 64 KB), and `{}` lists every skill.
+- **Its instructions stay in view.** When a long conversation no longer fits the model's
+  [context window](#context-windows), earlier tool results are cut down to a short head, but a
+  skill's instructions are not cut with them. When the oldest messages have to go to make room
+  and one of them held a skill's instructions, the note left in their place tells the model to
+  read that skill again.
+- **A run can name its skills.** `"skills": ["csv-report"]` on `POST /v1/runs` (at most 5, each
+  an installed skill) reads them before the run starts: their instructions are in its system
+  prompt from the first turn, and their files in its sandbox. That is the dependable way with
+  models that don't notice on their own when a skill fits, and for runs nobody attends. A
+  continuation keeps its parent's skills unless it names others; `[]` names none. A skill named
+  before and removed since is reported to the model as no longer installed.
+- **What a run did is visible.** Each skill given to a run is a `skill.loaded` event (`how`:
+  `named` or `read`), so the trace shows which instructions the run followed.
+
+Skills are the server operator's: they are installed by putting a folder in `SKILLS_DIR`, and
+every API key's runs may use them. Nothing a run reads (a workspace file called `SKILL.md`, an
+attachment, a web page) becomes a skill, and the prompt says so. The chat's
+[agents](chat/README.md#agents) that start from outside text (mail, a webhook) get no skills
+unless their tools are chosen to include them.
+
+Each user can switch skills off for their own runs (`PUT /v1/skills/{name}`): a skill that is off
+is left out of the list in their runs' prompts and out of what `skill` reads, but a run that names
+it still gets it. In the web chat that is **Settings → Skills**, and typing `/` at the start of a
+message lists the skills to invoke by name (see [the chat's README](chat/README.md#skills)).
+
 ## Web chat
 
 `chat/` holds **cedar-chat**, a separate Rust service with a web UI for talking to the agent, in a
@@ -911,6 +1003,8 @@ Settings come from environment variables. The important ones:
 | `RECORDS_MAX_ITEMS` | 10000 (how many records one set may hold) |
 | `RECORDS_IMPORT_ATTACHMENTS` | `on` (import a run's CSV and JSON attachments into record sets named after the files unless the run says `"import_attachments": false`; see [Records](#records)) |
 | `ACTIONS` | `on` (set `off` to remove the `saved_actions` tool, the list of saved actions in a run's prompt and the browser's `secret`; see [Actions](#actions)) |
+| `SKILLS_DIR` | empty (a directory of [skills](#skills), one folder each with a `SKILL.md`; read again by every run) |
+| `SKILLS` | `on` (set `off` to remove the `skill` tool, the list of skills in a run's prompt and `skills` on runs; see [Skills](#skills)) |
 | `TRANSIT_BASE_URL` / `DRIVING_BASE_URL` | `https://api.transitous.org` / `https://router.project-osrm.org` (the roots of the MOTIS trip planner and the OSRM router `plan_trip` uses; point them at your own instances for anything beyond light use) |
 | `SERPAPI_API_KEY` | empty (set it, or save one in the chat UI's Settings → Server, to offer `search_flights`; a key from [SerpApi](https://serpapi.com), whose free plan covers a limited number of searches a month) |
 | `FLIGHTS` | `on` (set `off` to remove the `search_flights` tool even with a SerpApi key) |
@@ -1861,6 +1955,7 @@ The agent runs arbitrary commands, so isolation is the point of the design:
 - [Personal tools](#personal-tools-in-python) run in a container per call that sees only their own folder, their own package environment, the run's workspace, and their own declared secrets; they get a network only when they declare hosts, and then all of `TOOLS_NETWORK`. A tool can still read and change anything in the workspace, and data it is given can leave through its network. [Community tools](#community-tools) are code other people wrote: read what one asks for before installing it, and keep `TOOL_APPROVALS` on so their calls wait for the user's OK in interactive runs (non-interactive runs, such as cedar-chat's [agents](chat/README.md#agents), call them without asking).
 - [A tool called outside a run](#calling-a-tool-outside-a-run) leaves no run behind, so no conversation or trace shows what it read; only a log line and a database row say that the call was made, by which key, and how long it took. Any API key may make such calls, to the tools that only read (mail and calendar among them, for the one Google account every key shares) and to personal tools, whose code then runs with its declared network and secrets and nobody approving it. Give a key only to clients you would let start a run.
 - Runs that start by themselves from something outside (cedar-chat's [agents](chat/README.md#runs-that-start-from-outside) on a condition, a webhook, mail or the calendar) are given text other people wrote as part of their prompt, and are not interactive, so no tool call waits for approval. The chat marks that text off as data, gives such an agent tools without personal tools or Google writes unless told otherwise, and limits how often it runs. None of that makes a prompt injection impossible: choose such an agent's tools as you would for a stranger's input, and keep the tools that send, write or spend out of it, or have the run hold what it would send (`hold_writes`, see [The outbox](#the-outbox)): a held call is made only when its owner approves it, as written, so an injected instruction can at most put a call in front of them.
+- [Skills](#skills) are instructions the model follows with the tools the run has, so a skill somebody else wrote can steer it, within what the run's tools and the approval rules allow. Its scripts run in the run's own sandbox, with no secrets and the sandbox's network, so a skill can do nothing the run's `bash` couldn't; but read a skill before putting it in `SKILLS_DIR`, as you would a personal tool, since every run on the server may read it.
 - [Memory](#memory) outlives the conversation it was saved in, so an instruction planted in it would too. The layers against that: only interactive runs can write facts about the user, and a fact is saved only when it quotes the user's own words from that conversation (a check in code, so nothing a tool, page, email or document said can be saved as something the user said); text that looks like a secret or an identifier is refused; what is shown is framed as the user's facts and the agent's notes that don't override the system prompt; every write is visible (a tool step, or the `memory.updated` event with what was saved and what was refused) and every change is an audit row; episodes and procedures are the agent's own account of what it did, written from the conversation's text and never from tool results; and everything can be read, edited, archived and deleted through `/v1/memory` (Settings → Memory in the chat). Memories stay in cedar's database and go to the LLM server with every run that has the `memory` group on, like the conversation itself. Set `MEMORY=off` if that is not acceptable.
 - Downloads are served from the workspace volume only, through a read-only container; the host filesystem stays out of reach. A downloaded file is whatever the agent produced, so treat it like any other untrusted download.
 

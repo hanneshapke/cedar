@@ -25,6 +25,8 @@ const CEDAR_KEY: &str = "cedar-key";
 #[derive(Default)]
 struct FakeCedar {
     runs: Mutex<HashMap<Uuid, Value>>,
+    /// Skills switched off (`PUT /v1/skills/{name}`).
+    skills_off: Mutex<std::collections::HashSet<String>>,
     prompts: Mutex<Vec<String>>,
     parents: Mutex<Vec<Option<String>>>,
     deleted: Mutex<Vec<Uuid>>,
@@ -625,6 +627,41 @@ async fn tools() -> Json<Value> {
     ], "sources": [{ "name": "url", "description": "Read a web address." }] }))
 }
 
+/// One installed skill as cedar summarizes it, switched on or off.
+fn skill(name: &str, enabled: bool) -> Value {
+    json!({ "name": name, "description": "Profile a CSV file.", "version": "1.0", "files": [{ "path": "scripts/profile.py", "bytes": 120 }], "source": "server", "enabled": enabled })
+}
+
+/// `GET /v1/skills`: one skill, `csv-report`, on unless switched off.
+async fn list_skills(State(s): State<Shared>) -> Json<Value> {
+    let off = s.skills_off.lock().unwrap().contains("csv-report");
+    Json(json!({ "enabled": true, "skills": [skill("csv-report", !off)] }))
+}
+
+async fn get_skill(State(s): State<Shared>, Path(name): Path<String>) -> axum::response::Response {
+    if name != "csv-report" {
+        return cedar_error(StatusCode::NOT_FOUND, "not_found", "no such skill");
+    }
+    let off = s.skills_off.lock().unwrap().contains(&name);
+    let mut one = skill(&name, !off);
+    one["instructions"] = json!("# CSV report\nRun scripts/profile.py.");
+    Json(one).into_response()
+}
+
+async fn put_skill(State(s): State<Shared>, Path(name): Path<String>, Json(body): Json<Value>) -> axum::response::Response {
+    if name != "csv-report" {
+        return cedar_error(StatusCode::NOT_FOUND, "not_found", "no such skill");
+    }
+    let on = body["enabled"].as_bool().unwrap();
+    let mut off = s.skills_off.lock().unwrap();
+    if on {
+        off.remove(&name);
+    } else {
+        off.insert(name.clone());
+    }
+    Json(skill(&name, on)).into_response()
+}
+
 /// `POST /v1/tools/{name}/call`: the next answer queued for the tool.
 async fn call_tool(State(s): State<Shared>, Path(name): Path<String>, headers: HeaderMap, Json(body): Json<Value>) -> axum::response::Response {
     if !authorized(&headers) {
@@ -922,6 +959,8 @@ impl Harness {
             .route("/v1/runs/{id}/files/{*path}", get(download_file))
             .route("/v1/compact", post(compact))
             .route("/v1/tools", get(tools))
+            .route("/v1/skills", get(list_skills))
+            .route("/v1/skills/{name}", get(get_skill).put(put_skill))
             .route("/v1/tools/{name}/call", post(call_tool))
             .route("/v1/models", get(models))
             .route("/v1/memory", get(list_memory).post(add_memory).delete(forget_all_memory))
@@ -1391,6 +1430,53 @@ async fn attachments_are_forwarded_to_a_model_that_takes_them() {
 }
 
 #[tokio::test]
+async fn skills_are_listed_switched_and_invoked_with_a_message() {
+    let h = Harness::new(&[]).await;
+    let (status, list) = h.json(Method::GET, "/api/skills", None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(list["skills"][0]["name"], "csv-report");
+    assert_eq!(list["skills"][0]["enabled"], true);
+
+    let (status, one) = h.json(Method::GET, "/api/skills/csv-report", None).await;
+    assert_eq!(status, StatusCode::OK, "{one}");
+    assert!(one["instructions"].as_str().unwrap().contains("profile.py"));
+    let (status, _) = h.json(Method::GET, "/api/skills/nope", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = h.json(Method::GET, "/api/skills/Not%20A%20Name", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, off) = h.json(Method::PUT, "/api/skills/csv-report", Some(json!({ "enabled": false }))).await;
+    assert_eq!(status, StatusCode::OK, "{off}");
+    assert_eq!(off["enabled"], false);
+    let (_, list) = h.json(Method::GET, "/api/skills", None).await;
+    assert_eq!(list["skills"][0]["enabled"], false);
+    let (status, _) = h.json(Method::PUT, "/api/skills/csv-report", Some(json!({ "enabled": true, "extra": 1 }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "unknown fields are refused");
+
+    // A message that invokes skills names them on its run, once each, without the slash.
+    let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
+    let msgs = format!("/api/conversations/{}/messages", conv["id"].as_str().unwrap());
+    let (status, turn) = h.json(Method::POST, &msgs, Some(json!({ "content": "profile sales.csv", "skills": ["/csv-report", "csv-report"] }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    let (prompt, sent) = h.last_run_request();
+    assert_eq!(prompt, "profile sales.csv");
+    assert_eq!(sent["skills"], json!(["csv-report"]));
+
+    // A follow-up naming none sends none: cedar keeps the conversation's.
+    h.finish(turn["run_id"].as_str().unwrap(), "completed", Some("done"));
+    let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "and again" }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert!(h.last_run_request().1.get("skills").is_none());
+
+    // Names are checked before anything is sent.
+    let (status, err) = h.json(Method::POST, &msgs, Some(json!({ "content": "x", "skills": ["Bad Name"] }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    let six: Vec<String> = (0..6).map(|i| format!("s{i}")).collect();
+    let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "x", "skills": six }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn images_are_refused_by_cedar_for_a_model_that_takes_none() {
     let h = Harness::new(&[]).await;
     let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
@@ -1742,6 +1828,10 @@ async fn the_ui_is_served() {
             assert!(page.contains("id=\"reasoning\""), "{uri} has a reasoning picker");
             assert!(page.contains("href=\"/models.css\""), "{uri} loads the send menu styles");
             assert!(page.contains("<script src=\"/agents.js\">"), "{uri} loads the agents script");
+            assert!(
+                page.find("src=\"/settings-shell.js\"") < page.find("src=\"/skills.js\"") && page.find("src=\"/skills.js\"") < page.find("src=\"/chat/app.js\""),
+                "{uri} loads the Skills page after the Settings frame and before the page that starts it"
+            );
             assert!(page.find("/i18n/agents.js") < page.find("src=\"/agents.js\""), "{uri} loads the agents' words before the script that uses them");
             assert!(page.contains("href=\"/agents.css\""), "{uri} loads the agents styles");
             assert!(page.contains("<script src=\"/star.js\">"), "{uri} loads the starring script");
@@ -1852,6 +1942,9 @@ async fn the_ui_is_served() {
         ("/records.js", "text/javascript; charset=utf-8", "cedarRecordsPage"),
         ("/knows.js", "text/javascript; charset=utf-8", "cedarKnows"),
         ("/knows.css", "text/css; charset=utf-8", ".cedar-knows-graph"),
+        ("/skills.js", "text/javascript; charset=utf-8", "cedarSkills"),
+        ("/skills.css", "text/css; charset=utf-8", ".cedar-skill-menu"),
+        ("/i18n/skills.js", "text/javascript; charset=utf-8", "skills.title"),
         ("/memory-graph.js", "text/javascript; charset=utf-8", "cedarMemoryGraph"),
         ("/memory-graph.css", "text/css; charset=utf-8", ".cedar-mgraph"),
         ("/settings.js", "text/javascript; charset=utf-8", "cedarSettings"),

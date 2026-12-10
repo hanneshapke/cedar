@@ -363,8 +363,14 @@ private struct Composer: View {
                     }
                 }
             }
+            if !chat.skillSuggestions.isEmpty {
+                SkillSuggestions(skills: chat.skillSuggestions) { chat.pickSkill($0) }
+            }
             row
         }
+        .task { await chat.loadSkills() }
+        // `/csv-report ` typed in full becomes a token, as a picked one does.
+        .onChange(of: chat.draft) { chat.absorbSlashCommands() }
         .padding(.horizontal, 12)
         .padding(.top, 4)
         .padding(.bottom, 8)
@@ -406,6 +412,10 @@ private struct Composer: View {
     private var row: some View {
         HStack(alignment: .bottom, spacing: 4) {
             attachMenu
+            ForEach(chat.skillCommands, id: \.self) { name in
+                SkillToken(name: name) { chat.removeSkillCommand(name) }
+                    .frame(minHeight: 36)
+            }
             TextField(chat.openQuestions == nil ? "Message Cedar" : "Or answer in your own words", text: $chat.draft, axis: .vertical)
                 .lineLimit(FoldLayout.composerLineLimit(verticalSizeClass: verticalSizeClass))
                 .focused(focused)
@@ -487,6 +497,73 @@ private struct Composer: View {
         }
         .accessibilityLabel(chat.acceptsImages ? "Attach images or PDFs" : "Attach PDFs")
         .disabled(chat.isActive || chat.isAddingAttachments || chat.attachments.count >= OutgoingAttachment.maxFiles)
+    }
+}
+
+/// A skill the next message invokes, in the message box: `/name` in the accent colour, which
+/// removes it when tapped.
+private struct SkillToken: View {
+    let name: String
+    let remove: () -> Void
+
+    var body: some View {
+        Button(action: remove) {
+            Text(verbatim: "/\(name)")
+                .font(.body.weight(.medium))
+                .foregroundStyle(Theme.accent)
+                .lineLimit(1)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(Theme.accentWash, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.accentLine))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.format("Remove %@", "/\(name)"))
+        .accessibilityHint("Skill")
+    }
+}
+
+/// The skills a `/` in the message box could be, above it: tap one to invoke it.
+private struct SkillSuggestions: View {
+    let skills: [SkillCatalog.Skill]
+    let pick: (SkillCatalog.Skill) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                ForEach(skills) { skill in
+                    Button {
+                        pick(skill)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: "/\(skill.name)")
+                                .font(.callout.weight(.medium))
+                                .foregroundStyle(Theme.accent)
+                            if !skill.description.isEmpty {
+                                Text(skill.description)
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.muted)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if skill.id != skills.last?.id { Divider().padding(.leading, 12) }
+                }
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: 220)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.line))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Skills")
     }
 }
 
