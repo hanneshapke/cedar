@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **One place decides whether a tool call changes something.** Each tool now says what its calls do (`Tool::effects()`), and approvals, the outbox, the order calls run in and the catalog's `writes` all ask it. Nothing changes for the tools cedar has today, with one fix: a personal tool named like an account's (`slack_send_message` in `TOOLS_DIR`) no longer makes the system prompt promise that its calls are kept in the outbox, which never happened.
+- **MCP servers are reached through rmcp.** Gmail and Calendar with `GOOGLE_BACKEND=mcp` now go through the official Rust SDK, which speaks both the current protocol (2026-07-28, no session) and the earlier one. A call whose answer is lost is no longer made again: the model is told it may or may not have been done. Images and structured results of MCP tools reach the model, responses are capped at 8 MiB, and redirects are not followed.
 
 ## 0.15.1
 

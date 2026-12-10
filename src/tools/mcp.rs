@@ -4,24 +4,24 @@
 //! A server's tools are discovered the first time a run starts after cedar does, not at startup,
 //! so an unreachable server delays nothing and is retried by the next run.
 
-use super::{truncate_output, Tool, ToolContext};
+use super::{Tool, ToolContext, ToolOutput};
 use crate::config::McpServerConfig;
-use crate::mcp::{GoogleOAuth, McpClient, RemoteTool};
+use crate::mcp::{
+    acl, CallOutcome, GoogleAuth, GoogleOAuth, McpError, McpTransport, RemoteTool, RmcpTransport,
+    MSG_INPUT_REQUIRED, MSG_LOST,
+};
 use anyhow::{bail, Result};
 use async_trait::async_trait;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::OnceCell;
-
-/// Tool descriptions longer than this are cut, to keep the prompt small.
-const MAX_DESCRIPTION: usize = 2000;
 
 /// One MCP server and, once discovered, the tools it offers that the configuration allows.
 pub struct McpServer {
     prefix: String,
     allowed: Vec<String>,
-    client: Arc<McpClient>,
+    transport: Arc<dyn McpTransport>,
     tools: OnceCell<Vec<McpTool>>,
 }
 
@@ -30,7 +30,11 @@ impl McpServer {
         Ok(Self {
             prefix: cfg.prefix.clone(),
             allowed: cfg.tools.clone(),
-            client: Arc::new(McpClient::new(cfg.url.clone(), auth)?),
+            transport: Arc::new(RmcpTransport::new(
+                cfg.url.as_str(),
+                crate::mcp::google_mcp_client()?,
+                Arc::new(GoogleAuth(auth)),
+            )),
             tools: OnceCell::new(),
         })
     }
@@ -44,8 +48,8 @@ impl McpServer {
     pub async fn connect(&self, timeout: Duration) -> Result<()> {
         self.tools
             .get_or_try_init(|| async {
-                let listed = self.client.list_tools(timeout).await?;
-                let tools = self.select(listed);
+                let listed = self.transport.list_tools(timeout).await?;
+                let tools = self.select(listed.tools);
                 tracing::info!(
                     server = %self.prefix,
                     tools = ?tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
@@ -73,63 +77,49 @@ impl McpServer {
         listed
             .into_iter()
             .filter(|t| all || self.allowed.contains(&t.name))
-            .map(|t| McpTool::new(&self.prefix, t, self.client.clone()))
+            .map(|t| McpTool::for_account(&self.prefix, t, self.transport.clone()))
             .collect()
     }
 }
 
-/// One remote tool, offered to the model as `<prefix>_<name>`.
+/// Where an MCP tool comes from, for what differs: its name, group, effects and checks.
+pub enum Origin {
+    /// One of the servers of a Google account (`GOOGLE_BACKEND=mcp`).
+    Account { prefix: String },
+}
+
+/// One remote tool, offered to the model under a name of cedar's.
 pub struct McpTool {
     name: String,
     remote_name: String,
     description: String,
     schema: Value,
-    client: Arc<McpClient>,
+    origin: Origin,
+    transport: Arc<dyn McpTransport>,
 }
 
 impl McpTool {
-    fn new(prefix: &str, tool: RemoteTool, client: Arc<McpClient>) -> Self {
-        let mut description = tool.description.trim().to_string();
-        if description.len() > MAX_DESCRIPTION {
-            let mut end = MAX_DESCRIPTION;
-            while !description.is_char_boundary(end) {
-                end -= 1;
-            }
-            description.truncate(end);
-            description.push('…');
-        }
-        // The chat-completions API wants an object schema; servers sometimes leave it empty.
-        let schema = match tool.input_schema {
-            Value::Object(mut obj) => {
-                obj.entry("type").or_insert_with(|| json!("object"));
-                obj.entry("properties").or_insert_with(|| json!({}));
-                Value::Object(obj)
-            }
-            _ => json!({ "type": "object", "properties": {} }),
-        };
+    /// A tool of an account's server, offered as `<prefix>_<name>`. A schema cedar can't take is
+    /// replaced by an empty one, as it always was.
+    fn for_account(prefix: &str, tool: RemoteTool, transport: Arc<dyn McpTransport>) -> Self {
+        let schema = acl::input_schema(&tool.input_schema).unwrap_or_else(|why| {
+            tracing::warn!(server = %prefix, tool = %tool.name, why, "MCP tool schema replaced by an empty one");
+            serde_json::json!({ "type": "object", "properties": {} })
+        });
         Self {
-            name: tool_name(prefix, &tool.name),
+            name: acl::account_tool_name(prefix, &tool.name),
+            description: acl::description(&tool.description),
             remote_name: tool.name,
-            description,
             schema,
-            client,
+            origin: Origin::Account { prefix: prefix.to_string() },
+            transport,
         }
     }
-}
 
-/// `<prefix>_<name>`, with anything a function name may not contain replaced by `_`, cut to 64.
-fn tool_name(prefix: &str, name: &str) -> String {
-    format!("{prefix}_{name}")
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .take(64)
-        .collect()
+    /// Where the tool comes from.
+    pub fn origin(&self) -> &Origin {
+        &self.origin
+    }
 }
 
 #[async_trait]
@@ -147,36 +137,23 @@ impl Tool for McpTool {
     }
 
     async fn call(&self, ctx: &ToolContext, input: &Value) -> Result<String> {
-        let result = self
-            .client
-            .call_tool(&self.remote_name, input, ctx.timeout)
-            .await?;
-        let text = truncate_output(&result.text, ctx.max_output);
-        if result.is_error {
-            bail!(
-                "{}",
-                if text.is_empty() {
-                    "the tool failed"
-                } else {
-                    &text
-                }
-            );
-        }
-        Ok(text)
+        self.call_output(ctx, input).await.map(|o| o.text)
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn names_are_prefixed_and_made_safe() {
-        assert_eq!(tool_name("gmail", "search_threads"), "gmail_search_threads");
-        assert_eq!(
-            tool_name("calendar", "list.events v2"),
-            "calendar_list_events_v2"
-        );
-        assert_eq!(tool_name("x", &"a".repeat(100)).len(), 64);
+    async fn call_output(&self, ctx: &ToolContext, input: &Value) -> Result<ToolOutput> {
+        let args = input.as_object().cloned().unwrap_or_default();
+        match self.transport.call_tool(&self.remote_name, &args, ctx.timeout).await {
+            Ok(CallOutcome::Complete(r)) => {
+                let shaped = acl::shape(r, ctx.reads_images, ctx.max_image_side, ctx.max_output);
+                if shaped.is_error {
+                    let text = shaped.output.text;
+                    bail!("{}", if text.is_empty() { "the tool failed" } else { &text });
+                }
+                Ok(shaped.output)
+            }
+            Ok(CallOutcome::InputRequired) => bail!(MSG_INPUT_REQUIRED),
+            Err(e @ McpError::Lost(_)) => Err(anyhow::Error::new(e).context(MSG_LOST)),
+            Err(e) => Err(anyhow::Error::new(e).context(format!("MCP tools/call {}", self.remote_name))),
+        }
     }
 }

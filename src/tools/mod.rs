@@ -64,7 +64,7 @@ pub use files::{ReadFile, WriteFile};
 pub use flights::SearchFlights;
 pub use image::{GenerateImage, NAME as GENERATE_IMAGE};
 pub use map::ShowMap;
-pub use mcp::{McpServer, McpTool};
+pub use mcp::{McpServer, McpTool, Origin};
 pub use memory::{Forget, RecallTool, Remember, FORGET, RECALL, REMEMBER};
 pub use records::{
     RecordsDescribe, RecordsDrop, RecordsList, RecordsLookup, RecordsSave, RECORDS_DESCRIBE,
@@ -624,8 +624,11 @@ impl ToolSet {
     /// Discover the tools of every MCP server not discovered yet. A server that can't be reached
     /// is logged and left out of this run; the next run tries it again.
     pub async fn connect_remote(&self, timeout: Duration) {
-        for server in &self.remote {
-            if let Err(e) = server.connect(timeout).await {
+        // In parallel: one slow server doesn't hold up the others.
+        let results =
+            futures_util::future::join_all(self.remote.iter().map(|s| s.connect(timeout))).await;
+        for (server, result) in self.remote.iter().zip(results) {
+            if let Err(e) = result {
                 tracing::warn!(server = %server.prefix(), error = %format!("{e:#}"), "MCP server unavailable; its tools are left out");
             }
         }
