@@ -635,6 +635,25 @@ there the app records for the page (`src/recorder.rs`):
 
 On Windows the window (WebView2) records like a browser, so the app does nothing there.
 
+## The passphrase of memory exports
+
+The chat's [Memory](../chat/README.md#memory) page exports what Cedar remembers as a file
+encrypted with a passphrase, and imports such a file with it. In a browser you type the
+passphrase each time. In the app on a Mac the export dialog offers *Keep it in this Mac's
+Keychain and unlock it with Touch ID* (`src/keychain.rs`): the passphrase is saved as an item in
+your login keychain that Cedar alone reads, and before the app reads it, macOS asks you to
+confirm with Touch ID, an Apple Watch, or your account's password on a Mac without either. The
+next export then needs one touch, and an import tries the kept passphrase before asking for
+another. **Forget kept passphrase** on the Memory page removes it.
+
+The item is not synced to iCloud or to another device, so write the passphrase down as well: a
+file exported here opens on another computer, or in the iPhone app, only with the passphrase
+typed there. One passphrase is kept per chat address, so the one for this Mac's Cedar is never
+handed to a [Cedar on another computer](#using-cedar-that-runs-on-another-computer). The page
+reaches the Keychain only through the window (`/__cedar-app/passphrase/…`, see
+`src/window.rs`), as it does the screen recorder. On Windows the app keeps no passphrase and the
+page asks as a browser does.
+
 ## Where things are
 
 Tauri derives both folders from the bundle identifier, `io.github.hanneshapke.cedar`.

@@ -965,8 +965,16 @@ reply, written by cedar after a few conversations, or by you: edit it and it sta
 it), then the memories by kind (*About you*, *Conversations*, *Ways of working*) and the
 *Archive*, newest first, each with the words it was taken from, the date, a link to the
 conversation it came from and how often it was used, with **Pin** (always shown to cedar),
-**Archive** or **Restore**, and **Remove** (for good) on each, **Export** for a backup, and
-**Forget all**. **Graph** draws the same memories as a network (`memory-graph.js` and
+**Archive** or **Restore**, and **Remove** (for good) on each, **Export**, **Import** and
+**Forget all**. **Export** asks for a passphrase, twice, and saves everything cedar remembers,
+the archive included, as one encrypted file (`cedar-memory-<date>.age`, in the
+[age](https://age-encryption.org) format); nothing is exported unencrypted, and without the
+passphrase nobody can open the file, you included. **Import** takes such a file and its
+passphrase and adds what it holds: the memories with their pins, and the archive. Nothing is
+replaced, and the same file twice changes nothing. In the Cedar app for the Mac the passphrase
+can stay in the Keychain and be unlocked with Touch ID, so the next export or import asks for
+nothing typed (see [the desktop app](../desktop/README.md#the-passphrase-of-memory-exports)).
+**Graph** draws the same memories as a network (`memory-graph.js` and
 `memory-graph.css`): every memory a mark (a circle for what is about you, a square for a
 conversation, a diamond for a way of working; bigger the more it weighs in recall, ringed when
 pinned, hollow when archived) and a line between two that came from the same conversation, share a
@@ -977,7 +985,8 @@ adds what was replaced or archived, and the picture is dragged to move and zoome
 or a pinch. A change applies from the next message on, in every conversation. The thumbs on a
 reply are passed on to cedar, which counts them for or against what it learned in that run. The
 iOS and Android apps have the same page in Settings: the profile, the kinds and the archive, with
-pin, archive, restore and delete on each memory. The graph is on the web and in the desktop app only.
+pin, archive, restore and delete on each memory, and the same export and import (on an iPhone the
+passphrase can stay in the Keychain behind Face ID). The graph is on the web and in the desktop app only.
 
 Memory is the `memory` tool group, so **Settings → Tools** turns it off for new conversations and
 the conversation's **Tools** button for one conversation. If you ever unticked a group there,

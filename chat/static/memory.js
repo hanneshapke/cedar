@@ -22,6 +22,7 @@ const cedarMemoryPage = (() => {
   let graph = null;      // the last GET /api/memory/graph, in the graph view
   let graphArchived = false; // whether the graph includes the archive
   let graphSelected = null;  // the id of the memory chosen in the graph
+  let passphraseKept = false; // in the Mac app: whether its Keychain keeps the export passphrase
 
   const VIEWS = {
     about: { kinds: ['fact', 'preference', 'instruction', 'temporary'], archived: false },
@@ -161,14 +162,14 @@ const cedarMemoryPage = (() => {
   const MIN_PASSPHRASE = 8;
   const AGE_BEGIN = '-----BEGIN AGE ENCRYPTED FILE-----';
 
-  /** Ask the Mac app's Keychain: `get`, `save` (with `value`) or `forget`. Resolves to the event's detail, or `null` anywhere else. */
+  /** Ask the Mac app's Keychain: `has`, `get`, `save` (with `value`) or `forget`. Resolves to the event's detail, or `null` anywhere else. */
   function keychain(action, value) {
     if (!window.__CEDAR_DESKTOP_KEYCHAIN__) return Promise.resolve(null);
     return new Promise((resolve) => {
       const done = (detail) => { window.removeEventListener('cedar-passphrase', on); clearTimeout(timer); resolve(detail); };
       const on = (e) => { if (e.detail?.action === action) done(e.detail); };
-      // The person may take their time at the Touch ID prompt; an app from before this never answers.
-      const timer = setTimeout(() => done(null), 120000);
+      // The person may take their time at the Touch ID prompt; nothing else waits on them.
+      const timer = setTimeout(() => done(null), action === 'get' ? 120000 : 5000);
       window.addEventListener('cedar-passphrase', on);
       window.location.href = `/__cedar-app/passphrase/${action}${value === undefined ? '' : `?value=${encodeURIComponent(value)}`}`;
     });
@@ -287,11 +288,18 @@ const cedarMemoryPage = (() => {
       offerKeychain,
       work: async (passphrase, keep) => {
         await download(passphrase);
-        if (keep) await keychain('save', passphrase);
+        if (keep) passphraseKept = (await keychain('save', passphrase))?.state === 'saved';
         return true;
       },
     });
     if (done) cedarKnows.notice(tr('memory.export.done'));
+  }
+
+  /** The Mac app's "Forget kept passphrase": the next export asks for one again. */
+  async function forgetPassphrase(section) {
+    await keychain('forget');
+    passphraseKept = false;
+    draw(section);
   }
 
   /** Pick an export file, then bring it back with its passphrase. */
@@ -462,7 +470,9 @@ const cedarMemoryPage = (() => {
       chips.append(chip, ' ');
     }
     const actions = el('div', '');
-    actions.append(button(tr('memory.export'), exportAll, 'settings-ghost'), ' ', button(tr('memory.import'), () => importAll(section), 'settings-ghost'), ' ', button(tr('memory.forgetAll'), () => forgetAll(section), 'settings-ghost'));
+    actions.append(button(tr('memory.export'), () => exportAll().then(() => draw(section)), 'settings-ghost'), ' ', button(tr('memory.import'), () => importAll(section), 'settings-ghost'), ' ');
+    if (passphraseKept) actions.append(button(tr('memory.keychain.forget'), () => forgetPassphrase(section), 'settings-ghost'), ' ');
+    actions.append(button(tr('memory.forgetAll'), () => forgetAll(section), 'settings-ghost'));
     tabs.append(chips, actions);
     block.append(tabs);
     const head = el('div', 'cedar-set-block-head');
@@ -508,6 +518,12 @@ const cedarMemoryPage = (() => {
     showGraph = Boolean(opts.graph);
     if (!data) section.replaceChildren(el('p', 'cedar-set-note', tr('memory.loading')));
     await reload(section);
+    // In the Mac app: whether a passphrase is kept, to offer forgetting it. Asks the person nothing.
+    const kept = (await keychain('has'))?.state === 'kept';
+    if (kept !== passphraseKept) {
+      passphraseKept = kept;
+      draw(section);
+    }
   }
 
   return { render };

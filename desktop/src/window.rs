@@ -133,7 +133,8 @@ fn tell_downloaded<R: Runtime>(webview: &Webview<R>, saved: &Path, ok: bool) {
 /// (whose web view can't take browser push; it offers desktop notifications instead); anywhere
 /// else it does nothing. Without an admin token (a chat on another computer) the page keeps the
 /// one its Settings asked for. Where the app can record the screen for the page (see
-/// recorder.rs) it says that too, since the page can't find it out.
+/// recorder.rs) it says that too, since the page can't find it out, and likewise where it can
+/// keep the passphrase of memory exports in the Keychain (see keychain.rs).
 fn token_script(chat_url: &str, token: &str, admin_token: &str) -> String {
     let origin = serde_json::to_string(chat_url).unwrap_or_default();
     let token = serde_json::to_string(token).unwrap_or_default();
@@ -148,10 +149,15 @@ fn token_script(chat_url: &str, token: &str, admin_token: &str) -> String {
     } else {
         ""
     };
+    let keychain = if crate::keychain::available() {
+        "\n      window.__CEDAR_DESKTOP_KEYCHAIN__ = true;"
+    } else {
+        ""
+    };
     format!(
         "(function () {{\n  try {{\n    if (window.location.origin === {origin}) {{\n      \
          window.localStorage.setItem('cedar-chat-token', {token});\n      \
-         {admin}window.__CEDAR_DESKTOP_APP__ = true;{recorder}\n    }}\n  }} catch (e) {{}}\n}})();"
+         {admin}window.__CEDAR_DESKTOP_APP__ = true;{recorder}{keychain}\n    }}\n  }} catch (e) {{}}\n}})();"
     )
 }
 
@@ -179,6 +185,15 @@ enum PageAction {
     RecordStop,
     /// Stop recording, or forget the finished recording, without handing anything over.
     RecordCancel,
+    /// The Memory page's export and import: hand over the passphrase kept in the Keychain,
+    /// after Touch ID (see keychain.rs).
+    PassphraseGet,
+    /// Say whether one is kept.
+    PassphraseHas,
+    /// Keep this passphrase in the Keychain.
+    PassphraseSave(String),
+    /// Keep none.
+    PassphraseForget,
     /// A request caught but not acted on.
     Ignore,
 }
@@ -206,6 +221,16 @@ fn page_action(url: &Url, chat: &str, remote: bool) -> Option<PageAction> {
         )),
         "record/stop" => Some(PageAction::RecordStop),
         "record/cancel" => Some(PageAction::RecordCancel),
+        // Kept per chat address, so whichever computer the chat is on; nowhere but on a Mac.
+        "passphrase/has" | "passphrase/get" | "passphrase/save" | "passphrase/forget" if !crate::keychain::available() => Some(PageAction::Ignore),
+        "passphrase/has" => Some(PageAction::PassphraseHas),
+        "passphrase/get" => Some(PageAction::PassphraseGet),
+        "passphrase/save" => Some(
+            url.query_pairs()
+                .find(|(k, _)| k == "value")
+                .map_or(PageAction::Ignore, |(_, v)| PageAction::PassphraseSave(v.into_owned())),
+        ),
+        "passphrase/forget" => Some(PageAction::PassphraseForget),
         "open" => url
             .query_pairs()
             .find(|(k, _)| k == "url")
@@ -240,10 +265,19 @@ fn run_page_action(app: &AppHandle, action: PageAction) {
         PageAction::RecordStart(max_secs, display) => crate::recorder::start(app, max_secs, display),
         PageAction::RecordStop => crate::recorder::stop(app),
         PageAction::RecordCancel => crate::recorder::cancel(app),
+        PageAction::PassphraseHas => crate::keychain::has(app, chat_origin(app)),
+        PageAction::PassphraseGet => crate::keychain::get(app, chat_origin(app)),
+        PageAction::PassphraseSave(passphrase) => crate::keychain::save(app, chat_origin(app), passphrase),
+        PageAction::PassphraseForget => crate::keychain::forget(app, chat_origin(app)),
         // Handled in `create`, which needs no app handle for it.
         PageAction::OpenInBrowser(_) => {}
         PageAction::Ignore => {}
     }
+}
+
+/// The address of the chat the window shows, which a kept passphrase belongs to.
+fn chat_origin(app: &AppHandle) -> String {
+    app.state::<AppState>().config().chat_url()
 }
 
 /// Tells the chat's Settings whether the app can run a model with llama.cpp, or already does (see
@@ -514,6 +548,18 @@ mod tests {
         assert_eq!(at("https://spark.t.ts.net/__cedar-app/record/stop"), Some(PageAction::RecordStop));
         assert_eq!(at("https://spark.t.ts.net/__cedar-app/record/cancel"), Some(PageAction::RecordCancel));
         assert_eq!(at("https://elsewhere.example/__cedar-app/record/start"), None);
+        // The Keychain's passphrase, on a Mac; elsewhere the request is caught and nothing happens.
+        let mac = crate::keychain::available();
+        let on_mac = |action: PageAction| Some(if mac { action } else { PageAction::Ignore });
+        assert_eq!(at("https://spark.t.ts.net/__cedar-app/passphrase/has"), on_mac(PageAction::PassphraseHas));
+        assert_eq!(at("https://spark.t.ts.net/__cedar-app/passphrase/get"), on_mac(PageAction::PassphraseGet));
+        assert_eq!(
+            at("https://spark.t.ts.net/__cedar-app/passphrase/save?value=correct%20horse%26more"),
+            on_mac(PageAction::PassphraseSave("correct horse&more".into()))
+        );
+        assert_eq!(at("https://spark.t.ts.net/__cedar-app/passphrase/save"), Some(PageAction::Ignore));
+        assert_eq!(at("https://spark.t.ts.net/__cedar-app/passphrase/forget"), on_mac(PageAction::PassphraseForget));
+        assert_eq!(at("https://elsewhere.example/__cedar-app/passphrase/get"), None);
     }
 
     fn urlencoding(s: &str) -> String {

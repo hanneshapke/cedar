@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Memory exports are encrypted, and an import brings everything back.** Exporting what Cedar remembers now asks for a passphrase and saves one encrypted file (`cedar-memory-<date>.age`, in the [age](https://age-encryption.org) format, so the `age` tool opens it too); nothing is exported in the clear any more. A new **Import** on the Memory page takes such a file and its passphrase and restores it whole: the memories with their pins, sources and counters, and the archive, a replaced fact still pointing at what replaced it (an import used to drop the archive). Nothing is replaced, and the same file twice changes nothing. On the web, in the desktop app, on iOS and on Android. In the Mac app the passphrase can stay in the Keychain and be unlocked with Touch ID, and on an iPhone behind Face ID, so the next export or import needs nothing typed; it is never synced, so keep the passphrase itself too: a file can't be opened without it. **For API clients:** `GET /v1/memory/export` is gone (`405`); use `POST /v1/memory/export` with `{"passphrase"}`, which answers with the file. `POST /v1/memory/import` takes `{"encrypted", "passphrase"}` and answers `{added, archived}`; a plain export from before is still accepted. cedar-chat's `/api/memory/export` changed the same way and `/api/memory/import` is new.
+
 ## 0.15.1
 
 - **The memory graph takes the whole width.** On *What Cedar knows*, the graph runs the full width of the page, and the memory you choose opens over it instead of beside it. The legend's marks and lines sit in one row.
