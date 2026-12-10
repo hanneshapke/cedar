@@ -149,6 +149,7 @@ const cedarTrust = (() => {
     network: 'trust.what.network',
     community: 'trust.what.community',
     computer: 'trust.what.computer',
+    mcp: 'trust.what.mcp',
   };
 
   /**
@@ -165,10 +166,20 @@ const cedarTrust = (() => {
     el.dataset.state = 'pending';
     const head = h('header', 'cedar-approval-head');
     head.append(h('span', 'cedar-approval-label', tr('trust.approval.label')), h('span', 'cedar-approval-what', `· ${what}`));
+    // A tool of an MCP server: which server, since its owner, not Cedar, decides what it does.
+    const mcp = spec.rule === 'mcp' || !!spec.server;
+    if (spec.server) head.append(h('span', 'cedar-approval-server', `· ${spec.server}`));
     el.append(head);
     const body = h('div', 'cedar-approval-body');
     body.textContent = spec.reason || describe(spec);
     el.append(body);
+    if (mcp) {
+      // Every argument, whole: the reader approves exactly what the server will receive.
+      const args = h('pre', 'cedar-approval-args', JSON.stringify(spec.input || {}, null, 2));
+      args.style.maxHeight = '240px';
+      args.style.overflow = 'auto';
+      el.append(args);
+    }
     const acts = h('div', 'cedar-approval-actions');
     const button = (label, decision, primary) => {
       const b = h('button', `cedar-approval-btn${primary ? ' primary' : ''}`, label);

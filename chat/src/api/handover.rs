@@ -23,7 +23,8 @@ const CATEGORIES: &[&str] = &["missing_tool", "not_connected", "blocked", "limit
 
 #[derive(Deserialize, Default)]
 pub(super) struct OutboxQuery {
-    /// `pending` (the default), `sent`, `failed`, `discarded`, or `all`.
+    /// Unset, what waits for a decision (`pending` and `unknown`); or `pending`, `sent`, `failed`,
+    /// `unknown`, `discarded`, `sending` or `all`.
     status: Option<String>,
 }
 
@@ -76,15 +77,22 @@ pub(super) async fn held_with_origin(state: &AppState, status: Option<&str>, run
 
 /// `GET /api/outbox`: what waits for the person's approval, newest first.
 pub(super) async fn list_outbox(Scoped(state): Scoped, Query(q): Query<OutboxQuery>) -> Result<Json<Value>, AppError> {
-    let status = match q.status.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        None => Some("pending"),
-        Some("all") => None,
-        Some(s @ ("pending" | "sent" | "failed" | "unknown" | "discarded" | "sending")) => Some(s),
-        Some(_) => return Err(AppError::BadRequest("status must be pending, sent, failed, unknown, discarded or all".into())),
+    // A call cut off while it was sent (`unknown`) waits for a decision as much as a pending one.
+    let statuses: Vec<Option<&str>> = match q.status.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        None => vec![Some("pending"), Some("unknown")],
+        Some("all") => vec![None],
+        Some(s @ ("pending" | "sent" | "failed" | "unknown" | "discarded" | "sending")) => vec![Some(s)],
+        Some(_) => return Err(AppError::BadRequest("status must be pending, sent, failed, unknown, discarded, sending or all".into())),
     };
+    let mut held = Vec::new();
+    for status in statuses {
+        held.extend(state.cedar.held(status, None).await?);
+    }
+    // Newest first, as cedar lists each status.
+    held.sort_by(|a, b| b["created_at"].as_str().cmp(&a["created_at"].as_str()));
     let mut items = Vec::new();
-    for held in state.cedar.held(status, None).await? {
-        items.push(with_origin(&state, held).await?);
+    for call in held {
+        items.push(with_origin(&state, call).await?);
     }
     Ok(Json(json!({ "items": items })))
 }

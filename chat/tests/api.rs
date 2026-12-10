@@ -24,6 +24,8 @@ const CEDAR_KEY: &str = "cedar-key";
 
 #[derive(Default)]
 struct FakeCedar {
+    /// The catalog lists an MCP server (`mcp`, `mcp:linear`).
+    mcp_catalog: std::sync::atomic::AtomicBool,
     runs: Mutex<HashMap<Uuid, Value>>,
     prompts: Mutex<Vec<String>>,
     parents: Mutex<Vec<Option<String>>>,
@@ -612,8 +614,8 @@ async fn models(State(s): State<Shared>) -> Json<Value> {
     Json(body)
 }
 
-async fn tools() -> Json<Value> {
-    Json(json!({ "groups": [
+async fn tools(State(s): State<Shared>) -> Json<Value> {
+    let mut catalog = json!({ "groups": [
         { "id": "web_search", "label": "Web search", "available": false, "reason": "Needs a Brave Search API key", "tools": [] },
         { "id": "weather", "label": "Weather", "available": true, "tools": [{ "name": "weather_forecast", "description": "d", "writes": false, "pollable": true }] },
         { "id": "web_fetch", "label": "Read web pages", "available": true, "tools": [{ "name": "fetch_url", "description": "d", "writes": false, "pollable": false }] },
@@ -622,7 +624,13 @@ async fn tools() -> Json<Value> {
             { "name": "calendar_list_events", "description": "d", "writes": false, "pollable": true },
             { "name": "calendar_create_event", "description": "d", "writes": true, "pollable": false } ] },
         { "id": "custom", "label": "Personal tools", "available": true, "tools": [{ "name": "air_quality", "description": "d", "writes": false, "pollable": true }] },
-    ], "sources": [{ "name": "url", "description": "Read a web address." }] }))
+    ], "sources": [{ "name": "url", "description": "Read a web address." }] });
+    if s.mcp_catalog.load(std::sync::atomic::Ordering::SeqCst) {
+        let groups = catalog["groups"].as_array_mut().unwrap();
+        groups.push(json!({ "id": "mcp", "label": "MCP servers", "available": true, "tools": [], "servers": [{ "id": "linear", "label": "Linear" }] }));
+        groups.push(json!({ "id": "mcp:linear", "label": "Linear", "parent": "mcp", "available": true, "tools": [{ "name": "linear__create_issue", "description": "d", "writes": true, "pollable": false }] }));
+    }
+    Json(catalog)
 }
 
 /// `POST /v1/tools/{name}/call`: the next answer queued for the tool.
@@ -820,6 +828,19 @@ async fn put_slack(State(s): State<Shared>, Json(body): Json<Value>) -> axum::re
         return refused;
     }
     Json(json!({ "slack": { "configured": true, "source": "ui", "last4": "4321", "team": "Acme", "user": "cedar", "enabled": true } })).into_response()
+}
+
+/// Any call under /v1/admin/mcp: recorded as "METHOD /path" with its body, answered with them.
+async fn mcp_admin(State(s): State<Shared>, method: Method, uri: axum::http::Uri, body: axum::body::Bytes) -> axum::response::Response {
+    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let route = format!("{method} {}", uri.path());
+    if let Some(refused) = admin(&s, &route, body.clone()).await {
+        return refused;
+    }
+    if method == Method::DELETE {
+        return StatusCode::NO_CONTENT.into_response();
+    }
+    Json(json!({ "route": route, "body": body })).into_response()
 }
 
 async fn delete_integration(s: Shared, which: &str) -> axum::response::Response {
@@ -1071,6 +1092,8 @@ impl Harness {
                 }),
             )
             .route("/v1/admin/integrations", get(integrations))
+            .route("/v1/admin/mcp", axum::routing::any(mcp_admin))
+            .route("/v1/admin/mcp/{*rest}", axum::routing::any(mcp_admin))
             .route(
                 "/v1/admin/integrations/brave",
                 axum::routing::put(put_brave).delete(|State(s): State<Shared>| delete_integration(s, "brave")),
@@ -1848,6 +1871,7 @@ async fn the_ui_is_served() {
         ("/star.js", "text/javascript; charset=utf-8", "cedarStar"),
         ("/star.css", "text/css; charset=utf-8", ".cedar-star"),
         ("/settings-shell.js", "text/javascript; charset=utf-8", "cedarSettingsShell"),
+        ("/mcp.js", "text/javascript; charset=utf-8", "cedarMcp"),
         ("/memory.js", "text/javascript; charset=utf-8", "cedarMemoryPage"),
         ("/records.js", "text/javascript; charset=utf-8", "cedarRecordsPage"),
         ("/knows.js", "text/javascript; charset=utf-8", "cedarKnows"),
@@ -4981,6 +5005,16 @@ async fn what_an_agents_run_would_send_waits_in_the_outbox_until_approved() {
     assert_eq!(left["items"].as_array().unwrap().len(), 1);
     let (_, all) = h.json(Method::GET, "/api/outbox?status=all", None).await;
     assert_eq!(all["items"].as_array().unwrap().len(), 2);
+    // An MCP call cut off while it was sent waits for a decision too, newest first.
+    let mut cut = held_call(&Uuid::new_v4().to_string(), &run_id);
+    cut["status"] = json!("unknown");
+    cut["created_at"] = json!("2026-10-17T10:00:00Z");
+    h.cedar.held.lock().unwrap().push(cut.clone());
+    let (_, waiting) = h.json(Method::GET, "/api/outbox", None).await;
+    let ids: Vec<&str> = waiting["items"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap()).collect();
+    assert_eq!(ids.len(), 2, "{waiting}");
+    assert_eq!(ids[0], cut["id"].as_str().unwrap());
+    h.cedar.held.lock().unwrap().retain(|c| c["id"] != cut["id"]);
     let (_, one) = h.json(Method::GET, &uri, None).await;
     assert_eq!(one["status"], "sent");
     // With nothing left of this run in the outbox, it is an agent's run like any other.
@@ -5927,4 +5961,68 @@ async fn voice_input_is_changed_by_whoever_manages_the_models() {
     assert_eq!((status, voice["state"].as_str()), (StatusCode::OK, Some("off")), "{voice}");
     // A body that does not say on or off changes nothing.
     assert_eq!(admin_call(&h, Method::PUT, "/api/voice", Some("admin"), Some(json!({}))).await.0, StatusCode::BAD_REQUEST);
+}
+
+fn mcp_routes() -> Vec<(Method, &'static str, Option<Value>, &'static str)> {
+    vec![
+        (Method::GET, "/api/integrations/mcp", None, "GET /v1/admin/mcp"),
+        (Method::POST, "/api/integrations/mcp/probe", Some(json!({ "url": "https://mcp.example/mcp", "headers": {} })), "POST /v1/admin/mcp/probe"),
+        (Method::PUT, "/api/integrations/mcp/linear", Some(json!({ "label": "Linear", "url": "https://mcp.linear.app/mcp", "headers": { "authorization": null } })), "PUT /v1/admin/mcp/linear"),
+        (Method::POST, "/api/integrations/mcp/linear/refresh", None, "POST /v1/admin/mcp/linear/refresh"),
+        (Method::GET, "/api/integrations/mcp/linear/tools", None, "GET /v1/admin/mcp/linear/tools"),
+        (Method::POST, "/api/integrations/mcp/linear/tools/approve", Some(json!({ "tools": [{ "name": "get issue/v2", "sha": "ab12" }] })), "POST /v1/admin/mcp/linear/tools/approve"),
+        (Method::PATCH, "/api/integrations/mcp/linear/tools/get%20issue%2Fv2", Some(json!({ "status": "approved", "sha": "ab12" })), "PATCH /v1/admin/mcp/linear/tools/get%20issue%2Fv2"),
+        (Method::DELETE, "/api/integrations/mcp/linear", None, "DELETE /v1/admin/mcp/linear"),
+    ]
+}
+
+#[tokio::test]
+async fn mcp_routes_need_the_admin_token() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin")]).await;
+    for (method, uri, body, _) in mcp_routes() {
+        let (status, _) = admin_call(&h, method, uri, None, body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}");
+    }
+    assert!(h.cedar.admin_calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn mcp_routes_reach_cedar() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin")]).await;
+    for (method, uri, body, route) in mcp_routes() {
+        let (status, got) = admin_call(&h, method.clone(), uri, Some("admin"), body.clone()).await;
+        if method == Method::DELETE {
+            assert_eq!(status, StatusCode::NO_CONTENT, "{uri}");
+        } else {
+            assert_eq!(status, StatusCode::OK, "{uri}: {got}");
+            assert_eq!(got["route"], route, "{uri}");
+        }
+        let (called, sent) = h.cedar.admin_calls.lock().unwrap().last().cloned().unwrap();
+        assert_eq!(called, route, "{uri}");
+        assert_eq!(sent, body.unwrap_or(Value::Null), "{uri}: the body goes through as it is");
+    }
+}
+
+#[tokio::test]
+async fn mcp_js_is_served() {
+    let h = Harness::new(&[]).await;
+    let (status, headers, body) = fetch(&h, "/mcp.js").await;
+    assert_eq!((status, headers["content-type"].to_str().unwrap()), (StatusCode::OK, "text/javascript; charset=utf-8"));
+    assert!(body.contains("cedarMcp"));
+    let (_, _, page) = fetch(&h, "/chat/").await;
+    assert!(page.contains("src=\"/mcp.js\""));
+    assert!(page.find("src=\"/slack.js\"") < page.find("src=\"/mcp.js\""), "the page loads the MCP page after Slack's");
+}
+
+#[tokio::test]
+async fn mcp_server_groups_pass_clean_tools() {
+    let h = Harness::new(&[]).await;
+    h.cedar.mcp_catalog.store(true, std::sync::atomic::Ordering::SeqCst);
+    for tools in [json!(["mcp:linear"]), json!(["mcp"]), json!(["linear__create_issue"])] {
+        let (status, prefs) = h.json(Method::PUT, "/api/settings", Some(json!({ "tools": tools }))).await;
+        assert_eq!(status, StatusCode::OK, "{prefs}");
+        assert_eq!(prefs["tools"], tools);
+    }
+    let (status, _) = h.json(Method::PUT, "/api/settings", Some(json!({ "tools": ["mcp:nope"] }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
