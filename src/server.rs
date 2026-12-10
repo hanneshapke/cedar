@@ -221,7 +221,8 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     for layer in layers {
         app = layer(app);
     }
-    axum::serve(listener, app)
+    let (stopping, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = axum::serve(listener, app)
         .with_graceful_shutdown(async move {
             tokio::select! {
                 _ = shutdown_signal() => {}
@@ -230,8 +231,17 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
             tracing::info!("shutting down; cancelling active runs");
             // Cancel runs first: open event streams only close once their run reaches a terminal event.
             on_signal.begin_shutdown();
-        })
-        .await?;
+            let _ = stopping.send(());
+        });
+    // The shutdown waits for every connection to finish. One that never does (a client holding a
+    // request open) must not keep the server from stopping, or from locking.
+    tokio::select! {
+        served = server => served?,
+        _ = async {
+            let _ = stopped.await;
+            tokio::time::sleep(SHUTDOWN_GRACE).await;
+        } => tracing::warn!("some connections were still open; closing them"),
+    }
 
     media_stop.cancel();
     let _ = tokio::time::timeout(std::time::Duration::from_secs(2), speech).await;

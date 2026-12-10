@@ -1,0 +1,412 @@
+//! Encryption at rest for the chat's own database, and the lock screen's server side.
+//!
+//! The key file is cedar's (`cedar::vault`). This server keeps none: its database is encrypted
+//! under a key that only an unlocked cedar hands out, so it is locked exactly when cedar is.
+//!
+//! * At start it asks cedar. Encryption off: the database is opened as it is. On and unlocked:
+//!   it gets the key (and encrypts the database first if it was plain). Locked: it serves the
+//!   pages, says so (`"locked": true` in `/api/config`), passes an unlock on to cedar
+//!   (`POST /api/unlock`) and refuses the rest with `423` until cedar is open.
+//! * While running it follows cedar ([`watch`]): when cedar locks, or encryption is turned on or
+//!   off there, this server restarts itself into the matching state.
+//! * `/api/vault` and its neighbours are cedar's `/v1/vault` routes for the settings page, plus
+//!   what this server has to do around them (unlock cedar again after turning encryption on,
+//!   decrypt its own database before cedar forgets the key).
+
+use crate::api::{self, AppState, Scoped};
+use crate::cedar::CedarClient;
+use crate::config::Config;
+use crate::error::AppError;
+use anyhow::{bail, Context, Result};
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::routing::{delete, get, post, put};
+use axum::{Json, Router};
+use cedar_vault::db::{self, DbState};
+use cedar_vault::DbKey;
+use reqwest::Method;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
+
+/// How often cedar is asked whether it is still unlocked.
+const WATCH_EVERY: Duration = Duration::from_secs(5);
+/// How long cedar gets to come back after it restarts itself (it encrypts or decrypts its
+/// database on the way, which takes a while for a large one).
+const CEDAR_RESTART: Duration = Duration::from_secs(180);
+const POLL: Duration = Duration::from_millis(250);
+
+/// What to do once this server has shut down, before it starts afresh.
+enum After {
+    /// Decrypt this database; then, with a proof (the password), have cedar turn encryption off.
+    /// Without one cedar already has, and this is catching up while the key is still in memory.
+    Decrypt { then_disable: Option<Value> },
+}
+
+/// This database's key while it is open, and the switch that restarts the server.
+pub struct VaultLink {
+    key: Option<DbKey>,
+    db_path: Option<PathBuf>,
+    restart: CancellationToken,
+    after: Mutex<Option<After>>,
+    /// A change this server is carrying out with cedar is under way, during which cedar's state
+    /// is expected to move: [`watch`] keeps out of it.
+    busy: AtomicBool,
+}
+
+impl VaultLink {
+    pub fn off() -> Self {
+        Self::new(None, None)
+    }
+
+    pub fn new(key: Option<DbKey>, db_path: Option<PathBuf>) -> Self {
+        Self { key, db_path, restart: CancellationToken::new(), after: Mutex::new(None), busy: AtomicBool::new(false) }
+    }
+
+    pub async fn restart_requested(&self) {
+        self.restart.cancelled().await
+    }
+
+    pub fn restarting(&self) -> bool {
+        self.restart.is_cancelled()
+    }
+
+    /// The last step before the restart, with the database closed.
+    pub async fn before_restart(&self, cedar: &CedarClient) -> Result<()> {
+        let Some(After::Decrypt { then_disable }) = self.after.lock().unwrap().take() else {
+            return Ok(());
+        };
+        if let (Some(key), Some(path)) = (&self.key, &self.db_path) {
+            if db::db_state(path)? == DbState::Encrypted {
+                tracing::info!(database = %path.display(), "decrypting the database");
+                db::decrypt_file(path, key).await?;
+            }
+        }
+        if let Some(proof) = then_disable {
+            // This database is plain now, so cedar may forget the key.
+            cedar.vault_call(Method::DELETE, "", Some(&proof)).await.map_err(|e| anyhow::anyhow!("cedar did not turn encryption off: {e}"))?;
+            // Not before cedar says it is off: started sooner, this server would find it still
+            // on, encrypt its database again, and lose the key a moment later.
+            if !wait_for(cedar, CEDAR_RESTART, |s| s["enabled"] == false).await {
+                tracing::warn!("cedar has not finished turning encryption off; this database is encrypted again if it never does");
+            }
+        }
+        Ok(())
+    }
+}
+
+async fn wait_for(cedar: &CedarClient, within: Duration, want: impl Fn(&Value) -> bool) -> bool {
+    let deadline = Instant::now() + within;
+    loop {
+        if let Ok(Some(status)) = cedar.vault_status().await {
+            if want(&status) {
+                return true;
+            }
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(POLL).await;
+    }
+}
+
+fn unlocked(status: &Value) -> bool {
+    status["enabled"] == true && status["locked"] == false
+}
+
+// -- start ----------------------------------------------------------------------------------
+
+/// How the database is to be opened.
+pub enum Start {
+    /// With this key, or plain.
+    Open(Option<DbKey>),
+    /// The server was stopped while it was locked.
+    Stop,
+}
+
+/// Work out how to open the database from what cedar says, serving locked on `cfg.bind_addr`
+/// for as long as cedar is.
+pub async fn start(cfg: &Config, cedar: &CedarClient, shutdown: impl std::future::Future<Output = ()> + Send + 'static) -> Result<Start> {
+    let Some(path) = db::db_path(&cfg.database_url)? else {
+        return Ok(Start::Open(None));
+    };
+    let encrypted = db::db_state(&path)? == DbState::Encrypted;
+    match cedar.vault_status().await {
+        Ok(Some(status)) if unlocked(&status) => return Ok(Start::Open(Some(chat_key(cedar).await?))),
+        Ok(Some(status)) if status["locked"] == true => {}
+        Ok(_) if encrypted => bail!(
+            "{} is encrypted, but cedar at {} has encryption turned off, so there is no key for it. \
+             Is CEDAR_URL the cedar this database was used with?",
+            path.display(),
+            cfg.cedar_url
+        ),
+        Ok(_) => return Ok(Start::Open(None)),
+        // Not there yet. An encrypted database waits for it behind the lock screen; a plain one
+        // is opened as before, and `watch` restarts this server if cedar turns out to encrypt.
+        Err(e) if encrypted => tracing::warn!(error = %e, "cedar can't be reached; staying locked until it can"),
+        Err(e) => {
+            tracing::warn!(error = %e, "cedar can't be reached; opening the database as it is");
+            return Ok(Start::Open(None));
+        }
+    }
+    Ok(match serve_locked(cfg, cedar.clone(), shutdown).await? {
+        Some(key) => Start::Open(Some(key)),
+        None => Start::Stop,
+    })
+}
+
+async fn chat_key(cedar: &CedarClient) -> Result<DbKey> {
+    cedar.vault_chat_key().await.map_err(|e| match e {
+        AppError::Upstream { status: StatusCode::FORBIDDEN, .. } => anyhow::anyhow!(
+            "cedar's database is encrypted, and CEDAR_API_KEY may not have the key for this one: \
+             add it to cedar's CEDAR_ADMIN_KEYS or CEDAR_SERVICE_KEYS"
+        ),
+        e => anyhow::anyhow!("getting this database's key from cedar: {e}"),
+    })
+}
+
+// -- locked ---------------------------------------------------------------------------------
+
+#[derive(Clone)]
+struct Locked {
+    cfg: Arc<Config>,
+    cedar: CedarClient,
+    key: Arc<Mutex<Option<DbKey>>>,
+    done: CancellationToken,
+}
+
+impl Locked {
+    /// Cedar is open: take the key and let the real server start.
+    async fn finish(&self) -> Result<(), AppError> {
+        let key = self.cedar.vault_chat_key().await?;
+        *self.key.lock().unwrap() = Some(key);
+        self.done.cancel();
+        Ok(())
+    }
+}
+
+/// The locked server: the pages (so the lock screen shows), `/api/config`, `/api/vault`,
+/// `/api/unlock`, and `423` for the rest of `/api`. These need no access token: users' tokens
+/// are in the database that is locked, and the password is what counts here (cedar slows
+/// guessing it). Returns this database's key once cedar is unlocked, from here or anywhere.
+async fn serve_locked(cfg: &Config, cedar: CedarClient, shutdown: impl std::future::Future<Output = ()> + Send + 'static) -> Result<Option<DbKey>> {
+    let state = Locked { cfg: Arc::new(cfg.clone()), cedar, key: Arc::default(), done: CancellationToken::new() };
+    let api = Router::new()
+        .route("/config", get(|State(s): State<Locked>| async move { Json(api::config_json(&s.cfg, true)) }))
+        .route("/vault", get(|| async { Json(json!({ "available": true, "enabled": true, "locked": true, "changing": false, "manage": false, "devices": [] })) }))
+        .route("/unlock", post(unlock))
+        .fallback(|| async { AppError::Locked });
+    let app = api::pages::<Locked>()
+        .nest("/api", api)
+        .fallback(|| async { AppError::NotFound("no such route") })
+        .layer(DefaultBodyLimit::max(64 * 1024))
+        .with_state(state.clone());
+    let listener = tokio::net::TcpListener::bind(cfg.bind_addr).await.with_context(|| format!("binding {}", cfg.bind_addr))?;
+    tracing::info!("locked: open http://{} and enter the password", cfg.bind_addr);
+
+    // Unlocked some other way (cedar's own API, its CEDAR_UNLOCK_FILE after a restart).
+    let follower = state.clone();
+    let follow = tokio::spawn(async move {
+        loop {
+            tokio::select! {
+                _ = follower.done.cancelled() => return,
+                _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+            }
+            if matches!(follower.cedar.vault_status().await, Ok(Some(s)) if unlocked(&s)) && follower.finish().await.is_ok() {
+                return;
+            }
+        }
+    });
+    let done = state.done.clone();
+    axum::serve(listener, app)
+        .with_graceful_shutdown(async move {
+            tokio::select! {
+                _ = done.cancelled() => {}
+                _ = shutdown => {}
+            }
+        })
+        .await?;
+    follow.abort();
+    let key = state.key.lock().unwrap().take();
+    Ok(key)
+}
+
+type Body = Result<Json<Value>, JsonRejection>;
+
+async fn unlock(State(state): State<Locked>, body: Body) -> Result<(StatusCode, Json<Value>), AppError> {
+    let Json(proof) = body?;
+    state.cedar.vault_call(Method::POST, "/unlock", Some(&proof)).await?;
+    // Cedar starts for real now (and encrypts its database, the first time).
+    if !wait_for(&state.cedar, CEDAR_RESTART, unlocked).await {
+        return Err(AppError::BadGateway("cedar took the password but has not started yet; try again in a moment".into()));
+    }
+    state.finish().await?;
+    tracing::info!("unlocked; starting");
+    Ok((StatusCode::ACCEPTED, Json(json!({ "enabled": true, "locked": false, "starting": true }))))
+}
+
+// -- running --------------------------------------------------------------------------------
+
+/// Follow cedar: restart this server when cedar is locked, or when encryption was turned on or
+/// off there without this server's doing.
+pub fn watch(state: AppState, stop: CancellationToken) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let vault = state.vault.clone();
+        if vault.db_path.is_none() {
+            return;
+        }
+        loop {
+            tokio::select! {
+                _ = stop.cancelled() => return,
+                _ = tokio::time::sleep(WATCH_EVERY) => {}
+            }
+            if vault.busy.load(Ordering::SeqCst) || vault.restarting() {
+                continue;
+            }
+            let Ok(Some(status)) = state.cedar.vault_status().await else { continue };
+            // Asked again after the await: a change may have started meanwhile.
+            if vault.busy.load(Ordering::SeqCst) {
+                continue;
+            }
+            let reason = if status["locked"] == true {
+                "cedar is locked"
+            } else if status["enabled"] == true && vault.key.is_none() {
+                "cedar encrypts now; encrypting this database too"
+            } else if status["enabled"] == false && vault.key.is_some() {
+                // The key is gone from cedar and only in this process: use it while it is here.
+                *vault.after.lock().unwrap() = Some(After::Decrypt { then_disable: None });
+                "cedar no longer encrypts; decrypting this database too"
+            } else {
+                continue;
+            };
+            tracing::info!("{reason}: restarting");
+            vault.restart.cancel();
+            return;
+        }
+    })
+}
+
+pub(crate) fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/vault", get(status).post(enable).delete(disable))
+        .route("/unlock", post(check))
+        .route("/lock", post(lock))
+        .route("/vault/password", put(set_password))
+        .route("/vault/devices", post(add_device))
+        .route("/vault/devices/{id}", delete(remove_device))
+}
+
+/// Cedar's answer, plus whether this caller may change anything (`manage`), and whether a change
+/// is still on its way through the two servers (`changing`): this one restarts once more before
+/// it has caught up with cedar, so a page waits for `changing` to be false.
+async fn status(Scoped(state): Scoped, headers: HeaderMap) -> Result<Json<Value>, AppError> {
+    let mut status = state.cedar.vault_status().await?.unwrap_or_else(|| json!({ "available": false, "enabled": false, "locked": false, "devices": [] }));
+    let vault = &state.vault;
+    let behind = vault.db_path.is_some() && status["locked"] == false && (status["enabled"] == true) != vault.key.is_some();
+    status["changing"] = json!(behind || vault.busy.load(Ordering::SeqCst) || vault.restarting());
+    status["manage"] = json!(api::require_owner(&state, &headers).is_ok());
+    Ok(Json(status))
+}
+
+/// Turn encryption on. Cedar makes the key file and restarts locked; this server then unlocks it
+/// with the password it was just given, and restarts itself to encrypt its own database. The
+/// answer has the recovery key, shown once; `GET /api/vault` says when everything is back.
+async fn enable(Scoped(state): Scoped, headers: HeaderMap, body: Body) -> Result<(StatusCode, Json<Value>), AppError> {
+    api::require_owner(&state, &headers)?;
+    let Json(body) = body?;
+    let password = body["password"].as_str().unwrap_or_default().to_string();
+    let vault = state.vault.clone();
+    if vault.busy.swap(true, Ordering::SeqCst) {
+        return Err(AppError::Conflict("a change to the encryption is already under way".into()));
+    }
+    let answer = match state.cedar.vault_call(Method::POST, "", Some(&json!({ "password": password }))).await {
+        Ok(answer) => answer,
+        Err(e) => {
+            vault.busy.store(false, Ordering::SeqCst);
+            return Err(e);
+        }
+    };
+    let cedar = state.cedar.clone();
+    tokio::spawn(async move {
+        let proof = json!({ "password": password });
+        let opened = wait_for(&cedar, CEDAR_RESTART, |s| s["locked"] == true).await
+            && cedar.vault_call(Method::POST, "/unlock", Some(&proof)).await.is_ok()
+            && wait_for(&cedar, CEDAR_RESTART, unlocked).await;
+        if !opened {
+            tracing::warn!("cedar is encrypted but could not be unlocked again from here; unlock it on the lock screen");
+        }
+        // Either way this server restarts: to encrypt its database, or to show the lock screen.
+        vault.restart.cancel();
+    });
+    Ok((StatusCode::ACCEPTED, Json(answer)))
+}
+
+/// On a running server everything is unlocked already; this says whether a password or key is
+/// right (the apps check one before they keep it).
+async fn check(Scoped(state): Scoped, body: Body) -> Result<Json<Value>, AppError> {
+    let Json(proof) = body?;
+    Ok(Json(state.cedar.vault_call(Method::POST, "/unlock", Some(&proof)).await?))
+}
+
+async fn lock(Scoped(state): Scoped, headers: HeaderMap) -> Result<(StatusCode, Json<Value>), AppError> {
+    api::require_owner(&state, &headers)?;
+    let vault = state.vault.clone();
+    if vault.busy.swap(true, Ordering::SeqCst) {
+        return Err(AppError::Conflict("a change to the encryption is already under way".into()));
+    }
+    if let Err(e) = state.cedar.vault_call(Method::POST, "/lock", None).await {
+        vault.busy.store(false, Ordering::SeqCst);
+        return Err(e);
+    }
+    let cedar = state.cedar.clone();
+    tokio::spawn(async move {
+        // Once cedar says so, or this server would start again unlocked for a moment.
+        wait_for(&cedar, Duration::from_secs(30), |s| s["locked"] == true).await;
+        vault.restart.cancel();
+    });
+    Ok((StatusCode::ACCEPTED, Json(json!({ "enabled": true, "locked": true }))))
+}
+
+async fn set_password(Scoped(state): Scoped, headers: HeaderMap, body: Body) -> Result<Json<Value>, AppError> {
+    api::require_owner(&state, &headers)?;
+    let Json(body) = body?;
+    Ok(Json(state.cedar.vault_call(Method::PUT, "/password", Some(&body)).await?))
+}
+
+/// Any signed-in user's device may enroll: the password it has to send is what counts.
+async fn add_device(Scoped(state): Scoped, body: Body) -> Result<Json<Value>, AppError> {
+    let Json(body) = body?;
+    Ok(Json(state.cedar.vault_call(Method::POST, "/devices", Some(&body)).await?))
+}
+
+async fn remove_device(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<StatusCode, AppError> {
+    api::require_owner(&state, &headers)?;
+    if !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err(AppError::NotFound("no such device"));
+    }
+    state.cedar.vault_call(Method::DELETE, &format!("/devices/{id}"), None).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Turn encryption off. The password is checked first; then this server stops, decrypts its own
+/// database, and only then has cedar do the same and drop the key file ([`VaultLink::before_restart`]).
+async fn disable(Scoped(state): Scoped, headers: HeaderMap, body: Body) -> Result<(StatusCode, Json<Value>), AppError> {
+    api::require_owner(&state, &headers)?;
+    let Json(proof) = body?;
+    let checked = state.cedar.vault_call(Method::POST, "/unlock", Some(&proof)).await?;
+    if checked["enabled"] != true {
+        return Err(AppError::Conflict("encryption is not turned on".into()));
+    }
+    let vault = &state.vault;
+    if vault.busy.swap(true, Ordering::SeqCst) {
+        return Err(AppError::Conflict("a change to the encryption is already under way".into()));
+    }
+    *vault.after.lock().unwrap() = Some(After::Decrypt { then_disable: Some(proof) });
+    vault.restart.cancel();
+    Ok((StatusCode::ACCEPTED, Json(json!({ "enabled": false, "locked": false }))))
+}

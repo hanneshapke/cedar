@@ -2452,6 +2452,7 @@ async fn stream_notifications(
         owner.0,
         users,
         after,
+        state.manager.stopping(),
     ))
 }
 

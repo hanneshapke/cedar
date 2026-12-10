@@ -84,6 +84,7 @@ pub fn notification_stream(
     owner: String,
     users: bool,
     after: i64,
+    stop: tokio_util::sync::CancellationToken,
 ) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
     let stream = async_stream::stream! {
         let mut live = if users { hub.subscribe_all() } else { hub.subscribe_owner(&owner) };
@@ -106,8 +107,11 @@ pub fn notification_stream(
             }
             // The hub drops a channel only when no stream is left, so this can't fail while we
             // hold the receiver; treat it as the end all the same.
-            if live.changed().await.is_err() {
-                break;
+            // Ends when the server stops: a shutdown waits for every connection, and this one
+            // (a chat server following all runs) would otherwise never close.
+            tokio::select! {
+                changed = live.changed() => if changed.is_err() { break },
+                _ = stop.cancelled() => break,
             }
         }
     };

@@ -358,6 +358,11 @@ impl RunManager {
         }
     }
 
+    /// Cancelled when the server begins to shut down ([`Self::begin_shutdown`]).
+    pub fn stopping(&self) -> CancellationToken {
+        self.0.stop.clone()
+    }
+
     /// First phase of shutdown: cancel every active run so streams and tasks wind down.
     pub fn begin_shutdown(&self) {
         self.0.shutting_down.store(true, Ordering::SeqCst);

@@ -681,6 +681,38 @@ impl CedarClient {
 
     /// Whether cedar lets this client act for its user: one small request as them. `Forbidden`
     /// when this service's key is not in cedar's `CEDAR_SERVICE_KEYS`.
+    // -- encryption at rest (cedar's /v1/vault, see crate::vault) -----------------------------
+    // All as this service's own key: the key file is the server's, not a user's.
+
+    /// Whether cedar's database is encrypted and whether it is locked. `None` from a cedar that
+    /// has no such routes yet.
+    pub async fn vault_status(&self) -> Result<Option<Value>, AppError> {
+        let own = self.as_user(None);
+        match own.json(own.http.get(own.url("/vault"))).await {
+            Ok(v) => Ok(Some(v)),
+            Err(AppError::Upstream { status: StatusCode::NOT_FOUND, .. }) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// `POST`, `PUT` or `DELETE` on one of the vault routes, with cedar's answer.
+    pub async fn vault_call(&self, method: reqwest::Method, path: &str, body: Option<&Value>) -> Result<Value, AppError> {
+        let own = self.as_user(None);
+        let mut req = own.http.request(method, own.url(&format!("/vault{path}"))).timeout(REQUEST_TIMEOUT);
+        if let Some(body) = body {
+            req = req.json(body);
+        }
+        let resp = own.send(req).await?;
+        Ok(resp.json().await.unwrap_or(Value::Null))
+    }
+
+    /// The key of this chat's own database, which only an unlocked cedar gives out.
+    pub async fn vault_chat_key(&self) -> Result<cedar_vault::DbKey, AppError> {
+        let own = self.as_user(None);
+        let body: Value = own.json(own.http.get(own.url("/vault/keys/chat"))).await?;
+        cedar_vault::DbKey::from_hex(body["key"].as_str().unwrap_or_default()).map_err(|e| AppError::BadGateway(format!("unreadable key from cedar: {e}")))
+    }
+
     pub async fn check_user(&self) -> Result<(), AppError> {
         self.send(self.http.get(self.url("/runs")).query(&[("limit", 1)]).timeout(REQUEST_TIMEOUT)).await.map(|_| ())
     }

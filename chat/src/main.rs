@@ -6,7 +6,7 @@
 use anyhow::{Context, Result};
 use cedar_chat::api::{self, AppState};
 use cedar_chat::config::Config;
-use cedar_chat::{notify, private, schedule, slack, update};
+use cedar_chat::{notify, private, schedule, slack, update, vault};
 use cedar_chat::store::Store;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
@@ -34,9 +34,21 @@ async fn main() -> Result<()> {
             tracing::warn!("{old} is no longer read: cedar runs speech to text now, so set {new} on cedar instead");
         }
     }
-    let store = Store::connect(&cfg.database_url).await?;
     tracing::info!(cedar_url = %cfg.cedar_url, "using cedar server");
-    let state = AppState::new(cfg, store)?;
+    // Cedar says whether the databases are encrypted. While it is locked, so is this server:
+    // it serves the lock screen and nothing below runs (see vault.rs).
+    let cedar = cedar_chat::cedar::CedarClient::new(&cfg.cedar_url, &cfg.cedar_api_key)?;
+    let key = match vault::start(&cfg, &cedar, shutdown_signal()).await? {
+        vault::Start::Open(key) => key,
+        vault::Start::Stop => return Ok(()),
+    };
+    let store = Store::connect_keyed(&cfg.database_url, key.as_ref()).await?;
+    if key.is_some() {
+        tracing::info!("the database is encrypted at rest, and unlocked");
+    }
+    let db_path = cedar_vault::db::db_path(&cfg.database_url)?;
+    let mut state = AppState::new(cfg, store.clone())?;
+    state.vault = std::sync::Arc::new(vault::VaultLink::new(key, db_path));
 
     // Scheduled agents run from this process: due schedules are started in the background.
     let stop = CancellationToken::new();
@@ -50,13 +62,20 @@ async fn main() -> Result<()> {
     let updates = update::start(state.clone(), stop.clone());
     // Slack, when its app is set up: messages to the app become conversations (see slack.rs).
     let slack = slack::start(state.clone(), stop.clone());
+    // Cedar locking, or its encryption being turned on or off, restarts this server to match.
+    let lock_watch = vault::watch(state.clone(), stop.clone());
 
     let listener = tokio::net::TcpListener::bind(bind_addr).await.with_context(|| format!("binding {bind_addr}"))?;
     tracing::info!("open http://{bind_addr}");
     let streams = state.shutdown.clone();
+    let link = state.vault.clone();
+    let restart = link.clone();
     axum::serve(listener, api::router(state))
         .with_graceful_shutdown(async move {
-            shutdown_signal().await;
+            tokio::select! {
+                _ = shutdown_signal() => {}
+                _ = restart.restart_requested() => {}
+            }
             tracing::info!("shutting down");
             // End the event streams first: the shutdown waits for every connection to close, and
             // theirs never would.
@@ -73,6 +92,16 @@ async fn main() -> Result<()> {
     let _ = tokio::time::timeout(Duration::from_secs(2), private).await;
     let _ = tokio::time::timeout(Duration::from_secs(2), updates).await;
     let _ = tokio::time::timeout(Duration::from_secs(2), slack).await;
+    let _ = tokio::time::timeout(Duration::from_secs(2), lock_watch).await;
+    if link.restarting() {
+        // Locked, or encryption turned on or off: forget the key by becoming a new process.
+        store.close().await;
+        if let Err(e) = link.before_restart(&cedar).await {
+            tracing::error!(error = %format!("{e:#}"), "turning encryption off did not finish");
+        }
+        tracing::info!("restarting");
+        cedar_vault::restart()?;
+    }
     Ok(())
 }
 
