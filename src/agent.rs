@@ -255,8 +255,14 @@ pub async fn run_agent(
     // The server's skills, read again for every run so a folder added or changed applies at
     // once. The run may read those whose tools it has; those it named are read now.
     let installed = env.skills.as_ref().map(|s| s.load().0).unwrap_or_default();
+    // Those the owner switched off are neither listed nor readable, unless the run names them.
+    let off = if installed.is_empty() { Default::default() } else { env.store.skills_off(&run.owner).await? };
     let usable: Vec<skills::Skill> = if tools.get(SKILL).is_some() {
-        skills::usable(&installed, |entry| tools.offers(entry)).into_iter().cloned().collect()
+        skills::usable(&installed, |entry| tools.offers(entry))
+            .into_iter()
+            .filter(|s| !off.contains(&s.name))
+            .cloned()
+            .collect()
     } else {
         Vec::new()
     };

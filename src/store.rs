@@ -524,6 +524,34 @@ impl Store {
     }
 
     /// Everything `owner` always allows for `rule`, oldest first.
+    /// The skills `owner` switched off (see [`crate::skills`]).
+    pub async fn skills_off(&self, owner: &str) -> Result<std::collections::HashSet<String>> {
+        let rows: Vec<(String,)> = sqlx::query_as("SELECT name FROM skills_off WHERE owner = ?")
+            .bind(owner)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows.into_iter().map(|(name,)| name).collect())
+    }
+
+    /// Switch the skill `name` on or off for `owner`.
+    pub async fn set_skill_on(&self, owner: &str, name: &str, on: bool) -> Result<()> {
+        if on {
+            sqlx::query("DELETE FROM skills_off WHERE owner = ? AND name = ?")
+                .bind(owner)
+                .bind(name)
+                .execute(&self.pool)
+                .await?;
+        } else {
+            sqlx::query("INSERT OR IGNORE INTO skills_off (owner, name, created_at) VALUES (?, ?, ?)")
+                .bind(owner)
+                .bind(name)
+                .bind(now_ms())
+                .execute(&self.pool)
+                .await?;
+        }
+        Ok(())
+    }
+
     pub async fn grants(&self, owner: &str, rule: &str) -> Result<Vec<String>> {
         let rows: Vec<(String,)> = sqlx::query_as(
             "SELECT scope FROM approval_grants WHERE owner = ? AND rule = ? ORDER BY created_at, scope",

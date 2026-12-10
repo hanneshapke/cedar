@@ -741,6 +741,13 @@ async fn run(sandbox: &dyn Sandbox, command: &str) -> Result<()> {
     Ok(())
 }
 
+/// What `GET /v1/skills` says about a skill, with whether its owner has it on.
+pub fn summary_for(skill: &Skill, enabled: bool) -> Value {
+    let mut out = summary(skill);
+    out["enabled"] = json!(enabled);
+    out
+}
+
 /// What `GET /v1/skills` and the tool's list say about a skill.
 pub fn summary(skill: &Skill) -> Value {
     json!({

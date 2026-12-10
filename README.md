@@ -79,6 +79,7 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `GET /v1/tools` | The tool groups a run can choose from, with the tools this server offers in each, and why a group has none: `{groups: [{id, label, available, reason?, tools: [{name, description, writes, pollable}]}], sources}`. `pollable` marks the tools that can be [called outside a run](#calling-a-tool-outside-a-run), and `sources` lists what else can (`url`, unless `WEB_FETCH` is off). |
 | `GET /v1/skills` | The server's [skills](#skills): `{enabled, skills: [{name, description, version, author, license, compatibility, requires, files: [{path, bytes}], source}], limits: {named_per_run}}`. An admin key also gets `left_out: [{folder, reason}]`, the folders in `SKILLS_DIR` that can't be used |
 | `GET /v1/skills/{name}` | One skill as listed, with its `instructions` |
+| `PUT /v1/skills/{name}` | `{"enabled": bool}`: switch a skill on or off for the key's owner (the user, when the chat acts for one). A skill that is off isn't listed in their runs' prompts and can't be read with `skill`, unless a run names it. Each skill in `GET /v1/skills` carries `enabled` for the caller |
 | `POST /v1/tools/{name}/call` | Call one pollable tool, or the `url` source, without starting a run: `{"input": {...}}` → `{output, is_error, json?, truncated}`. `400` for a tool that isn't pollable, `404` for one that isn't offered. See [Calling a tool outside a run](#calling-a-tool-outside-a-run). |
 | `GET /v1/models` | The registered models a run can name, in picker order: `{models: [{id, label, model, reasoning_levels, default_reasoning, multimodal, max_tokens, context_window, is_default, price}], model_selection}` (see [Models](#models)). `model_selection` is whether users choose the model themselves; off, cedar chooses for a run that names none (see [Which model a run gets](#which-model-a-run-gets)). |
 | `GET /v1/defaults` | What a run gets when it doesn't say: `{model, model_id, model_selection, system, locale, locales, max_turns_cap, plan, tool_approvals}` (`model` and `model_id` are `null` until a model is registered; `model_selection` is whether users choose the model, see [Which model a run gets](#which-model-a-run-gets); `tool_approvals` is whether any calls can need approval, `always_allow_after` how many plain "allow" answers it takes before "always allow" is offered), plus the `attachments` limits (`{max_count, max_bytes, max_total_bytes, media_types, max_image_side}`) the `memory` limits (`{max_items, max_chars, max_profile_chars, budgets: {facts, episodes, procedures}, recall_tokens}`, or `null` with `MEMORY=off`), and the `records` limits (`{max_sets, max_items, max_record_chars, max_batch, import_attachments}`, or `null` with `RECORDS=off`). |
@@ -890,6 +891,11 @@ every API key's runs may use them. Nothing a run reads (a workspace file called 
 attachment, a web page) becomes a skill, and the prompt says so. The chat's
 [agents](chat/README.md#agents) that start from outside text (mail, a webhook) get no skills
 unless their tools are chosen to include them.
+
+Each user can switch skills off for their own runs (`PUT /v1/skills/{name}`): a skill that is off
+is left out of the list in their runs' prompts and out of what `skill` reads, but a run that names
+it still gets it. In the web chat that is **Settings → Skills**, and typing `/` at the start of a
+message lists the skills to invoke by name (see [the chat's README](chat/README.md#skills)).
 
 ## Web chat
 

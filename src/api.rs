@@ -271,7 +271,7 @@ pub fn router_with(
         .route("/compact", post(compact_conversation))
         .route("/tools", get(list_tools))
         .route("/skills", get(list_skills))
-        .route("/skills/{name}", get(get_skill))
+        .route("/skills/{name}", get(get_skill).put(put_skill))
         .route("/google", get(get_own_google).delete(delete_own_google))
         .route("/google/authorize", post(authorize_own_google))
         .route("/google/callback", post(own_google_callback))
@@ -1480,13 +1480,15 @@ fn named_skills(cfg: &Config, names: Vec<String>) -> Result<Vec<String>, AppErro
 /// also sees the folders that were left out, and why.
 async fn list_skills(
     State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
     Extension(admin): Extension<Admin>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     let cfg = &state.cfg;
     let (found, left_out) = skills::Skills::new(cfg.skills_dir.clone()).load();
+    let off = state.store.skills_off(&owner.0).await?;
     let mut out = json!({
         "enabled": cfg.skills && cfg.skills_dir.is_some(),
-        "skills": found.iter().map(skills::summary).collect::<Vec<_>>(),
+        "skills": found.iter().map(|s| skills::summary_for(s, !off.contains(&s.name))).collect::<Vec<_>>(),
         "limits": { "named_per_run": skills::MAX_NAMED },
     });
     if admin.0 {
@@ -1498,13 +1500,35 @@ async fn list_skills(
 /// One skill with its instructions.
 async fn get_skill(
     State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
     Path(name): Path<String>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     let (found, _) = skills::Skills::new(state.cfg.skills_dir.clone()).load();
     let skill = found.into_iter().find(|s| s.name == name).ok_or(AppError::NotFound("skill not found"))?;
-    let mut out = skills::summary(&skill);
+    let off = state.store.skills_off(&owner.0).await?;
+    let mut out = skills::summary_for(&skill, !off.contains(&skill.name));
     out["instructions"] = json!(skill.body);
     Ok(Json(out))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SkillSwitch {
+    enabled: bool,
+}
+
+/// Switch a skill on or off for this key's owner (a user, when the chat acts for one): runs of
+/// theirs are not told of a skill that is off and can't read it, unless a run names it.
+async fn put_skill(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Path(name): Path<String>,
+    ApiJson(body): ApiJson<SkillSwitch>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let (found, _) = skills::Skills::new(state.cfg.skills_dir.clone()).load();
+    let skill = found.into_iter().find(|s| s.name == name).ok_or(AppError::NotFound("skill not found"))?;
+    state.store.set_skill_on(&owner.0, &skill.name, body.enabled).await?;
+    Ok(Json(skills::summary_for(&skill, body.enabled)))
 }
 
 fn require_admin(admin: Admin) -> Result<(), AppError> {

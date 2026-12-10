@@ -168,11 +168,15 @@ const I18N_CATALOGS: &[(&str, &str)] = &[
     ("today.js", include_str!("../static/i18n/today.js")),
     ("voice.js", include_str!("../static/i18n/voice.js")),
     ("pictures.js", include_str!("../static/i18n/pictures.js")),
+    ("skills.js", include_str!("../static/i18n/skills.js")),
 ];
 /// The Pictures page of Settings: where the agent's pictures are made.
 const PICTURES_JS: &str = include_str!("../static/pictures.js");
 /// Voice input: the microphone button of the message boxes and the Voice page of Settings;
 /// every page with a message box loads it.
+/// Agent skills: Settings -> Skills and the message box's slash commands.
+const SKILLS_JS: &str = include_str!("../static/skills.js");
+const SKILLS_CSS: &str = include_str!("../static/skills.css");
 const VOICE_JS: &str = include_str!("../static/voice.js");
 const VOICE_CSS: &str = include_str!("../static/voice.css");
 const ATTACH_JS: &str = include_str!("../static/attach.js");
@@ -466,6 +470,8 @@ pub fn router(state: AppState) -> Router {
         .route("/voice", get(voice::get).put(voice::put).delete(voice::remove))
         .route("/voice/transcribe", post(voice::transcribe).layer(DefaultBodyLimit::max(voice::MAX_RECORDING_BYTES)))
         .route("/tools", get(list_tools))
+        .route("/skills", get(list_skills))
+        .route("/skills/{name}", get(get_skill).put(put_skill))
         .route("/models", get(list_models))
         .route("/memory", get(list_memory).post(add_memory).delete(delete_all_memory))
         .route("/memory/profile", get(get_memory_profile).put(put_memory_profile))
@@ -550,6 +556,8 @@ pub fn router(state: AppState) -> Router {
         .route("/memory-graph.css", get(|| async { asset(CSS, MEMORY_GRAPH_CSS) }))
         .route("/records.js", get(|| async { asset(JS, RECORDS_JS) }))
         .route("/knows.js", get(|| async { asset(JS, KNOWS_JS) }))
+        .route("/skills.js", get(|| async { asset(JS, SKILLS_JS) }))
+        .route("/skills.css", get(|| async { asset(CSS, SKILLS_CSS) }))
         .route("/knows.css", get(|| async { asset(CSS, KNOWS_CSS) }))
         .route("/trace-view.js", get(|| async { asset(JS, TRACE_VIEW_JS) }))
         .route("/trace-view.css", get(|| async { asset(CSS, TRACE_VIEW_CSS) }))
@@ -1481,7 +1489,37 @@ struct MessageBody {
     /// The device's time zone (an IANA name such as `America/Los_Angeles`). Absent: the one a
     /// message last sent.
     timezone: Option<String>,
+    /// Skills the user invoked with a slash command (`/csv-report ...`): their instructions are
+    /// in the run from the start, and later messages of the conversation keep them. Absent:
+    /// those of the conversation so far.
+    skills: Option<Vec<String>>,
 }
+
+/// The skill names a message invokes: each a skill name as cedar takes them (lowercase letters,
+/// digits and single hyphens), at most five, each once. cedar checks that they are installed.
+fn clean_skills(skills: Option<Vec<String>>) -> Result<Vec<String>, AppError> {
+    let mut out: Vec<String> = Vec::new();
+    for name in skills.unwrap_or_default().iter().map(|s| s.trim().trim_start_matches('/')) {
+        if name.is_empty() || out.iter().any(|o| o == name) {
+            continue;
+        }
+        let ok = name.len() <= 64
+            && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+            && !name.starts_with('-')
+            && !name.ends_with('-');
+        if !ok {
+            return Err(AppError::BadRequest(format!("{name:?} is not a skill name")));
+        }
+        out.push(name.to_string());
+    }
+    if out.len() > MAX_SKILLS_PER_MESSAGE {
+        return Err(AppError::BadRequest(format!("a message may invoke at most {MAX_SKILLS_PER_MESSAGE} skills")));
+    }
+    Ok(out)
+}
+
+/// As many as cedar lets one run name.
+const MAX_SKILLS_PER_MESSAGE: usize = 5;
 
 /// The files sent with a message: checked the way cedar checks them (count, name, type, base64,
 /// sizes) so a mistake is reported before anything is sent, and summarized for the turn. The
@@ -1624,7 +1662,8 @@ async fn send_message(
     let timezone = agents::clean_zone(body.timezone.as_deref())?;
     // Whether the model takes them is cedar's call (its registry says), relayed as it answers.
     let (attachments, infos) = clean_attachments(body.attachments.unwrap_or_default())?;
-    let message = NewMessage { content: &content, model: requested, reasoning, plan, locale, timezone, attachments, infos };
+    let skills = clean_skills(body.skills)?;
+    let message = NewMessage { content: &content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills };
     let turn = post_message(&state, ConversationRef::Id(&id), message).await?;
     // Should the response wait for an OK while nobody looks at the page, they are told. Not
     // about a private conversation, though: nothing of it leaves the app.
@@ -1646,6 +1685,8 @@ pub(crate) struct NewMessage<'a> {
     pub timezone: Option<String>,
     pub attachments: Vec<Attachment>,
     pub infos: Vec<AttachmentInfo>,
+    /// Skills the message invokes; empty leaves the conversation's.
+    pub skills: Vec<String>,
 }
 
 /// Which conversation a message goes to: one the client named, or one already looked up.
@@ -1659,7 +1700,7 @@ pub(crate) enum ConversationRef<'a> {
 /// plan to be agreed to and risky calls to be approved). The page and Slack (`slack`) both send
 /// messages this way. `409` while the conversation's last response is still going.
 pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef<'_>, message: NewMessage<'_>) -> Result<Turn, AppError> {
-    let NewMessage { content, model: requested, reasoning, plan, locale, timezone, attachments, infos } = message;
+    let NewMessage { content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills } = message;
     let mut prefs = state.store.preferences().await?;
     // The device's zone is kept for the runs nobody sends a message for (agents, Slack), so
     // their "today" is the user's too.
@@ -1685,6 +1726,7 @@ pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef
         private: conversation.private,
         locale: locale.as_deref().or(settings.locale.as_deref()),
         timezone: timezone.as_deref().or(settings.timezone.as_deref()),
+        skills: Some(&skills),
         ..settings.options(parent)
     };
 
@@ -1795,6 +1837,7 @@ impl RunSettings {
             private: false,
             locale: self.locale.as_deref(),
             timezone: self.timezone.as_deref(),
+            skills: None,
         }
     }
 }
@@ -1898,6 +1941,30 @@ struct SettingsBody {
 /// cedar's tool groups, for the Tools settings and the composer's tools menu.
 async fn list_tools(Scoped(state): Scoped) -> Result<Json<Value>, AppError> {
     Ok(Json(state.cedar.tools().await?))
+}
+
+/// The skills cedar has, each with whether this user has it on: for Settings → Skills and the
+/// message box's slash commands.
+async fn list_skills(Scoped(state): Scoped) -> Result<Json<Value>, AppError> {
+    Ok(Json(state.cedar.skills().await?))
+}
+
+/// One skill with its instructions, for Settings → Skills.
+async fn get_skill(Scoped(state): Scoped, Path(name): Path<String>) -> Result<Json<Value>, AppError> {
+    clean_skills(Some(vec![name.clone()]))?;
+    Ok(Json(state.cedar.skill(&name).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SkillSwitch {
+    enabled: bool,
+}
+
+/// Switch a skill on or off for this user's messages (Settings → Skills).
+async fn put_skill(Scoped(state): Scoped, Path(name): Path<String>, ApiJson(body): ApiJson<SkillSwitch>) -> Result<Json<Value>, AppError> {
+    clean_skills(Some(vec![name.clone()]))?;
+    Ok(Json(state.cedar.set_skill(&name, body.enabled).await?))
 }
 
 /// The models cedar has registered, for the pickers, and whether there are pickers at all:

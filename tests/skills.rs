@@ -214,3 +214,45 @@ fn the_example_skills_load() {
     let paths: Vec<&str> = report.files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(paths, ["references/layout.md", "scripts/profile.py"]);
 }
+
+#[tokio::test]
+async fn a_skill_switched_off_is_left_out_of_its_owners_runs_unless_one_names_it() {
+    let dir = skills_dir();
+    let app = app(
+        vec![
+            Step::Reply(tool_use("t1", "skill", json!({ "name": "monthly-report" }))),
+            Step::Reply(text("one")),
+            Step::Reply(text("two")),
+        ],
+        &dir,
+    )
+    .await;
+    let (status, body) = app
+        .json(Method::PUT, "/v1/skills/monthly-report", Some(KEY_A), Some(json!({ "enabled": false })))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["enabled"], false);
+    let (_, list) = app.get("/v1/skills", KEY_A).await;
+    assert_eq!(list["skills"][0]["enabled"], false);
+    // Another key's owner still has it.
+    let (_, theirs) = app.get("/v1/skills", KEY_B).await;
+    assert_eq!(theirs["skills"][0]["enabled"], true);
+    let (status, _) = app.json(Method::PUT, "/v1/skills/nope", Some(KEY_A), Some(json!({ "enabled": false }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let run = app.create_run(KEY_A, "make the monthly report").await;
+    app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
+    assert!(!system(&app, 0).contains("monthly-report"), "an off skill isn't listed");
+    let sent = app.llm.requests()[1]["messages"].as_array().unwrap().last().unwrap()["content"][0].clone();
+    assert!(sent["content"].as_str().unwrap().contains("no skill named"), "{sent}");
+
+    // Named on a run, it is used all the same: the user chose it for this one.
+    let run = app.create_run_with(KEY_A, json!({ "prompt": "now", "skills": ["monthly-report"] })).await;
+    app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
+    assert!(system(&app, 2).contains("<skill name=\"monthly-report\">"));
+
+    app.json(Method::PUT, "/v1/skills/monthly-report", Some(KEY_A), Some(json!({ "enabled": true }))).await;
+    let (_, list) = app.get("/v1/skills", KEY_A).await;
+    assert_eq!(list["skills"][0]["enabled"], true);
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -1,14 +1,17 @@
 # Agent skills: a plan
 
-Status: phase 1 and the server side of phase 2 implemented, December 2026 (`src/skills.rs`,
+Status: phases 1 and 2 implemented, December 2026 (`src/skills.rs`,
 `src/tools/skill.rs`, `tests/skills.rs`; see "Skills" in the README), with these departures from
 the plan below. A skill's folder is copied to `/home/agent/skills/<name>` rather than
 `/opt/cedar/skills`: the sandbox user's home is writable on Docker and allowed by both OpenShell
 policies, so no new sandbox image is needed (decision 2). The note lists skills in name order
 within a fixed budget (40 skills or 6,000 characters; 8 or 2,000 with a small window) instead of
 ranking them by use and reading `SKILLS_NOTE_TOKENS`. The trace has no `skills` section of its own:
-the `skill.loaded` events are in the trace's events. Not built yet: the bench category (phase 0),
-the chat's picker and Settings page, carrying skills through compaction, splitting a long body in a
+the `skill.loaded` events are in the trace's events. The chat invokes skills with slash commands
+(`/name` at the start of a message, from a list that opens on `/`) rather than a picker beside the
+message box, and Settings → Skills switches them per user (`PUT /v1/skills/{name}`, kept by cedar
+in `skills_off`) rather than in the chat's own settings. Not built yet: the bench category (phase 0),
+slash commands in the phone apps, carrying skills through compaction, splitting a long body in a
 small window, feedback, owners' skills, the registry and drafts (phases 2 to 5), and the hint.
 
 A skill is a folder with a `SKILL.md` (a name, a description, and instructions for one kind of
