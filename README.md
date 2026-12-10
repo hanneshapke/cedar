@@ -805,6 +805,39 @@ recording shows in a desktop application is written down too, with a note on wha
 need the user for. A saved password is still only typed by the browser tool, on the action's
 site: on a desktop there is no page address to check before typing it.
 
+## Encryption at rest
+
+cedar can keep its database encrypted and stay **locked** until someone enters a password. It is
+off until an admin turns it on (`POST /v1/vault`, or Settings → Lock in the chat).
+
+- **What is encrypted.** `cedar.db` and its write-ahead log, with [SQLCipher](https://www.zetetic.net/sqlcipher/) (AES-256, every page authenticated): runs, conversations, events, traces, memories, records, actions and the saved credentials. A cedar-chat in front encrypts its own database under a key it gets from an unlocked cedar, so the two lock and unlock together. A database that was plain is encrypted in place at the first unlock.
+- **The key file.** `<database>.keys` beside the database (`cedar.db.keys`) holds one random 256-bit master key, wrapped once per way of opening it: the password (Argon2id, 64 MiB), a recovery key shown once when encryption is turned on, and one key per enrolled device. Changing the password rewrites one entry and re-encrypts nothing. Nothing in the file opens the database by itself. **Back the key file up with the database**: one is useless without the other. Without the password and the recovery key the data cannot be recovered by anyone.
+- **Locked.** A cedar with a key file starts locked. It answers `/healthz`, says `"locked": true` on `GET /v1/vault`, takes `POST /v1/vault/unlock`, and refuses every other route with `423` (`"code": "locked"`); `/readyz` answers `503`. Nothing runs while it is locked: no runs, no webhooks, and nothing a chat in front schedules. Stopping cedar locks it, since the key is only ever in memory.
+- **Devices.** `POST /v1/vault/devices` with the password answers a `device_id` and a `device_secret`, once. It is meant for an app that keeps the secret behind Face ID or a fingerprint and unlocks with it from then on; removing the device ends that. The iOS and Android apps do not enroll yet.
+- **Guessing.** One password is checked at a time, and after five wrong attempts each further one doubles a wait, up to a minute.
+- **Starting by itself.** A server that has to come back without anyone there can read the password or the recovery key from a file (`CEDAR_UNLOCK_FILE`). Whoever can read that file can read the database, so that protects backups and copied database files, not the machine itself.
+- **Restarts.** Locking, and turning encryption on or off, shut cedar down as SIGTERM does (active runs are cancelled) and start it afresh in place, with the same process id, so that nothing is left in memory holding the key.
+
+| Route | Who | What it does |
+| --- | --- | --- |
+| `GET /v1/vault` | any key | `{available, enabled, locked, devices: [{id, name, created_at}]}`. `available` is false when the database is in memory. |
+| `POST /v1/vault` | admin | Turn encryption on: `{"password"}` (at least 8 characters). `202` with `{recovery_key}`, shown this once; cedar restarts locked, and the first unlock encrypts the database. |
+| `POST /v1/vault/unlock` | any key | `{"password"}`, `{"recovery_key"}` or `{"device_id", "device_secret"}`. Locked: `202`, and cedar starts (poll `GET /v1/vault`). Unlocked: `200`, which only says the password or key is right. Wrong: `403` (`"code": "wrong_credential"`); too many: `429`. |
+| `POST /v1/vault/lock` | admin | Lock now. `202`. |
+| `PUT /v1/vault/password` | admin | `{"new_password"}` with the current `password` or the `recovery_key`. |
+| `POST /v1/vault/devices` | any key | `{"name"}` with the `password` (or `recovery_key`): `{device_id, device_secret}`. Up to 32 devices. |
+| `DELETE /v1/vault/devices/{id}` | admin | Remove a device. `204`. |
+| `DELETE /v1/vault` | admin | Turn encryption off, with the `password` or `recovery_key`: cedar restarts, decrypts the database and removes the key file. With a cedar-chat in front, do this from the chat, which decrypts its own database first. |
+| `GET /v1/vault/keys/chat` | admin or service | The key of the chat's database, `{key}`, for the cedar-chat in front. |
+
+What it does not cover:
+
+- **Workspaces.** The files an agent works on are Docker volumes, outside the database. Put Docker's data on an encrypted disk (FileVault, LUKS) if those matter.
+- **A running, unlocked cedar.** The key is in memory, and anyone with an API key reads what that key may read. The lock protects a disk that is stolen or copied, backups, and a machine that is switched off or locked.
+- **What leaves the machine.** Prompts go to your model server, and the tools send what the [Safety](#safety) section lists.
+- **A recorded connection.** The password travels to cedar over whatever carries the request. TLS as commonly deployed is not safe against a future quantum computer, so a connection recorded today could give up the password later; the encryption of the files themselves is symmetric and holds. Unlock over a network you trust.
+- **Old copies.** Turning encryption on rewrites the database, but blocks of the old plain file can stay on the disk until they are overwritten, and earlier backups stay plain.
+
 ## Web chat
 
 `chat/` holds **cedar-chat**, a separate Rust service with a web UI for talking to the agent, in a
@@ -866,6 +899,7 @@ Settings come from environment variables. The important ones:
 | `CEDAR_API_KEYS` | required, comma-separated bearer tokens |
 | `CEDAR_ADMIN_KEYS` | empty (the keys that may register models and manage integrations; see [Models](#models)) |
 | `CEDAR_SECRET_KEY` | empty (needed to save a model server's API key, a Brave, Best Buy or SerpApi key, a Slack token or a Google account) |
+| `CEDAR_UNLOCK_FILE` | empty (a file with the password or recovery key, to start an [encrypted](#encryption-at-rest) cedar unlocked) |
 | `BIND_ADDR` | `127.0.0.1:8080` |
 | `DATABASE_URL` | `sqlite://cedar.db` |
 | `MAX_TURNS_CAP` | 25 |
@@ -1851,6 +1885,7 @@ The agent runs arbitrary commands, so isolation is the point of the design:
 - Credentials saved through the [admin API](#integrations) are encrypted at rest with `CEDAR_SECRET_KEY` and only ever returned as their last four characters. Anyone holding an admin key can replace them, so give `CEDAR_ADMIN_KEYS` only to the chat server or to people who could edit cedar's environment anyway.
 - `fetch_url` and `download_file` make requests from the cedar host to URLs the model chooses. They refuse non-public addresses (see [Tools](#tools)), but they do let the agent send data to any public site in a URL, and fetched pages can carry prompt injections. Set `WEB_FETCH=off` if that is not acceptable.
 - A run's `callback_url` is a request from the cedar host too, to a URL the API client chooses. It carries only the run's id and final status, never its text, and refuses non-public addresses unless `WEBHOOK_ALLOW_PRIVATE` is on. A `callback_secret` is stored in cedar's database as given (it signs the calls; it is not a credential for anything else) and never returned.
+- The database can be [encrypted and locked behind a password](#encryption-at-rest). That protects it on disk; it does not protect a cedar that is running and unlocked, or the workspaces.
 - API keys are compared in constant time, and runs are scoped to the key that created them. Infrastructure error details (Docker paths and so on) go to the server log, not to API clients.
 - cedar speaks plain HTTP. Put it behind a TLS-terminating proxy before exposing it. `/healthz` and `/readyz` are unauthenticated.
 - The user running cedar needs access to the Docker daemon, which is effectively root on that machine (and, with OpenShell on, to its gateway, which may attach volumes). Run cedar on a host or VM you are willing to dedicate to it.
@@ -1868,6 +1903,7 @@ The agent runs arbitrary commands, so isolation is the point of the design:
 
 - **Restarts:** SQLite file plus in-process queue means one instance only. Runs that were queued or running when the process stopped cannot be resumed, so at startup they are marked `failed` and leftover containers are removed. Workspace volumes that still belong to a run in the database are kept until `WORKSPACE_TTL_SECS` expires; any other workspace volume is removed.
 - **Shutdown:** on SIGTERM or Ctrl-C cedar stops accepting connections, cancels active runs (they end as `cancelled` with reason `server shutting down`), waits up to 10 seconds for them to record their final state, and gives their webhooks two seconds to go out. What isn't delivered by then is sent at the next start.
+- **Locked:** with [encryption](#encryption-at-rest) on, every start is locked until someone unlocks it, so a reboot or a crash stops scheduled work until then (or set `CEDAR_UNLOCK_FILE`). A shutdown no longer waits longer than 10 seconds for connections that stay open.
 - **API errors:** requests to the LLM server time out and retry on 429, 5xx, and connection errors (up to 4 attempts, exponential backoff, honoring `retry-after`). Other 4xx errors fail the run immediately with the API's message.
 - **Logs:** `RUST_LOG` controls verbosity (default `info`). Prompts and keys are not logged.
 

@@ -168,7 +168,12 @@ const I18N_CATALOGS: &[(&str, &str)] = &[
     ("today.js", include_str!("../static/i18n/today.js")),
     ("voice.js", include_str!("../static/i18n/voice.js")),
     ("pictures.js", include_str!("../static/i18n/pictures.js")),
+    ("lock.js", include_str!("../static/i18n/lock.js")),
 ];
+/// The lock screen every page shows on a locked server, and the Lock & encryption page of
+/// Settings (see `crate::vault`).
+const LOCK_JS: &str = include_str!("../static/lock.js");
+const LOCK_CSS: &str = include_str!("../static/lock.css");
 /// The Pictures page of Settings: where the agent's pictures are made.
 const PICTURES_JS: &str = include_str!("../static/pictures.js");
 /// Voice input: the microphone button of the message boxes and the Voice page of Settings;
@@ -593,6 +598,8 @@ pub(crate) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/update.js", get(|| async { asset(JS, UPDATE_JS) }))
         .route("/update.css", get(|| async { asset(CSS, UPDATE_CSS) }))
         .route("/pairing.js", get(|| async { asset(JS, PAIRING_JS) }))
+        .route("/lock.js", get(|| async { asset(JS, LOCK_JS) }))
+        .route("/lock.css", get(|| async { asset(CSS, LOCK_CSS) }))
         .route("/slack.js", get(|| async { asset(JS, SLACK_JS) }))
         .route("/sw.js", get(|| async { asset(JS, SW_JS) }))
         .route("/trust-view.js", get(|| async { asset(JS, TRUST_VIEW_JS) }))

@@ -1,0 +1,24 @@
+/* The lock screen and the "Lock & encryption" page of Settings (lock.js). Every page loads it, so
+   it stands on the variables they all have, with fallbacks. */
+
+dialog.cedar-lock { width: min(380px, calc(100vw - 32px)); padding: 28px 24px 22px; border: 1px solid var(--line, #ccd); border-radius: 14px; background: var(--sheet, var(--paper, #fff)); color: var(--ink, #111); text-align: center; font-family: inherit; }
+/* What is behind is not readable, and not hinted at either. */
+dialog.cedar-lock::backdrop { background: var(--paper, #f4f4f6); }
+.cedar-lock-mark { width: 40px; height: 40px; margin: 0 auto 12px; display: block; }
+dialog.cedar-lock h3 { margin: 0 0 6px; font-size: 18px; }
+dialog.cedar-lock p { margin: 0 0 16px; color: var(--muted, #667); font-size: 13.5px; line-height: 1.5; }
+.cedar-lock-form { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.cedar-lock-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted, #667); }
+.cedar-lock-field input { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--line, #ccd); border-radius: 8px; background: var(--paper, #fff); color: var(--ink, #111); font: inherit; font-size: 14px; outline: none; }
+.cedar-lock-field input:focus { border-color: var(--accent, #4a5cff); }
+dialog.cedar-lock p.cedar-lock-error { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--error-wash, rgba(200, 60, 40, .1)); color: var(--error, #c4264b); font-size: 13px; text-align: left; }
+.cedar-lock-acts { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.cedar-lock-link { padding: 0; border: 0; background: none; color: var(--muted, #667); font: inherit; font-size: 12.5px; text-decoration: underline; cursor: pointer; }
+dialog.cedar-lock button.primary { padding: 9px 18px; border: 0; border-radius: 8px; background: var(--primary-bg, var(--ink, #111)); color: var(--primary-ink, var(--on-ink, #fff)); font: inherit; font-weight: 500; cursor: pointer; }
+dialog.cedar-lock button:disabled { opacity: .6; cursor: default; }
+
+.cedar-lock-set-form { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 360px; margin-top: 4px; }
+.cedar-lock-set-form .cedar-lock-field { width: 100%; }
+.cedar-lock-key { display: block; padding: 12px 14px; border: 1px solid var(--line, #ccd); border-radius: 8px; background: var(--paper, #fff); color: var(--ink, #111); font: 13.5px/1.7 var(--mono, ui-monospace, monospace); letter-spacing: .04em; overflow-wrap: anywhere; user-select: all; }
+.cedar-set-block .cedar-lock-acts { justify-content: flex-start; }
+.copy-btn.cedar-lock-danger { padding: 6px 12px; border: 1px solid var(--error, #c4264b); color: var(--error, #c4264b); }

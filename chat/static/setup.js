@@ -224,6 +224,13 @@ const cedarSetup = (() => {
     }
     const row = el('div', 'cedar-setup-actions');
     row.append(button(tr('setup.ready.skip'), close, 'cedar-setup-link'));
+    // The moment to put a password on what Cedar is about to start keeping (lock.js).
+    row.append(button(tr('lock.setupOffer'), () => {
+      close();
+      const open = document.getElementById('settings-btn');
+      open.dataset.page = 'security';
+      open.click();
+    }, 'cedar-setup-link'));
     show(tr('setup.ready.title'), tr('setup.ready.lead', { model }), cards, row);
   }
 

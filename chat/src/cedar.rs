@@ -679,8 +679,6 @@ impl CedarClient {
         self.send(req).await
     }
 
-    /// Whether cedar lets this client act for its user: one small request as them. `Forbidden`
-    /// when this service's key is not in cedar's `CEDAR_SERVICE_KEYS`.
     // -- encryption at rest (cedar's /v1/vault, see crate::vault) -----------------------------
     // All as this service's own key: the key file is the server's, not a user's.
 
@@ -713,6 +711,8 @@ impl CedarClient {
         cedar_vault::DbKey::from_hex(body["key"].as_str().unwrap_or_default()).map_err(|e| AppError::BadGateway(format!("unreadable key from cedar: {e}")))
     }
 
+    /// Whether cedar lets this client act for its user: one small request as them. `Forbidden`
+    /// when this service's key is not in cedar's `CEDAR_SERVICE_KEYS`.
     pub async fn check_user(&self) -> Result<(), AppError> {
         self.send(self.http.get(self.url("/runs")).query(&[("limit", 1)]).timeout(REQUEST_TIMEOUT)).await.map(|_| ())
     }
