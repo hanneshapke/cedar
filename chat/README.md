@@ -966,7 +966,12 @@ arrow keys move, Enter or Tab picks one (it becomes `/csv-report ` in the box) a
 the list. A message that starts with one or more `/name` words naming installed skills, switched
 off or not, sends them as `skills`: cedar reads their instructions before the run starts, so the
 answer follows them from its first step, and the conversation's later messages keep them. The text
-goes to the model as typed. At most five skills per message.
+goes to the model as typed. At most five skills per message. The commands that will be sent are
+drawn in the accent colour, on a tint of it, in the message box itself; a `/word` that names no
+skill stays plain text. The Mac and Windows apps show this same page, so they work the same way.
+The iPhone and Android apps have the same commands: a `/` at the start of the message box lists the
+skills above it, and the commands are coloured in the box (on the iPhone, as tokens before the text
+that a tap removes).
 
 ### Memory
 

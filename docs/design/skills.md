@@ -10,8 +10,9 @@ ranking them by use and reading `SKILLS_NOTE_TOKENS`. The trace has no `skills` 
 the `skill.loaded` events are in the trace's events. The chat invokes skills with slash commands
 (`/name` at the start of a message, from a list that opens on `/`) rather than a picker beside the
 message box, and Settings → Skills switches them per user (`PUT /v1/skills/{name}`, kept by cedar
-in `skills_off`) rather than in the chat's own settings. Not built yet: the bench category (phase 0),
-slash commands in the phone apps, carrying skills through compaction, splitting a long body in a
+in `skills_off`) rather than in the chat's own settings. The phone apps have the slash commands
+too, but not the Settings page. Not built yet: the bench category (phase 0),
+carrying skills through compaction, splitting a long body in a
 small window, feedback, owners' skills, the registry and drafts (phases 2 to 5), and the hint.
 
 A skill is a folder with a `SKILL.md` (a name, a description, and instructions for one kind of

@@ -1,0 +1,64 @@
+package dev.cedar.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class SkillsTest {
+    private val catalog = SkillCatalog(listOf(
+        SkillCatalog.Skill("csv-report", "Profile a CSV file."),
+        SkillCatalog.Skill("contract-review", "Review a contract."),
+        SkillCatalog.Skill("old-thing", "Switched off.", enabled = false),
+    ))
+
+    @Test
+    fun theCatalogDecodesAsTheServerSendsIt() {
+        val decoded = CedarJson.decodeFromString(SkillCatalog.serializer(), """{"enabled":true,"limits":{"named_per_run":3},
+            "skills":[{"name":"csv-report","description":"d","version":"1.0","files":[{"path":"a.py","bytes":3}],"enabled":false},{"name":"b"}]}""")
+        assertEquals(listOf("csv-report", "b"), decoded.skills.map { it.name })
+        assertEquals(listOf(false, true), decoded.skills.map { it.enabled })
+        assertEquals(3, decoded.maxPerMessage)
+        assertEquals(5, SkillCatalog.EMPTY.maxPerMessage)
+    }
+
+    @Test
+    fun leadingCommandsOfInstalledSkillsAreRecognised() {
+        val text = "/csv-report /old-thing /csv-report /nope profile it"
+        assertEquals(
+            listOf(SlashCommands.Command(0, 11, "csv-report"), SlashCommands.Command(12, 22, "old-thing"), SlashCommands.Command(23, 34, "csv-report")),
+            SlashCommands.commands(text, catalog),
+        )
+        assertEquals(listOf("csv-report", "old-thing"), SlashCommands.invoked(text, catalog))
+        // Only at the start, and only whole names.
+        assertEquals(emptyList(), SlashCommands.invoked("please /csv-report", catalog))
+        assertEquals(emptyList(), SlashCommands.invoked("/csv-reports", catalog))
+        assertEquals(listOf("csv-report"), SlashCommands.invoked("  /csv-report", catalog))
+        assertEquals(listOf("csv-report"), SlashCommands.invoked("/csv-report\nline two", catalog))
+        // No more than the server allows.
+        val small = catalog.copy(limits = SkillCatalog.Limits(1))
+        assertEquals(listOf("csv-report"), SlashCommands.invoked("/csv-report /contract-review", small))
+    }
+
+    @Test
+    fun aSlashAtTheStartListsTheSkillsThatAreOn() {
+        assertEquals(SlashCommands.Query(0, 3, "cs"), SlashCommands.query("/cs"))
+        assertEquals(SlashCommands.Query(0, 1, ""), SlashCommands.query("/"))
+        // After other commands too, and with the caret inside a name.
+        assertEquals(SlashCommands.Query(12, 16, "co"), SlashCommands.query("/csv-report /con", 15))
+        assertEquals(SlashCommands.Query(0, 11, "csv"), SlashCommands.query("/csv-report x", 4))
+        assertNull(SlashCommands.query("hello /cs"))
+        assertNull(SlashCommands.query("a/cs"))
+        assertNull(SlashCommands.query("/csv-report x", 13))
+        assertEquals(listOf("csv-report", "contract-review"), SlashCommands.suggestions(catalog, "").map { it.name })
+        assertEquals(listOf("contract-review"), SlashCommands.suggestions(catalog, "co").map { it.name })
+        assertEquals(emptyList(), SlashCommands.suggestions(catalog, "old"), "a skill that is off isn't suggested")
+    }
+
+    @Test
+    fun pickingASuggestionCompletesTheName() {
+        val query = SlashCommands.query("/cs")!!
+        assertEquals("/csv-report " to 12, SlashCommands.complete("/cs", query, "csv-report"))
+        val inside = SlashCommands.query("/csv rest", 3)!!
+        assertEquals("/csv-report rest" to 12, SlashCommands.complete("/csv rest", inside, "csv-report"))
+    }
+}

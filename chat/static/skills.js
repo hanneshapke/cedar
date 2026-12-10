@@ -20,6 +20,7 @@ const cedarSkills = (() => {
   let failed = false;
   const open = new Set();      // names whose instructions are shown
   const texts = new Map();     // name -> instructions
+  const boxes = new Set();     // the message boxes the menu is on, to colour again once skills load
 
   function el(tag, className, text) {
     const e = document.createElement(tag);
@@ -32,7 +33,7 @@ const cedarSkills = (() => {
     if (!api) return Promise.resolve(null);
     if (loading && !force) return loading;
     loading = api('GET', '/skills')
-      .then((d) => { data = d; failed = false; return d; })
+      .then((d) => { data = d; failed = false; boxes.forEach(paint); return d; })
       .catch(() => { failed = true; data = null; return null; })
       .finally(() => { cedarSettingsShell?.refresh('skills'); });
     return loading;
@@ -44,19 +45,91 @@ const cedarSkills = (() => {
   // -- invoking ----------------------------------------------------------------------------------
 
   /**
-   * The skills a message invokes: the `/name` words it starts with, each a skill the server has,
-   * at most `limits.named_per_run` (five) of them, each once.
+   * The `/name` words a message starts with that name skills the server has, as
+   * `{ start, end, name }`: at most `limits.named_per_run` (five) different skills. These are what
+   * the message invokes, and what the message box colours.
    */
-  function invoked(text) {
-    const names = [];
+  function commands(text) {
+    const out = [];
     const max = data?.limits?.named_per_run || 5;
-    for (const word of String(text).trimStart().split(/\s+/)) {
-      const m = /^\/([a-z0-9-]+)$/.exec(word);
-      if (!m || !find(m[1])) break;
-      if (!names.includes(m[1])) names.push(m[1]);
-      if (names.length === max) break;
+    const re = /\s*(\/([a-z0-9-]+))(?=\s|$)/y;
+    const value = String(text);
+    const names = new Set();
+    let m;
+    while ((m = re.exec(value)) && find(m[2])) {
+      if (!names.has(m[2]) && names.size === max) break;
+      names.add(m[2]);
+      const start = m.index + m[0].length - m[1].length;
+      out.push({ start, end: start + m[1].length, name: m[2] });
     }
-    return names;
+    return out;
+  }
+
+  /** The skills a message invokes (see `commands`), each once. */
+  function invoked(text) {
+    return [...new Set(commands(text).map((c) => c.name))];
+  }
+
+  // -- colouring the commands --------------------------------------------------------------------
+
+  /**
+   * A layer behind the message box that draws its text, with the skill commands in the accent
+   * colour. A textarea can't colour part of its text, so while the box starts with commands its
+   * own text is made transparent (the caret and the selection stay) and this layer shows through,
+   * laid out exactly as the box is.
+   */
+  const layers = new WeakMap();
+
+  function layerFor(textarea) {
+    let layer = layers.get(textarea);
+    if (layer) return layer;
+    layer = el('div', 'cedar-skill-layer');
+    layer.setAttribute('aria-hidden', 'true');
+    textarea.insertAdjacentElement('beforebegin', layer);
+    layers.set(textarea, layer);
+    textarea.addEventListener('scroll', () => { layer.scrollTop = textarea.scrollTop; });
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => paint(textarea)).observe(textarea);
+    return layer;
+  }
+
+  /** Copies what decides where the box's text goes, so the layer's lines break where the box's do. */
+  function place(textarea, layer) {
+    const cs = getComputedStyle(textarea);
+    for (const prop of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'wordSpacing',
+      'textTransform', 'textIndent', 'tabSize', 'paddingTop', 'paddingLeft', 'paddingBottom',
+      'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'direction']) {
+      layer.style[prop] = cs[prop];
+    }
+    // Room for the box's scrollbar, when it has one.
+    const borders = parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+    const bar = textarea.offsetWidth - textarea.clientWidth - borders;
+    layer.style.paddingRight = `${parseFloat(cs.paddingRight) + Math.max(0, bar)}px`;
+    layer.style.top = `${textarea.offsetTop}px`;
+    layer.style.left = `${textarea.offsetLeft}px`;
+    layer.style.width = `${textarea.offsetWidth}px`;
+    layer.style.height = `${textarea.offsetHeight}px`;
+  }
+
+  /** Colour the box's skill commands, or show it plain when it starts with none. */
+  function paint(textarea) {
+    if (!textarea) return;
+    const found = data ? commands(textarea.value) : [];
+    const layer = found.length ? layerFor(textarea) : layers.get(textarea);
+    textarea.classList.toggle('cedar-skill-colored', found.length > 0);
+    if (!layer) return;
+    layer.hidden = !found.length;
+    if (!found.length) { layer.textContent = ''; return; }
+    place(textarea, layer);
+    const value = textarea.value;
+    layer.textContent = '';
+    let at = 0;
+    for (const c of found) {
+      layer.append(value.slice(at, c.start), el('span', 'cedar-skill-command', value.slice(c.start, c.end)));
+      at = c.end;
+    }
+    // A last line break still takes a line, as in the box.
+    layer.append(`${value.slice(at)}\u200b`);
+    layer.scrollTop = textarea.scrollTop;
   }
 
   // -- the slash menu ----------------------------------------------------------------------------
@@ -69,6 +142,7 @@ const cedarSkills = (() => {
   function attach(textarea) {
     if (!textarea || textarea.dataset.skillsMenu) return;
     textarea.dataset.skillsMenu = '1';
+    boxes.add(textarea);
     const menu = el('div', 'cedar-skill-menu');
     menu.id = `cedar-skill-menu-${Math.random().toString(36).slice(2, 8)}`;
     menu.setAttribute('role', 'listbox');
@@ -148,7 +222,7 @@ const cedarSkills = (() => {
       textarea.dispatchEvent(new Event('input', { bubbles: true }));
     }
 
-    textarea.addEventListener('input', update);
+    textarea.addEventListener('input', () => { paint(textarea); update(); });
     textarea.addEventListener('click', update);
     textarea.addEventListener('blur', close);
     // In the capture phase, so the box's own Enter (send) and Tab (take the example) don't
@@ -316,5 +390,5 @@ const cedarSkills = (() => {
     load();
   }
 
-  return { init, attach, invoked, load };
+  return { init, attach, invoked, commands, paint, load };
 })();

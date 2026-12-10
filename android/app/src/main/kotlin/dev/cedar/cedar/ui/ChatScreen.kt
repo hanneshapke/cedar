@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -48,6 +50,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -73,7 +76,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,6 +95,8 @@ import dev.cedar.cedar.R
 import dev.cedar.core.AgentRef
 import dev.cedar.core.AttachmentInfo
 import dev.cedar.core.OutgoingAttachment
+import dev.cedar.core.SkillCatalog
+import dev.cedar.core.SlashCommands
 import dev.cedar.core.TurnStatus
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -401,10 +415,54 @@ private fun ErrorBanner(message: String, dismiss: () -> Unit) {
     }
 }
 
+/**
+ * Colours the slash commands a draft starts with (`/csv-report`, each a skill the server has) in the
+ * accent colour, on a tint of it: what the message will invoke. The text itself is unchanged.
+ */
+private class SkillCommandColors(private val catalog: SkillCatalog, private val accent: Color) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val commands = SlashCommands.commands(text.text, catalog)
+        if (commands.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
+        val styled = AnnotatedString.Builder(text).apply {
+            val style = SpanStyle(color = accent, background = accent.copy(alpha = 0.12f))
+            commands.forEach { addStyle(style, it.start, it.end) }
+        }.toAnnotatedString()
+        return TransformedText(styled, OffsetMapping.Identity)
+    }
+
+    override fun equals(other: Any?): Boolean = other is SkillCommandColors && other.catalog == catalog && other.accent == accent
+
+    override fun hashCode(): Int = 31 * catalog.hashCode() + accent.hashCode()
+}
+
+/** The skills a `/` in the message box could be, above it: tap one to invoke it. */
+@Composable
+private fun SkillSuggestions(skills: List<SkillCatalog.Skill>, pick: (SkillCatalog.Skill) -> Unit) {
+    val label = stringResource(R.string.skills)
+    Column(
+        Modifier.fillMaxWidth()
+            .surfaceCard(radius = 16.dp)
+            .heightIn(max = 220.dp)
+            .verticalScroll(rememberScrollState())
+            .semantics { contentDescription = label },
+    ) {
+        skills.forEachIndexed { i, skill ->
+            Column(Modifier.fillMaxWidth().clickable { pick(skill) }.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Text("/${skill.name}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary)
+                if (skill.description.isNotEmpty()) {
+                    Text(skill.description, style = MaterialTheme.typography.bodySmall, color = CedarColors.secondaryText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (i < skills.lastIndex) HorizontalDivider(Modifier.padding(start = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        }
+    }
+}
+
 @Composable
 private fun Composer(chat: ChatModel) {
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
+    var field by remember { mutableStateOf(TextFieldValue(chat.draft)) }
     val pickers = rememberAttachPickers(
         onPicked = { uris, done -> chat.addFiles(context, uris, done) },
         onError = { chat.errorMessage = it },
@@ -417,6 +475,19 @@ private fun Composer(chat: ChatModel) {
             if (chat.attachments.isNotEmpty()) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     chat.attachments.forEach { file -> AttachmentChip(file) { chat.removeAttachment(file) } }
+                }
+            }
+            // The draft with its caret, so a picked skill replaces the `/name` being typed. A
+            // draft changed elsewhere (sent, put back after a failure) takes the caret to its end.
+            LaunchedEffect(Unit) { chat.loadSkills() }
+            val shown = if (field.text == chat.draft) field else TextFieldValue(chat.draft, TextRange(chat.draft.length))
+            val query = if (shown.selection.collapsed) SlashCommands.query(shown.text, shown.selection.end) else null
+            val suggestions = query?.let { SlashCommands.suggestions(chat.skillCatalog, it.prefix) }.orEmpty()
+            if (query != null && suggestions.isNotEmpty()) {
+                SkillSuggestions(suggestions) { skill ->
+                    val (text, caret) = SlashCommands.complete(shown.text, query, skill.name)
+                    field = TextFieldValue(text, TextRange(caret))
+                    chat.draft = text
                 }
             }
             // A floating field: attach, the text, and send in one rounded card.
@@ -451,9 +522,15 @@ private fun Composer(chat: ChatModel) {
                 }
                 val placeholder = stringResource(if (chat.openQuestions == null) R.string.message_placeholder else R.string.answer_placeholder)
                 val textStyle = MaterialTheme.typography.bodyLarge
+                val accent = MaterialTheme.colorScheme.primary
+                val commandColors = remember(chat.skillCatalog, accent) { SkillCommandColors(chat.skillCatalog, accent) }
                 BasicTextField(
-                    value = chat.draft,
-                    onValueChange = { chat.draft = it },
+                    value = shown,
+                    onValueChange = {
+                        field = it
+                        chat.draft = it.text
+                    },
+                    visualTransformation = commandColors,
                     modifier = Modifier.weight(1f).padding(vertical = 7.dp),
                     textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),

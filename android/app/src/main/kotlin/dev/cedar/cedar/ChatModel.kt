@@ -13,6 +13,8 @@ import dev.cedar.core.ChatClient
 import dev.cedar.core.ChatException
 import dev.cedar.core.ClarifyAnswer
 import dev.cedar.core.FollowUpSuggestion
+import dev.cedar.core.SkillCatalog
+import dev.cedar.core.SlashCommands
 import dev.cedar.core.Followup
 import dev.cedar.core.FollowupChoice
 import dev.cedar.core.Feedback
@@ -82,6 +84,11 @@ class ChatModel(private val app: AppModel, conversationId: String? = null) {
         private set
     var errorMessage by mutableStateOf<String?>(null)
     var draft by mutableStateOf("")
+
+    /** The server's skills, for the message box's slash commands; loaded when the message box first shows. */
+    var skillCatalog by mutableStateOf(SkillCatalog.EMPTY)
+        private set
+    private var skillsLoaded = false
 
     /** Files picked to go with the next message, and whether picked files are still being read. */
     var attachments by mutableStateOf<List<OutgoingAttachment>>(emptyList())
@@ -260,6 +267,24 @@ class ChatModel(private val app: AppModel, conversationId: String? = null) {
         attachments = attachments.filter { it.id != file.id }
     }
 
+    // Slash commands
+
+    /** Loads the server's skills once; without them a `/` is just text. */
+    fun loadSkills() {
+        if (skillsLoaded) return
+        val client = client ?: return
+        skillsLoaded = true
+        app.scope.launch {
+            try {
+                skillCatalog = client.skills()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // No slash commands, then; the message box works as before.
+            }
+        }
+    }
+
     // Sending
 
     fun send() {
@@ -306,6 +331,8 @@ class ChatModel(private val app: AppModel, conversationId: String? = null) {
                 // "Today" and "tomorrow" are the user's, not the server's.
                 timezone = java.util.TimeZone.getDefault().id,
                 attachments = files.takeIf { it.isNotEmpty() }?.map { it.upload },
+                // `/name` at the start invokes skills; the text goes as typed.
+                skills = SlashCommands.invoked(text, skillCatalog).takeIf { it.isNotEmpty() },
             ))
             turns = turns + TurnTranscript(turn)
             follow(turn.id)

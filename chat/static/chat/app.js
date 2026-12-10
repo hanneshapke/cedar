@@ -1390,6 +1390,9 @@ const typewriter = (() => {
 function autosize() {
   els.input.style.height = 'auto';
   els.input.style.height = `${Math.min(els.input.scrollHeight, window.innerHeight * 0.4)}px`;
+  // The box's text changed without an input event (sent, an example, a first task): colour its
+  // skill commands again.
+  if (typeof cedarSkills !== 'undefined') cedarSkills.paint(els.input);
 }
 
 /** Send the answers from a question form; throws if they could not be sent, so the form stays open. */

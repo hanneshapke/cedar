@@ -54,6 +54,10 @@ iPhone  ──/api (Bearer CHAT_ACCESS_TOKEN)──▶  cedar-chat  ──/v1─
   message from the plus button: the camera (*Take Photo*, on a device that has one), the photo
   library or Files. A photo you take, and photos in a type cedar doesn't take such as HEIC, are
   sent as JPEG; the limits are the server's (10 files, 20 MB each, 32 MB in all)
+- Skills by slash command: a `/` at the start of the message box lists the server's
+  [skills](../chat/README.md#skills) that are on, above it; pick one, or type `/csv-report` and a
+  space, and it becomes a token in the accent colour before your text (tap it to remove it). The
+  message is sent with those skills, so the answer follows their instructions from its first step
 - Private chats: the crossed-out eye in a new chat's top bar makes it a
   [private chat](../chat/README.md#private-chats), which is in no list, is not remembered, sends
   no notifications and is deleted when you leave it

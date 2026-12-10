@@ -470,6 +470,7 @@
     <string name="choose_files">Elegir archivos</string>
     <string name="choose_pdfs">Elegir PDF</string>
     <string name="message_placeholder">Mensaje para Cedar</string>
+    <string name="skills">Skills</string>
     <string name="answer_placeholder">O responde con tus propias palabras</string>
     <string name="stop">Detener</string>
     <string name="send">Enviar</string>

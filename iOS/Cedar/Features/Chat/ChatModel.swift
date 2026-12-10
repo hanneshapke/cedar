@@ -19,6 +19,12 @@ final class ChatModel {
     private(set) var isLoading = false
     var errorMessage: String?
     var draft = ""
+    /// The skills the next message invokes, typed or picked as `/name` and shown as tokens in the
+    /// message box (see `SlashCommands`).
+    var skillCommands: [String] = []
+    /// The server's skills, for the slash commands; loaded when the message box first shows.
+    private(set) var skillCatalog = SkillCatalog.empty
+    @ObservationIgnored private var skillsLoaded = false
     /// A private chat: in no list, not remembered, and deleted when it is left (see
     /// `AppModel.left`). Chosen before the first message; after that it is what the server says.
     var isPrivate = false
@@ -47,7 +53,46 @@ final class ChatModel {
     var client: ChatClient? { app?.client }
     var isActive: Bool { pendingPrompt != nil || turns.contains { $0.isActive } }
     var canSend: Bool {
-        !isActive && !isAddingAttachments && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !isActive && !isAddingAttachments
+            && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !skillCommands.isEmpty)
+    }
+
+    // MARK: Slash commands
+
+    /// Loads the server's skills once; without them a `/` is just text.
+    func loadSkills() async {
+        guard !skillsLoaded, let client else { return }
+        skillsLoaded = true
+        if let catalog = try? await client.skills() {
+            skillCatalog = catalog
+            absorbSlashCommands()
+        }
+    }
+
+    /// The skills to list while the draft is a lone `/name` being typed; empty otherwise.
+    var skillSuggestions: [SkillCatalog.Skill] {
+        guard let query = SlashCommands.query(draft) else { return [] }
+        return SlashCommands.suggestions(skillCatalog, query: query, excluding: skillCommands)
+    }
+
+    /// Turns the finished `/name` commands the draft starts with into tokens.
+    func absorbSlashCommands() {
+        guard !skillCatalog.skills.isEmpty else { return }
+        let result = SlashCommands.absorb(draft, into: skillCommands, catalog: skillCatalog)
+        if result.commands != skillCommands { skillCommands = result.commands }
+        if result.draft != draft { draft = result.draft }
+    }
+
+    /// Picks a suggested skill: it becomes a token and the `/name` typed so far goes.
+    func pickSkill(_ skill: SkillCatalog.Skill) {
+        if !skillCommands.contains(skill.name), skillCommands.count < skillCatalog.maxPerMessage {
+            skillCommands.append(skill.name)
+        }
+        draft = ""
+    }
+
+    func removeSkillCommand(_ name: String) {
+        skillCommands.removeAll { $0 == name }
     }
 
     /// Whether the model new messages go to takes images: the one picked in Settings, or the
@@ -233,17 +278,20 @@ final class ChatModel {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend else { return }
         let files = attachments
+        let commands = skillCommands
         draft = ""
         attachments = []
-        if !(await send(text: text, attachments: files)) {
+        skillCommands = []
+        if !(await send(text: SlashCommands.content(commands: commands, text: text), attachments: files, skills: commands)) {
             draft = text
             attachments = files
+            skillCommands = commands
         }
     }
 
     /// Sends `text`, with `attachments`, as the next message. Returns whether the server took it.
     @discardableResult
-    func send(text: String, attachments: [OutgoingAttachment] = []) async -> Bool {
+    func send(text: String, attachments: [OutgoingAttachment] = [], skills: [String] = []) async -> Bool {
         guard let app, !isActive else { return false }
         guard let client = app.client else {
             errorMessage = ChatError.notConfigured.errorDescription
@@ -278,7 +326,8 @@ final class ChatModel {
                 // The reply comes in the interface language.
                 locale: LanguageStore.shared.effectiveTag,
                 // "Today" and "tomorrow" are the user's.
-                timezone: TimeZone.current.identifier
+                timezone: TimeZone.current.identifier,
+                skills: skills.isEmpty ? nil : skills
             ))
             turns.append(TurnTranscript(turn: turn))
             follow(turnId: turn.id)
