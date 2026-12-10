@@ -230,6 +230,26 @@ impl From<String> for ToolOutput {
     }
 }
 
+/// What a call of a tool does to the world outside cedar, for what depends on it: whether it
+/// runs alone (see `runs_alone` in `agent.rs`), asks first, or can be held in the outbox.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effects {
+    /// Only reads.
+    Read,
+    /// Sends, changes or deletes something. `destructive`: what it changes may be lost.
+    /// `idempotent`: making the same call twice does no more than making it once.
+    Write { destructive: bool, idempotent: bool },
+}
+
+impl Effects {
+    /// What every tool is unless it says otherwise: a write, destructive, not idempotent.
+    pub const UNKNOWN_WRITE: Effects = Effects::Write { destructive: true, idempotent: false };
+
+    pub fn is_write(self) -> bool {
+        matches!(self, Effects::Write { .. })
+    }
+}
+
 /// A tool is a name, a description, a JSON schema for its input, and a function.
 #[async_trait]
 pub trait Tool: Send + Sync {
@@ -253,6 +273,23 @@ pub trait Tool: Send + Sync {
     /// needs nothing of a run (no sandbox, model, memory or records). Off unless a tool says so.
     fn pollable(&self) -> bool {
         false
+    }
+
+    /// What a call does (see [`Effects`]). By default, the name heuristic of [`writes`]: account
+    /// tools whose name has a verb that changes something write, everything else reads.
+    fn effects(&self) -> Effects {
+        if writes(self.name()) {
+            Effects::UNKNOWN_WRITE
+        } else {
+            Effects::Read
+        }
+    }
+
+    /// Whether a call can be held for the user's approval instead of made: one that writes and
+    /// needs nothing of a run (no sandbox, no model), so it can be made later exactly as written.
+    /// A personal tool never can: it runs in the sandbox.
+    fn holdable(&self) -> bool {
+        self.personal().is_none() && self.effects().is_write()
     }
 
     /// This tool's entry in the `tools` array handed to the LLM client.
@@ -645,7 +682,7 @@ impl ToolSet {
                 let tools: Vec<Value> = self
                     .all()
                     .filter(|t| self.group(t.name()) == *id)
-                    .map(|t| json!({ "name": t.name(), "description": t.description(), "writes": writes(t.name()), "pollable": t.pollable() }))
+                    .map(|t| json!({ "name": t.name(), "description": t.description(), "writes": t.effects().is_write(), "pollable": t.pollable() }))
                     .collect();
                 let remote = self.remote.iter().find(|s| s.prefix() == *id);
                 let available = !tools.is_empty() || remote.is_some();
@@ -956,7 +993,7 @@ impl<'a> ToolView<'a> {
     /// something for them to do. What it says follows what the run can do, so a model is never
     /// told about an approval or an outbox that this run doesn't have.
     pub fn handover_note(&self, how: Handover) -> String {
-        let account_writes = self.all().any(|t| holdable(t.name()));
+        let account_writes = self.all().any(|t| t.holdable());
         let mut note = String::new();
         if how.interactive && how.approvals {
             note.push_str(
@@ -1257,13 +1294,6 @@ pub struct Handover {
     /// What the run would send or change in the user's accounts is held for them instead (see
     /// `hold_writes` on a run).
     pub hold_writes: bool,
-}
-
-/// Whether a call of `name` can be held for the user's approval instead of made: one that sends
-/// or changes something in a connected account. Such a call needs nothing of the run (no
-/// sandbox, no model), so it can be made later, exactly as it was written.
-pub fn holdable(name: &str) -> bool {
-    writes(name)
 }
 
 /// The rules for tools that handle health data, which every run that has one gets, whatever
@@ -1894,6 +1924,87 @@ mod tests {
         assert!(plain
             .validate_selection(&["slack".to_string(), "slack_send_message".to_string()])
             .is_ok());
+    }
+
+    #[test]
+    fn effects_default_to_the_name_heuristic() {
+        let set = ToolSet::from_config(&cfg(&[
+            ("CEDAR_API_KEYS", "a"),
+            ("SLACK_BOT_TOKEN", "xoxb-1"),
+            ("GOOGLE_CLIENT_ID", "id"),
+            ("GOOGLE_CLIENT_SECRET", "secret"),
+            ("GOOGLE_REFRESH_TOKEN", "refresh"),
+        ]))
+        .unwrap();
+        let view = set.select(None);
+        let names: Vec<&str> = view.all().map(|t| t.name()).collect();
+        assert!(names.contains(&"gmail_create_draft") && names.contains(&"slack_send_message"), "{names:?}");
+        for t in view.all() {
+            assert_eq!(t.effects().is_write(), writes(t.name()), "{}", t.name());
+        }
+    }
+
+    #[test]
+    fn a_personal_tool_is_never_holdable() {
+        let t = PythonTool::from_manifest("slack_send_message", r#"{"description": "d"}"#).unwrap();
+        assert!(t.effects().is_write());
+        assert!(!t.holdable());
+    }
+
+    struct Stub(Effects);
+
+    #[async_trait]
+    impl Tool for Stub {
+        fn name(&self) -> &str {
+            "stub_send"
+        }
+        fn description(&self) -> &str {
+            "A tool for tests."
+        }
+        fn schema(&self) -> Value {
+            json!({ "type": "object" })
+        }
+        async fn call(&self, _: &ToolContext, _: &Value) -> Result<String> {
+            unimplemented!()
+        }
+        fn effects(&self) -> Effects {
+            self.0
+        }
+    }
+
+    #[test]
+    fn a_tool_that_writes_is_holdable() {
+        assert!(Stub(Effects::UNKNOWN_WRITE).holdable());
+        assert!(!Stub(Effects::Read).holdable());
+    }
+
+    #[test]
+    fn holdable_matches_the_old_rule() {
+        let set = ToolSet::from_config(&cfg(&[
+            ("CEDAR_API_KEYS", "a"),
+            ("SLACK_BOT_TOKEN", "xoxb-1"),
+            ("GOOGLE_CLIENT_ID", "id"),
+            ("GOOGLE_CLIENT_SECRET", "secret"),
+            ("GOOGLE_REFRESH_TOKEN", "refresh"),
+        ]))
+        .unwrap();
+        let view = set.select(None);
+        let mut held = 0;
+        for t in view.all() {
+            let old = ACCOUNT_GROUPS.contains(&view.group(t.name())) && writes(t.name());
+            assert_eq!(t.holdable(), old, "{}", t.name());
+            held += usize::from(old);
+        }
+        assert!(held > 0);
+    }
+
+    #[test]
+    fn handover_counts_only_holdable_tools() {
+        let personal = PythonTool::from_manifest("slack_send_message", r#"{"description": "d"}"#).unwrap();
+        let set = ToolSet::new(vec![Box::new(personal)]);
+        let note = set.select(None).handover_note(Handover { interactive: true, approvals: true, hold_writes: false });
+        assert!(note.contains("wait for the user's OK"), "{note}");
+        assert!(!note.contains("kept in their outbox"), "{note}");
     }
 
     #[test]

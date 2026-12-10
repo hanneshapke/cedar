@@ -21,7 +21,7 @@ use crate::sandbox::{Reach, Runtime, Sandbox, SandboxFatal};
 use crate::sources::{Sources, CITE_NOTE};
 use crate::store::Store;
 use crate::tools::{
-    question_text, Handover, ToolContext, ToolModel, ToolOutput, ToolView, ACCOUNT_GROUPS, ASK_USER,
+    question_text, Handover, ToolContext, ToolModel, ToolOutput, ToolView, ASK_USER,
     RECORDS_SAVE, REMEMBER, SAVED_ACTIONS,
 };
 use crate::trace;
@@ -1227,9 +1227,9 @@ async fn approve(
     name: &str,
     input: &Value,
 ) -> Result<Verdict, AgentError> {
-    // By the tool's group in this run's set, so a personal tool whose name merely looks like an
-    // account's is never held: it needs a sandbox to run.
-    let holdable = ACCOUNT_GROUPS.contains(&tools.group(name)) && crate::tools::holdable(name);
+    // Asked of the tool itself, so a personal tool whose name merely looks like an account's is
+    // never held: it needs a sandbox to run.
+    let holdable = tools.get(name).is_some_and(|t| t.holdable());
     if !run.interactive {
         if run.hold_writes && holdable {
             return hold(env, run, events, call_id, name, input, "unattended").await;
@@ -1633,7 +1633,7 @@ fn runs_alone(tools: &ToolView<'_>, name: &str) -> bool {
     matches!(group, "core" | "browser" | "computer" | "ask_user" | "memory" | "records")
         || name == "download_file"
         || name == plan::TOOL
-        || crate::tools::writes(name)
+        || tools.get(name).map_or_else(|| crate::tools::writes(name), |t| t.effects().is_write())
 }
 
 /// A tool call that was approved (or refused) and announced, ready to run.

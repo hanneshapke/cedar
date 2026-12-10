@@ -2319,10 +2319,7 @@ async fn decide_held(
             }
             // The owner's tools as they are now: an account disconnected since can't send.
             let tools = state.integrations.tools_for(&owner.0).await;
-            let Some(tool) = tools.get(&held.tool).filter(|t| {
-                crate::tools::ACCOUNT_GROUPS.contains(&tools.group(t.name()))
-                    && crate::tools::holdable(t.name())
-            }) else {
+            let Some(tool) = tools.get(&held.tool).filter(|t| t.holdable()) else {
                 return Err(AppError::Conflict(format!(
                     "{} is not available any more (is the account still connected?); the call stays in the outbox",
                     held.tool
