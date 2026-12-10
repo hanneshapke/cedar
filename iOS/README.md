@@ -114,6 +114,11 @@ iPhone  ──/api (Bearer CHAT_ACCESS_TOKEN)──▶  cedar-chat  ──/v1─
 - Settings → Memory: what Cedar remembers about you across conversations (see
   [Memory](../README.md#memory)), newest first, with when each fact was saved and a tap to open
   the conversation it came from. Swipe to delete one, or **Delete All**; deletions apply at once.
+  The menu's **Export…** saves everything as one file encrypted with a passphrase
+  (`cedar-memory-<date>.age`), through the Files sheet, and **Import…** brings such a file back.
+  The passphrase can stay in the Keychain, readable only after Face ID, Touch ID or the passcode
+  and never synced off the device, so the next export or import needs no typing; **Forget Saved
+  Passphrase** removes it.
   Shown only when the server has memory (`memory` in `GET /api/config`)
 - Settings → Records: the data Cedar keeps for you across conversations (see
   [Records](../README.md#records)), one row per set with its description, size, key and columns,
@@ -293,7 +298,10 @@ simulator, which the layout code's unit tests (`FoldLayoutTests`) cover for the 
   accepting with the suggestion's title, prompt and time as the tool gave them and the device's
   time zone. Decisions already made come with `GET /api/conversations/{id}` as `followups`.
 - Settings → Memory reads `GET /api/memory` and deletes with `DELETE /api/memory/{id}` and
-  `DELETE /api/memory`. A server whose `GET /api/config` has no `memory` flag, or that answers
+  `DELETE /api/memory`. It exports with `POST /api/memory/export` (`{passphrase}`; the answer is
+  the encrypted file) and imports with `POST /api/memory/import` (`{encrypted, passphrase}`; a
+  wrong passphrase is a 400). The server encrypts; the app keeps only the passphrase
+  (`Storage/BackupPassphrase.swift`: a Keychain item under `.userPresence`). A server whose `GET /api/config` has no `memory` flag, or that answers
   `/api/memory` with 404, is older than memory, and the section is hidden or says so.
 - Settings → Records reads `GET /api/records`, a set's rows with `GET /api/records/{name}`, and
   deletes with `DELETE /api/records/{name}` and `DELETE /api/records`; the `records` flag in

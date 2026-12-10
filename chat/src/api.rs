@@ -51,6 +51,8 @@ use users::{create_user, delete_user, get_me, list_users, rename_user, rotate_us
 pub mod hooks;
 
 const MAX_BODY_BYTES: usize = 128 * 1024;
+/// An encrypted memory export being imported (cedar takes as much).
+const MAX_MEMORY_IMPORT_BYTES: usize = 32 << 20;
 const MAX_MESSAGE_BYTES: usize = 32_000;
 const MAX_TITLE_CHARS: usize = 200;
 const MAX_CONVERSATIONS: u32 = 500;
@@ -469,7 +471,8 @@ pub fn router(state: AppState) -> Router {
         .route("/models", get(list_models))
         .route("/memory", get(list_memory).post(add_memory).delete(delete_all_memory))
         .route("/memory/profile", get(get_memory_profile).put(put_memory_profile))
-        .route("/memory/export", get(export_memory))
+        .route("/memory/export", post(export_memory))
+        .route("/memory/import", post(import_memory).layer(DefaultBodyLimit::max(MAX_MEMORY_IMPORT_BYTES)))
         .route("/memory/graph", get(memory_graph))
         .route("/memory/{id}", axum::routing::patch(patch_memory).delete(delete_memory))
         .route("/memory/{id}/history", get(memory_history))
@@ -2035,8 +2038,39 @@ async fn put_memory_profile(Scoped(state): Scoped, ApiJson(body): ApiJson<Profil
     Ok(Json(state.cedar.set_memory_profile(&body.text).await?))
 }
 
-async fn export_memory(Scoped(state): Scoped) -> Result<Json<Value>, AppError> {
-    Ok(Json(state.cedar.memory_export().await?))
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExportBody {
+    passphrase: String,
+}
+
+/// What Cedar knows -> Memory -> Export: everything cedar remembers as a file encrypted to the
+/// passphrase (age, armored), which is the only way it leaves.
+async fn export_memory(Scoped(state): Scoped, ApiJson(body): ApiJson<ExportBody>) -> Result<Response, AppError> {
+    let file = state.cedar.memory_export(&body.passphrase).await?;
+    let name = format!("cedar-memory-{}.age", chrono::Utc::now().format("%Y-%m-%d"));
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/age".to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\"")),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        file,
+    )
+        .into_response())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImportBody {
+    /// The export file's text.
+    encrypted: String,
+    passphrase: String,
+}
+
+/// Import: an encrypted export and its passphrase; `{added, archived}`.
+async fn import_memory(Scoped(state): Scoped, ApiJson(body): ApiJson<ImportBody>) -> Result<Json<Value>, AppError> {
+    Ok(Json(state.cedar.memory_import(&body.encrypted, &body.passphrase).await?))
 }
 
 async fn delete_memory(Scoped(state): Scoped, Path(id): Path<String>) -> Result<StatusCode, AppError> {

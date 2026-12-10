@@ -1174,4 +1174,20 @@ final class APITests: XCTestCase {
         fresh.holdWrites = false
         XCTAssertEqual(try fresh.createBody().holdWrites, false)
     }
+
+    func testAMemoryExportIsRecognizedAndItsImportDecoded() throws {
+        XCTAssertTrue(MemoryExport.looksLikeOne("-----BEGIN AGE ENCRYPTED FILE-----\nYWdl\n-----END AGE ENCRYPTED FILE-----\n"))
+        XCTAssertTrue(MemoryExport.looksLikeOne("\n  -----BEGIN AGE ENCRYPTED FILE-----\n"))
+        // A plain export from before they were encrypted, and anything else, is refused before a passphrase is asked for.
+        XCTAssertFalse(MemoryExport.looksLikeOne(#"{"version":2,"items":[]}"#))
+        XCTAssertFalse(MemoryExport.looksLikeOne(""))
+        XCTAssertEqual(MemoryExport.filename(Date(timeIntervalSince1970: 1_797_000_000)).suffix(4), ".age")
+        XCTAssertTrue(MemoryExport.filename().hasPrefix("cedar-memory-"))
+
+        let imported = try JSONDecoder.cedar.decode(MemoryImported.self, from: Data(#"{"added":4,"archived":2}"#.utf8))
+        XCTAssertEqual([imported.added, imported.archived], [4, 2])
+        // A server that counts only what it added.
+        let older = try JSONDecoder.cedar.decode(MemoryImported.self, from: Data(#"{"added":1}"#.utf8))
+        XCTAssertEqual([older.added, older.archived], [1, 0])
+    }
 }

@@ -50,6 +50,8 @@ use tower_http::trace::TraceLayer;
 use uuid::Uuid;
 
 const MAX_BODY_BYTES: usize = 256 * 1024;
+/// An encrypted memory export being imported: every row an owner may keep, archive included.
+const MAX_MEMORY_IMPORT_BYTES: usize = 32 << 20;
 const MAX_PROMPT_BYTES: usize = 100_000;
 const MAX_SYSTEM_BYTES: usize = 20_000;
 pub(crate) const MAX_MODEL_LEN: usize = 100;
@@ -279,9 +281,9 @@ pub fn router_with(
             get(list_memory).post(add_memory).delete(forget_all),
         )
         .route("/memory/profile", get(get_profile).put(set_profile))
-        .route("/memory/export", get(export_memory))
+        .route("/memory/export", post(export_memory))
         .route("/memory/graph", get(memory_graph))
-        .route("/memory/import", post(import_memory))
+        .route("/memory/import", post(import_memory).layer(DefaultBodyLimit::max(MAX_MEMORY_IMPORT_BYTES)))
         .route("/memory/{id}", get(get_memory).patch(edit_memory).delete(forget_memory))
         .route("/memory/{id}/history", get(memory_history))
         .route("/records", get(list_records).delete(drop_all_records))
@@ -1101,27 +1103,70 @@ async fn set_profile(
     }
 }
 
+#[derive(Deserialize)]
+struct ExportMemory {
+    passphrase: String,
+}
+
+/// Everything the owner's runs remember, as a file encrypted to `passphrase` (see
+/// [`memory::sealed`]). There is no export that isn't encrypted.
 async fn export_memory(
     State(state): State<AppState>,
     Extension(owner): Extension<Owner>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    Ok(Json(state.memories.export(&owner.0).await?))
+    ApiJson(req): ApiJson<ExportMemory>,
+) -> Result<Response, AppError> {
+    if req.passphrase.chars().count() < memory::sealed::MIN_PASSPHRASE_CHARS {
+        return Err(AppError::BadRequest(format!(
+            "passphrase must have at least {} characters",
+            memory::sealed::MIN_PASSPHRASE_CHARS
+        )));
+    }
+    let plain = serde_json::to_vec(&state.memories.export(&owner.0).await?).map_err(anyhow::Error::from)?;
+    let sealed = tokio::task::spawn_blocking(move || memory::sealed::seal(&req.passphrase, &plain))
+        .await
+        .map_err(anyhow::Error::from)?
+        .map_err(anyhow::Error::from)?;
+    let name = format!("cedar-memory-{}.age", chrono::Utc::now().format("%Y-%m-%d"));
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/age".to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\"")),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        sealed,
+    )
+        .into_response())
 }
 
-/// Add what an export holds. Returns `{added}`.
+/// Bring an export back: `{"encrypted": <the file>, "passphrase"}`. Returns `{added, archived}`.
+/// A plain `{items, profile}`, as exports were before they were encrypted, is still taken.
 async fn import_memory(
     State(state): State<AppState>,
     Extension(owner): Extension<Owner>,
-    ApiJson(data): ApiJson<serde_json::Value>,
-) -> Result<Json<serde_json::Value>, AppError> {
+    ApiJson(mut data): ApiJson<serde_json::Value>,
+) -> Result<Json<memory::Imported>, AppError> {
     if !state.cfg.memory {
         return Err(AppError::Conflict("memory is turned off on this server (MEMORY=off)".into()));
     }
-    if !data["items"].is_array() {
-        return Err(AppError::BadRequest("items must be the list of an export".into()));
+    if let Some(encrypted) = data["encrypted"].as_str() {
+        let passphrase = data["passphrase"]
+            .as_str()
+            .ok_or_else(|| AppError::BadRequest("passphrase is required to open the file".into()))?
+            .to_string();
+        let encrypted = encrypted.to_string();
+        let plain = tokio::task::spawn_blocking(move || memory::sealed::open(&passphrase, &encrypted))
+            .await
+            .map_err(anyhow::Error::from)?
+            .map_err(|e| AppError::BadRequest(e.to_string()))?;
+        data = serde_json::from_slice(&plain)
+            .map_err(|_| AppError::BadRequest("the file does not hold a memory export".into()))?;
     }
-    let added = state.memories.import(&owner.0, &data).await?;
-    Ok(Json(json!({ "added": added })))
+    if !data["items"].is_array() {
+        return Err(AppError::BadRequest(
+            "send {encrypted, passphrase}: an encrypted memory export and its passphrase".into(),
+        ));
+    }
+    Ok(Json(state.memories.import(&owner.0, &data).await?))
 }
 
 #[derive(Deserialize)]

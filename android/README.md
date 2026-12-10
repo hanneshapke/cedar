@@ -113,8 +113,10 @@ The same as the iOS app:
   dark theme
 - **Settings → Memory**: what Cedar remembers about you across conversations (see
   [Memory](../README.md#memory)), newest first; tap a fact to open the conversation it came from,
-  long-press to delete it, or **Delete all**. Deletions apply at once. Shown only when the server
-  has memory (`memory` in `GET /api/config`)
+  long-press to delete it, or **Delete all** in the menu. Deletions apply at once. The menu's
+  **Export…** asks for a passphrase and saves everything as one encrypted file
+  (`cedar-memory-<date>.age`) where you choose; **Import…** opens such a file and asks for its
+  passphrase. Shown only when the server has memory (`memory` in `GET /api/config`)
 - **Settings → Records**: the data Cedar keeps for you across conversations (see
   [Records](../README.md#records)), one row per set with its description, size, key and columns,
   most recently saved first; tap a set to see its rows, newest first, each with when it was saved
@@ -317,7 +319,7 @@ apps), `POST /api/agents/{id}/hook/rotate`, `POST /api/agents/test`,
 (`PUT /api/turns/{id}/followups/{call_id}`, and `followups` of a conversation), plans and approvals, files, and the
 language (`PUT /api/settings/locale`, and `locale` with each message), Today (`GET /api/timeline`,
 `GET /api/turns/{id}/outcome`, `POST /api/asks`, `POST /api/asks/draft`; a 404 means an older server), and memory
-(`GET /api/memory`, `DELETE /api/memory/{id}`, `DELETE /api/memory`; a 404 means an older server).
+(`GET /api/memory`, `DELETE /api/memory/{id}`, `DELETE /api/memory`, `POST /api/memory/export`, `POST /api/memory/import`; a 404 means an older server).
 Records come from `GET /api/records`, a set's rows from `GET /api/records/{name}`, and go with
 `DELETE /api/records/{name}` and `DELETE /api/records` (a 404 means an older server).
 The push token or endpoint goes to `POST /api/notifications/android/devices`.

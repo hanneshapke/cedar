@@ -23,4 +23,6 @@
     <string name="run_failed">Cedar konnte das nicht abschliessen.</string>
     <string name="contribute_include_fetched">Seiten und Dateien einschliessen, die Cedar abgerufen hat</string>
     <string name="today_hint_private">Vertraulich: Davon bleibt keine Spur, nichts wird gemerkt, und es ist weg, wenn du es schliesst.</string>
+    <string name="memory_export_intro">Alles, was Cedar über dich weiss, samt Archiv, wird als eine mit dieser Passphrase verschlüsselte Datei gespeichert. Ohne sie kann niemand die Datei öffnen, auch du nicht.</string>
+    <string name="memory_import_intro">Gib die Passphrase ein, mit der %1$s exportiert wurde. Der Inhalt kommt zu dem hinzu, was Cedar jetzt weiss; nichts wird ersetzt.</string>
 </resources>

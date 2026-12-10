@@ -90,7 +90,8 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `DELETE /v1/memory` | Forget everything your runs remember, the profile and the history included. `204`. |
 | `GET /v1/memory/profile` | The profile: `{profile: {text, user_edited, updated_at}}` or `{profile: null}`. |
 | `PUT /v1/memory/profile` | Write the profile by hand: `{"text"}` (at most 1,600 characters; empty clears it). It then stays as written and the consolidation pass leaves it alone. |
-| `GET /v1/memory/export` | Everything, for a backup: `{version: 2, profile, items}` (active and archived). `POST /v1/memory/import` adds an export's active rows and its profile (when there is none): returns `{added}`. |
+| `POST /v1/memory/export` | Everything, for a backup or a move to another server, as one encrypted file: `{"passphrase"}` (at least 8 characters) → the file, `application/age`. It is `{version: 2, profile, items}` (active and archived rows) encrypted to the passphrase in the [age](https://age-encryption.org) format, ASCII-armored, so `age -d` opens it too. There is no export that isn't encrypted (`GET` answers `405`). |
+| `POST /v1/memory/import` | Bring an export back: `{"encrypted": <the file's text>, "passphrase"}` → `{added, archived}`. Active rows are remembered as if said again (what is already remembered isn't doubled), with their pins, sources, counters and dates; archived and superseded rows go back into the archive, a replaced row pointing at what replaced it; the profile is written when there is none. The same file twice changes nothing. `400` for a wrong passphrase or a file that isn't an export; `409` with `MEMORY=off`. A plain `{profile, items}`, as exports were before they were encrypted, is still taken. Up to 32 MiB. |
 | `GET /v1/memory/graph` | Memory as a network: `{nodes, edges, total, left_out}`. Each node is a memory as in `GET /v1/memory`, plus its `rank` (how much it weighs in recall) and `degree`; each edge is `{source, target, kind, weight, topics?}`, with `kind` one of `conversation` (saved by the same run), `topic` (shared tags, listed in `topics`; `weight` is how many), `recalled` (shown together to a run because its request called for both; `weight` is how often), and `superseded` or `merged` (from the old row to the one that replaced it). Active rows only; `?archived=true` adds archived and superseded ones. At most `?limit=` nodes (300; up to 1,000), the highest-ranked, with the rest counted in `left_out`. See [Memory](#memory). |
 | `GET /v1/records` | The record sets your runs keep for you, oldest first: `{sets: [{id, name, description, key_fields, health_data, count, columns, created_at, updated_at}], limits: {max_sets, max_items, max_record_chars, max_batch}}`. See [Records](#records). |
 | `GET /v1/records/{name}` | One set with all its records, oldest first: `{set, records: [{id, key, data, run_id, created_at, updated_at}]}`. `run_id` is the run that saved the record last, `null` for one uploaded by hand or once that run is deleted. `404` if it isn't yours. |
@@ -667,8 +668,12 @@ the research on agent memory says works (see [docs/design/memory.md](docs/design
 - **Seeing and changing it.** `GET /v1/memory` lists the rows by kind, or the archive, and the
   profile; `PATCH /v1/memory/{id}` edits, pins, archives and restores; `GET /v1/memory/{id}/history`
   shows a row's versions and who changed it when; `PUT /v1/memory/profile` writes the profile;
-  `DELETE` forgets a row or everything for good; `GET /v1/memory/export` backs it all up and
-  `POST /v1/memory/import` brings it back. `GET /v1/memory/graph` gives the same rows as a
+  `DELETE` forgets a row or everything for good. `POST /v1/memory/export` backs it all up as one
+  file encrypted to a passphrase (age: scrypt for the key, ChaCha20-Poly1305 for the content),
+  which is the only form an export has, and `POST /v1/memory/import` brings such a file back
+  whole: the active rows with their pins, and the archive. cedar encrypts and decrypts, so the
+  passphrase travels to it with the request, as the memory itself does; it is not stored or
+  logged, and a lost one cannot be recovered. `GET /v1/memory/graph` gives the same rows as a
   network: a node per memory and an edge wherever two are already linked by what is stored (saved
   by the same run, sharing a topic tag, shown together to a run because its request called for
   both, one superseding or merged into the other). It is built per request from the rows, the

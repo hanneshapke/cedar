@@ -198,6 +198,31 @@ data class MemoryProfile(
     @SerialName("updated_at") val updatedAt: Instant = Instant.EPOCH,
 )
 
+/**
+ * What an import brought back (`POST /api/memory/import`): rows added to what Cedar remembers, and
+ * rows put in the archive.
+ */
+@Serializable
+data class MemoryImported(val added: Int = 0, val archived: Int = 0)
+
+/** What every memory export file has in common: it is encrypted to a passphrase (age, armored). */
+object MemoryExport {
+    /** Its first line. */
+    const val HEADER = "-----BEGIN AGE ENCRYPTED FILE-----"
+
+    /** The fewest characters cedar takes as a passphrase. */
+    const val MIN_PASSPHRASE = 8
+
+    /** The largest file an import reads: cedar takes no more. */
+    const val MAX_BYTES = 24 * 1024 * 1024
+
+    /** The name a file exported on `date` (yyyy-MM-dd) gets. */
+    fun filename(date: String): String = "cedar-memory-$date.age"
+
+    /** Whether `text` is an export file at all, before a passphrase is asked for. */
+    fun looksLikeOne(text: String): Boolean = text.trimStart().startsWith(HEADER)
+}
+
 /** The answer to `GET` and `PUT /api/memory/profile`. */
 @Serializable
 data class MemoryProfileResponse(val profile: MemoryProfile? = null)

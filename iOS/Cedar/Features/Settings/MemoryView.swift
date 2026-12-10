@@ -6,13 +6,25 @@ import SwiftUI
 /// about the user, past conversations, ways of working, or the archive, newest first, each with
 /// the words it was taken from and the conversation it came from. Swipe a row to pin, archive,
 /// restore or delete it; Delete All forgets everything after asking. Changes apply at once, like
-/// the language, not on Save: the next message, in any conversation, sees them.
+/// the language, not on Save: the next message, in any conversation, sees them. The menu also
+/// exports everything as one file encrypted with a passphrase, and imports such a file; the
+/// passphrase can stay in the Keychain, behind Face ID (see `BackupPassphrase`).
 struct MemoryView: View {
     @Environment(AppModel.self) private var app
     @State private var confirmingDeleteAll = false
     @State private var actionError: String?
     @State private var profileDraft = ""
     @State private var savingProfile = false
+    /// The passphrase sheet, while an export or import waits for one.
+    @State private var passphraseAsk: MemoryPassphraseAsk?
+    /// An encrypted export waiting to be saved to Files.
+    @State private var exportDocument: MemoryExportDocument?
+    @State private var showingExporter = false
+    @State private var showingImporter = false
+    /// What the last import brought back.
+    @State private var imported: MemoryImported?
+    /// Whether a passphrase is kept in the Keychain, for the menu's "Forget Saved Passphrase".
+    @State private var passphraseKept = BackupPassphrase.isSaved
 
     var body: some View {
         @Bindable var app = app
@@ -97,11 +109,76 @@ struct MemoryView: View {
         .background(Theme.canvas)
         .navigationTitle("Memory")
         .toolbar {
-            if !app.memoryItems.isEmpty || app.memoryProfile != nil {
+            if app.memoryLoaded && app.memorySupported {
                 ToolbarItem(placement: .primaryAction) {
-                    Button("Delete All", role: .destructive) { confirmingDeleteAll = true }
+                    Menu {
+                        Button {
+                            startExport()
+                        } label: {
+                            Label("Export…", systemImage: "square.and.arrow.up")
+                        }
+                        .disabled(isEmpty)
+                        Button {
+                            showingImporter = true
+                        } label: {
+                            Label("Import…", systemImage: "square.and.arrow.down")
+                        }
+                        if passphraseKept {
+                            Button {
+                                BackupPassphrase.forget()
+                                passphraseKept = false
+                            } label: {
+                                Label("Forget Saved Passphrase", systemImage: "key.slash")
+                            }
+                        }
+                        Divider()
+                        Button(role: .destructive) {
+                            confirmingDeleteAll = true
+                        } label: {
+                            Label("Delete All", systemImage: "trash")
+                        }
+                        .disabled(isEmpty)
+                    } label: {
+                        Label("More", systemImage: "ellipsis.circle")
+                    }
                 }
             }
+        }
+        .sheet(item: $passphraseAsk, onDismiss: {
+            // The Files sheet can't go up while the passphrase sheet is still going down.
+            if exportDocument != nil { showingExporter = true }
+        }) { ask in
+            MemoryPassphraseSheet(ask: ask) { passphrase, keep in
+                switch ask {
+                case .export:
+                    exportDocument = MemoryExportDocument(data: try await app.exportMemory(passphrase: passphrase))
+                case .importing(let file, _):
+                    imported = try await app.importMemory(encrypted: file, passphrase: passphrase)
+                }
+                if keep {
+                    try? BackupPassphrase.save(passphrase)
+                    passphraseKept = BackupPassphrase.isSaved
+                }
+            }
+        }
+        .fileExporter(isPresented: $showingExporter, document: exportDocument,
+                      contentType: MemoryExportDocument.type, defaultFilename: MemoryExport.filename()) { result in
+            exportDocument = nil
+            if case .failure(let error) = result { actionError = error.localizedDescription }
+        }
+        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.data]) { result in
+            switch result {
+            case .success(let url): startImport(url)
+            case .failure(let error): actionError = error.localizedDescription
+            }
+        }
+        .alert("Memory Imported", isPresented: Binding(
+            get: { imported != nil },
+            set: { if !$0 { imported = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(L10n.format("%lld added, %lld put in the archive.", imported?.added ?? 0, imported?.archived ?? 0))
         }
         .task { await app.refreshMemory() }
         .refreshable { await app.refreshMemory() }
@@ -250,6 +327,55 @@ struct MemoryView: View {
 
     private var deleteAllMessage: String {
         L10n.string("Cedar will forget everything it remembers about you, the profile and the archive included. This can't be undone.")
+    }
+
+    /// Nothing to export or delete. The archive counts: the list shown may be another one.
+    private var isEmpty: Bool {
+        app.memoryItems.isEmpty && app.memoryProfile == nil && (app.memoryTotal ?? 0) == 0 && app.memoryFilter != .archive
+    }
+
+    /// Export with the passphrase from the Keychain, after Face ID, or ask for one.
+    private func startExport() {
+        Task {
+            if BackupPassphrase.isSaved,
+               let kept = await BackupPassphrase.read(reason: L10n.string("Encrypt the export of Cedar's memory")) {
+                do {
+                    exportDocument = MemoryExportDocument(data: try await app.exportMemory(passphrase: kept))
+                    showingExporter = true
+                } catch {
+                    actionError = error.localizedDescription
+                }
+            } else {
+                passphraseAsk = .export
+            }
+        }
+    }
+
+    /// Read the picked file and import it: with the passphrase from the Keychain when that opens
+    /// it, else with the one the sheet asks for.
+    private func startImport(_ url: URL) {
+        Task {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url), let file = String(data: data, encoding: .utf8),
+                  MemoryExport.looksLikeOne(file) else {
+                actionError = L10n.string("That file is not an encrypted Cedar memory export.")
+                return
+            }
+            if BackupPassphrase.isSaved,
+               let kept = await BackupPassphrase.read(reason: L10n.string("Open the export of Cedar's memory")) {
+                do {
+                    imported = try await app.importMemory(encrypted: file, passphrase: kept)
+                    return
+                } catch let error as ChatError where error.status == 400 {
+                    // Exported with another passphrase: ask for that one.
+                } catch {
+                    actionError = error.localizedDescription
+                    return
+                }
+            }
+            passphraseAsk = .importing(file: file, name: url.lastPathComponent)
+        }
     }
 
     private func change(_ item: MemoryItem, pinned: Bool? = nil, archived: Bool? = nil) {

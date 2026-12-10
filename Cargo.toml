@@ -44,6 +44,8 @@ uuid = { version = "1", features = ["v4", "v7", "serde"] }
 # src/native.rs). Optional, since on Linux these link X11 libraries a server doesn't have.
 enigo = { version = "0.6", optional = true }
 xcap = { version = "0.9", optional = true }
+# Memory exports, encrypted to a passphrase (src/memory/sealed.rs).
+age = { version = "0.11", features = ["armor"] }
 
 [dev-dependencies]
 http-body-util = "0.1"

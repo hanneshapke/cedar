@@ -51,6 +51,9 @@ block2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSEnumerator", "NSError", "NSGeometry", "NSString", "NSURL", "NSValue", "objc2-core-foundation"] }
 objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMTime"] }
 objc2-screen-capture-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-media", "SCRecordingOutput", "SCShareableContent", "SCStream"] }
+# The passphrase of memory exports, kept in the Keychain and read after Touch ID (src/keychain.rs).
+security-framework = "3"
+objc2-local-authentication = { version = "0.3", default-features = false, features = ["std", "block2", "LAContext", "LAPublicDefines"] }
 
 [target.'cfg(windows)'.dependencies]
 # Toast notifications, with the click that opens the conversation (see src/notify.rs).

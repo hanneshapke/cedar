@@ -331,6 +331,20 @@ final class AppModel {
         memoryProfile = try await client.setMemoryProfile(text)
     }
 
+    /// Everything Cedar remembers, encrypted to `passphrase`, as the bytes of the file to save.
+    func exportMemory(passphrase: String) async throws -> Data {
+        guard let client else { throw ChatError.notConfigured }
+        return try await client.exportMemory(passphrase: passphrase)
+    }
+
+    /// Brings an export file back and shows the result.
+    func importMemory(encrypted: String, passphrase: String) async throws -> MemoryImported {
+        guard let client else { throw ChatError.notConfigured }
+        let imported = try await client.importMemory(encrypted: encrypted, passphrase: passphrase)
+        await refreshMemory()
+        return imported
+    }
+
     // MARK: Records
 
     func refreshRecords() async {
