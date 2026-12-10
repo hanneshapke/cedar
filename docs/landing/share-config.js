@@ -6,4 +6,4 @@
 // divided by its model's price (SHARE_MODEL_NAME, SHARE_MODEL_CENTS_PER_MTOK). Before the service
 // answers, share.html uses the same defaults; the home page's banner (i18n/index.js, index.share.*)
 // spells the numbers out, so change it there too if the model or the credit changes.
-window.CEDAR_SHARE_API = '';
+window.CEDAR_SHARE_API = 'https://share.getcedar.io';
