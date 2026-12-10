@@ -141,6 +141,35 @@ class ChatClientTest {
     }
 
     @Test
+    fun exportsMemoryEncryptedAndImportsIt() = runBlocking {
+        val file = "${MemoryExport.HEADER}\nYWdl\n-----END AGE ENCRYPTED FILE-----\n"
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/age").setBody(file))
+        server.enqueue(json("""{"error":{"code":"bad_request","message":"wrong passphrase"}}""", 400))
+        server.enqueue(json("""{"added":4,"archived":2}"""))
+        // A server that counts only what it added.
+        server.enqueue(json("""{"added":1}"""))
+
+        val exported = client.exportMemory("correct horse").toString(Charsets.UTF_8)
+        assertEquals(file, exported)
+        assertEquals(true, MemoryExport.looksLikeOne(exported))
+        assertEquals(false, MemoryExport.looksLikeOne("""{"version":2,"items":[]}"""))
+        assertEquals("cedar-memory-2026-12-10.age", MemoryExport.filename("2026-12-10"))
+        val refused = runCatching { client.importMemory(exported, "wrong horse") }.exceptionOrNull()
+        assertEquals(400, (refused as? ChatException.Api)?.status)
+        assertEquals(MemoryImported(added = 4, archived = 2), client.importMemory(exported, "correct horse"))
+        assertEquals(MemoryImported(added = 1), client.importMemory(exported, "correct horse"))
+
+        server.takeRequest().let {
+            assertEquals("POST /api/memory/export", "${it.method} ${it.path}")
+            assertEquals("""{"passphrase":"correct horse"}""", it.body.readUtf8())
+        }
+        server.takeRequest().let {
+            assertEquals("POST /api/memory/import", "${it.method} ${it.path}")
+            assertEquals(true, it.body.readUtf8().contains(""""passphrase":"wrong horse""""))
+        }
+    }
+
+    @Test
     fun readsAndForgetsMemory() = runBlocking {
         server.enqueue(json("""{"supported":true,"limits":{"max_items":200,"max_chars":500},
             "profile":{"text":"Ana, in Zurich.","user_edited":false,"updated_at":"2026-11-06T08:00:00Z"},"items":[

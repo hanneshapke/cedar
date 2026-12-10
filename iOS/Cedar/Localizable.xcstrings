@@ -716,6 +716,29 @@
         }
       }
     },
+    "%lld added, %lld put in the archive." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld hinzugefügt, %2$lld ins Archiv gelegt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld añadidos, %2$lld puestos en el archivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld ajoutés, %2$lld placés dans l’archive."
+          }
+        }
+      }
+    },
     "%lld adult" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7718,6 +7741,29 @@
         }
       }
     },
+    "Encrypt the export of Cedar's memory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den Export von Cedars Gedächtnis verschlüsseln"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cifrar la exportación de la memoria de Cedar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiffrer l’export de la mémoire de Cedar"
+          }
+        }
+      }
+    },
     "End Chat" : {
       "localizations" : {
         "de" : {
@@ -7805,6 +7851,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saisissez l’adresse du dossier ou son identifiant."
+          }
+        }
+      }
+    },
+    "Enter the passphrase %@ was exported with. What it holds is added to what Cedar remembers now; nothing is replaced." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib die Passphrase ein, mit der %@ exportiert wurde. Der Inhalt kommt zu dem hinzu, was Cedar jetzt weiß; nichts wird ersetzt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduce la frase de contraseña con la que se exportó %@. Su contenido se añade a lo que Cedar recuerda ahora; no se reemplaza nada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisissez la phrase secrète avec laquelle %@ a été exporté. Son contenu s’ajoute à ce que Cedar sait déjà ; rien n’est remplacé."
           }
         }
       }
@@ -8156,6 +8225,29 @@
         }
       }
     },
+    "Everything Cedar remembers about you, the archive included, is saved as one file encrypted with this passphrase. Without it nobody can open the file, you included." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles, was Cedar über dich weiß, samt Archiv, wird als eine mit dieser Passphrase verschlüsselte Datei gespeichert. Ohne sie kann niemand die Datei öffnen, auch du nicht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todo lo que Cedar recuerda de ti, incluido el archivo, se guarda en un único fichero cifrado con esta frase de contraseña. Sin ella nadie puede abrir el fichero, tampoco tú."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout ce que Cedar sait de vous, archive comprise, est enregistré dans un seul fichier chiffré avec cette phrase secrète. Sans elle, personne ne peut ouvrir le fichier, pas même vous."
+          }
+        }
+      }
+    },
     "Every…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8220,6 +8312,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Excellent"
+          }
+        }
+      }
+    },
+    "Export" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter"
+          }
+        }
+      }
+    },
+    "Export Memory" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gedächtnis exportieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar la memoria"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter la mémoire"
+          }
+        }
+      }
+    },
+    "Export…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportieren …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportar…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter…"
           }
         }
       }
@@ -8736,6 +8894,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tout oublier ?"
+          }
+        }
+      }
+    },
+    "Forget Saved Passphrase" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeicherte Passphrase vergessen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Olvidar la frase de contraseña guardada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oublier la phrase secrète enregistrée"
           }
         }
       }
@@ -9738,6 +9918,72 @@
         }
       }
     },
+    "Import" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer"
+          }
+        }
+      }
+    },
+    "Import Memory" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gedächtnis importieren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar la memoria"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer la mémoire"
+          }
+        }
+      }
+    },
+    "Import…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importieren …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer…"
+          }
+        }
+      }
+    },
     "In a shorter month it runs on the last day." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10188,6 +10434,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Continuer à partir d’ici"
+          }
+        }
+      }
+    },
+    "Keep it in the Keychain and unlock with %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Schlüsselbund behalten und mit %@ entsperren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardarla en el llavero y desbloquearla con %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La conserver dans le trousseau et la déverrouiller avec %@"
+          }
+        }
+      }
+    },
+    "Keep it in the Keychain and unlock with your passcode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Schlüsselbund behalten und mit deinem Code entsperren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardarla en el llavero y desbloquearla con tu código"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La conserver dans le trousseau et la déverrouiller avec votre code"
           }
         }
       }
@@ -10982,6 +11274,28 @@
         }
       }
     },
+    "Memory Imported" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gedächtnis importiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memoria importada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mémoire importée"
+          }
+        }
+      }
+    },
     "Message Cedar" : {
       "localizations" : {
         "de" : {
@@ -11206,6 +11520,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tous les mois"
+          }
+        }
+      }
+    },
+    "More" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehr"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus"
           }
         }
       }
@@ -13373,6 +13709,29 @@
         }
       }
     },
+    "Open the export of Cedar's memory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den Export von Cedars Gedächtnis öffnen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir la exportación de la memoria de Cedar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir l’export de la mémoire de Cedar"
+          }
+        }
+      }
+    },
     "Open the flights on the web" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13890,6 +14249,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Partiellement nuageux"
+          }
+        }
+      }
+    },
+    "Passphrase" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passphrase"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frase de contraseña"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phrase secrète"
+          }
+        }
+      }
+    },
+    "Passphrase Again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passphrase wiederholen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frase de contraseña, otra vez"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phrase secrète, à nouveau"
           }
         }
       }
@@ -18061,6 +18464,29 @@
         }
       }
     },
+    "That file is not an encrypted Cedar memory export." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Datei ist kein verschlüsselter Export von Cedars Gedächtnis."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ese fichero no es una exportación cifrada de la memoria de Cedar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce fichier n’est pas un export chiffré de la mémoire de Cedar."
+          }
+        }
+      }
+    },
     "That is longer than a week." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18516,6 +18942,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les outils que ses exécutions peuvent utiliser."
+          }
+        }
+      }
+    },
+    "The two passphrases differ." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die beiden Passphrasen stimmen nicht überein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las dos frases de contraseña no coinciden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les deux phrases secrètes diffèrent."
           }
         }
       }
@@ -19899,6 +20348,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utiliser le fuseau horaire de cet appareil"
+          }
+        }
+      }
+    },
+    "Use at least %lld characters." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nimm mindestens %lld Zeichen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa al menos %lld caracteres."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisez au moins %lld caractères."
           }
         }
       }

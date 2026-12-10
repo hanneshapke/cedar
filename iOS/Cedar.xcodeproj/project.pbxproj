@@ -327,6 +327,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = cedar;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "cedar scans the QR code the Cedar Mac app shows, to connect to it, and takes the photos you attach to a message.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "cedar unlocks the passphrase your memory exports are encrypted with.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "cedar connects to your agent server on the local network.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -361,6 +362,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = cedar;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "cedar scans the QR code the Cedar Mac app shows, to connect to it, and takes the photos you attach to a message.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "cedar unlocks the passphrase your memory exports are encrypted with.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "cedar connects to your agent server on the local network.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

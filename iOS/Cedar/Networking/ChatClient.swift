@@ -34,6 +34,8 @@ struct ChatClient: Sendable {
     let session: URLSession
 
     static let requestTimeout: TimeInterval = 30
+    /// Encrypting or opening a memory export, and writing every row of an import.
+    static let memoryFileTimeout: TimeInterval = 120
     /// For the requests the server answers only after a model or a tool has run.
     static let slowRequestTimeout: TimeInterval = 300
 
@@ -123,6 +125,21 @@ struct ChatClient: Sendable {
     /// Forgets everything cedar remembers about the user.
     func deleteAllMemory() async throws {
         _ = try await send(makeRequest("api/memory", method: "DELETE"))
+    }
+
+    /// Everything cedar remembers, as a file encrypted to `passphrase` (age, armored): the only
+    /// form an export has. Deriving the key takes cedar about a second, on purpose.
+    func exportMemory(passphrase: String) async throws -> Data {
+        var request = makeRequest("api/memory/export", method: "POST", json: ["passphrase": passphrase])
+        request.timeoutInterval = Self.memoryFileTimeout
+        return try await send(request)
+    }
+
+    /// Brings an encrypted export back; a wrong passphrase is an API error with status 400.
+    func importMemory(encrypted: String, passphrase: String) async throws -> MemoryImported {
+        var request = makeRequest("api/memory/import", method: "POST", json: ["encrypted": encrypted, "passphrase": passphrase])
+        request.timeoutInterval = Self.memoryFileTimeout
+        return try await decode(request)
     }
 
     // MARK: Records

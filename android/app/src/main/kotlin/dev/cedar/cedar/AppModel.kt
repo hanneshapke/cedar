@@ -23,6 +23,7 @@ import dev.cedar.core.Contribution
 import dev.cedar.core.ContributionPreview
 import dev.cedar.core.ContributionSettings
 import dev.cedar.core.MemoryFilter
+import dev.cedar.core.MemoryImported
 import dev.cedar.core.MemoryItem
 import dev.cedar.core.MemoryLimits
 import dev.cedar.core.MemoryProfile
@@ -535,6 +536,20 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
             memoryItems.map { if (it.id == item.id) updated else it }
         }
         if (archived != null) refreshMemoryTotal()
+    }
+
+    /** Everything Cedar remembers, encrypted to `passphrase`, as the bytes of the file to save. */
+    suspend fun exportMemory(passphrase: String): ByteArray {
+        val client = client ?: throw ChatException.NotConfigured
+        return client.exportMemory(passphrase)
+    }
+
+    /** Brings an export file back and shows the result. */
+    suspend fun importMemory(encrypted: String, passphrase: String): MemoryImported {
+        val client = client ?: throw ChatException.NotConfigured
+        val imported = client.importMemory(encrypted, passphrase)
+        refreshMemory()
+        return imported
     }
 
     /** Writes the profile by hand; it then stays as written until changed or cleared here. */

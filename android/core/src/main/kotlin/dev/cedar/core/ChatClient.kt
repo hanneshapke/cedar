@@ -120,6 +120,24 @@ class ChatClient(val baseURL: HttpUrl, val accessToken: String, private val http
         send(request("api/memory", "DELETE"))
     }
 
+    /**
+     * Everything cedar remembers, as a file encrypted to `passphrase` (age, armored): the only
+     * form an export has. Deriving the key takes cedar about a second, on purpose.
+     */
+    suspend fun exportMemory(passphrase: String): ByteArray =
+        send(request("api/memory/export", "POST", buildJsonObject { put("passphrase", passphrase) }), slowHttp)
+
+    /** Brings an encrypted export back; a wrong passphrase is an API error with status 400. */
+    suspend fun importMemory(encrypted: String, passphrase: String): MemoryImported =
+        decode(
+            request("api/memory/import", "POST", buildJsonObject {
+                put("encrypted", encrypted)
+                put("passphrase", passphrase)
+            }),
+            MemoryImported.serializer(),
+            slowHttp,
+        )
+
     // Records
 
     /** The sets cedar keeps for the user. A server without the route reads as not supported. */

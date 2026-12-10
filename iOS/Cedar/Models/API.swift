@@ -379,6 +379,44 @@ struct MemoryProfileResponse: Decodable, Sendable {
     let profile: MemoryProfile?
 }
 
+/// What an import brought back (`POST /api/memory/import`): rows added to what Cedar remembers,
+/// and rows put in the archive.
+struct MemoryImported: Decodable, Sendable {
+    let added: Int
+    let archived: Int
+
+    private enum CodingKeys: String, CodingKey {
+        case added, archived
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        added = try c.decodeIfPresent(Int.self, forKey: .added) ?? 0
+        archived = try c.decodeIfPresent(Int.self, forKey: .archived) ?? 0
+    }
+}
+
+/// What every memory export file has in common.
+enum MemoryExport {
+    /// Its first line.
+    static let header = "-----BEGIN AGE ENCRYPTED FILE-----"
+    /// The fewest characters cedar takes as a passphrase.
+    static let minPassphrase = 8
+
+    /// The name a file exported on `date` gets.
+    static func filename(_ date: Date = Date()) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return "cedar-memory-\(f.string(from: date)).age"
+    }
+
+    /// Whether `text` is an export file at all, before a passphrase is asked for.
+    static func looksLikeOne(_ text: String) -> Bool {
+        text.drop(while: \.isWhitespace).hasPrefix(header)
+    }
+}
+
 /// A change to one memory (`PATCH /api/memory/{id}`); fields left `nil` stay as they are.
 struct MemoryChange: Encodable, Sendable {
     var pinned: Bool?
