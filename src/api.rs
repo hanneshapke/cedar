@@ -103,6 +103,8 @@ pub struct AppState {
     pub actions: Actions,
     /// Tool calls outside a run (`POST /v1/tools/{name}/call`).
     pub polls: Arc<Polls>,
+    /// Encryption at rest: the key file and locking. Off unless `server::serve` wires it in.
+    pub vault: Arc<crate::vault::VaultCtl>,
 }
 
 impl AppState {
@@ -228,6 +230,7 @@ impl AppState {
             records,
             actions,
             polls,
+            vault: Arc::new(crate::vault::VaultCtl::off()),
         })
     }
 }
@@ -368,6 +371,7 @@ pub fn router_with(
             axum::routing::delete(uninstall_tool),
         )
         .route("/admin/marketplace/{name}/install", post(install_tool))
+        .merge(crate::vault::routes())
         // Before `route_layer`, so the added routes need a key like the rest.
         .merge(extra_v1)
         .route_layer(middleware::from_fn_with_state(

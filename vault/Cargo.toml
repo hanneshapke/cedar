@@ -1,0 +1,32 @@
+[package]
+name = "cedar-vault"
+version.workspace = true
+edition = "2021"
+description = "Encryption at rest for Cedar: the key file a password opens, encrypted SQLite databases, and restarting a server into its locked state"
+license = "Apache-2.0"
+
+# Shared by cedar (which owns the key file) and cedar-chat (which asks cedar for its database's
+# key), so both open, encrypt and decrypt their databases the same way.
+[dependencies]
+anyhow = "1"
+argon2 = "0.5"
+chacha20poly1305 = "0.10"
+data-encoding = "2"
+hex = "0.4"
+hmac = "0.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite"] }
+# Turns the SQLite that sqlx links into SQLCipher, for every crate of the workspace that is built
+# with this one. It still opens plain databases when no key is given. OpenSSL (its cipher) is built
+# from source and linked statically, as cedar-chat's already is.
+libsqlite3-sys = { version = "0.30", features = ["bundled-sqlcipher-vendored-openssl"] }
+subtle = "2"
+thiserror = "2"
+uuid = { version = "1", features = ["v4"] }
+zeroize = "1"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

@@ -11,6 +11,8 @@ cedar-voice = { path = "voice" }
 cedar-image = { path = "image" }
 # What GPU this computer has, to know whether the image model suits it.
 cedar-llama = { path = "llama" }
+# Encryption at rest: the key file, encrypted databases, the locked state (src/vault.rs).
+cedar-vault = { path = "vault" }
 anyhow = "1"
 arc-swap = "1"
 async-stream = "0.3"
@@ -46,6 +48,7 @@ enigo = { version = "0.6", optional = true }
 xcap = { version = "0.9", optional = true }
 
 [dev-dependencies]
+tempfile = "3"
 http-body-util = "0.1"
 # Stand-ins for the wheels speech to text is installed from (tests/speech.rs).
 zip = { version = "4", default-features = false, features = ["deflate"] }
@@ -56,8 +59,15 @@ tower = { version = "0.5", features = ["util"] }
 # desktop app's cedar.
 native-computer = ["dep:enigo", "dep:xcap"]
 
+# A password is stretched with Argon2id on every unlock. Unoptimized, that takes many seconds, so
+# debug builds (and the tests that start the real servers) build just this part optimized.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+
 [workspace]
-members = [".", "chat", "pairing", "llama", "voice", "image", "contrib-schema", "contrib"]
+members = [".", "chat", "vault", "pairing", "llama", "voice", "image", "contrib-schema", "contrib"]
 # The desktop app (a Tauri crate) is built on its own: it needs system libraries the servers don't.
 exclude = ["desktop"]
 

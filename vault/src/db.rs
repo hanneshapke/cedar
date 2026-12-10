@@ -1,0 +1,252 @@
+//! SQLite databases encrypted with SQLCipher (AES-256, a MAC on every page, the write-ahead log
+//! included), and moving a database between plain and encrypted.
+
+use crate::keyfile::DbKey;
+use anyhow::{bail, Context, Result};
+use sqlx::sqlite::SqliteConnectOptions;
+use sqlx::{ConnectOptions, Connection, SqliteConnection};
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
+
+/// What a plain SQLite file starts with. An encrypted one starts with its random salt.
+const PLAIN_HEADER: &[u8; 16] = b"SQLite format 3\0";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DbState {
+    /// No file yet (or an empty one): whoever opens it first decides.
+    Missing,
+    Plain,
+    Encrypted,
+}
+
+/// The file behind a `sqlite://` URL, or `None` for an in-memory database.
+pub fn db_path(url: &str) -> Result<Option<PathBuf>> {
+    let opts = SqliteConnectOptions::from_str(url).with_context(|| format!("invalid database URL {url:?}"))?;
+    let path = opts.get_filename().to_path_buf();
+    let name = path.to_string_lossy();
+    if name.is_empty() || name.contains(":memory:") || name.contains("mode=memory") || url.contains(":memory:") {
+        return Ok(None);
+    }
+    Ok(Some(path))
+}
+
+/// Where the key file of the database at `url` is kept: beside it, as `<database>.keys`.
+pub fn keys_path(url: &str) -> Result<Option<PathBuf>> {
+    Ok(db_path(url)?.map(|p| {
+        let mut name = p.file_name().unwrap_or_default().to_os_string();
+        name.push(".keys");
+        p.with_file_name(name)
+    }))
+}
+
+pub fn db_state(path: &Path) -> Result<DbState> {
+    use std::io::Read;
+    let mut file = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(DbState::Missing),
+        Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+    };
+    let mut header = [0u8; 16];
+    let mut read = 0;
+    while read < header.len() {
+        match file.read(&mut header[read..]).with_context(|| format!("reading {}", path.display()))? {
+            0 => break,
+            n => read += n,
+        }
+    }
+    Ok(match read {
+        0 => DbState::Missing,
+        16 if &header == PLAIN_HEADER => DbState::Plain,
+        _ => DbState::Encrypted,
+    })
+}
+
+/// `opts` for a database encrypted under `key`. The key is given raw, so SQLCipher runs no
+/// password stretching of its own on every connection (the key file already did, once).
+pub fn keyed(opts: SqliteConnectOptions, key: &DbKey) -> SqliteConnectOptions {
+    // sqlx sends `PRAGMA key` before every other pragma, as SQLCipher needs.
+    opts.pragma("key", format!("\"x'{}'\"", key.to_hex().as_str()))
+}
+
+/// Encrypt the plain database at `path` under `key`, in place. Nothing else may have it open.
+///
+/// The encrypted copy is written beside it, checked, and renamed over it, so a crash leaves one
+/// whole database or the other. The old file's blocks are not scrubbed (a file system or an SSD
+/// may keep them a while): full-disk encryption is what covers those.
+pub async fn encrypt_file(path: &Path, key: &DbKey) -> Result<()> {
+    if db_state(path)? != DbState::Plain {
+        bail!("{} is not a plain SQLite database", path.display());
+    }
+    export(path, None, Some(key)).await.with_context(|| format!("encrypting {}", path.display()))
+}
+
+/// The reverse of [`encrypt_file`].
+pub async fn decrypt_file(path: &Path, key: &DbKey) -> Result<()> {
+    if db_state(path)? != DbState::Encrypted {
+        bail!("{} is not an encrypted database", path.display());
+    }
+    export(path, Some(key), None).await.with_context(|| format!("decrypting {}", path.display()))
+}
+
+fn sibling(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(suffix);
+    path.with_file_name(name)
+}
+
+fn open_options(path: &Path, key: Option<&DbKey>) -> SqliteConnectOptions {
+    let opts = SqliteConnectOptions::new().filename(path).create_if_missing(false).disable_statement_logging();
+    match key {
+        Some(key) => keyed(opts, key),
+        None => opts,
+    }
+}
+
+async fn export(path: &Path, from: Option<&DbKey>, to: Option<&DbKey>) -> Result<()> {
+    let tmp = sibling(path, ".rekey");
+    let _ = std::fs::remove_file(&tmp);
+    // An empty file is a new database to SQLite. Made here, so it has the original's permissions
+    // from its first byte (and because ATTACH creates nothing on a connection opened read-write).
+    std::fs::File::create(&tmp).context("creating the new database")?;
+    if let Ok(meta) = std::fs::metadata(path) {
+        let _ = std::fs::set_permissions(&tmp, meta.permissions());
+    }
+    let tmp_text = tmp.to_str().context("the database path is not UTF-8")?;
+
+    let mut conn = SqliteConnection::connect_with(&open_options(path, from)).await.context("opening the database")?;
+    // Fold the write-ahead log in, so the file left behind afterwards is one file.
+    sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)").execute(&mut conn).await.context("reading the database")?;
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM sqlite_master").fetch_one(&mut conn).await.context("reading the database")?;
+    let user_version: i64 = sqlx::query_scalar("PRAGMA user_version").fetch_one(&mut conn).await?;
+    // The key is a literal by SQLCipher's grammar (hex digits only, so nothing to escape); an
+    // empty key means a plain database.
+    let key_sql = match to {
+        Some(key) => format!("\"x'{}'\"", key.to_hex().as_str()),
+        None => "''".to_string(),
+    };
+    sqlx::query(&format!("ATTACH DATABASE ? AS rekeyed KEY {key_sql}")).bind(tmp_text).execute(&mut conn).await.context("creating the new database")?;
+    sqlx::query("SELECT sqlcipher_export('rekeyed')").execute(&mut conn).await.context("copying the database")?;
+    sqlx::query(&format!("PRAGMA rekeyed.user_version = {user_version}")).execute(&mut conn).await?;
+    sqlx::query("DETACH DATABASE rekeyed").execute(&mut conn).await?;
+    conn.close().await?;
+
+    // Read the copy back with the key it should have before the original goes.
+    let mut check = SqliteConnection::connect_with(&open_options(&tmp, to)).await.context("checking the new database")?;
+    let after: i64 = sqlx::query_scalar("SELECT count(*) FROM sqlite_master").fetch_one(&mut check).await.context("checking the new database")?;
+    check.close().await?;
+    if after != before {
+        let _ = std::fs::remove_file(&tmp);
+        bail!("the copy has {after} tables and indexes, the original {before}");
+    }
+    std::fs::File::open(&tmp).and_then(|f| f.sync_all()).context("writing the new database")?;
+
+    // A log left from the old database must not be read as the new one's.
+    for suffix in ["-wal", "-shm"] {
+        match std::fs::remove_file(sibling(path, suffix)) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e).context("removing the old write-ahead log"),
+        }
+    }
+    std::fs::rename(&tmp, path).context("putting the new database in place")?;
+    for suffix in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(sibling(&tmp, suffix));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keyfile::{KdfParams, Vault};
+    use sqlx::sqlite::SqliteJournalMode;
+
+    async fn open(path: &Path, key: Option<&DbKey>) -> sqlx::Result<SqliteConnection> {
+        let opts = SqliteConnectOptions::new().filename(path).create_if_missing(true).journal_mode(SqliteJournalMode::Wal);
+        let opts = match key {
+            Some(k) => keyed(opts, k),
+            None => opts,
+        };
+        SqliteConnection::connect_with(&opts).await
+    }
+
+    fn key(dir: &Path, name: &str) -> DbKey {
+        Vault::create(&dir.join(name), "a password", None, KdfParams::for_tests()).unwrap().1.db_key("db:test")
+    }
+
+    #[test]
+    fn paths() {
+        assert_eq!(db_path("sqlite://cedar.db").unwrap(), Some(PathBuf::from("cedar.db")));
+        assert_eq!(db_path("sqlite:///var/lib/cedar/cedar.db").unwrap(), Some(PathBuf::from("/var/lib/cedar/cedar.db")));
+        assert_eq!(db_path("sqlite::memory:").unwrap(), None);
+        assert_eq!(keys_path("sqlite:///var/lib/cedar/cedar.db").unwrap(), Some(PathBuf::from("/var/lib/cedar/cedar.db.keys")));
+        assert_eq!(keys_path("sqlite::memory:").unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_database_is_encrypted_in_place_and_decrypted_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.db");
+        assert_eq!(db_state(&path).unwrap(), DbState::Missing);
+        let mut conn = open(&path, None).await.unwrap();
+        sqlx::query("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)").execute(&mut conn).await.unwrap();
+        sqlx::query("CREATE INDEX notes_body ON notes (body)").execute(&mut conn).await.unwrap();
+        sqlx::query("INSERT INTO notes (body) VALUES ('the secret plan')").execute(&mut conn).await.unwrap();
+        sqlx::query("PRAGMA user_version = 7").execute(&mut conn).await.unwrap();
+        conn.close().await.unwrap();
+        assert_eq!(db_state(&path).unwrap(), DbState::Plain);
+
+        let key = key(dir.path(), "k1");
+        encrypt_file(&path, &key).await.unwrap();
+        assert_eq!(db_state(&path).unwrap(), DbState::Encrypted);
+        let raw = std::fs::read(&path).unwrap();
+        assert!(!raw.windows(15).any(|w| w == b"the secret plan"), "the text is still readable in the file");
+        assert!(!raw.windows(5).any(|w| w == b"notes"));
+        assert!(encrypt_file(&path, &key).await.is_err(), "it is encrypted already");
+
+        // The right key reads it, and what is written goes to an encrypted log.
+        let mut conn = open(&path, Some(&key)).await.unwrap();
+        let body: String = sqlx::query_scalar("SELECT body FROM notes").fetch_one(&mut conn).await.unwrap();
+        assert_eq!(body, "the secret plan");
+        let version: i64 = sqlx::query_scalar("PRAGMA user_version").fetch_one(&mut conn).await.unwrap();
+        assert_eq!(version, 7);
+        sqlx::query("INSERT INTO notes (body) VALUES ('another secret line')").execute(&mut conn).await.unwrap();
+        let wal = std::fs::read(sibling(&path, "-wal")).unwrap_or_default();
+        assert!(!wal.is_empty(), "nothing was written to the log");
+        assert!(!wal.windows(19).any(|w| w == b"another secret line"), "the log is readable");
+        conn.close().await.unwrap();
+
+        // No key, or another one, reads nothing.
+        let wrong = self::key(dir.path(), "k2");
+        for k in [None, Some(&wrong)] {
+            let read = match open(&path, k).await {
+                Ok(mut conn) => sqlx::query_scalar::<_, String>("SELECT body FROM notes").fetch_one(&mut conn).await.map(|_| ()),
+                Err(e) => Err(e),
+            };
+            assert!(read.is_err());
+        }
+
+        decrypt_file(&path, &key).await.unwrap();
+        assert_eq!(db_state(&path).unwrap(), DbState::Plain);
+        let mut conn = open(&path, None).await.unwrap();
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM notes").fetch_one(&mut conn).await.unwrap();
+        assert_eq!(count, 2);
+    }
+
+    #[tokio::test]
+    async fn what_was_only_in_the_log_is_encrypted_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.db");
+        let mut conn = open(&path, None).await.unwrap();
+        sqlx::query("CREATE TABLE notes (body TEXT)").execute(&mut conn).await.unwrap();
+        sqlx::query("INSERT INTO notes VALUES ('written last')").execute(&mut conn).await.unwrap();
+        // Dropped without a clean close, as after a crash: the row is in the log only.
+        std::mem::forget(conn);
+        let key = key(dir.path(), "k");
+        encrypt_file(&path, &key).await.unwrap();
+        assert!(!sibling(&path, "-wal").exists() || std::fs::metadata(sibling(&path, "-wal")).unwrap().len() == 0);
+        let mut conn = open(&path, Some(&key)).await.unwrap();
+        let body: String = sqlx::query_scalar("SELECT body FROM notes").fetch_one(&mut conn).await.unwrap();
+        assert_eq!(body, "written last");
+    }
+}

@@ -1,0 +1,233 @@
+//! Encryption at rest, end to end: the real `cedar` binary, a database file, and the lock.
+
+use serde_json::{json, Value};
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+const KEY: &str = "test-key";
+const SECRET: &str = "the plan nobody may read";
+
+struct Server {
+    child: Child,
+    base: String,
+    http: reqwest::Client,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Server {
+    fn start(dir: &Path, extra: &[(&str, &str)]) -> Self {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let child = Command::new(env!("CARGO_BIN_EXE_cedar"))
+            .env("DATABASE_URL", format!("sqlite://{}", dir.join("cedar.db").display()))
+            .env("BIND_ADDR", format!("127.0.0.1:{port}"))
+            .env("CEDAR_API_KEYS", format!("{KEY},plain-key"))
+            .env("CEDAR_ADMIN_KEYS", KEY)
+            .env("RUST_LOG", "warn")
+            .envs(extra.iter().copied())
+            .stdin(Stdio::null())
+            .spawn()
+            .unwrap();
+        Self { child, base: format!("http://127.0.0.1:{port}"), http: reqwest::Client::new() }
+    }
+
+    async fn call(&self, method: reqwest::Method, path: &str, key: &str, body: Option<Value>) -> Option<(u16, Value)> {
+        let mut req = self.http.request(method, format!("{}{path}", self.base)).bearer_auth(key).timeout(Duration::from_secs(20));
+        if let Some(body) = body {
+            req = req.json(&body);
+        }
+        let resp = req.send().await.ok()?;
+        let status = resp.status().as_u16();
+        Some((status, resp.json().await.unwrap_or(Value::Null)))
+    }
+
+    async fn get(&self, path: &str) -> (u16, Value) {
+        self.call(reqwest::Method::GET, path, KEY, None).await.expect("the server answers")
+    }
+
+    async fn post(&self, path: &str, body: Value) -> (u16, Value) {
+        self.call(reqwest::Method::POST, path, KEY, Some(body)).await.expect("the server answers")
+    }
+
+    /// The server restarts itself between states, so it is away for a moment each time.
+    async fn wait_for(&self, what: &str, want: impl Fn(&Value) -> bool) -> Value {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            if let Some((200, status)) = self.call(reqwest::Method::GET, "/v1/vault", KEY, None).await {
+                if want(&status) {
+                    return status;
+                }
+            }
+            assert!(Instant::now() < deadline, "the server never became {what}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    async fn wait_locked(&self) {
+        self.wait_for("locked", |s| s["locked"] == true).await;
+    }
+
+    async fn wait_unlocked(&self) -> Value {
+        self.wait_for("unlocked", |s| s["enabled"] == true && s["locked"] == false).await
+    }
+
+    async fn profile(&self) -> String {
+        let (status, body) = self.get("/v1/memory/profile").await;
+        assert_eq!(status, 200, "{body}");
+        body.to_string()
+    }
+}
+
+fn file_contains(path: &Path, needle: &str) -> bool {
+    let bytes = std::fs::read(path).unwrap_or_default();
+    bytes.windows(needle.len()).any(|w| w == needle.as_bytes())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_database_is_encrypted_locked_and_unlocked() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("cedar.db");
+    let keys = dir.path().join("cedar.db.keys");
+    let server = Server::start(dir.path(), &[]);
+    let status = server.wait_for("ready", |s| s["locked"] == false).await;
+    assert_eq!(status, json!({ "available": true, "enabled": false, "locked": false, "devices": [] }));
+
+    // Something to protect, readable in the file as things are.
+    let (code, body) = server.call(reqwest::Method::PUT, "/v1/memory/profile", KEY, Some(json!({ "text": SECRET }))).await.unwrap();
+    assert_eq!(code, 200, "{body}");
+    assert!(file_contains(&db, SECRET) || file_contains(&dir.path().join("cedar.db-wal"), SECRET));
+
+    // Only an admin turns it on, and not with a password that short.
+    let (code, _) = server.call(reqwest::Method::POST, "/v1/vault", "plain-key", Some(json!({ "password": "long enough" }))).await.unwrap();
+    assert_eq!(code, 403);
+    let (code, _) = server.post("/v1/vault", json!({ "password": "short" })).await;
+    assert_eq!(code, 400);
+    assert!(!keys.exists());
+    let (code, body) = server.post("/v1/vault", json!({ "password": "correct horse battery" })).await;
+    assert_eq!(code, 202, "{body}");
+    let recovery = body["recovery_key"].as_str().unwrap().to_string();
+
+    // Locked: it says so and does nothing else.
+    server.wait_locked().await;
+    let (code, body) = server.get("/v1/memory/profile").await;
+    assert_eq!((code, body["error"]["code"].as_str()), (423, Some("locked")));
+    let (code, _) = server.post("/v1/runs", json!({ "prompt": "hi" })).await;
+    assert_eq!(code, 423);
+    let health = server.http.get(format!("{}/healthz", server.base)).send().await.unwrap();
+    assert_eq!(health.status(), 200);
+    let ready = server.http.get(format!("{}/readyz", server.base)).send().await.unwrap();
+    assert_eq!(ready.status(), 503);
+    assert_eq!(server.call(reqwest::Method::GET, "/v1/vault", "not-a-key", None).await.unwrap().0, 401);
+    let (code, body) = server.post("/v1/vault/unlock", json!({ "password": "wrong horse battery" })).await;
+    assert_eq!((code, body["error"]["code"].as_str()), (403, Some("wrong_credential")));
+    let (code, _) = server.post("/v1/vault/unlock", json!({})).await;
+    assert_eq!(code, 400);
+
+    // The first unlock encrypts what was there.
+    let (code, body) = server.post("/v1/vault/unlock", json!({ "password": "correct horse battery" })).await;
+    assert_eq!(code, 202, "{body}");
+    server.wait_unlocked().await;
+    assert!(server.profile().await.contains(SECRET));
+    assert_eq!(cedar_vault::db::db_state(&db).unwrap(), cedar_vault::db::DbState::Encrypted);
+    for file in ["cedar.db", "cedar.db-wal", "cedar.db.keys"] {
+        assert!(!file_contains(&dir.path().join(file), SECRET), "{file} can be read");
+    }
+    // What is written from now on is encrypted too.
+    server.call(reqwest::Method::PUT, "/v1/memory/profile", KEY, Some(json!({ "text": format!("{SECRET}, revised") }))).await.unwrap();
+    assert!(!file_contains(&dir.path().join("cedar.db-wal"), "revised"));
+
+    // The chat in front gets a key for its own database, an ordinary key does not.
+    let (code, body) = server.get("/v1/vault/keys/chat").await;
+    assert_eq!(code, 200);
+    assert_eq!(body["key"].as_str().unwrap().len(), 64);
+    assert_eq!(server.call(reqwest::Method::GET, "/v1/vault/keys/chat", "plain-key", None).await.unwrap().0, 403);
+
+    // A device is enrolled with the password and then unlocks by itself.
+    let (code, _) = server.post("/v1/vault/devices", json!({ "name": "Phone", "password": "nope nope nope" })).await;
+    assert_eq!(code, 403);
+    let (code, device) = server.post("/v1/vault/devices", json!({ "name": "Phone", "password": "correct horse battery" })).await;
+    assert_eq!(code, 200, "{device}");
+    let device = json!({ "device_id": device["device_id"], "device_secret": device["device_secret"] });
+    assert_eq!(server.get("/v1/vault").await.1["devices"][0]["name"], "Phone");
+    assert_eq!(server.call(reqwest::Method::POST, "/v1/vault/lock", "plain-key", None).await.unwrap().0, 403);
+    assert_eq!(server.call(reqwest::Method::POST, "/v1/vault/lock", KEY, None).await.unwrap().0, 202);
+    server.wait_locked().await;
+    assert_eq!(server.post("/v1/vault/unlock", device.clone()).await.0, 202);
+    server.wait_unlocked().await;
+    assert!(server.profile().await.contains("revised"));
+
+    // A new password replaces the old one; the recovery key still works.
+    let (code, body) = server
+        .call(reqwest::Method::PUT, "/v1/vault/password", KEY, Some(json!({ "password": "correct horse battery", "new_password": "a much better one" })))
+        .await
+        .unwrap();
+    assert_eq!(code, 200, "{body}");
+    assert_eq!(server.post("/v1/vault/unlock", json!({ "password": "correct horse battery" })).await.0, 403);
+    assert_eq!(server.post("/v1/vault/unlock", json!({ "password": "a much better one" })).await.0, 200);
+    assert_eq!(server.post("/v1/vault/unlock", json!({ "recovery_key": recovery })).await.0, 200);
+
+    // A removed device no longer unlocks.
+    let id = device["device_id"].as_str().unwrap();
+    assert_eq!(server.call(reqwest::Method::DELETE, &format!("/v1/vault/devices/{id}"), KEY, None).await.unwrap().0, 204);
+    assert_eq!(server.post("/v1/vault/unlock", device).await.0, 403);
+
+    // Turning it off decrypts the database and removes the key file.
+    assert_eq!(server.call(reqwest::Method::DELETE, "/v1/vault", KEY, Some(json!({ "password": "wrong wrong wrong" }))).await.unwrap().0, 403);
+    assert_eq!(server.call(reqwest::Method::DELETE, "/v1/vault", KEY, Some(json!({ "recovery_key": recovery }))).await.unwrap().0, 202);
+    server.wait_for("unencrypted", |s| s["enabled"] == false && s["locked"] == false).await;
+    assert!(!keys.exists());
+    assert_eq!(cedar_vault::db::db_state(&db).unwrap(), cedar_vault::db::DbState::Plain);
+    assert!(server.profile().await.contains("revised"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn wrong_passwords_are_slowed_down_and_an_unlock_file_starts_unlocked() {
+    let dir = tempfile::tempdir().unwrap();
+    {
+        let server = Server::start(dir.path(), &[]);
+        server.wait_for("ready", |s| s["locked"] == false).await;
+        assert_eq!(server.post("/v1/vault", json!({ "password": "correct horse battery" })).await.0, 202);
+        server.wait_locked().await;
+        let mut codes = Vec::new();
+        for _ in 0..7 {
+            codes.push(server.post("/v1/vault/unlock", json!({ "password": "guess guess" })).await.0);
+        }
+        assert_eq!(codes[..5], [403; 5]);
+        assert!(codes[5..].contains(&429), "{codes:?}");
+    }
+
+    // A server that has to come back by itself reads the password from a file.
+    let file = dir.path().join("unlock");
+    std::fs::write(&file, "correct horse battery\n").unwrap();
+    {
+        let server = Server::start(dir.path(), &[("CEDAR_UNLOCK_FILE", file.to_str().unwrap())]);
+        server.wait_unlocked().await;
+    }
+    // With something else in the file it starts locked rather than not at all.
+    std::fs::write(&file, "not the password").unwrap();
+    let server = Server::start(dir.path(), &[("CEDAR_UNLOCK_FILE", file.to_str().unwrap())]);
+    server.wait_locked().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_encrypted_database_without_its_key_file_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    {
+        let server = Server::start(dir.path(), &[]);
+        server.wait_for("ready", |s| s["locked"] == false).await;
+        assert_eq!(server.post("/v1/vault", json!({ "password": "correct horse battery" })).await.0, 202);
+        server.wait_locked().await;
+        assert_eq!(server.post("/v1/vault/unlock", json!({ "password": "correct horse battery" })).await.0, 202);
+        server.wait_unlocked().await;
+    }
+    std::fs::remove_file(dir.path().join("cedar.db.keys")).unwrap();
+    let mut server = Server::start(dir.path(), &[]);
+    let status = tokio::task::spawn_blocking(move || server.child.wait().unwrap()).await.unwrap();
+    assert!(!status.success());
+}

@@ -9,6 +9,8 @@ license = "Apache-2.0"
 anyhow = "1"
 # Settings -> Phone: the QR code the phone apps scan and the Tailscale checks, shared with the desktop app.
 cedar-pairing = { path = "../pairing" }
+# Encrypted databases and the locked state, shared with cedar (which holds the key file).
+cedar-vault = { path = "../vault" }
 # Settings -> Voice: speech to text on this computer (Parakeet with sherpa-onnx), see `voice`.
 cedar-voice = { path = "../voice" }
 # Contributing conversations: the bundle, its checks and the redaction scan, shared with the ingest.

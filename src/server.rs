@@ -88,8 +88,38 @@ impl Extensions {
 /// Open the database, wire up the services, apply `ext`, and serve the API on `cfg.bind_addr`
 /// until SIGINT/SIGTERM (or stdin closing, with `CEDAR_EXIT_ON_STDIN_EOF=1`). Active runs are
 /// cancelled and given [`SHUTDOWN_GRACE`] to finish. Logging is the caller's to set up.
+///
+/// When the database is encrypted (see [`crate::vault`]) the server first serves locked, and
+/// none of the above (extensions included) happens until it is unlocked. Locking it again, or
+/// turning encryption on or off, shuts down the same way and then replaces this process with a
+/// fresh run of the same program, so in those cases this function does not return.
 pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
-    let store = Store::connect(&cfg.database_url).await?;
+    let keys_path = cedar_vault::db::keys_path(&cfg.database_url)?;
+    let opened = match keys_path.as_deref().map(cedar_vault::Vault::load).transpose()?.flatten() {
+        None => None,
+        Some(key_file) => {
+            let master = match crate::vault::unlock_from_file(&cfg, &key_file) {
+                Some(master) => master,
+                None => match crate::vault::serve_locked(&cfg, key_file.clone(), shutdown_signal()).await? {
+                    Some(master) => master,
+                    // Stopped while locked.
+                    None => return Ok(()),
+                },
+            };
+            Some((key_file, master))
+        }
+    };
+    let db_key = opened.as_ref().map(|(_, master)| master.db_key(cedar_vault::CEDAR_DB));
+    let store = Store::connect_keyed(&cfg.database_url, db_key.as_ref())
+        .await
+        .context(if db_key.is_some() { "opening the encrypted database (do the key file and the database belong together?)" } else { "opening the database" })?;
+    drop(db_key);
+    if opened.is_some() {
+        tracing::info!("the database is encrypted at rest, and unlocked");
+    }
+    let vault = Arc::new(crate::vault::VaultCtl::new(keys_path, opened));
+    let database_url = cfg.database_url.clone();
+    let store_at_exit = store.clone();
     // One client per registered model; Integrations fills it from the registry and keeps it
     // current as admins change it.
     let llm = Arc::new(LlmRouter::new());
@@ -151,7 +181,8 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
         layers,
     } = ext;
 
-    let state = AppState::new(cfg, store, llm.clone(), sandboxes)?;
+    let mut state = AppState::new(cfg, store, llm.clone(), sandboxes)?;
+    state.vault = vault.clone();
     state.integrations.attach_router(llm);
     // Loads the model registry and adds the integrations saved through the admin API (keys) to
     // what the environment configures.
@@ -185,13 +216,17 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     let manager = state.manager.clone();
     let on_signal = manager.clone();
     let state_for_shutdown = state.webhooks.clone();
+    let restart = vault.clone();
     let mut app = api::router_with(state, v1_routes, public_routes);
     for layer in layers {
         app = layer(app);
     }
     axum::serve(listener, app)
         .with_graceful_shutdown(async move {
-            shutdown_signal().await;
+            tokio::select! {
+                _ = shutdown_signal() => {}
+                _ = restart.restart_requested() => {}
+            }
             tracing::info!("shutting down; cancelling active runs");
             // Cancel runs first: open event streams only close once their run reaches a terminal event.
             on_signal.begin_shutdown();
@@ -204,6 +239,15 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     manager.drain(SHUTDOWN_GRACE).await;
     // The runs just cancelled have webhooks to send; give them a moment.
     state_webhooks_stop(&state_for_shutdown, webhooks).await;
+    if vault.restarting() {
+        // Lock, or encryption turned on or off: forget the key by becoming a new process.
+        store_at_exit.close().await;
+        if let Err(e) = vault.before_restart(&database_url).await {
+            tracing::error!(error = %format!("{e:#}"), "turning encryption off failed; the database is still encrypted");
+        }
+        tracing::info!("restarting");
+        cedar_vault::restart()?;
+    }
     tracing::info!("stopped");
     Ok(())
 }
