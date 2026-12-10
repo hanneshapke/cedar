@@ -60,6 +60,7 @@ async fn bash_runs_the_command_as_given_and_lists_the_files_it_changed() {
         memory: None,
         records: None,
         actions: None,
+        skills: None,
     };
 
     let msg = Bash

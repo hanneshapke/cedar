@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Skills.** cedar reads agent skills in the open Agent Skills format: a folder with a `SKILL.md` (a name, a description and instructions) and the scripts and files the instructions use. Put skill folders in `SKILLS_DIR`, and every run is told each skill's name and description and reads one with the new `skill` tool when a request matches it; the skill's folder is copied into the run's sandbox at `/home/agent/skills/<name>`, where its scripts run like the agent's own commands, with no secrets and the sandbox's network. A run can name up to five skills (`"skills"` on `POST /v1/runs`) to have their instructions in its prompt from the start, which a continuation keeps. A skill's instructions are not cut down with older tool results when a conversation outgrows the model's window, and when they have to go the model is told to read the skill again. `GET /v1/skills` and `GET /v1/skills/{name}` list them (with the folders that can't be used, and why, for admins), a `skill.loaded` event says which skill a run was given, and `skills` is a new tool group, which cedar-chat's agents that start from outside text don't get unless chosen. `SKILLS_DIR` and `SKILLS` are new settings; `examples/skills/csv-report` is one to start from. The plan for what comes next (a picker in the chat, skills of your own, a registry) is in [docs/design/skills.md](docs/design/skills.md).
+
 ## 0.15.1
 
 - **The memory graph takes the whole width.** On *What Cedar knows*, the graph runs the full width of the page, and the memory you choose opens over it instead of beside it. The legend's marks and lines sit in one row.

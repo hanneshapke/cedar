@@ -1815,6 +1815,7 @@ async fn runs_left_over_from_a_previous_process_are_failed_on_startup() {
         max_turns: 3,
         parent_id: None,
         tools: None,
+        skills: vec![],
         attachments: vec![],
         callback_url: None,
         callback_secret: None,

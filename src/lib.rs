@@ -37,6 +37,7 @@ pub mod plan;
 pub mod policy;
 pub mod polls;
 pub mod sandbox;
+pub mod skills;
 pub mod secrets;
 pub mod server;
 pub mod sources;

@@ -1,6 +1,15 @@
 # Agent skills: a plan
 
-Status: proposed, December 2026. Nothing here is implemented.
+Status: phase 1 and the server side of phase 2 implemented, December 2026 (`src/skills.rs`,
+`src/tools/skill.rs`, `tests/skills.rs`; see "Skills" in the README), with these departures from
+the plan below. A skill's folder is copied to `/home/agent/skills/<name>` rather than
+`/opt/cedar/skills`: the sandbox user's home is writable on Docker and allowed by both OpenShell
+policies, so no new sandbox image is needed (decision 2). The note lists skills in name order
+within a fixed budget (40 skills or 6,000 characters; 8 or 2,000 with a small window) instead of
+ranking them by use and reading `SKILLS_NOTE_TOKENS`. The trace has no `skills` section of its own:
+the `skill.loaded` events are in the trace's events. Not built yet: the bench category (phase 0),
+the chat's picker and Settings page, carrying skills through compaction, splitting a long body in a
+small window, feedback, owners' skills, the registry and drafts (phases 2 to 5), and the hint.
 
 A skill is a folder with a `SKILL.md` (a name, a description, and instructions for one kind of
 task) and, optionally, the scripts, reference texts and templates those instructions use. It is
@@ -163,9 +172,8 @@ recently; past that, one line says how many more there are and that the tool lis
 **Files in the sandbox.** A conversation's container is created by its first run and kept, so a
 skill can't be a mount: mounts are fixed at `docker run`, and the skill may be installed later. On
 the first read in a conversation cedar writes the folder through `Sandbox::write_file` to
-`/opt/cedar/skills/<name>/` (a directory `sandbox/Dockerfile` creates for the sandbox user,
-outside the workspace volume, so skill files don't show up among the user's workspace files or
-downloads), with a `.cedar-skill` marker holding the release's digest. A later read compares the
+`/home/agent/skills/<name>/` (the sandbox user's home, outside the workspace volume, so skill
+files don't show up among the user's workspace files or downloads), with a `.cedar-skill` marker holding the release's digest. A later read compares the
 marker and writes again when the skill changed or the container is new. The agent can edit its
 copy; that changes nothing but that conversation's container. Scripts run through `bash` and
 `run_python` like any command, under the sandbox's limits, policy and approvals.
@@ -318,9 +326,9 @@ Phase 1 is the one to measure hardest: its note is in every run that has skills.
 1. **Two stores or one.** This plan keeps the server's skills in a directory and an owner's in the
    database. One store in the database would be simpler to scope and back up, and would lose the
    "drop a folder in" workflow that `TOOLS_DIR` has and that existing skills expect.
-2. **Where the files go in the sandbox.** `/opt/cedar/skills` keeps them out of the workspace and
-   needs a new sandbox image (and a matching path in the OpenShell policies). Writing to
-   `/workspace/.skills` needs neither, and puts skill files among the user's.
+2. **Where the files go in the sandbox.** Decided: `/home/agent/skills`, which keeps them out of
+   the workspace and needs neither a new sandbox image nor a change to the OpenShell policies,
+   which already let the sandbox user write to its home.
 3. **Approval for community skills.** Proposed: none on reading, since the tools a skill uses are
    gated already. The stricter choice is the `community` rule's card on a registry skill's first
    read per release, at the cost of one more card in front of the user.

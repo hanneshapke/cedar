@@ -565,6 +565,7 @@ async fn generate_pdf_renders_markdown_in_the_sandbox() {
         memory: None,
         records: None,
         actions: None,
+        skills: None,
     };
     let input = json!({
         "path": "out/it's a report.pdf",
@@ -622,6 +623,7 @@ fn tool_ctx(sb: &Arc<dyn Sandbox>) -> cedar::tools::ToolContext {
         memory: None,
         records: None,
         actions: None,
+        skills: None,
     }
 }
 

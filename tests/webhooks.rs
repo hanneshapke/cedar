@@ -310,6 +310,7 @@ async fn deliveries_left_over_from_a_previous_process_are_made_at_startup() {
         max_turns: 1,
         parent_id: None,
         tools: None,
+        skills: vec![],
         attachments: vec![],
         callback_url: Some(url.clone()),
         callback_secret: None,

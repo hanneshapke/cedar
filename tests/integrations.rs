@@ -220,6 +220,7 @@ async fn the_catalog_lists_every_group_and_why_some_are_missing() {
             "memory",
             "records",
             "actions",
+            "skills",
             "browser",
             "computer",
             "transcription", "image_generation",
@@ -236,6 +237,10 @@ async fn the_catalog_lists_every_group_and_why_some_are_missing() {
     assert_eq!(
         group(&catalog, "computer")["reason"],
         "Turned off on the server (COMPUTER=off)"
+    );
+    assert_eq!(
+        group(&catalog, "skills")["reason"],
+        "No skills directory is set (SKILLS_DIR)"
     );
     assert_eq!(
         group(&catalog, "slack")["reason"],
