@@ -5,12 +5,11 @@
 //! | `GET /v1/campaign` | What the program gives, and whether it still does. Public. |
 //! | `GET /v1/auth/github?r=<code>` | Start signing in with GitHub (`r`: whose link brought the visitor). |
 //! | `GET /v1/auth/github/callback` | GitHub returns here; the visitor goes back to the page with `#session=…`. |
-//! | `GET /v1/me` | The signed-in account: star, post, credits, friends, link. |
+//! | `GET /v1/me` | The signed-in account: star, post, credits, vouchers (with their claim links), friends, link. |
 //! | `DELETE /v1/me` | Delete the account and everything kept about it (see `Program::delete_account`). |
 //! | `POST /v1/me/star` | Look for the star now. |
 //! | `POST /v1/me/post` `{url}` | Claim a post on X. |
 //! | `POST /v1/me/friends` `{login}`, `DELETE /v1/me/friends/{login}` | Name a friend, take one off. |
-//! | `GET /v1/me/key` | The Doubleword API key. |
 //! | `POST /v1/signout` | End the session. |
 //!
 //! Everything under `/v1/me` wants `Authorization: Bearer <session>`. Refusals are JSON
@@ -34,8 +33,6 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use subtle::ConstantTimeEq;
 
-/// Where the keys this program hands out are used.
-const INFERENCE_URL: &str = "https://api.doubleword.ai/v1";
 const STATE_COOKIE: &str = "cedar_share_state";
 const STATE_SECONDS: i64 = 600;
 
@@ -120,7 +117,6 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/me/post", post(claim_post))
         .route("/v1/me/friends", post(add_friend))
         .route("/v1/me/friends/{login}", delete(remove_friend))
-        .route("/v1/me/key", get(key))
         .route("/v1/signout", post(sign_out))
         .route("/healthz", get(|| async { "ok" }))
         .layer(middleware::from_fn_with_state(state.clone(), guard))
@@ -351,9 +347,4 @@ async fn remove_friend(
         .remove_nomination(session.account, &login)
         .await??;
     Ok(Json(s.program.me(session.account).await?))
-}
-
-async fn key(State(s): State<AppState>, session: Session) -> Api<Json<Value>> {
-    let key = s.program.key(session.account).await??;
-    Ok(Json(json!({ "key": key, "base_url": INFERENCE_URL })))
 }

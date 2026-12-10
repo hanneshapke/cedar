@@ -10,23 +10,32 @@
 //!   have starred already earns nothing.
 //! - Friends pay in steps (`friend_milestones`, by default 3 and 5): nothing for the first two,
 //!   three credits at once when the third has stood for the hold, two more with the fifth.
-//! - Credit nobody uses is taken back `expire_days` after the account's last payment, and goes
-//!   back into the budget. The key stays, and a later payment starts the time again.
+//! - Credit reaches people as **vouchers** at Doubleword: each payment (an own reward, or the
+//!   friends' credits a milestone releases) is one voucher, a single-use claim link that puts
+//!   the credit into the claimer's own Doubleword account. Its amount leaves the paying
+//!   organization's balance when it is issued.
+//! - A voucher nobody claims within `claim_days` is revoked and its amount goes back into the
+//!   budget. A claimed voucher cannot be taken back.
 //! - Every credit is a row in `credits`, unique per (account, kind, friend): nothing can be
 //!   earned twice. The sum of all credits never passes the budget.
 //! - The sweep re-checks every star and post. One that is missing for longer than the grace
-//!   period is `gone`; an account with nothing left standing is **revoked**: its key is deleted
-//!   at Doubleword, what is left of the credit is taken back, and unpaid credits it would have
-//!   earned others are cancelled. Revoked is final.
-//! - Anyone can **delete** their account. Its key and Doubleword user go, unused credit comes
-//!   back, and every row about it is deleted. What stays is in `departed`: a keyed fingerprint
-//!   of the GitHub account and of the X name, so neither can be used to earn again, and what
-//!   the account had spent, so the budget still counts it.
+//!   period is `gone`; an account with nothing left standing is **revoked**: its unclaimed
+//!   vouchers are revoked (their amounts come back), and unpaid credits it would have earned
+//!   others are cancelled. What was claimed stays claimed. Revoked is final.
+//! - Anyone can **delete** their account. Its unclaimed vouchers are revoked and every row
+//!   about it is deleted. What stays is in `departed`: a keyed fingerprint of the GitHub
+//!   account and of the X name, so neither can be used to earn again, and what the account had
+//!   claimed, so the budget still counts it.
+//! - Issuing is the one call whose answer can be lost after Doubleword has acted. A voucher is
+//!   recorded as `issuing` before it is asked for; if no clear answer comes, the sweep looks
+//!   for it in Doubleword's list (by its amount, its claim deadline, which is unique, and the
+//!   `[cedar-share <n>]` reference in its description), revokes it if it exists, and issues
+//!   again. Nothing is issued twice for the same credits.
 //!
 //! All changes run under one lock, and the service runs as one instance.
 
 use crate::config::Config;
-use crate::doubleword::Doubleword;
+use crate::doubleword::{Doubleword, Issue, Revoked, LIST_LIMIT};
 use crate::github::{GhUser, GitHub};
 use crate::x::{self, Post, X};
 use anyhow::{anyhow, Result};
@@ -59,13 +68,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   post_at INTEGER,
   post_missing_since INTEGER,
   qualified_at INTEGER,
-  nominations_made INTEGER NOT NULL DEFAULT 0,
-  dw_user_id TEXT,
-  dw_key_id TEXT,
-  dw_key_enc BLOB,
-  expires_at INTEGER,
-  expired_at INTEGER,
-  reclaimed_cents INTEGER NOT NULL DEFAULT 0
+  nominations_made INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
@@ -88,7 +91,22 @@ CREATE TABLE IF NOT EXISTS credits (
   status TEXT NOT NULL,
   available_at INTEGER NOT NULL,
   paid_at INTEGER,
+  voucher_id INTEGER,
   UNIQUE (account_id, kind, source_id)
+);
+-- state: issuing (asked for, no clear answer yet), open (issued, not claimed), claimed,
+-- refunded (revoked: the amount came back), void (never issued, or found and revoked after a
+-- lost answer; its credits were released to be paid again).
+CREATE TABLE IF NOT EXISTS vouchers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account_id INTEGER NOT NULL,
+  cents INTEGER NOT NULL,
+  state TEXT NOT NULL,
+  dw_id TEXT UNIQUE,
+  code_enc BLOB,
+  issued_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL UNIQUE,
+  settled_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS stargazers (
   id INTEGER PRIMARY KEY,
@@ -451,8 +469,9 @@ impl Program {
         Ok(Ok(()))
     }
 
-    /// What the program has given or still owes: every credit paid or pending, less what was
-    /// taken back unused. This is what the budget limits.
+    /// What the program has given or still owes: every credit paid or pending, less what came
+    /// back from revoked vouchers, plus what deleted accounts had claimed. This is what the
+    /// budget limits.
     async fn promised(&self) -> Result<i64> {
         let credits: i64 = sqlx::query(
             "SELECT COALESCE(SUM(cents), 0) FROM credits WHERE status IN ('pending', 'paid')",
@@ -460,10 +479,11 @@ impl Program {
         .fetch_one(&self.db)
         .await?
         .get(0);
-        let back: i64 = sqlx::query("SELECT COALESCE(SUM(reclaimed_cents), 0) FROM accounts")
-            .fetch_one(&self.db)
-            .await?
-            .get(0);
+        let back: i64 =
+            sqlx::query("SELECT COALESCE(SUM(cents), 0) FROM vouchers WHERE state = 'refunded'")
+                .fetch_one(&self.db)
+                .await?
+                .get(0);
         let departed: i64 = sqlx::query("SELECT COALESCE(SUM(kept_cents), 0) FROM departed")
             .fetch_one(&self.db)
             .await?
@@ -544,11 +564,12 @@ impl Program {
 
     /// Pay every credit whose hold is over, to accounts that qualified and still have something
     /// standing (and, for a friend's credit, whose friend does too). Friends' credits are paid
-    /// only up to the last milestone the account has reached. Called with the lock held.
+    /// only up to the last milestone the account has reached. What an account is due is paid
+    /// as one voucher. Called with the lock held.
     async fn pay_due(&self) -> Result<()> {
         const STANDING: &str = "status = 'active' AND qualified_at IS NOT NULL AND (star_state = 'ok' OR post_state = 'ok')";
         let due = sqlx::query(&format!(
-            "SELECT c.id, c.account_id, c.cents, c.kind FROM credits c WHERE c.status = 'pending' AND c.available_at <= ?
+            "SELECT c.id, c.account_id, c.cents, c.kind FROM credits c WHERE c.status = 'pending' AND c.voucher_id IS NULL AND c.available_at <= ?
                AND c.account_id IN (SELECT id FROM accounts WHERE {STANDING})
                AND (c.kind = 'own' OR c.source_id IN (SELECT id FROM accounts WHERE {STANDING}))
              ORDER BY c.account_id, c.id"
@@ -556,7 +577,7 @@ impl Program {
         .bind(self.now())
         .fetch_all(&self.db)
         .await?;
-        // Per account: how many friends' credits are paid, and how many may be.
+        // Per account: how many friends' credits are paid (or being paid), and how many may be.
         let mut friends: std::collections::HashMap<i64, (i64, i64)> =
             std::collections::HashMap::new();
         for c in &due {
@@ -565,7 +586,7 @@ impl Program {
             }
         }
         for (account, (paid, allowed)) in friends.iter_mut() {
-            *paid = sqlx::query("SELECT COUNT(*) FROM credits WHERE account_id = ? AND kind = 'friend' AND status = 'paid'").bind(account).fetch_one(&self.db).await?.get(0);
+            *paid = sqlx::query("SELECT COUNT(*) FROM credits WHERE account_id = ? AND kind = 'friend' AND (status = 'paid' OR (status = 'pending' AND voucher_id IS NOT NULL))").bind(account).fetch_one(&self.db).await?.get(0);
             let ready = *paid + *allowed;
             let reached = self
                 .cfg
@@ -577,6 +598,8 @@ impl Program {
                 .unwrap_or(0);
             *allowed = (reached - *paid).max(0);
         }
+        let mut payments: std::collections::BTreeMap<i64, (Vec<i64>, i64)> =
+            std::collections::BTreeMap::new();
         for c in due {
             let (credit, account, cents): (i64, i64, i64) = (c.get(0), c.get(1), c.get(2));
             if c.get::<String, _>(3) == "friend" {
@@ -586,55 +609,193 @@ impl Program {
                 }
                 *left -= 1;
             }
-            if let Err(e) = self.pay(credit, account, cents).await {
-                tracing::error!(credit, "paying a credit failed, it stays pending: {e:#}");
+            let p = payments.entry(account).or_default();
+            p.0.push(credit);
+            p.1 += cents;
+        }
+        for (account, (credits, cents)) in payments {
+            if let Err(e) = self.issue_voucher(account, &credits, cents).await {
+                tracing::error!(
+                    account,
+                    "issuing a voucher failed, its credits stay pending: {e:#}"
+                );
             }
         }
         Ok(())
     }
 
-    async fn pay(&self, credit: i64, account: i64, cents: i64) -> Result<()> {
-        let a = sqlx::query("SELECT login, dw_user_id, dw_key_id FROM accounts WHERE id = ?")
-            .bind(account)
-            .fetch_one(&self.db)
-            .await?;
-        let (login, mut user, key): (String, Option<String>, Option<String>) =
-            (a.get(0), a.get(1), a.get(2));
-        if user.is_none() {
-            let id = self.dw.ensure_user(account, &login).await?;
-            sqlx::query("UPDATE accounts SET dw_user_id = ? WHERE id = ?")
-                .bind(&id)
-                .bind(account)
-                .execute(&self.db)
-                .await?;
-            user = Some(id);
-        }
-        let user = user.unwrap();
-        if key.is_none() {
-            let (key_id, secret) = self.dw.create_key(&user).await?;
-            sqlx::query("UPDATE accounts SET dw_key_id = ?, dw_key_enc = ? WHERE id = ?")
-                .bind(key_id)
-                .bind(self.seal(&secret)?)
-                .bind(account)
-                .execute(&self.db)
-                .await?;
-        }
-        self.dw
-            .grant(&user, cents, &format!("cedar-share-credit-{credit}"))
-            .await?;
+    /// One voucher for `credits`, worth `cents`. Recorded as `issuing` first, so a lost answer
+    /// is found again by the sweep instead of paid twice.
+    async fn issue_voucher(&self, account: i64, credits: &[i64], cents: i64) -> Result<()> {
         let now = self.now();
-        sqlx::query("UPDATE credits SET status = 'paid', paid_at = ? WHERE id = ?")
-            .bind(now)
-            .bind(credit)
-            .execute(&self.db)
-            .await?;
-        let expires = (self.cfg.expire_days > 0).then(|| now + self.cfg.expire_days * 86_400);
-        sqlx::query("UPDATE accounts SET expires_at = ?, expired_at = NULL WHERE id = ?")
-            .bind(expires)
+        // The claim deadline doubles as the voucher's mark in Doubleword's list: a second later
+        // than any other this service has issued.
+        let last: Option<i64> = sqlx::query("SELECT MAX(expires_at) FROM vouchers")
+            .fetch_one(&self.db)
+            .await?
+            .get(0);
+        let expires = (now + self.cfg.claim_days * 86_400).max(last.map_or(0, |l| l + 1));
+        let voucher = sqlx::query("INSERT INTO vouchers (account_id, cents, state, issued_at, expires_at) VALUES (?, ?, 'issuing', ?, ?)")
             .bind(account)
+            .bind(cents)
+            .bind(now)
+            .bind(expires)
+            .execute(&self.db)
+            .await?
+            .last_insert_rowid();
+        for c in credits {
+            sqlx::query("UPDATE credits SET voucher_id = ? WHERE id = ?")
+                .bind(voucher)
+                .bind(c)
+                .execute(&self.db)
+                .await?;
+        }
+        let description = format!("{} [cedar-share {voucher}]", self.cfg.voucher_description);
+        match self.dw.issue(cents, &description, expires).await {
+            Issue::Issued(v) => {
+                sqlx::query(
+                    "UPDATE vouchers SET state = 'open', dw_id = ?, code_enc = ? WHERE id = ?",
+                )
+                .bind(&v.id)
+                .bind(self.seal(&v.code)?)
+                .bind(voucher)
+                .execute(&self.db)
+                .await?;
+                sqlx::query("UPDATE credits SET status = 'paid', paid_at = ? WHERE voucher_id = ? AND status = 'pending'")
+                    .bind(now)
+                    .bind(voucher)
+                    .execute(&self.db)
+                    .await?;
+            }
+            Issue::Refused(why) => {
+                self.void(voucher).await?;
+                anyhow::bail!(why);
+            }
+            Issue::Unsure(why) => {
+                tracing::warn!(
+                    voucher,
+                    "no clear answer to issuing a voucher; the sweep settles it: {why}"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// A voucher that does not exist (any more): its credits can be paid again.
+    async fn void(&self, voucher: i64) -> Result<()> {
+        sqlx::query(
+            "UPDATE vouchers SET state = 'void', code_enc = NULL, settled_at = ? WHERE id = ?",
+        )
+        .bind(self.now())
+        .bind(voucher)
+        .execute(&self.db)
+        .await?;
+        sqlx::query("UPDATE credits SET voucher_id = NULL WHERE voucher_id = ?")
+            .bind(voucher)
             .execute(&self.db)
             .await?;
         Ok(())
+    }
+
+    /// Revoke an issued voucher at Doubleword and record what became of it. One Doubleword no
+    /// longer knows is counted as claimed: the budget never counts on money it cannot see.
+    async fn take_back(&self, voucher: i64, dw_id: &str) -> Result<Revoked> {
+        let outcome = self.dw.revoke(dw_id).await?;
+        let state = match outcome {
+            Revoked::Refunded => "refunded",
+            Revoked::Claimed => "claimed",
+            Revoked::Unknown => {
+                tracing::warn!(
+                    voucher,
+                    "Doubleword does not know this voucher; it is counted as claimed"
+                );
+                "claimed"
+            }
+        };
+        sqlx::query("UPDATE vouchers SET state = ?, code_enc = NULL, settled_at = ? WHERE id = ?")
+            .bind(state)
+            .bind(self.now())
+            .bind(voucher)
+            .execute(&self.db)
+            .await?;
+        Ok(outcome)
+    }
+
+    /// Bring the vouchers up to date with Doubleword: note the ones claimed since, settle the
+    /// ones whose issuing got no clear answer, and revoke the ones nobody claimed in time.
+    /// Returns (claimed, revoked as expired). Called with the lock held.
+    async fn upkeep(&self) -> Result<(usize, usize)> {
+        let now = self.now();
+        let mut claimed = 0;
+        match self.dw.list_open().await {
+            Err(e) => {
+                tracing::error!("listing vouchers failed, they are looked at next sweep: {e:#}")
+            }
+            Ok(listed) => {
+                // A full page may not be all of them: then nothing is concluded from absence.
+                let complete = listed.len() < LIST_LIMIT;
+                let open = sqlx::query("SELECT id, dw_id FROM vouchers WHERE state = 'open'")
+                    .fetch_all(&self.db)
+                    .await?;
+                for v in &open {
+                    let (id, dw_id): (i64, String) = (v.get(0), v.get(1));
+                    if complete && !listed.iter().any(|l| l.id == dw_id) {
+                        sqlx::query("UPDATE vouchers SET state = 'claimed', code_enc = NULL, settled_at = ? WHERE id = ?")
+                            .bind(now)
+                            .bind(id)
+                            .execute(&self.db)
+                            .await?;
+                        claimed += 1;
+                    }
+                }
+                let unsure = sqlx::query(
+                    "SELECT id, cents, expires_at FROM vouchers WHERE state = 'issuing'",
+                )
+                .fetch_all(&self.db)
+                .await?;
+                for v in &unsure {
+                    let (id, cents, expires): (i64, i64, i64) = (v.get(0), v.get(1), v.get(2));
+                    let tag = format!("[cedar-share {id}]");
+                    let found: Vec<_> = listed
+                        .iter()
+                        .filter(|l| l.cents == cents && l.expires_at == Some(expires))
+                        .filter(|l| l.description.as_ref().is_none_or(|d| d.contains(&tag)))
+                        .collect();
+                    match found[..] {
+                        // Issued, but its code was lost: nobody can claim it. Take it back.
+                        [l] => match self.dw.revoke(&l.id).await {
+                            Ok(Revoked::Refunded | Revoked::Unknown) => self.void(id).await?,
+                            Ok(Revoked::Claimed) => {
+                                sqlx::query("UPDATE vouchers SET state = 'claimed', dw_id = ?, settled_at = ? WHERE id = ?").bind(&l.id).bind(now).bind(id).execute(&self.db).await?;
+                                sqlx::query("UPDATE credits SET status = 'paid', paid_at = ? WHERE voucher_id = ? AND status = 'pending'").bind(now).bind(id).execute(&self.db).await?;
+                            }
+                            Err(e) => tracing::error!(voucher = id, "revoking a voucher whose code was lost failed: {e:#}"),
+                        },
+                        [] if complete => self.void(id).await?,
+                        [] => {}
+                        _ => tracing::error!(voucher = id, "more than one voucher at Doubleword looks like this one; settle it by hand"),
+                    }
+                }
+            }
+        }
+        let late =
+            sqlx::query("SELECT id, dw_id FROM vouchers WHERE state = 'open' AND expires_at <= ?")
+                .bind(now)
+                .fetch_all(&self.db)
+                .await?;
+        let mut expired = 0;
+        for v in &late {
+            let (id, dw_id): (i64, String) = (v.get(0), v.get(1));
+            match self.take_back(id, &dw_id).await {
+                Ok(Revoked::Refunded) => expired += 1,
+                Ok(_) => claimed += 1,
+                Err(e) => tracing::error!(
+                    voucher = id,
+                    "revoking an expired voucher failed, it is tried again next sweep: {e:#}"
+                ),
+            }
+        }
+        Ok((claimed, expired))
     }
 
     // ----- friends -----
@@ -726,52 +887,43 @@ impl Program {
 
     // ----- leaving -----
 
-    /// Delete an account and what it holds: its key, its Doubleword user and what is left of
-    /// its credit there; its sessions, credits and friends here; and its place on anyone's
-    /// list. Credits still on hold that it would have earned whoever invited it are cancelled;
-    /// credits already paid stay paid. Kept: the fingerprints of its GitHub account and X name,
-    /// and what it spent. If Doubleword fails, nothing here is deleted and it can be tried again.
+    /// Delete an account and what it holds: its unclaimed vouchers (revoked, the amounts come
+    /// back), its sessions, credits and friends, and its place on anyone's list. Credits still
+    /// on hold that it would have earned whoever invited it are cancelled; credits already paid
+    /// stay paid. Kept: the fingerprints of its GitHub account and X name, and what it claimed.
+    /// If Doubleword fails, nothing here is deleted and it can be tried again.
     pub async fn delete_account(&self, id: i64) -> Result<()> {
         let _g = self.lock.lock().await;
-        let Some(a) = sqlx::query(
-            "SELECT dw_user_id, dw_key_id, reclaimed_cents, x_handle FROM accounts WHERE id = ?",
-        )
-        .bind(id)
-        .fetch_optional(&self.db)
-        .await?
+        let Some(a) = sqlx::query("SELECT x_handle FROM accounts WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&self.db)
+            .await?
         else {
             return Ok(());
         };
-        let (user, key, mut back, handle): (Option<String>, Option<String>, i64, Option<String>) =
-            (a.get(0), a.get(1), a.get(2), a.get(3));
-        let granted: i64 = sqlx::query(
-            "SELECT COALESCE(SUM(cents), 0) FROM credits WHERE account_id = ? AND status = 'paid'",
-        )
-        .bind(id)
-        .fetch_one(&self.db)
-        .await?
-        .get(0);
-        if let Some(user) = &user {
-            if let Some(key) = &key {
-                self.dw.delete_key(user, key).await?;
-            }
-            sqlx::query("UPDATE accounts SET dw_key_enc = NULL WHERE id = ?")
+        let handle: Option<String> = a.get(0);
+        let unsure: i64 =
+            sqlx::query("SELECT COUNT(*) FROM vouchers WHERE account_id = ? AND state = 'issuing'")
                 .bind(id)
-                .execute(&self.db)
-                .await?;
-            let taken = self
-                .dw
-                .reclaim(user, granted - back, &format!("cedar-share-delete-{id}"))
-                .await?;
-            back += taken;
-            // Remembered before the next call, so trying again does not count it twice.
-            sqlx::query("UPDATE accounts SET reclaimed_cents = ? WHERE id = ?")
-                .bind(back)
-                .bind(id)
-                .execute(&self.db)
-                .await?;
-            self.dw.delete_user(user).await?;
+                .fetch_one(&self.db)
+                .await?
+                .get(0);
+        if unsure > 0 {
+            anyhow::bail!("a voucher of this account is still being settled with Doubleword");
         }
+        let open =
+            sqlx::query("SELECT id, dw_id FROM vouchers WHERE account_id = ? AND state = 'open'")
+                .bind(id)
+                .fetch_all(&self.db)
+                .await?;
+        for v in &open {
+            self.take_back(v.get(0), &v.get::<String, _>(1)).await?;
+        }
+        let kept: i64 = sqlx::query("SELECT COALESCE(SUM(cents), 0) FROM vouchers WHERE account_id = ? AND state = 'claimed'")
+            .bind(id)
+            .fetch_one(&self.db)
+            .await?
+            .get(0);
         let now = self.now();
         let mut tx = self.db.begin().await?;
         sqlx::query(
@@ -779,7 +931,7 @@ impl Program {
         )
         .bind(self.fingerprint("github", &id.to_string()))
         .bind(now)
-        .bind((granted - back).max(0))
+        .bind(kept)
         .execute(&mut *tx)
         .await?;
         if let Some(handle) = handle {
@@ -791,6 +943,7 @@ impl Program {
         }
         sqlx::query("UPDATE credits SET status = 'cancelled' WHERE status = 'pending' AND kind = 'friend' AND source_id = ?").bind(id).execute(&mut *tx).await?;
         for q in [
+            "DELETE FROM vouchers WHERE account_id = ?",
             "DELETE FROM credits WHERE account_id = ?",
             "DELETE FROM nominations WHERE nominator_id = ?1 OR nominee_id = ?1",
             "DELETE FROM sessions WHERE account_id = ?",
@@ -818,7 +971,7 @@ impl Program {
             "max_friends": self.cfg.max_friends,
             "friend_hold_hours": self.cfg.friend_hold_hours,
             "friend_milestones": self.cfg.friend_milestones,
-            "expire_days": self.cfg.expire_days,
+            "claim_days": self.cfg.claim_days,
             "model": self.cfg.model_name,
             "cents_per_million": self.cfg.model_cents_per_mtok,
             "grace_hours": self.cfg.grace_hours,
@@ -830,7 +983,7 @@ impl Program {
     }
 
     pub async fn me(&self, id: i64) -> Result<Value> {
-        let a = sqlx::query("SELECT login, code, eligible, status, star_state, post_state, post_id, x_handle, qualified_at, dw_key_id, star_missing_since, post_missing_since, expires_at, expired_at FROM accounts WHERE id = ?")
+        let a = sqlx::query("SELECT login, code, eligible, status, star_state, post_state, post_id, x_handle, qualified_at, star_missing_since, post_missing_since FROM accounts WHERE id = ?")
             .bind(id)
             .fetch_one(&self.db)
             .await?;
@@ -842,13 +995,40 @@ impl Program {
         .bind(id)
         .fetch_all(&self.db)
         .await?;
-        let sum = |status: &str| {
-            credits
-                .iter()
-                .filter(|c| c.get::<String, _>(3) == status)
-                .map(|c| c.get::<i64, _>(2))
-                .sum::<i64>()
-        };
+        let revoked = a.get::<String, _>(3) == "revoked";
+        // The vouchers, newest first. What the page calls them: coming (being issued), open
+        // (with its claim link), claimed, expired (not claimed in time), cancelled (revoked
+        // with the account).
+        let rows = sqlx::query("SELECT cents, state, issued_at, expires_at, code_enc FROM vouchers WHERE account_id = ? AND state != 'void' ORDER BY id DESC")
+            .bind(id)
+            .fetch_all(&self.db)
+            .await?;
+        let mut vouchers = Vec::new();
+        let mut given = std::collections::HashMap::<&str, i64>::new();
+        for v in &rows {
+            let (cents, state, expires): (i64, String, i64) = (v.get(0), v.get(1), v.get(3));
+            let shown = match state.as_str() {
+                "issuing" => "coming",
+                "open" if expires <= now => "expired",
+                "open" => "open",
+                "claimed" => "claimed",
+                _ if revoked => "cancelled",
+                _ => "expired",
+            };
+            *given.entry(shown).or_default() += cents;
+            let link = match (shown, v.get::<Option<Vec<u8>>, _>(4)) {
+                ("open", Some(sealed)) => Some(self.claim_link(&self.unseal(&sealed)?)),
+                _ => None,
+            };
+            vouchers.push(json!({ "cents": cents, "state": shown, "issued_at": v.get::<i64, _>(2), "expires_at": expires, "link": link }));
+        }
+        let given = |state: &str| given.get(state).copied().unwrap_or(0);
+        let pending_cents: i64 = credits
+            .iter()
+            .filter(|c| c.get::<String, _>(3) == "pending")
+            .map(|c| c.get::<i64, _>(2))
+            .sum::<i64>()
+            - given("coming");
         let own = credits
             .iter()
             .find(|c| c.get::<String, _>(0) == "own")
@@ -879,13 +1059,13 @@ impl Program {
             .collect();
         let post_id: Option<String> = a.get(6);
         let handle: Option<String> = a.get(7);
-        // When the key goes, if nothing is put back: only while nothing else is standing. The
+        // When the account is revoked, if nothing is put back: only while nothing else is standing. The
         // sweep revokes once the last missing one is past its grace period.
         let (star, post): (String, String) = (a.get(4), a.get(5));
         let missing_since = if star == "ok" || post == "ok" {
             None
         } else {
-            [(star, 10), (post, 11)]
+            [(star, 9), (post, 10)]
                 .into_iter()
                 .filter(|(state, _)| state == "missing")
                 .filter_map(|(_, col)| a.get::<Option<i64>, _>(col))
@@ -902,31 +1082,38 @@ impl Program {
             "post_url": post_id.zip(handle).map(|(p, h)| format!("https://x.com/{h}/status/{p}")),
             "qualified": a.get::<Option<i64>, _>(8).is_some(),
             "own_credit": own,
-            "has_key": a.get::<Option<String>, _>(9).is_some(),
-            "paid_cents": sum("paid"),
-            "pending_cents": sum("pending"),
+            "paid_cents": given("coming") + given("open") + given("claimed"),
+            "open_cents": given("open"),
+            "claimed_cents": given("claimed"),
+            "pending_cents": pending_cents,
             "friends_counted": credits.iter().filter(|c| c.get::<String, _>(0) == "friend" && c.get::<String, _>(3) != "cancelled").count(),
             "friends_paid": credits.iter().filter(|c| c.get::<String, _>(0) == "friend" && c.get::<String, _>(3) == "paid").count(),
-            "expires_at": a.get::<Option<i64>, _>(12).filter(|_| a.get::<Option<i64>, _>(13).is_none()),
-            "expired_at": a.get::<Option<i64>, _>(13),
+            "vouchers": vouchers,
             "revoke_at": missing_since.map(|t| t + self.cfg.grace_hours * HOUR),
             "friends": friends,
         }))
     }
 
-    /// The account's API key, if it has one and has not lost it.
-    pub async fn key(&self, id: i64) -> Outcome<String> {
-        let a = sqlx::query("SELECT status, dw_key_enc FROM accounts WHERE id = ?")
-            .bind(id)
-            .fetch_one(&self.db)
-            .await?;
-        if a.get::<String, _>(0) != "active" {
-            return refuse("revoked");
-        }
-        match a.get::<Option<Vec<u8>>, _>(1) {
-            Some(sealed) => Ok(Ok(self.unseal(&sealed)?)),
-            None => refuse("no_key"),
-        }
+    /// Where a voucher is claimed: Doubleword's redeem page, with the code after `#` so it is
+    /// never sent to a server.
+    fn claim_link(&self, code: &str) -> String {
+        let base = self
+            .cfg
+            .doubleword_url
+            .split("/admin/")
+            .next()
+            .unwrap_or("https://app.doubleword.ai");
+        let code: String = code
+            .bytes()
+            .map(|b| {
+                if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                    (b as char).to_string()
+                } else {
+                    format!("%{b:02X}")
+                }
+            })
+            .collect();
+        format!("{base}/redeem#code={code}")
     }
 
     // ----- the sweep -----
@@ -1006,63 +1193,23 @@ impl Program {
                 ),
             }
         }
-        // Credit nobody used in time goes back.
-        let stale = sqlx::query("SELECT id, dw_user_id, reclaimed_cents FROM accounts WHERE status = 'active' AND dw_user_id IS NOT NULL AND expired_at IS NULL AND expires_at <= ?").bind(now).fetch_all(&self.db).await?;
-        let mut expired = 0;
-        for row in &stale {
-            let (id, user, back): (i64, String, i64) = (row.get(0), row.get(1), row.get(2));
-            let paid: i64 = sqlx::query("SELECT COALESCE(SUM(cents), 0) FROM credits WHERE account_id = ? AND status = 'paid'").bind(id).fetch_one(&self.db).await?.get(0);
-            match self
-                .dw
-                .reclaim(
-                    &user,
-                    paid - back,
-                    &format!("cedar-share-expire-{id}-{now}"),
-                )
-                .await
-            {
-                Ok(taken) => {
-                    sqlx::query("UPDATE accounts SET expired_at = ?, reclaimed_cents = reclaimed_cents + ? WHERE id = ?").bind(now).bind(taken).bind(id).execute(&self.db).await?;
-                    expired += 1;
-                }
-                Err(e) => tracing::error!(
-                    account = id,
-                    "taking back unused credit failed, it is tried again next sweep: {e:#}"
-                ),
-            }
-        }
+        let (claimed, expired) = self.upkeep().await?;
         self.pay_due().await?;
         Ok(
-            json!({ "stars_checked": stars.is_some(), "posts_checked": posts.len(), "revoked": revoked, "expired": expired }),
+            json!({ "stars_checked": stars.is_some(), "posts_checked": posts.len(), "revoked": revoked, "claimed": claimed, "expired": expired }),
         )
     }
 
     async fn revoke(&self, id: i64) -> Result<()> {
-        let a =
-            sqlx::query("SELECT dw_user_id, dw_key_id, reclaimed_cents FROM accounts WHERE id = ?")
+        let open =
+            sqlx::query("SELECT id, dw_id FROM vouchers WHERE account_id = ? AND state = 'open'")
                 .bind(id)
-                .fetch_one(&self.db)
+                .fetch_all(&self.db)
                 .await?;
-        if let (Some(user), Some(key)) =
-            (a.get::<Option<String>, _>(0), a.get::<Option<String>, _>(1))
-        {
-            let granted: i64 = sqlx::query("SELECT COALESCE(SUM(cents), 0) FROM credits WHERE account_id = ? AND status = 'paid'").bind(id).fetch_one(&self.db).await?.get(0);
-            self.dw.delete_key(&user, &key).await?;
-            let taken = self
-                .dw
-                .reclaim(
-                    &user,
-                    granted - a.get::<i64, _>(2),
-                    &format!("cedar-share-revoke-{id}"),
-                )
-                .await?;
-            sqlx::query("UPDATE accounts SET reclaimed_cents = reclaimed_cents + ? WHERE id = ?")
-                .bind(taken)
-                .bind(id)
-                .execute(&self.db)
-                .await?;
+        for v in &open {
+            self.take_back(v.get(0), &v.get::<String, _>(1)).await?;
         }
-        sqlx::query("UPDATE accounts SET status = 'revoked', dw_key_enc = NULL WHERE id = ?")
+        sqlx::query("UPDATE accounts SET status = 'revoked' WHERE id = ?")
             .bind(id)
             .execute(&self.db)
             .await?;

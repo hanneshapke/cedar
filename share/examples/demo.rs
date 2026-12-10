@@ -7,8 +7,10 @@
 //! then set `window.CEDAR_SHARE_API = 'http://127.0.0.1:8091'` in docs/landing/share-config.js
 //! (don't commit that) and open http://localhost:8000/share.html. Signing in makes you `demo`.
 //! `POST /demo/star`, `/demo/unstar`, `/demo/friend` (a friend joins through demo's link and
-//! stars), `/demo/sweep` and `/demo/later?hours=N` play the rest. Any post address is accepted
-//! as demo's own.
+//! stars), `/demo/claim` (every open voucher is claimed, as if its link had been opened at
+//! Doubleword), `/demo/sweep` and `/demo/later?hours=N` play the rest. Any post address is
+//! accepted as demo's own. The claim links on the page point at the real Doubleword, where the
+//! demo's codes do not exist.
 
 use axum::extract::{Query, State};
 use axum::routing::post;
@@ -39,6 +41,7 @@ impl X for AnyPost {
 struct Demo {
     p: Arc<Program>,
     gh: Arc<FakeGitHub>,
+    dw: Arc<FakeDoubleword>,
 }
 
 #[tokio::main]
@@ -60,6 +63,7 @@ async fn main() -> anyhow::Result<()> {
     ];
     let cfg = Config::from_lookup(|k| pairs.iter().find(|p| p.0 == k).map(|p| p.1.clone()))?;
     let gh = Arc::new(FakeGitHub::default());
+    let dw = Arc::new(FakeDoubleword::default());
     *gh.callback.lock().unwrap() = format!("{}/v1/auth/github/callback", cfg.public_url);
     gh.add(1, "demo", 0);
     for (i, name) in ["ada", "grace", "linus", "margaret", "dennis"]
@@ -71,16 +75,14 @@ async fn main() -> anyhow::Result<()> {
     let bind = cfg.bind_addr;
     let slot = Arc::new(OnceLock::new());
     let p = Arc::new(
-        Program::open(
-            cfg,
-            gh.clone(),
-            Arc::new(AnyPost(slot.clone())),
-            Arc::new(FakeDoubleword::default()),
-        )
-        .await?,
+        Program::open(cfg, gh.clone(), Arc::new(AnyPost(slot.clone())), dw.clone()).await?,
     );
     let _ = slot.set(p.clone());
-    let demo = Demo { p: p.clone(), gh };
+    let demo = Demo {
+        p: p.clone(),
+        gh,
+        dw,
+    };
     let extra = axum::Router::new()
         .route(
             "/demo/star",
@@ -122,6 +124,19 @@ async fn main() -> anyhow::Result<()> {
                     return user.login;
                 }
                 String::new()
+            }),
+        )
+        .route(
+            "/demo/claim",
+            post(|State(d): State<Demo>| async move {
+                let codes: Vec<String> =
+                    d.dw.vouchers
+                        .lock()
+                        .unwrap()
+                        .iter()
+                        .map(|v| v.code.clone())
+                        .collect();
+                codes.iter().filter(|c| d.dw.claim(c)).count().to_string()
             }),
         )
         .route(

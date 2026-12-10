@@ -85,6 +85,12 @@ h1,h2,h3{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;letter-spa
 .keybox dt{color:#9AA3D0}.keybox dd{margin:0;min-width:0;overflow-wrap:anywhere}
 .keybox .btn{background:#FFFFFF;color:var(--ink)}.keybox .btn:hover{background:var(--accent-wash);color:var(--ink)}
 .keybox a{color:#AEB9FF}
+.vouchers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.vouchers li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.vouchers .amt{font-weight:600;color:#FFFFFF;margin-right:auto}
+.vouchers .when{font-size:13.5px;color:#9AA3D0;flex-basis:100%}
+.vouchers li.done .amt{color:#C9CEE6;font-weight:500}
+.vouchers li.done .when{flex-basis:auto}
 
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px}
 .way{border:1px solid var(--line);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:12px;min-width:0}
@@ -146,7 +152,7 @@ input::placeholder{color:#8A90A8}
   <section class="hero">
     <span class="eyebrow" data-i18n="share.eyebrow">Share Cedar</span>
     <h1 data-offer-html="share.title">Star Cedar. Get up to <em>8 million tokens</em>.</h1>
-    <p data-offer="share.lead">Star Cedar on GitHub or post about it, and you get an API key at Doubleword good for up to 8 million tokens on Gemma 4 31B: enough to run Cedar on a hosted model for a good while. Bring five friends and it grows to as much as 50 million tokens.</p>
+    <p data-offer="share.lead">Star Cedar on GitHub or post about it, and you get Doubleword credit good for up to 8 million tokens on Gemma 4 31B: enough to run Cedar on a hosted model for a good while. Bring five friends and it grows to as much as 50 million tokens.</p>
     <div class="row" id="signed-out" hidden>
       <button class="btn" id="signin" type="button"><svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.33.66.07-.52.28-.87.5-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg><span data-i18n="share.signin">Sign in with GitHub</span></button>
       <span class="proof" data-i18n="share.signinNote">Asks for no permissions. It only tells us who you are.</span>
@@ -160,12 +166,12 @@ input::placeholder{color:#8A90A8}
 
   <section class="steps" id="how" aria-label="How it works">
     <div class="step"><span class="n">1</span><h3 data-i18n="share.how.1.title">Star or post</h3><p data-offer="share.how.1.body">Star Cedar on GitHub, or post about it on X with your link. Either one is worth up to 8 million tokens, once.</p></div>
-    <div class="step"><span class="n">2</span><h3 data-i18n="share.how.2.title">Get your key</h3><p data-offer="share.how.2.body">You get a Doubleword API key with the tokens on it. Paste it into Cedar's setup, pick Gemma 4 31B and start asking.</p></div>
-    <div class="step"><span class="n">3</span><h3 data-i18n="share.how.3.title">Bring five friends</h3><p data-offer="share.how.3.body">Each friend who stars or posts gets their own tokens, and together they add up to 41 million tokens to your key. Up to 50 million tokens in all.</p></div>
+    <div class="step"><span class="n">2</span><h3 data-i18n="share.how.2.title">Claim your tokens</h3><p data-offer="share.how.2.body">A link puts the tokens into your own Doubleword account. Make a key there, paste it into Cedar’s setup, pick Gemma 4 31B and start asking.</p></div>
+    <div class="step"><span class="n">3</span><h3 data-i18n="share.how.3.title">Bring five friends</h3><p data-offer="share.how.3.body">Each friend who stars or posts gets their own tokens, and together they earn you up to 41 million tokens more. Up to 50 million tokens in all.</p></div>
   </section>
 
   <section class="dash" id="dash" hidden aria-live="polite">
-    <div class="notice bad" id="revoked" hidden data-i18n="share.revoked">Your star or post was taken down and stayed down, so your key was switched off and its remaining tokens removed. This cannot be undone.</div>
+    <div class="notice bad" id="revoked" hidden data-i18n="share.revoked">Your star or post was taken down and stayed down, so your unclaimed links were cancelled and you can’t earn any more. Tokens you already claimed stay yours. This cannot be undone.</div>
     <div class="notice" id="ineligible" hidden></div>
     <div class="notice" id="missing" hidden role="alert"></div>
 
@@ -175,28 +181,19 @@ input::placeholder{color:#8A90A8}
         <div class="sum" id="sum">0</div>
         <div class="unit" id="sum-unit"></div>
         <div class="sub" id="sum-sub"></div>
-        <div class="sub" id="expiry" hidden></div>
         <div class="meter" id="meter" aria-hidden="true"></div>
       </div>
       <div class="keybox">
-        <span class="label" data-i18n="share.key.label">Your Doubleword key</span>
-        <span class="sub" id="key-none" data-i18n="share.key.none">Star Cedar or post about it and your key appears here.</span>
-        <div id="key-have" hidden>
-          <div class="row"><button class="btn small" id="key-show" type="button" data-i18n="share.key.show">Show my key</button><button class="btn small" id="key-copy" type="button" hidden data-i18n="share.copy">Copy</button></div>
-        </div>
-        <span class="mono" id="key-value" hidden></span>
-        <dl id="key-how" hidden>
-          <dt data-i18n="share.key.provider">Provider</dt><dd>Doubleword</dd>
-          <dt data-i18n="share.key.address">Address</dt><dd class="mono" id="key-base"></dd>
-        </dl>
-        <p class="msg" id="key-msg" hidden></p>
-        <span class="sub" id="key-hint" hidden data-offer-html="share.key.hint">In Cedar's setup choose <strong>Doubleword</strong>, paste the key and pick <strong>Gemma 4 31B</strong>. <a href="install.html?model=hosted&amp;provider=doubleword#model-title">The install guide shows where.</a></span>
+        <span class="label" data-i18n="share.claim.label">Your tokens at Doubleword</span>
+        <span class="sub" id="claim-none" data-i18n="share.claim.none">Star Cedar or post about it and your claim link appears here.</span>
+        <ul class="vouchers" id="vouchers" hidden></ul>
+        <span class="sub" id="claim-hint" hidden data-offer-html="share.claim.hint">Claiming puts the tokens into your own Doubleword account; sign up there if you have none. Then make an API key there, and in Cedar’s setup choose <strong>Doubleword</strong>, paste the key and pick <strong>Gemma 4 31B</strong>. <a href="install.html?model=hosted&amp;provider=doubleword#model-title">The install guide shows where.</a></span>
       </div>
     </div>
 
     <div class="panel" id="earn">
       <h2 data-i18n="share.earn.title">1. Earn your tokens</h2>
-      <p data-i18n="share.earn.body">Do either one. Doing both keeps your key safe if one of them ever goes missing.</p>
+      <p data-i18n="share.earn.body">Do either one. Doing both protects you if one of them ever goes missing.</p>
       <div class="two">
         <div class="way">
           <h3><span data-i18n="share.star.title">Star on GitHub</span><span class="badge" id="star-badge"></span></h3>
@@ -240,7 +237,7 @@ input::placeholder{color:#8A90A8}
 
     <div class="foot"><span id="whoami"></span><span class="actions"><button class="linklike" id="signout" type="button" data-i18n="share.signout">Sign out</button><button class="linklike" id="delete-open" type="button" aria-controls="delete-panel" aria-expanded="false" data-i18n="share.delete.open">Delete my data</button></span></div>
     <div class="notice bad" id="delete-panel" hidden>
-      <p style="margin:0 0 14px" data-i18n="share.delete.text">This deletes everything the program keeps about you and switches your key off for good. Tokens you haven’t used are taken back. Your GitHub account and X name can’t take part again.</p>
+      <p style="margin:0 0 14px" data-i18n="share.delete.text">This deletes everything the program keeps about you. Claim links you haven’t used stop working; tokens you already claimed stay in your Doubleword account. Your GitHub account and X name can’t take part again.</p>
       <div class="row"><button class="btn small" id="delete-confirm" type="button" style="background:var(--bad)" data-i18n="share.delete.confirm">Delete everything</button><button class="btn small quiet" id="delete-cancel" type="button" data-i18n="share.delete.cancel">Keep it</button></div>
       <p class="msg bad" id="delete-msg" hidden style="margin-top:12px"></p>
     </div>
@@ -256,7 +253,7 @@ input::placeholder{color:#8A90A8}
       <li id="rule-expire"></li>
       <li id="rule-tokens"></li>
       <li data-i18n-html="share.rules.budget">The credit is for inference at Doubleword only, has no cash value, and the program ends when its budget is spent.</li>
-      <li data-i18n-html="share.rules.data">We store your GitHub name and account number, your X name and the post you gave us, who invited whom, and your key. No email, no addresses, and nothing from Cedar itself. You can delete it all here at any time. <a href="privacy.html">The privacy policy says exactly what.</a></li>
+      <li data-i18n-html="share.rules.data">We store your GitHub name and account number, your X name and the post you gave us, who invited whom, and your claim links. No email, no addresses, and nothing from Cedar itself. You can delete it all here at any time. <a href="privacy.html">The privacy policy says exactly what.</a></li>
     </ul>
   </section>
 </main>
@@ -285,7 +282,7 @@ input::placeholder{color:#8A90A8}
     : new Intl.NumberFormat(cedarSite.locale, { style: 'unit', unit: 'hour', unitDisplay: 'long' }).format(hours));
 
   // What the page says before the service answers; the service's own numbers replace these.
-  let campaign = { reward_cents: 100, max_friends: 5, friend_milestones: [3, 5], friend_hold_hours: 72, grace_hours: 24, expire_days: 30, min_account_age_days: 30, model: 'Gemma 4 31B', cents_per_million: 12, open: true, joined: 0 };
+  let campaign = { reward_cents: 100, max_friends: 5, friend_milestones: [3, 5], friend_hold_hours: 72, grace_hours: 24, claim_days: 30, min_account_age_days: 30, model: 'Gemma 4 31B', cents_per_million: 12, open: true, joined: 0 };
   // The page counts in tokens: what the credit buys as input on the program's model.
   const millions = (cents) => { const m = cents / campaign.cents_per_million; return m < 3 ? Math.floor(m * 10) / 10 : Math.floor(m); };
   const tokens = (cents) => tr('share.tokens', { count: millions(cents) });
@@ -371,8 +368,7 @@ input::placeholder{color:#8A90A8}
     offer();
     $('rule-age').textContent = tr('share.rules.age', { days: campaign.min_account_age_days });
     $('rule-hold').textContent = tr('share.rules.hold', { hold: span(campaign.friend_hold_hours) });
-    $('rule-expire').hidden = !campaign.expire_days;
-    $('rule-expire').textContent = tr('share.rules.expire', { days: campaign.expire_days });
+    $('rule-expire').textContent = tr('share.rules.expire', { days: campaign.claim_days });
     $('rule-tokens').textContent = tr('share.rules.tokens', { model: campaign.model, price: money(campaign.cents_per_million) });
     $('rule-stay').textContent = tr('share.rules.stay', { grace: span(campaign.grace_hours) });
     const proof = $('proof');
@@ -416,14 +412,11 @@ input::placeholder{color:#8A90A8}
     missing.hidden = !me.revoke_at || revoked;
     if (!missing.hidden) missing.textContent = tr('share.missing', { when: when(me.revoke_at) });
 
-    // The wallet: the tokens earned so far, when unused ones go back, and a segment per reward there is to earn.
+    // The wallet: the tokens earned so far, and a segment per reward there is to earn.
     const reward = campaign.reward_cents;
     $('sum').textContent = millions(revoked ? 0 : me.paid_cents).toLocaleString(cedarSite.locale);
     $('sum-unit').textContent = tr('share.wallet.unit', { model: campaign.model });
     $('sum-sub').textContent = revoked ? '' : tr('share.wallet.max', { all: tokens(reward * (campaign.max_friends + 1)) });
-    const expiry = $('expiry');
-    expiry.hidden = revoked || !(me.expired_at || (me.expires_at && me.paid_cents));
-    if (!expiry.hidden) expiry.textContent = me.expired_at ? tr('share.wallet.expired', { when: when(me.expired_at) }) : tr('share.wallet.expires', { when: when(me.expires_at) });
     const meter = $('meter');
     meter.textContent = '';
     const total = campaign.max_friends + 1;
@@ -434,11 +427,38 @@ input::placeholder{color:#8A90A8}
       if (!revoked) seg.className = i < paid ? 'paid' : i < paid + pending ? 'pending' : '';
       meter.append(seg);
     }
-    const hasKey = me.has_key && !revoked;
-    $('key-none').hidden = hasKey;
-    $('key-have').hidden = !hasKey;
-    $('key-hint').hidden = !hasKey;
-    $('key-none').textContent = revoked ? tr('share.key.revoked') : me.qualified && !me.has_key ? tr('share.key.coming') : tr('share.key.none');
+    // The vouchers: a claim link for each open one, and what became of the others.
+    const vouchers = me.vouchers || [];
+    const claims = $('vouchers');
+    claims.textContent = '';
+    for (const v of vouchers) {
+      const li = document.createElement('li');
+      const amount = document.createElement('span');
+      amount.className = 'amt';
+      amount.textContent = tokens(v.cents);
+      const note = document.createElement('span');
+      note.className = 'when';
+      li.append(amount);
+      if (v.state === 'open' && v.link) {
+        const go = document.createElement('a');
+        go.className = 'btn small';
+        go.href = v.link;
+        go.target = '_blank';
+        go.rel = 'noopener noreferrer';
+        go.textContent = tr('share.claim.go');
+        note.textContent = tr('share.claim.by', { when: when(v.expires_at) });
+        li.append(go);
+      } else {
+        li.className = 'done';
+        note.textContent = tr('share.claim.' + (v.state in { claimed: 1, expired: 1, cancelled: 1 } ? v.state : 'coming'));
+      }
+      li.append(note);
+      claims.append(li);
+    }
+    claims.hidden = !vouchers.length;
+    $('claim-hint').hidden = !vouchers.some((v) => v.state === 'open' || v.state === 'claimed');
+    $('claim-none').hidden = vouchers.length > 0 || revoked;
+    $('claim-none').textContent = me.qualified ? tr('share.claim.coming') : tr('share.claim.none');
 
     badge($('star-badge'), me.star);
     badge($('post-badge'), me.post);
@@ -548,16 +568,6 @@ input::placeholder{color:#8A90A8}
   });
   $('link-copy').addEventListener('click', (e) => copy(e.currentTarget, me.link));
   $('invite-native').addEventListener('click', () => navigator.share({ text: tr('share.tweet'), url: me.link }).catch(() => {}));
-  let key = '';
-  $('key-show').addEventListener('click', (e) => act(e.currentTarget, $('key-msg'), async () => {
-    const got = await call('GET', '/v1/me/key');
-    key = got.key;
-    $('key-value').textContent = key;
-    $('key-base').textContent = got.base_url;
-    for (const id of ['key-value', 'key-copy', 'key-how']) $(id).hidden = false;
-    $('key-show').hidden = true;
-  }));
-  $('key-copy').addEventListener('click', (e) => copy(e.currentTarget, key));
 
   async function start() {
     rules();

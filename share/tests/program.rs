@@ -76,14 +76,40 @@ impl World {
     async fn me(&self, id: i64) -> Value {
         self.p.me(id).await.unwrap()
     }
-    fn balance(&self, id: i64) -> i64 {
-        self.dw
-            .balances
-            .lock()
+    /// What an account was given and still has: its vouchers that are open or claimed.
+    async fn balance(&self, id: i64) -> i64 {
+        sqlx::query_scalar("SELECT COALESCE(SUM(cents), 0) FROM vouchers WHERE account_id = ? AND state IN ('open', 'claimed')")
+            .bind(id)
+            .fetch_one(&self.p.db)
+            .await
             .unwrap()
-            .get(&format!("dw-{id}"))
-            .copied()
-            .unwrap_or(0)
+    }
+    /// The account's vouchers as the page shows them: (cents, state), newest first.
+    async fn vouchers(&self, id: i64) -> Vec<(i64, String)> {
+        self.me(id).await["vouchers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| {
+                (
+                    v["cents"].as_i64().unwrap(),
+                    v["state"].as_str().unwrap().to_string(),
+                )
+            })
+            .collect()
+    }
+    /// The account's newest open claim link, claimed by whoever opens it.
+    async fn claim(&self, id: i64) {
+        let me = self.me(id).await;
+        let link = me["vouchers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find_map(|v| v["link"].as_str())
+            .unwrap()
+            .to_string();
+        let code = link.split("#code=").nth(1).unwrap();
+        assert!(self.dw.claim(code));
     }
     async fn code(&self, id: i64) -> String {
         self.me(id).await["code"].as_str().unwrap().to_string()
@@ -112,18 +138,27 @@ fn friend<'a>(me: &'a Value, login: &str) -> &'a Value {
 }
 
 #[tokio::test]
-async fn a_star_earns_one_dollar_and_a_key_once() {
+async fn a_star_earns_one_dollar_as_a_voucher_once() {
     let w = world(&[]).await;
     let ada = w.join(1, "ada", None).await;
     assert_eq!(w.me(ada).await["qualified"], false);
-    assert_eq!(w.p.key(ada).await.unwrap(), Err(Refused("no_key")));
     w.star(ada).await;
     let me = w.me(ada).await;
     assert_eq!(
-        (me["paid_cents"].as_i64(), me["has_key"].as_bool()),
-        (Some(100), Some(true))
+        (me["paid_cents"].as_i64(), me["open_cents"].as_i64()),
+        (Some(100), Some(100))
     );
-    assert_eq!(w.p.key(ada).await.unwrap().unwrap(), "sk-demo-dw-1");
+    // One voucher at Doubleword: a dollar, claimable for 30 days, with the page's message.
+    let v = w.dw.vouchers.lock().unwrap()[0].clone();
+    assert_eq!(
+        (v.cents, v.status, v.description.as_str()),
+        (100, "open", "Thanks for sharing Cedar! [cedar-share 1]")
+    );
+    assert_eq!(v.expires_at, w.p.now() + 30 * DAY);
+    assert_eq!(
+        me["vouchers"][0]["link"],
+        format!("https://app.doubleword.ai/redeem#code={}", v.code)
+    );
     // Checking again, signing in again, posting as well and sweeping: still one dollar.
     w.star(ada).await;
     w.p.sign_in_as(&w.gh.add(1, "ada", 0), None)
@@ -133,8 +168,17 @@ async fn a_star_earns_one_dollar_and_a_key_once() {
     let url = w.tweet("1790000000000000001", "ada_x", &w.code(ada).await);
     assert_eq!(w.p.submit_post(ada, &url).await.unwrap(), Ok(()));
     w.p.sweep().await.unwrap();
-    assert_eq!(w.balance(ada), 100);
-    assert_eq!(w.dw.sources.lock().unwrap().len(), 1);
+    assert_eq!(w.balance(ada).await, 100);
+    assert_eq!(w.dw.vouchers.lock().unwrap().len(), 1);
+    // Claimed: the sweep sees it, and the link is gone from the page.
+    w.claim(ada).await;
+    assert_eq!(w.p.sweep().await.unwrap()["claimed"], 1);
+    let me = w.me(ada).await;
+    assert_eq!(
+        (me["claimed_cents"].as_i64(), me["open_cents"].as_i64()),
+        (Some(100), Some(0))
+    );
+    assert!(me["vouchers"][0]["link"].is_null());
 }
 
 #[tokio::test]
@@ -153,7 +197,10 @@ async fn a_new_or_empty_github_account_earns_nothing_for_anyone() {
     w.p.sign_in_as(&empty, Some(&code)).await.unwrap().unwrap();
     w.star(3).await;
     w.p.sweep().await.unwrap();
-    assert_eq!((w.balance(2), w.balance(3), w.balance(ada)), (0, 0, 100));
+    assert_eq!(
+        (w.balance(2).await, w.balance(3).await, w.balance(ada).await),
+        (0, 0, 100)
+    );
     assert_eq!(w.me(2).await["eligible"], false);
     assert_eq!(friend(&w.me(ada).await, "fresh")["state"], "joined");
 }
@@ -175,28 +222,27 @@ async fn a_friend_through_the_link_pays_after_the_hold_and_five_is_the_most() {
         (me["paid_cents"].as_i64(), me["pending_cents"].as_i64()),
         (Some(100), Some(500))
     );
-    assert_eq!(w.balance(ada), 100);
+    assert_eq!(w.balance(ada).await, 100);
     w.later(71 * HOUR);
     w.p.sweep().await.unwrap();
-    assert_eq!(w.balance(ada), 100);
+    assert_eq!(w.balance(ada).await, 100);
     w.later(2 * HOUR);
     w.p.sweep().await.unwrap();
-    assert_eq!(w.balance(ada), 600);
+    assert_eq!(w.balance(ada).await, 600);
     // Each friend has their own dollar; nobody is paid twice by another sweep.
     w.p.sweep().await.unwrap();
     assert_eq!(
-        (w.balance(10), w.balance(16), w.balance(ada)),
+        (
+            w.balance(10).await,
+            w.balance(16).await,
+            w.balance(ada).await
+        ),
         (100, 100, 600)
     );
-    // The same key throughout.
+    // Ada's two payments are two vouchers: her own dollar, then the five friends at once.
     assert_eq!(
-        w.dw.keys
-            .lock()
-            .unwrap()
-            .values()
-            .filter(|u| *u == "dw-1")
-            .count(),
-        1
+        w.vouchers(ada).await,
+        [(500, "open".to_string()), (100, "open".to_string())]
     );
 }
 
@@ -211,7 +257,7 @@ async fn friends_pay_at_the_third_and_the_fifth() {
         let id = w.join(10 + i, &format!("friend{i}"), Some(&code)).await;
         w.star(id).await;
         w.p.sweep().await.unwrap();
-        balances.push(w.balance(ada));
+        balances.push(w.balance(ada).await);
     }
     assert_eq!(balances, [100, 100, 400, 400, 600]);
     // Two friends in: they count, and wait for the third.
@@ -232,34 +278,49 @@ async fn friends_pay_at_the_third_and_the_fifth() {
 }
 
 #[tokio::test]
-async fn unused_credit_is_taken_back_after_thirty_days_and_returns_to_the_budget() {
+async fn a_voucher_nobody_claims_in_thirty_days_is_revoked_and_returns_to_the_budget() {
     let w = world(&[("SHARE_BUDGET_CENTS", "200")]).await;
     let ada = w.join(1, "ada", None).await;
     w.star(ada).await;
     let bob = w.join(2, "bob", None).await;
     w.star(bob).await;
     assert_eq!(w.p.campaign().await.unwrap()["open"], false);
-    // Ada uses 40 cents of hers; bob uses nothing.
-    *w.dw.balances.lock().unwrap().get_mut("dw-1").unwrap() -= 40;
+    // Ada claims hers; bob never does.
+    w.claim(ada).await;
     w.later(29 * DAY);
-    assert_eq!(w.p.sweep().await.unwrap()["expired"], 0);
-    assert!(w.me(ada).await["expires_at"].is_i64());
+    let report = w.p.sweep().await.unwrap();
+    assert_eq!(
+        (report["expired"].as_i64(), report["claimed"].as_i64()),
+        (Some(0), Some(1))
+    );
     w.later(2 * DAY);
-    assert_eq!(w.p.sweep().await.unwrap()["expired"], 2);
-    assert_eq!((w.balance(ada), w.balance(bob)), (0, 0));
-    let me = w.me(ada).await;
-    assert!(me["expired_at"].is_i64() && me["expires_at"].is_null());
-    // The key is still theirs, nothing is taken twice, and 160 cents are there to give again.
-    assert_eq!(w.p.key(ada).await.unwrap().unwrap(), "sk-demo-dw-1");
+    // Bob's link is no longer offered once its time is up, even before the sweep.
+    assert_eq!(w.vouchers(bob).await, [(100, "expired".to_string())]);
+    assert!(w.me(bob).await["vouchers"][0]["link"].is_null());
+    let report = w.p.sweep().await.unwrap();
+    assert_eq!(
+        (report["expired"].as_i64(), report["claimed"].as_i64()),
+        (Some(1), Some(0))
+    );
+    assert_eq!((w.balance(ada).await, w.balance(bob).await), (100, 0));
+    assert_eq!(
+        (
+            w.dw.cents("redeemed"),
+            w.dw.cents("revoked"),
+            w.dw.cents("open")
+        ),
+        (100, 100, 0)
+    );
+    // Nothing is revoked twice, and bob's dollar is there to give again.
     assert_eq!(w.p.sweep().await.unwrap()["expired"], 0);
     let c = w.p.campaign().await.unwrap();
     assert_eq!(
         (c["given_cents"].as_i64(), c["open"].as_bool()),
-        (Some(40), Some(true))
+        (Some(100), Some(true))
     );
     let carol = w.join(3, "carol", None).await;
     w.star(carol).await;
-    assert_eq!(w.balance(carol), 100);
+    assert_eq!(w.balance(carol).await, 100);
 }
 
 #[tokio::test]
@@ -300,13 +361,13 @@ async fn naming_friends_has_rules() {
     w.later(HOUR);
     w.join(4, "dave", None).await;
     assert_eq!(friend(&w.me(ada).await, "dave")["state"], "uncounted");
-    assert_eq!(w.balance(4), 100);
+    assert_eq!(w.balance(4).await, 100);
 
     // Carol stars after being named.
     w.join(3, "carol", None).await;
     w.star(3).await;
     assert_eq!(friend(&w.me(ada).await, "carol")["state"], "paid");
-    assert_eq!(w.balance(ada), 200);
+    assert_eq!(w.balance(ada).await, 200);
     // A friend who counted stays; one who did not can make room.
     assert_eq!(
         refused(w.p.remove_nomination(ada, "carol").await.unwrap()),
@@ -327,13 +388,13 @@ async fn naming_friends_has_rules() {
 }
 
 #[tokio::test]
-async fn taking_the_star_back_loses_the_key_and_the_inviters_credit() {
+async fn taking_the_star_back_revokes_the_voucher_and_the_inviters_credit() {
     let w = world(&[]).await;
     let ada = w.join(1, "ada", None).await;
     w.star(ada).await;
     let bob = w.join(2, "bob", Some(&w.code(ada).await)).await;
     w.star(bob).await;
-    assert_eq!(w.balance(bob), 100);
+    assert_eq!(w.balance(bob).await, 100);
     assert_eq!(friend(&w.me(ada).await, "bob")["state"], "pending");
 
     w.unstar(bob);
@@ -347,15 +408,16 @@ async fn taking_the_star_back_loses_the_key_and_the_inviters_credit() {
     // While it is missing nothing is paid on its account, even once the hold is over.
     w.later(73 * HOUR);
     w.p.sweep().await.unwrap();
-    assert_eq!(w.balance(ada), 100);
+    assert_eq!(w.balance(ada).await, 100);
     let me = w.me(bob).await;
     assert_eq!(
         (me["star"].as_str(), me["status"].as_str()),
         (Some("gone"), Some("revoked"))
     );
-    assert_eq!(w.balance(bob), 0);
-    assert!(w.dw.keys.lock().unwrap().values().all(|u| u != "dw-2"));
-    assert_eq!(w.p.key(bob).await.unwrap(), Err(Refused("revoked")));
+    // Bob's voucher was never claimed: it is revoked, and its dollar is back.
+    assert_eq!(w.balance(bob).await, 0);
+    assert_eq!(w.vouchers(bob).await, [(100, "cancelled".to_string())]);
+    assert_eq!(w.dw.cents("revoked"), 100);
     assert_eq!(friend(&w.me(ada).await, "bob")["state"], "cancelled");
     // Starring again does not bring it back.
     w.star(bob).await;
@@ -363,8 +425,8 @@ async fn taking_the_star_back_loses_the_key_and_the_inviters_credit() {
     assert_eq!(
         (
             w.me(bob).await["status"].as_str(),
-            w.balance(bob),
-            w.balance(ada)
+            w.balance(bob).await,
+            w.balance(ada).await
         ),
         (Some("revoked"), 0, 100)
     );
@@ -383,7 +445,7 @@ async fn a_star_put_back_in_time_and_a_github_outage_cost_nothing() {
     w.later(30 * HOUR);
     w.p.sweep().await.unwrap();
     assert_eq!(
-        (w.me(ada).await["star"].as_str(), w.balance(ada)),
+        (w.me(ada).await["star"].as_str(), w.balance(ada).await),
         (Some("ok"), 100)
     );
 
@@ -393,7 +455,7 @@ async fn a_star_put_back_in_time_and_a_github_outage_cost_nothing() {
         assert_eq!(w.p.sweep().await.unwrap()["stars_checked"], false);
     }
     assert_eq!(
-        (w.me(ada).await["status"].as_str(), w.balance(ada)),
+        (w.me(ada).await["status"].as_str(), w.balance(ada).await),
         (Some("active"), 100)
     );
 }
@@ -427,7 +489,7 @@ async fn a_post_has_to_be_your_own_link_and_stay_up() {
         "post_url"
     );
     assert_eq!(w.p.submit_post(ada, &adas).await.unwrap(), Ok(()));
-    assert_eq!(w.balance(ada), 100);
+    assert_eq!(w.balance(ada).await, 100);
     // One X account serves one GitHub account.
     let second = w.tweet("1790000000000000002", "ADA_X", &w.code(bob).await);
     assert_eq!(
@@ -449,7 +511,7 @@ async fn a_post_has_to_be_your_own_link_and_stay_up() {
     w.later(25 * HOUR);
     w.p.sweep().await.unwrap();
     assert_eq!(
-        (w.me(ada).await["status"].as_str(), w.balance(ada)),
+        (w.me(ada).await["status"].as_str(), w.balance(ada).await),
         (Some("revoked"), 0)
     );
 }
@@ -467,7 +529,11 @@ async fn a_star_keeps_the_key_when_the_post_goes() {
     w.p.sweep().await.unwrap();
     let me = w.me(ada).await;
     assert_eq!(
-        (me["post"].as_str(), me["status"].as_str(), w.balance(ada)),
+        (
+            me["post"].as_str(),
+            me["status"].as_str(),
+            w.balance(ada).await
+        ),
         (Some("gone"), Some("active"), 100)
     );
 }
@@ -482,13 +548,11 @@ async fn the_budget_is_the_most_ever_given_and_an_outage_delays_but_keeps_a_cred
     *w.dw.down.lock().unwrap() = true;
     let ada = w.join(1, "ada", None).await;
     w.star(ada).await;
-    assert_eq!(
-        (w.me(ada).await["pending_cents"].as_i64(), w.balance(ada)),
-        (Some(100), 0)
-    );
+    assert_eq!(w.vouchers(ada).await, [(100, "coming".to_string())]);
+    assert_eq!(w.balance(ada).await, 0);
     *w.dw.down.lock().unwrap() = false;
     w.p.sweep().await.unwrap();
-    assert_eq!(w.balance(ada), 100);
+    assert_eq!(w.balance(ada).await, 100);
 
     let bob = w.join(2, "bob", Some(&w.code(ada).await)).await;
     w.star(bob).await;
@@ -496,10 +560,83 @@ async fn the_budget_is_the_most_ever_given_and_an_outage_delays_but_keeps_a_cred
     let carol = w.join(3, "carol", None).await;
     w.star(carol).await;
     assert_eq!(
-        (w.balance(ada), w.balance(bob), w.balance(carol)),
+        (
+            w.balance(ada).await,
+            w.balance(bob).await,
+            w.balance(carol).await
+        ),
         (100, 100, 0)
     );
     assert_eq!(w.p.campaign().await.unwrap()["open"], false);
+}
+
+#[tokio::test]
+async fn a_lost_answer_is_found_revoked_and_issued_again_once() {
+    let w = world(&[]).await;
+    // Another campaign of the same organization has a voucher open: it is never touched.
+    *w.dw.lose_answers.lock().unwrap() = false;
+    w.dw.vouchers
+        .lock()
+        .unwrap()
+        .push(cedar_share::fakes::FakeVoucher {
+            id: "workshop-1".into(),
+            code: "WORKSHOP".into(),
+            cents: 100,
+            description: "Thanks for joining our workshop!".into(),
+            expires_at: w.p.now() + 30 * DAY,
+            status: "open",
+        });
+    *w.dw.lose_answers.lock().unwrap() = true;
+    let ada = w.join(1, "ada", None).await;
+    w.star(ada).await;
+    // Doubleword issued it, but the answer never came: the page says it is coming.
+    assert_eq!(w.vouchers(ada).await, [(100, "coming".to_string())]);
+    assert_eq!(w.dw.cents("open"), 200);
+    // A sweep while answers are still lost: the stray one is revoked, the new one is lost too.
+    w.p.sweep().await.unwrap();
+    assert_eq!((w.dw.cents("revoked"), w.dw.cents("open")), (100, 200));
+    *w.dw.lose_answers.lock().unwrap() = false;
+    w.p.sweep().await.unwrap();
+    // One voucher of ours open, every stray one revoked, the workshop's untouched.
+    let v = w.dw.vouchers.lock().unwrap().clone();
+    let open: Vec<_> = v
+        .iter()
+        .filter(|v| v.status == "open")
+        .map(|v| v.id.as_str())
+        .collect();
+    assert_eq!(open, ["workshop-1", "vch-4"]);
+    assert_eq!(w.dw.cents("revoked"), 200);
+    assert_eq!(w.vouchers(ada).await, [(100, "open".to_string())]);
+    assert_eq!(w.p.campaign().await.unwrap()["given_cents"], 100);
+    // The workshop voucher is not mistaken for one of ours that was claimed.
+    w.p.sweep().await.unwrap();
+    assert_eq!(w.balance(ada).await, 100);
+}
+
+#[tokio::test]
+async fn a_refused_voucher_is_asked_for_again_and_a_claimed_one_survives_revocation() {
+    let w = world(&[]).await;
+    *w.dw.refusing.lock().unwrap() = true;
+    let ada = w.join(1, "ada", None).await;
+    w.star(ada).await;
+    let me = w.me(ada).await;
+    assert_eq!(
+        (me["pending_cents"].as_i64(), me["paid_cents"].as_i64()),
+        (Some(100), Some(0))
+    );
+    assert!(w.vouchers(ada).await.is_empty());
+    *w.dw.refusing.lock().unwrap() = false;
+    w.p.sweep().await.unwrap();
+    assert_eq!(w.balance(ada).await, 100);
+    // Claimed, then unstarred: the account is revoked, the claimed dollar cannot come back.
+    w.claim(ada).await;
+    w.unstar(ada);
+    w.p.sweep().await.unwrap();
+    w.later(25 * HOUR);
+    w.p.sweep().await.unwrap();
+    assert_eq!(w.me(ada).await["status"], "revoked");
+    assert_eq!(w.vouchers(ada).await, [(100, "claimed".to_string())]);
+    assert_eq!(w.p.campaign().await.unwrap()["given_cents"], 100);
 }
 
 async fn call(
@@ -601,10 +738,9 @@ async fn signing_in_over_http() {
         .as_str()
         .unwrap()
         .starts_with("https://example.org/cedar/share.html?r="));
-    let (status, _, body) = call(&app, authed("/v1/me/key")).await;
     assert_eq!(
-        (status, body["code"].as_str()),
-        (StatusCode::CONFLICT, Some("no_key"))
+        call(&app, authed("/v1/me/key")).await.0,
+        StatusCode::NOT_FOUND
     );
 
     let out = Request::post("/v1/signout")
@@ -619,7 +755,7 @@ async fn signing_in_over_http() {
 }
 
 #[tokio::test]
-async fn deleting_an_account_leaves_a_fingerprint_and_the_spent_credit() {
+async fn deleting_an_account_leaves_a_fingerprint_and_the_claimed_credit() {
     let w = world(&[
         ("SHARE_FRIEND_HOLD_HOURS", "0"),
         ("SHARE_BUDGET_CENTS", "1000"),
@@ -634,31 +770,30 @@ async fn deleting_an_account_leaves_a_fingerprint_and_the_spent_credit() {
         w.star(id).await;
     }
     w.p.sweep().await.unwrap();
-    assert_eq!(w.balance(ada), 400);
+    assert_eq!(w.balance(ada).await, 400);
     let dora = w.join(20, "dora", Some(&code)).await;
     let url = w.tweet("1800000000000000020", "dora_x", &w.code(dora).await);
     w.p.submit_post(dora, &url).await.unwrap().unwrap();
     assert_eq!(friend(&w.me(ada).await, "dora")["state"], "counted");
-    // Dora names a friend of her own, and spends 30 cents of her dollar.
+    // Dora names a friend of her own, and claims her dollar.
     w.gh.add(30, "erin", w.p.now() - 400 * DAY);
     w.p.nominate(dora, "erin").await.unwrap().unwrap();
+    w.claim(dora).await;
     w.p.sweep().await.unwrap();
-    *w.dw.balances.lock().unwrap().get_mut("dw-20").unwrap() -= 30;
     let given = w.p.campaign().await.unwrap()["given_cents"]
         .as_i64()
         .unwrap();
 
     w.p.delete_account(dora).await.unwrap();
 
-    // Her key and Doubleword user are gone, and what she had left came back.
-    assert_eq!(w.balance(dora), 0);
-    assert!(!w.dw.keys.lock().unwrap().contains_key("key-dw-20"));
-    assert_eq!(*w.dw.deleted_users.lock().unwrap(), ["dw-20"]);
+    // The dollar she claimed is hers; nothing else of hers was open at Doubleword.
+    assert_eq!((w.dw.cents("redeemed"), w.dw.cents("revoked")), (100, 0));
     // Nothing about her is left but the two fingerprints.
     for (table, column) in [
         ("accounts", "id"),
         ("sessions", "account_id"),
         ("credits", "account_id"),
+        ("vouchers", "account_id"),
         ("nominations", "nominee_id"),
         ("nominations", "nominator_id"),
     ] {
@@ -673,14 +808,14 @@ async fn deleting_an_account_leaves_a_fingerprint_and_the_spent_credit() {
         .fetch_all(&w.p.db)
         .await
         .unwrap();
-    assert_eq!(kept, [(0,), (30,)]);
-    // The 30 cents she spent still count against the budget; ada's credit for her, on hold
+    assert_eq!(kept, [(0,), (100,)]);
+    // The dollar she claimed still counts against the budget; ada's credit for her, on hold
     // until ada's next milestone, is cancelled, and what ada was paid stays.
     assert_eq!(
         w.p.campaign().await.unwrap()["given_cents"]
             .as_i64()
             .unwrap(),
-        given - 100 - 70
+        given - 100
     );
     let me = w.me(ada).await;
     assert_eq!(
@@ -691,7 +826,7 @@ async fn deleting_an_account_leaves_a_fingerprint_and_the_spent_credit() {
         ),
         (Some(400), Some(0), 3)
     );
-    assert_eq!(w.balance(ada), 400);
+    assert_eq!(w.balance(ada).await, 400);
 
     // She cannot come back, her X name cannot be used again, and nobody can name her.
     let again = w.gh.add(20, "dora", w.p.now() - 400 * DAY);
@@ -725,7 +860,8 @@ async fn a_doubleword_outage_keeps_the_account_until_deleting_works() {
     assert_eq!(w.me(ada).await["login"], "ada");
     *w.dw.down.lock().unwrap() = false;
     w.p.delete_account(ada).await.unwrap();
-    assert_eq!(w.balance(ada), 0);
+    // Her voucher was never claimed: revoked, and the dollar is back.
+    assert_eq!((w.dw.cents("revoked"), w.dw.cents("open")), (100, 0));
     let kept: i64 = sqlx::query_scalar("SELECT kept_cents FROM departed")
         .fetch_one(&w.p.db)
         .await

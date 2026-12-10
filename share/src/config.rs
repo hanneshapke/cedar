@@ -10,8 +10,9 @@ pub struct Config {
     /// `SHARE_DB`: the SQLite file. Everything the program knows is in it, so it has to be on a
     /// disk that outlives the process, and only one instance may run.
     pub db_path: String,
-    /// `SHARE_SECRET`: signs sign-in states and encrypts the stored API keys. At least 32
-    /// characters. Changing it makes the stored keys unreadable.
+    /// `SHARE_SECRET`: signs sign-in states, encrypts the stored voucher codes and keys the
+    /// fingerprints of deleted accounts. At least 32 characters. Never change it once people
+    /// have joined: stored codes stop decrypting and fingerprints stop matching.
     pub secret: Vec<u8>,
     /// `SHARE_SITE_URL`: where the share page is, e.g. `https://hanneshapke.github.io/cedar/share.html`.
     /// Sign-in returns there, a post has to link there, and its origin is the only one the
@@ -28,11 +29,12 @@ pub struct Config {
     pub github_client_secret: String,
     /// `SHARE_DOUBLEWORD_URL`: the management API (`…/admin/api/v1`).
     pub doubleword_url: String,
-    /// `SHARE_DOUBLEWORD_KEY`: the platform key that creates users, keys and credit transactions.
+    /// `SHARE_DOUBLEWORD_KEY`: a platform key made while the organization that pays was
+    /// selected at Doubleword. It issues and revokes credit vouchers on that organization.
     pub doubleword_key: String,
-    /// `SHARE_DOUBLEWORD_EMAIL_DOMAIN`: Doubleword users need an address; theirs is
-    /// `gh-<github id>@<this domain>`. Nobody's real address is asked for or stored.
-    pub doubleword_email_domain: String,
+    /// `SHARE_VOUCHER_DESCRIPTION`: the message Doubleword shows on a voucher's claim page.
+    /// The service adds a reference (`[cedar-share <n>]`) that it uses to find its own vouchers.
+    pub voucher_description: String,
     /// `SHARE_REWARD_CENTS`: what a star or a post is worth, and what each friend is worth.
     /// Friends are paid in steps, see `friend_milestones`.
     pub reward_cents: i64,
@@ -43,16 +45,18 @@ pub struct Config {
     /// when the fifth does. Ascending, the last one `SHARE_MAX_FRIENDS`. `1,2,3,4,5` pays each
     /// friend as they come.
     pub friend_milestones: Vec<i64>,
-    /// `SHARE_EXPIRE_DAYS`: credit still unused this long after an account's last payment is
-    /// taken back (the key stays, and a later payment starts the time again). 0: never.
-    pub expire_days: i64,
+    /// `SHARE_CLAIM_DAYS`: how long a voucher can be claimed. After that the service revokes
+    /// it and its amount goes back into the budget (Doubleword does not refund an expired
+    /// voucher by itself).
+    pub claim_days: i64,
     /// `SHARE_MODEL_NAME`, `SHARE_MODEL_CENTS_PER_MTOK`: the model the page counts tokens in, and
     /// its price per million input tokens in cents. The page says "up to N million tokens",
     /// which is the credit divided by this price.
     pub model_name: String,
     pub model_cents_per_mtok: i64,
     /// `SHARE_BUDGET_CENTS`: the most this program ever hands out. Once promised credits reach
-    /// it, nothing more is granted.
+    /// it, nothing more is earned. Revoked vouchers go back into it. (Doubleword also caps an
+    /// organization's unclaimed vouchers at $10,000.)
     pub budget_cents: i64,
     /// `SHARE_MIN_ACCOUNT_AGE_DAYS`: a GitHub account younger than this earns nothing (and earns
     /// nobody a friend credit). The main defence against accounts made for the dollar.
@@ -64,7 +68,8 @@ pub struct Config {
     /// `SHARE_FRIEND_HOLD_HOURS`: how long a friend's star or post has to stay up before the
     /// person who invited them is paid.
     pub friend_hold_hours: i64,
-    /// `SHARE_GRACE_HOURS`: how long a star or post may be missing before the key is revoked.
+    /// `SHARE_GRACE_HOURS`: how long a star or post may be missing before the account is
+    /// revoked and its unclaimed vouchers with it.
     pub grace_hours: i64,
     /// `SHARE_SWEEP_MINUTES`: how often every star and post is checked again. 0 turns the
     /// built-in loop off (run `cedar-share sweep` from a scheduler instead).
@@ -151,6 +156,16 @@ impl Config {
                 "SHARE_FRIEND_MILESTONES must ascend and end at SHARE_MAX_FRIENDS ({max_friends})"
             );
         }
+        let reward_cents = num("SHARE_REWARD_CENTS", 100)?;
+        // The most one voucher can carry: a person's own reward and every friend at once.
+        // Doubleword takes 0.01 to 100.00 per voucher.
+        if reward_cents == 0 || reward_cents * (max_friends + 1) > 10_000 {
+            bail!("SHARE_REWARD_CENTS × (SHARE_MAX_FRIENDS + 1) must be between 1 and 10000: one voucher carries at most $100");
+        }
+        let claim_days = num("SHARE_CLAIM_DAYS", 30)?;
+        if claim_days == 0 {
+            bail!("SHARE_CLAIM_DAYS must be at least 1");
+        }
         let model_cents_per_mtok = num("SHARE_MODEL_CENTS_PER_MTOK", 12)?;
         if model_cents_per_mtok == 0 {
             bail!("SHARE_MODEL_CENTS_PER_MTOK must be more than 0");
@@ -169,12 +184,12 @@ impl Config {
                 .trim_end_matches('/')
                 .to_string(),
             doubleword_key: need("SHARE_DOUBLEWORD_KEY")?,
-            doubleword_email_domain: get("SHARE_DOUBLEWORD_EMAIL_DOMAIN")
-                .unwrap_or_else(|| "share.cedar.invalid".into()),
-            reward_cents: num("SHARE_REWARD_CENTS", 100)?,
+            voucher_description: get("SHARE_VOUCHER_DESCRIPTION")
+                .unwrap_or_else(|| "Thanks for sharing Cedar!".into()),
+            reward_cents,
             max_friends,
             friend_milestones,
-            expire_days: num("SHARE_EXPIRE_DAYS", 30)?,
+            claim_days,
             model_name: get("SHARE_MODEL_NAME").unwrap_or_else(|| "Gemma 4 31B".into()),
             model_cents_per_mtok,
             budget_cents: num("SHARE_BUDGET_CENTS", 50_000)?,
@@ -242,7 +257,7 @@ mod tests {
         assert_eq!(
             (
                 c.friend_milestones.clone(),
-                c.expire_days,
+                c.claim_days,
                 c.model_cents_per_mtok
             ),
             (vec![3, 5], 30, 12)

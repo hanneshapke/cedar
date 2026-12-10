@@ -1,7 +1,7 @@
 //! GitHub, X and Doubleword in memory, for the tests and for `examples/demo.rs` (the share page
 //! against a service that needs no accounts anywhere). The real service never uses these.
 
-use crate::doubleword::Doubleword;
+use crate::doubleword::{Doubleword, Issue, Issued, Listed, Revoked, LIST_LIMIT};
 use crate::github::{GhUser, GitHub};
 use crate::x::{Post, X};
 use anyhow::{anyhow, bail, Result};
@@ -104,71 +104,115 @@ impl X for FakeX {
     }
 }
 
-/// Doubleword: balances in cents by user id, the keys that exist, and every grant's source id.
+/// Doubleword: the organization's vouchers, in the order they were issued.
 #[derive(Default)]
 pub struct FakeDoubleword {
-    pub balances: Mutex<HashMap<String, i64>>,
-    pub keys: Mutex<HashMap<String, String>>,
-    pub sources: Mutex<Vec<String>>,
-    pub deleted_users: Mutex<Vec<String>>,
+    pub vouchers: Mutex<Vec<FakeVoucher>>,
+    /// Issuing gets no answer and creates nothing; revoking and listing fail.
     pub down: Mutex<bool>,
+    /// Issuing creates the voucher but the answer is lost on the way back.
+    pub lose_answers: Mutex<bool>,
+    /// Issuing is refused (e.g. the organization's balance is too low).
+    pub refusing: Mutex<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FakeVoucher {
+    pub id: String,
+    pub code: String,
+    pub cents: i64,
+    pub description: String,
+    pub expires_at: i64,
+    /// `open`, `redeemed` or `revoked`.
+    pub status: &'static str,
+}
+
+impl FakeDoubleword {
+    /// Someone opens the claim link and claims it. False if the code is not an open voucher.
+    pub fn claim(&self, code: &str) -> bool {
+        let mut v = self.vouchers.lock().unwrap();
+        match v.iter_mut().find(|v| v.code == code && v.status == "open") {
+            Some(v) => {
+                v.status = "redeemed";
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The cents in vouchers with this status.
+    pub fn cents(&self, status: &str) -> i64 {
+        self.vouchers
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|v| v.status == status)
+            .map(|v| v.cents)
+            .sum()
+    }
 }
 
 #[async_trait]
 impl Doubleword for FakeDoubleword {
-    async fn ensure_user(&self, github_id: i64, _login: &str) -> Result<String> {
+    async fn issue(&self, cents: i64, description: &str, expires_at: i64) -> Issue {
+        if *self.down.lock().unwrap() {
+            return Issue::Unsure("Doubleword is down".into());
+        }
+        if *self.refusing.lock().unwrap() {
+            return Issue::Refused("Doubleword refused to issue a voucher (402)".into());
+        }
+        let mut v = self.vouchers.lock().unwrap();
+        let n = v.len() + 1;
+        let issued = Issued {
+            id: format!("vch-{n}"),
+            code: format!("CODE{n:04}"),
+        };
+        v.push(FakeVoucher {
+            id: issued.id.clone(),
+            code: issued.code.clone(),
+            cents,
+            description: description.into(),
+            expires_at,
+            status: "open",
+        });
+        if *self.lose_answers.lock().unwrap() {
+            return Issue::Unsure("the answer was lost".into());
+        }
+        Issue::Issued(issued)
+    }
+
+    async fn revoke(&self, id: &str) -> Result<Revoked> {
         if *self.down.lock().unwrap() {
             bail!("Doubleword is down");
         }
-        let id = format!("dw-{github_id}");
-        self.balances.lock().unwrap().entry(id.clone()).or_insert(0);
-        Ok(id)
+        let mut v = self.vouchers.lock().unwrap();
+        Ok(match v.iter_mut().find(|v| v.id == id) {
+            None => Revoked::Unknown,
+            Some(v) if v.status == "redeemed" => Revoked::Claimed,
+            Some(v) => {
+                v.status = "revoked";
+                Revoked::Refunded
+            }
+        })
     }
 
-    async fn create_key(&self, user_id: &str) -> Result<(String, String)> {
-        let key_id = format!("key-{user_id}");
-        self.keys
+    async fn list_open(&self) -> Result<Vec<Listed>> {
+        if *self.down.lock().unwrap() {
+            bail!("Doubleword is down");
+        }
+        Ok(self
+            .vouchers
             .lock()
             .unwrap()
-            .insert(key_id.clone(), user_id.to_string());
-        Ok((key_id, format!("sk-demo-{user_id}")))
-    }
-
-    async fn grant(&self, user_id: &str, cents: i64, source_id: &str) -> Result<()> {
-        if *self.down.lock().unwrap() {
-            bail!("Doubleword is down");
-        }
-        let mut sources = self.sources.lock().unwrap();
-        if !sources.iter().any(|s| s == source_id) {
-            sources.push(source_id.to_string());
-            *self
-                .balances
-                .lock()
-                .unwrap()
-                .entry(user_id.to_string())
-                .or_insert(0) += cents;
-        }
-        Ok(())
-    }
-
-    async fn delete_key(&self, _user_id: &str, key_id: &str) -> Result<()> {
-        self.keys.lock().unwrap().remove(key_id);
-        Ok(())
-    }
-
-    async fn reclaim(&self, user_id: &str, max_cents: i64, _source_id: &str) -> Result<i64> {
-        let mut balances = self.balances.lock().unwrap();
-        let b = balances.entry(user_id.to_string()).or_insert(0);
-        let taken = (*b).min(max_cents).max(0);
-        *b -= taken;
-        Ok(taken)
-    }
-
-    async fn delete_user(&self, user_id: &str) -> Result<()> {
-        if *self.down.lock().unwrap() {
-            bail!("Doubleword is down");
-        }
-        self.deleted_users.lock().unwrap().push(user_id.to_string());
-        Ok(())
+            .iter()
+            .filter(|v| v.status == "open")
+            .take(LIST_LIMIT)
+            .map(|v| Listed {
+                id: v.id.clone(),
+                cents: v.cents,
+                expires_at: Some(v.expires_at),
+                description: Some(v.description.clone()),
+            })
+            .collect())
     }
 }

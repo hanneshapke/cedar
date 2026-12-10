@@ -16,7 +16,7 @@ What ends up where:
 - **On the data disk** (`/mnt/disks/share-data`, kept when the machine is replaced, snapshotted
   daily for 14 days): `db/cedar-share.db`, and Caddy's certificates.
 - **In Secret Manager**: `share-secret` (made by Terraform; signs sign-ins and encrypts the
-  stored API keys), `share-github-client-secret` and `share-doubleword-key` (you add their
+  stored voucher codes), `share-github-client-secret` and `share-doubleword-key` (you add their
   values by hand, so they are never in a file or in the Terraform state).
 - **In the machine's metadata**: the image to run and every setting that is not a secret.
 
@@ -25,7 +25,10 @@ What ends up where:
 - A Google Cloud project with billing, and `gcloud`, `terraform` (1.6 or newer) and `docker` on
   your computer. `gcloud auth login` and `gcloud auth application-default login`.
 - A hostname you can set a DNS record for, e.g. `share.example.org`.
-- The Doubleword platform key.
+- The Doubleword platform key, made at Doubleword while the paying organization is selected
+  (only its owners and admins can issue vouchers; a key made under your personal account
+  cannot). Vouchers are paid from that organization's balance, so it needs at least
+  `budget_cents` on it, and Doubleword holds at most $10,000 in unclaimed vouchers.
 
 ## First deployment
 
@@ -115,15 +118,17 @@ apply and restart ([Changing a setting](#changing-a-setting)). Then at
 http://localhost:8000/share.html:
 
 1. Sign in with GitHub. You come back signed in.
-2. Star the repository, press the check. A key appears; at Doubleword there is a new user
-   `cedar-gh-<your GitHub id>` with $1.
-3. Use the key in Cedar (provider Doubleword, model Gemma 4 31B).
+2. Star the repository, press the check. A claim link appears; at Doubleword the organization
+   has an open $1 voucher described `Thanks for sharing Cedar! [cedar-share 1]`.
+3. Open the link, sign in to Doubleword (with an account that is not in the paying organization,
+   to see it as a visitor would), and claim. Within one sweep the page shows it as claimed.
 4. Post on X with your link, paste the post's address. It counts. (This is the check that X
    answers from a data-centre address.)
 5. Unstar and delete the post. To see the revocation without waiting a day, put
    `SHARE_GRACE_HOURS = "0"` and `SHARE_SWEEP_MINUTES = "1"` in `settings`, apply and restart:
-   within two or three minutes the page says the key was switched off, and at Doubleword the
-   key is gone and the balance removed. (Don't run `cedar-share sweep` by hand beside the
+   within two or three minutes the page says your credit was stopped. A voucher you had not
+   claimed is now revoked at Doubleword and its amount back on the organization; one you had
+   claimed stays yours. (Don't run `cedar-share sweep` by hand beside the
    running service: only one process may work on the database.)
 
 Take the `SHARE_SITE_URL`, `SHARE_GRACE_HOURS` and `SHARE_SWEEP_MINUTES` overrides out again,
@@ -184,11 +189,11 @@ machine, create a disk from the snapshot, swap it in for `cedar-share-data` (sam
 zone), start the machine.
 
 A restore loses what happened after the snapshot, and that needs care. People who joined since
-are unknown again and can claim a second time. And the service numbers its credits: a credit
-made after the restore can get a number that was already paid at Doubleword before it, and
-Doubleword then treats the new one as paid without adding anything, so someone is shown tokens
-they did not get. After a restore, compare the newest credits in the database with the
-`cedar-share-credit-<number>` transactions at Doubleword and settle the differences by hand.
+are unknown again and can claim a second time. And vouchers issued after the snapshot are unknown to it: they stay open at Doubleword, their
+people still have the links, and the service will issue those payments again. After a restore,
+list the open vouchers at Doubleword and revoke those whose `[cedar-share <number>]` is higher
+than the highest voucher number in the database; any claimed since are paid twice, which only
+the budget absorbs.
 
 `terraform destroy` stops at the data disk on purpose (`prevent_destroy`): it is the record of
 who was paid.

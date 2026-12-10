@@ -7,7 +7,7 @@
 cedarSite.add({
   en: {
     'index.share.title': "Star Cedar, get up to 8 million tokens",
-    'index.share.body': "Star Cedar on GitHub or post about it and get a Doubleword key good for up to 8 million tokens. Bring five friends and it grows to as much as 50 million.",
+    'index.share.body': "Star Cedar on GitHub or post about it and get Doubleword credit for up to 8 million tokens. Bring five friends and it grows to as much as 50 million.",
     'index.share.cta': "Get my tokens →",
     "page.title": "Cedar · your own assistant, at home",
     "index.nav.does": "What it does",
@@ -253,7 +253,7 @@ cedarSite.add({
   },
   de: {
     'index.share.title': "Ein Stern für Cedar, bis zu 8 Millionen Tokens für dich",
-    'index.share.body': "Gib Cedar auf GitHub einen Stern oder poste darüber und bekomme einen Doubleword-Schlüssel für bis zu 8 Millionen Tokens. Bring fünf Freunde mit, und es werden bis zu 50 Millionen.",
+    'index.share.body': "Gib Cedar auf GitHub einen Stern oder poste darüber und bekomme Guthaben bei Doubleword für bis zu 8 Millionen Tokens. Bring fünf Freunde mit, und es werden bis zu 50 Millionen.",
     'index.share.cta': "Hol dir deine Tokens →",
     "page.title": "Cedar · dein eigener Assistent, zu Hause",
     "index.nav.does": "Was es kann",
@@ -499,7 +499,7 @@ cedarSite.add({
   },
   fr: {
     'index.share.title': "Une étoile pour Cedar, jusqu’à 8 millions de tokens pour vous",
-    'index.share.body': "Donnez une étoile à Cedar sur GitHub ou parlez-en et recevez une clé Doubleword valable pour jusqu’à 8 millions de tokens. Amenez cinq amis et cela monte jusqu’à 50 millions.",
+    'index.share.body': "Donnez une étoile à Cedar sur GitHub ou parlez-en et recevez du crédit Doubleword pour jusqu’à 8 millions de tokens. Amenez cinq amis et cela monte jusqu’à 50 millions.",
     'index.share.cta': "Recevoir mes tokens →",
     "page.title": "Cedar · votre propre assistant, chez vous",
     "index.nav.does": "Ce qu’il fait",
@@ -745,7 +745,7 @@ cedarSite.add({
   },
   es: {
     'index.share.title': "Una estrella para Cedar, hasta 8 millones de tokens para ti",
-    'index.share.body': "Dale una estrella a Cedar en GitHub o publica sobre él y recibe una clave de Doubleword para hasta 8 millones de tokens. Trae cinco amigos y sube hasta 50 millones.",
+    'index.share.body': "Dale una estrella a Cedar en GitHub o publica sobre él y recibe crédito de Doubleword para hasta 8 millones de tokens. Trae cinco amigos y sube hasta 50 millones.",
     'index.share.cta': "Quiero mis tokens →",
     "page.title": "Cedar · tu propio asistente, en casa",
     "index.nav.does": "Qué hace",

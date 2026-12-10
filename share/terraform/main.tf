@@ -58,8 +58,8 @@ resource "google_project_iam_member" "vm_logs" {
 
 # -- the secrets -------------------------------------------------------------------------------
 #
-# share-secret signs sign-in states and encrypts the stored API keys. It is made here, once,
-# and must never change: with another value the stored keys cannot be read.
+# share-secret signs sign-in states and encrypts the stored voucher codes. It is made here, once,
+# and must never change: with another value the stored codes cannot be read.
 #
 # The GitHub OAuth app's secret and the Doubleword platform key are only given a place here.
 # Their values are added by hand (README.md), so they are never in a variables file or in the
