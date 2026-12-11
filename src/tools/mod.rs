@@ -64,7 +64,7 @@ pub use files::{ReadFile, WriteFile};
 pub use flights::SearchFlights;
 pub use image::{GenerateImage, NAME as GENERATE_IMAGE};
 pub use map::ShowMap;
-pub use mcp::{McpServer, McpTool, Origin};
+pub use mcp::{McpServer, McpTool, Origin, ServerOrigin};
 pub use memory::{Forget, RecallTool, Remember, FORGET, RECALL, REMEMBER};
 pub use records::{
     RecordsDescribe, RecordsDrop, RecordsList, RecordsLookup, RecordsSave, RECORDS_DESCRIBE,
@@ -95,7 +95,7 @@ use crate::sandbox::{ExecOutput, Sandbox};
 use anyhow::Result;
 use async_trait::async_trait;
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -285,6 +285,11 @@ pub trait Tool: Send + Sync {
         }
     }
 
+    /// The MCP server an admin added that this tool comes from.
+    fn mcp(&self) -> Option<&ServerOrigin> {
+        None
+    }
+
     /// Whether a call can be held for the user's approval instead of made: one that writes and
     /// needs nothing of a run (no sandbox, no model), so it can be made later exactly as written.
     /// A personal tool never can: it runs in the sandbox.
@@ -361,6 +366,12 @@ pub struct ToolSet {
     account_at: usize,
     /// The names of the personal tools loaded from `TOOLS_DIR`, which form the `custom` group.
     custom: HashSet<String>,
+    /// The tools of the MCP servers an admin added and approved (see [`Self::with_mcp`]).
+    mcp: Vec<Arc<McpTool>>,
+    /// Their names, each with its server's id.
+    mcp_server_of: HashMap<String, String>,
+    /// Every server an admin added, enabled or not, for the catalog.
+    mcp_servers: Vec<crate::mcp::ServerCard>,
 }
 
 impl ToolSet {
@@ -370,6 +381,9 @@ impl ToolSet {
             tools: tools.into_iter().map(Arc::from).collect(),
             remote: Vec::new(),
             custom: HashSet::new(),
+            mcp: Vec::new(),
+            mcp_server_of: HashMap::new(),
+            mcp_servers: Vec::new(),
         }
     }
 
@@ -588,7 +602,39 @@ impl ToolSet {
             remote,
             account_at: self.account_at,
             custom: self.custom.clone(),
+            mcp: self.mcp.clone(),
+            mcp_server_of: self.mcp_server_of.clone(),
+            mcp_servers: self.mcp_servers.clone(),
         }
+    }
+
+    /// The same set with the tools of the admin's MCP servers that `snap` offers. One named like
+    /// a tool already in the set is left out.
+    pub fn with_mcp(&self, snap: &crate::mcp::McpSnapshot) -> Self {
+        let mut set = self.with_account(&AccountTools::none());
+        set.mcp.clear();
+        set.mcp_server_of.clear();
+        for tool in &snap.tools {
+            let Some(origin) = tool.mcp_origin() else { continue };
+            if set.all().any(|t| t.name() == tool.name()) {
+                tracing::warn!(tool = %tool.name(), "an MCP tool is named like another tool; left out");
+                continue;
+            }
+            set.mcp_server_of.insert(tool.name().to_string(), origin.server_id.clone());
+            set.mcp.push(tool.clone());
+        }
+        set.mcp_servers = snap.servers.clone();
+        set
+    }
+
+    /// The id of the MCP server an admin added that `name` comes from.
+    pub fn server_of(&self, name: &str) -> Option<&str> {
+        self.mcp_server_of.get(name).map(String::as_str)
+    }
+
+    /// The names of every tool not from an admin's MCP server: what their tools can't be named.
+    pub fn base_names(&self) -> HashSet<String> {
+        self.all().filter(|t| t.mcp().is_none()).map(|t| t.name().to_string()).collect()
     }
 
     /// Add the personal tools in `dir` (see [`custom`]), each with its saved secrets. Names
@@ -614,7 +660,9 @@ impl ToolSet {
 
     /// The group a tool belongs to: `custom` for a personal tool, else by name (see [`group_of`]).
     pub fn group(&self, name: &str) -> &'static str {
-        if self.custom.contains(name) {
+        if self.mcp_server_of.contains_key(name) {
+            MCP_GROUP
+        } else if self.custom.contains(name) {
             custom::GROUP
         } else {
             group_of(name)
@@ -636,11 +684,11 @@ impl ToolSet {
 
     /// The tools the model can use: the local ones, then those of every discovered MCP server.
     fn all(&self) -> impl Iterator<Item = &dyn Tool> {
-        self.tools.iter().map(|t| t.as_ref()).chain(
-            self.remote
-                .iter()
-                .flat_map(|s| s.tools().iter().map(|t| t as &dyn Tool)),
-        )
+        self.tools
+            .iter()
+            .map(|t| t.as_ref())
+            .chain(self.remote.iter().flat_map(|s| s.tools().iter().map(|t| t as &dyn Tool)))
+            .chain(self.mcp.iter().map(|t| t.as_ref() as &dyn Tool))
     }
 
     /// The tools a run may use. `None` (or an entry `*`) means every tool; otherwise each entry
@@ -661,6 +709,8 @@ impl ToolSet {
             let known = entry == "*"
                 || GROUPS.iter().any(|(id, _)| id == entry)
                 || self.all().any(|t| t.name() == entry)
+                || entry.strip_prefix("mcp:").is_some_and(crate::mcp::validate::server_id_shape)
+                || is_server_tool_name(entry)
                 || ACCOUNT_GROUPS.iter().map(|g| format!("{g}_")).any(|p| {
                     entry.len() <= 100
                         && entry.strip_prefix(&p).is_some_and(|rest| {
@@ -688,8 +738,15 @@ impl ToolSet {
                     .map(|t| json!({ "name": t.name(), "description": t.description(), "writes": t.effects().is_write(), "pollable": t.pollable() }))
                     .collect();
                 let remote = self.remote.iter().find(|s| s.prefix() == *id);
-                let available = !tools.is_empty() || remote.is_some();
+                let available = !tools.is_empty() || remote.is_some() || (*id == MCP_GROUP && !self.mcp_servers.is_empty());
                 let mut g = json!({ "id": id, "label": label, "available": available, "tools": tools });
+                if *id == MCP_GROUP {
+                    g["servers"] = json!(self
+                        .mcp_servers
+                        .iter()
+                        .map(|s| json!({ "id": s.id, "label": s.label, "status": s.status, "tools": self.server_tools(&s.id) }))
+                        .collect::<Vec<_>>());
+                }
                 if let Some(server) = remote {
                     g["discovered"] = json!(!server.tools().is_empty());
                 }
@@ -700,7 +757,21 @@ impl ToolSet {
                 g
             })
             .collect();
+        let mut groups = groups;
+        for s in &self.mcp_servers {
+            let tools: Vec<Value> = self
+                .all()
+                .filter(|t| self.server_of(t.name()) == Some(s.id.as_str()))
+                .map(|t| json!({ "name": t.name(), "description": t.description(), "writes": t.effects().is_write(), "pollable": false }))
+                .collect();
+            groups.push(json!({ "id": format!("mcp:{}", s.id), "label": s.label, "parent": MCP_GROUP, "available": s.status == "ready", "tools": tools }));
+        }
         json!({ "groups": groups })
+    }
+
+    /// The names of the tools of one of the admin's MCP servers.
+    fn server_tools(&self, id: &str) -> Vec<&str> {
+        self.mcp.iter().filter(|t| self.server_of(t.name()) == Some(id)).map(|t| t.name()).collect()
     }
 
     /// A note for the system prompt; see [`ToolView::environment_note`].
@@ -744,6 +815,16 @@ impl ToolSet {
                     .any(|p| mentions(&words, p));
             if named {
                 allow.push(name.to_string());
+            }
+        }
+        // An admin's MCP server, when the request names its id or a word of its label.
+        for s in &self.mcp_servers {
+            let entry = format!("mcp:{}", s.id);
+            let label = s.label.to_lowercase();
+            let named = mentions(&words, &s.id)
+                || label.split(|c: char| !c.is_alphanumeric()).any(|w| w.chars().count() >= 4 && mentions(&words, w));
+            if named && !allow.contains(&entry) {
+                allow.push(entry);
             }
         }
         // A remote server's tools are only listed once it is connected; its prefix stands for them.
@@ -859,8 +940,23 @@ pub const GROUPS: &[(&str, &str)] = &[
     ("slides", "Google Slides"),
     ("tasks", "Google Tasks"),
     (slack::PREFIX, "Slack"),
+    (MCP_GROUP, "MCP servers"),
     (custom::GROUP, "Personal tools"),
 ];
+
+/// The group of the tools of the MCP servers an admin added.
+pub const MCP_GROUP: &str = "mcp";
+
+/// Whether `name` has the shape of a tool of an admin's MCP server (`<id>__<tool>`), so a
+/// selection can name one before its server is listed.
+pub(crate) fn is_server_tool_name(name: &str) -> bool {
+    name.len() <= 64
+        && name.split_once("__").is_some_and(|(id, rest)| {
+            crate::mcp::validate::server_id_shape(id)
+                && (1..=61).contains(&rest.len())
+                && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        })
+}
 
 /// The group of `generate_image`. A private run is not offered it while pictures are made by a
 /// provider, to whom the description of each would go (see [`crate::media::images`]).
@@ -943,10 +1039,11 @@ pub const TRANSCRIPTION_GROUP: &str = "transcription";
 /// picture, `transcribe_audio` the sound of each recording).
 pub fn private_without(images_leave: bool, speech_leaves: bool) -> &'static [&'static str] {
     match (images_leave, speech_leaves) {
-        (false, false) => KEEPING_GROUPS,
-        (true, false) => &["memory", "records", IMAGE_GROUP],
-        (false, true) => &["memory", "records", TRANSCRIPTION_GROUP],
-        (true, true) => &["memory", "records", IMAGE_GROUP, TRANSCRIPTION_GROUP],
+        // The admin's MCP servers are someone else's: a private run sends them nothing (I7).
+        (false, false) => &["memory", "records", MCP_GROUP],
+        (true, false) => &["memory", "records", MCP_GROUP, IMAGE_GROUP],
+        (false, true) => &["memory", "records", MCP_GROUP, TRANSCRIPTION_GROUP],
+        (true, true) => &["memory", "records", MCP_GROUP, IMAGE_GROUP, TRANSCRIPTION_GROUP],
     }
 }
 
@@ -971,6 +1068,12 @@ impl<'a> ToolView<'a> {
         let Some(allow) = self.allow else {
             return true;
         };
+        if group == MCP_GROUP {
+            let server = self.set.server_of(name);
+            return allow
+                .iter()
+                .any(|a| a == "*" || a == name || a == MCP_GROUP || (a.strip_prefix("mcp:").is_some() && a.strip_prefix("mcp:") == server));
+        }
         group == "core" || allow.iter().any(|a| a == "*" || a == name || a == group)
     }
 
@@ -991,6 +1094,11 @@ impl<'a> ToolView<'a> {
         self.set.group(name)
     }
 
+    /// The id of the admin's MCP server `name` comes from.
+    pub fn server_of(&self, name: &str) -> Option<&'a str> {
+        self.set.server_of(name)
+    }
+
     /// A note for the system prompt on how this run hands work over to its user: which calls wait
     /// for their OK, what is held for them instead of sent, and how to end an answer that leaves
     /// something for them to do. What it says follows what the run can do, so a model is never
@@ -999,14 +1107,19 @@ impl<'a> ToolView<'a> {
         let account_writes = self.all().any(|t| t.holdable());
         let mut note = String::new();
         if how.interactive && how.approvals {
-            note.push_str(
+            let mcp = if self.all().any(|t| t.mcp().is_some() && t.effects().is_write()) {
+                ", using a tool of an MCP server that changes something"
+            } else {
+                ""
+            };
+            note.push_str(&format!(
                 "Some of your calls wait for the user's OK before they run: sending or changing \
                  mail, inviting guests to a calendar event, posting to Slack, saving a file from the web, installing packages, \
-                 deleting files, running a community tool. Make each such call complete and \
+                 deleting files, running a community tool{mcp}. Make each such call complete and \
                  final (the whole message, the real recipient), because what the user approves \
                  is exactly what happens. If they decline, don't try to get the same thing done \
-                 another way: go on without it, or ask what they would prefer.",
-            );
+                 another way: go on without it, or ask what they would prefer."
+            ));
             if account_writes {
                 note.push_str(
                     " If nobody answers in time, a message or change for one of their accounts \
@@ -1110,6 +1223,9 @@ impl<'a> ToolView<'a> {
                  would click through), use the computer tool; it is slower than every other \
                  tool, so use it only when no other tool can do the job.",
             );
+        }
+        if self.all().any(|t| t.mcp().is_some()) {
+            note.push_str(crate::mcp::MSG_PROMPT_MCP);
         }
         if self.get("weather_forecast").is_some() {
             note.push_str(

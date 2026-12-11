@@ -3,7 +3,8 @@
 //! functions, so what an untrusted server can make cedar do is decided here, testably.
 
 use super::transport::{Annotations, Block, RemoteResult};
-use super::{MAX_DESCRIPTION_BYTES, MAX_SCHEMA_BYTES};
+use super::{MAX_DESCRIPTION_BYTES, MAX_SCHEMA_BYTES, TOOL_NAME_MAX};
+use sha2::{Digest, Sha256};
 use crate::tools::{truncate_output, Effects, ToolImage, ToolOutput};
 use base64::Engine;
 use serde_json::{json, Value};
@@ -27,6 +28,33 @@ pub fn sanitize(remote: &str) -> String {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
         .collect()
+}
+
+/// The name a server's tool gets the first time cedar sees it: `<id>__<remote>`, cut to 64
+/// characters, or, when `taken` says that is used (by any MCP tool, stored, or any tool of the
+/// set), the same cut shorter with a suffix from the remote name. Stored once and never computed
+/// again for that tool (I10).
+pub fn server_tool_name(id: &str, remote: &str, taken: impl Fn(&str) -> bool) -> String {
+    let base: String = format!("{id}__{}", sanitize(remote)).chars().take(TOOL_NAME_MAX).collect();
+    if !taken(&base) {
+        return base;
+    }
+    let short: String = base.chars().take(TOOL_NAME_MAX - 7).collect();
+    (0u64..)
+        .map(|n| {
+            let suffix = &hex::encode(Sha256::digest(format!("{remote}#{n}").as_bytes()))[..6];
+            format!("{short}_{suffix}")
+        })
+        .find(|cand| !taken(cand))
+        .expect("an endless supply of suffixes")
+}
+
+/// A server's tool's description as the model reads it: where it comes from first, then the
+/// admin's override or the server's own (cut).
+pub fn server_description(label: &str, remote: &str, admin: Option<&str>) -> String {
+    let label: String = label.chars().filter(|c| !matches!(c, '[' | ']') && !c.is_control()).collect();
+    let body = admin.map(str::to_string).unwrap_or_else(|| description(remote));
+    format!("[{label}, third-party MCP server] {body}")
 }
 
 /// The input schema as chat-completions APIs take it: an object with `type: object` and
@@ -156,6 +184,56 @@ mod tests {
         assert_eq!(account_tool_name("calendar", "list.events v2"), "calendar_list_events_v2");
         assert_eq!(account_tool_name("x", &"a".repeat(100)).len(), 64);
         assert_eq!(sanitize("a.b/c-d_é"), "a_b_c-d__");
+    }
+
+    #[test]
+    fn server_names_get_a_suffix_when_taken() {
+        assert_eq!(server_tool_name("linear", "create issue", |_| false), "linear__create_issue");
+        let taken = ["linear__a_b".to_string()];
+        let other = server_tool_name("linear", "a.b", |n| taken.iter().any(|t| t == n));
+        assert!(other.starts_with("linear__a_b_") && other.len() == "linear__a_b_".len() + 6, "{other}");
+        let base: String = format!("linear__{}", "x".repeat(100)).chars().take(64).collect();
+        let long = server_tool_name("linear", &"x".repeat(100), |n| n == base);
+        assert_eq!(long.len(), 64);
+        assert_ne!(long, base);
+    }
+
+    #[test]
+    fn server_descriptions_say_where_they_come_from() {
+        assert_eq!(
+            server_description("Lin[ear]", " Make an issue. ", None),
+            "[Linear, third-party MCP server] Make an issue."
+        );
+        assert_eq!(server_description("L", "x", Some("Mine.")), "[L, third-party MCP server] Mine.");
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn server_names_are_safe_and_distinct(
+            id in "[a-z][a-z0-9_]{1,23}", remotes in proptest::collection::vec(".{1,80}", 1..20),
+        ) {
+            proptest::prop_assume!(crate::mcp::validate::server_id(&id).is_ok());
+            let mut given: Vec<String> = Vec::new();
+            for r in &remotes {
+                let name = server_tool_name(&id, r, |n| given.iter().any(|g| g == n));
+                proptest::prop_assert!(name.len() <= 64);
+                proptest::prop_assert!(name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'));
+                // I9: never a tool of one of cedar's own groups.
+                proptest::prop_assert_eq!(crate::tools::group_of(&name), "core");
+                proptest::prop_assert_eq!(&name, &server_tool_name(&id, r, |n| given.iter().any(|g| g == n)));
+                given.push(name);
+            }
+            let mut unique = given.clone();
+            unique.sort();
+            unique.dedup();
+            proptest::prop_assert_eq!(unique.len(), given.len());
+        }
+
+        #[test]
+        fn read_only_iff_the_hint_says_so(ro in proptest::option::of(proptest::bool::ANY), d in proptest::option::of(proptest::bool::ANY)) {
+            let a = Annotations { read_only: ro, destructive: d, ..Default::default() };
+            proptest::prop_assert_eq!(effects(None, Some(&a)) == Effects::Read, ro == Some(true));
+        }
     }
 
     #[test]

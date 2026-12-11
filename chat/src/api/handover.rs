@@ -79,8 +79,8 @@ pub(super) async fn list_outbox(Scoped(state): Scoped, Query(q): Query<OutboxQue
     let status = match q.status.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         None => Some("pending"),
         Some("all") => None,
-        Some(s @ ("pending" | "sent" | "failed" | "discarded" | "sending")) => Some(s),
-        Some(_) => return Err(AppError::BadRequest("status must be pending, sent, failed, discarded or all".into())),
+        Some(s @ ("pending" | "sent" | "failed" | "unknown" | "discarded" | "sending")) => Some(s),
+        Some(_) => return Err(AppError::BadRequest("status must be pending, sent, failed, unknown, discarded or all".into())),
     };
     let mut items = Vec::new();
     for held in state.cedar.held(status, None).await? {
@@ -106,6 +106,9 @@ pub(super) struct OutboxDecision {
     decision: String,
     /// For `approve`: the call's input as the person changed it. Absent sends it as written.
     input: Option<Value>,
+    /// For `approve` of a call that may already have reached an MCP server: send it again.
+    #[serde(default)]
+    force: bool,
 }
 
 /// `POST /api/outbox/{id}`: approve a held call, which makes it now (as written, or with the
@@ -119,6 +122,9 @@ pub(super) async fn decide_outbox(Scoped(state): Scoped, Path(id): Path<String>,
     let mut decision = json!({ "decision": body.decision });
     if let Some(input) = body.input {
         decision["input"] = input;
+    }
+    if body.force {
+        decision["force"] = json!(true);
     }
     let held = state.cedar.decide_held(id, &decision).await?;
     let _ = state.notices.send((state.user(), json!({ "type": "outbox.changed", "id": id, "status": held["status"] })));

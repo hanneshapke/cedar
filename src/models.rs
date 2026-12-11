@@ -438,8 +438,9 @@ pub struct HeldCall {
     pub reason: String,
     /// `unattended` or `timeout`.
     pub why: String,
-    /// `pending`, `sending`, `sent`, `failed` (the tool refused; it can be approved again) or
-    /// `discarded`.
+    /// `pending`, `sending`, `sent`, `failed` (the tool refused; it can be approved again),
+    /// `unknown` (the call may or may not have reached the server; approving it again needs
+    /// `force`) or `discarded`.
     pub status: String,
     /// Whether the owner changed the input before sending.
     pub edited: bool,
@@ -447,6 +448,11 @@ pub struct HeldCall {
     pub output: Option<String>,
     pub created_at: DateTime<Utc>,
     pub decided_at: Option<DateTime<Utc>>,
+    /// The MCP server an admin added that the tool belongs to.
+    pub server: Option<String>,
+    /// The definition of that tool the call was made for.
+    #[serde(skip_serializing)]
+    pub definition_sha: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
