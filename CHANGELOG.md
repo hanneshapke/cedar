@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **One place decides whether a tool call changes something.** Each tool now says what its calls do (`Tool::effects()`), and approvals, the outbox, the order calls run in and the catalog's `writes` all ask it. Nothing changes for the tools cedar has today, with one fix: a personal tool named like an account's (`slack_send_message` in `TOOLS_DIR`) no longer makes the system prompt promise that its calls are kept in the outbox, which never happened.
+
 ## 0.15.1
 
 - **The memory graph takes the whole width.** On *What Cedar knows*, the graph runs the full width of the page, and the memory you choose opens over it instead of beside it. The legend's marks and lines sit in one row.

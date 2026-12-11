@@ -175,10 +175,10 @@ impl Tiers {
 /// The tools whose calls are for the biggest model: the ones that run the model's own code or
 /// write files in the sandbox, drive the browser, or ask a model themselves (`search_products`,
 /// `plan_trip`), and proposing a plan. So is every call that changes something outside the
-/// sandbox (see [`crate::tools::writes`]), and so is giving up: before the user is told that
+/// sandbox, as the tool's [`Effects`](crate::tools::Effects) say, and so is giving up: before the user is told that
 /// something can't be done (`report_limitation`), the biggest model has a look at it. Reading,
 /// searching and the cards (weather, maps, stocks) stay with the smallest.
-pub fn complex_tool(name: &str) -> bool {
+pub fn complex_tool(name: &str, effects: crate::tools::Effects) -> bool {
     matches!(
         name,
         "bash"
@@ -191,7 +191,7 @@ pub fn complex_tool(name: &str) -> bool {
             | "plan_trip"
     ) || name == crate::plan::TOOL
         || name == crate::tools::REPORT_LIMITATION
-        || crate::tools::writes(name)
+        || effects.is_write()
 }
 
 /// Verbs that ask for something to be done for the user out in the world, wherever they stand
@@ -261,9 +261,13 @@ mod tests {
 
     #[test]
     fn giving_up_is_for_the_biggest_model() {
-        assert!(complex_tool("report_limitation"));
-        assert!(!complex_tool("saved_actions"));
-        assert!(!complex_tool("web_search"));
+        use crate::tools::Effects;
+        assert!(complex_tool("report_limitation", Effects::Read));
+        assert!(!complex_tool("saved_actions", Effects::Read));
+        assert!(!complex_tool("web_search", Effects::Read));
+        // A write is for the biggest model whatever its name says: an MCP server's tool too.
+        assert!(complex_tool("linear__create_issue", Effects::UNKNOWN_WRITE));
+        assert!(!complex_tool("gmail_send_message", Effects::Read));
     }
 
     fn entry(id: &str, model: &str) -> ModelEntry {
@@ -397,11 +401,14 @@ mod tests {
 
     #[test]
     fn code_browsing_and_writes_are_complex() {
+        use crate::tools::Effects;
+        // What a built-in tool says of itself unless it says otherwise.
+        let effects = |name: &str| if crate::tools::writes(name) { Effects::UNKNOWN_WRITE } else { Effects::Read };
         for name in ["bash", "run_python", "write_file", "browser", "search_products", "propose_plan", "gmail_send_message"] {
-            assert!(complex_tool(name), "{name}");
+            assert!(complex_tool(name, effects(name)), "{name}");
         }
         for name in ["web_search", "fetch_url", "weather_forecast", "read_file", "show_map", "remember", "gmail_search_threads", "ask_user"] {
-            assert!(!complex_tool(name), "{name}");
+            assert!(!complex_tool(name, effects(name)), "{name}");
         }
     }
 }
