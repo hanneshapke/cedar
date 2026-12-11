@@ -75,4 +75,4 @@ members = [".", "chat", "pairing", "llama", "voice", "image", "contrib-schema", 
 exclude = ["desktop"]
 
 [workspace.package]
-version = "0.15.1"
+version = "0.15.2"
