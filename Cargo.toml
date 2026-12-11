@@ -26,7 +26,12 @@ futures-util = "0.3"
 hex = "0.4"
 html2text = { version = "0.17", features = ["css"] }
 mime_guess = "2"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+# The MCP protocol (both eras) over cedar's own HTTP client (src/mcp/http.rs). Not rmcp's reqwest
+# backend, nor its `auth` feature: they bring reqwest 0.13 and a second TLS stack.
+rmcp = { version = "~3.12.1", default-features = false, features = ["client", "transport-streamable-http-client"] }
+# The SSE types rmcp's HTTP backend trait is written with (rmcp doesn't re-export them).
+sse-stream = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
@@ -47,6 +52,8 @@ xcap = { version = "0.9", optional = true }
 
 [dev-dependencies]
 http-body-util = "0.1"
+# MCP servers that speak only 2026-07-28, to test the client against (tests/mcp.rs).
+rmcp = { version = "~3.12.1", default-features = false, features = ["client", "server", "transport-streamable-http-server", "macros"] }
 # Stand-ins for the wheels speech to text is installed from (tests/speech.rs).
 zip = { version = "4", default-features = false, features = ["deflate"] }
 tower = { version = "0.5", features = ["util"] }
