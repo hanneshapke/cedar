@@ -1,0 +1,8 @@
+# Contributors
+
+Thank you to everyone who has contributed to Cedar.
+
+- **Hannes Hapke** ([@hanneshapke](https://github.com/hanneshapke)) — creator and maintainer
+- **James Standbridge** ([@JamesStandbridge](https://github.com/JamesStandbridge)) — MCP servers: the rmcp client, admin-added servers with tool review, keeping MCP tools within the context window, cedar-chat's MCP settings, approval card, outbox and tool picker, and `Tool::effects()`
+
+To add yourself, open a pull request that adds a line to this file.
