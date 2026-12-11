@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" width="640" height="240" fill="none" stroke="#141414" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter">
+  <!-- Cedar at home: a house with a computer and a sealed box per conversation inside, a phone paired
+       over a private line, and the cloud left outside. Drawn in one ink, the page inverts it in dark mode. -->
+  <defs>
+    <pattern id="dither" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="1" height="1" fill="#141414" stroke="none"/>
+      <rect x="2" y="2" width="1" height="1" fill="#141414" stroke="none"/>
+    </pattern>
+    <pattern id="dither-dense" width="2" height="2" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="1" height="1" fill="#141414" stroke="none"/>
+      <rect x="1" y="1" width="1" height="1" fill="#141414" stroke="none"/>
+    </pattern>
+  </defs>
+
+  <!-- ground -->
+  <path d="M16 212H624" stroke-dasharray="2 4"/>
+
+  <!-- the house -->
+  <path d="M56 100L210 24L364 100" />
+  <rect x="76" y="100" width="268" height="112" fill="url(#dither)"/>
+  <rect x="286" y="40" width="22" height="34" fill="#fcfcfb"/>
+
+  <!-- the computer -->
+  <rect x="104" y="120" width="96" height="62" fill="#fcfcfb"/>
+  <rect x="112" y="128" width="80" height="46" fill="url(#dither-dense)"/>
+  <path d="M152 182V194M132 194H172"/>
+
+  <!-- one sealed box per conversation, wired to the computer -->
+  <path d="M200 151H222M222 151V140H236M222 151V170H236M222 151H236" />
+  <rect x="236" y="128" width="24" height="24" fill="#fcfcfb"/>
+  <path d="M236 136H260"/>
+  <rect x="236" y="158" width="24" height="24" fill="#fcfcfb"/>
+  <path d="M236 166H260"/>
+  <rect x="272" y="143" width="24" height="24" fill="#141414"/>
+  <path d="M260 155H272" stroke-dasharray="2 2"/>
+  <rect x="304" y="128" width="24" height="24" fill="#fcfcfb"/>
+  <path d="M304 136H328"/>
+  <path d="M296 155H304V140" stroke-dasharray="2 2"/>
+
+  <!-- the phone, paired over a private line -->
+  <path d="M344 168H420" stroke-dasharray="6 4"/>
+  <rect x="420" y="136" width="38" height="70" rx="4" fill="#fcfcfb"/>
+  <rect x="426" y="146" width="26" height="46" fill="url(#dither)"/>
+  <path d="M434 199H444"/>
+
+  <!-- the cloud, kept out -->
+  <path d="M520 92h76a18 18 0 0 0-6-35 26 26 0 0 0-48-8 20 20 0 0 0-22 43z" fill="url(#dither)"/>
+  <path d="M364 84L470 72" stroke-dasharray="6 4"/>
+  <path d="M482 62L502 82M502 62L482 82" stroke-width="2.5"/>
+</svg>
