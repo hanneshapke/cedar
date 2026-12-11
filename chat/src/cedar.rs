@@ -590,9 +590,10 @@ impl CedarClient {
                 .map_err(|_| AppError::BadGateway("bad cedar URL".into()))?
                 .extend(segments);
         }
+        // Signing in finds the authorization server, or trades the code and lists the tools.
         let slow = method == reqwest::Method::PUT
             || segments.first() == Some(&"probe")
-            || segments.last() == Some(&"refresh");
+            || matches!(segments.last(), Some(&("refresh" | "authorize" | "callback")));
         let mut req = self.http.request(method, url).timeout(if slow { MCP_SLOW_TIMEOUT } else { REQUEST_TIMEOUT });
         if let Some(body) = body {
             req = req.json(body);

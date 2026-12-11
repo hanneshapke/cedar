@@ -87,6 +87,9 @@ const ATTACHMENT_TYPES: [&str; 17] = [
 ];
 /// Where Google sends the browser back after "Connect Google" (under `CHAT_PUBLIC_URL`).
 pub const GOOGLE_CALLBACK_PATH: &str = "/api/oauth/google/callback";
+/// Where an MCP server's authorization server sends the browser back after an admin signed cedar
+/// in to it (Settings → MCP servers), under `CHAT_PUBLIC_URL` too.
+pub const MCP_CALLBACK_PATH: &str = "/api/oauth/mcp/callback";
 const ADMIN_HEADER: &str = "x-admin-token";
 
 /// Setting Cedar up the first time it is opened (finding or adding a model, then a first task).
@@ -298,12 +301,13 @@ async fn to_page(RawQuery(query): RawQuery) -> Redirect {
 
 /// The home screen is Today. `/` opens it, keeping the query: the desktop app's language
 /// (`?app-locale=`), which Today reads like every page. The outcome of "Connect Google"
-/// (`?integrations=`) and the desktop app's "Settings…" menu item (`?app-settings=`) are for
-/// Settings, on the main page, and go there. The `#/c/<id>` of a
-/// notification's link stays with the browser, and the Today page hands it to the main page.
+/// (`?integrations=`), that of signing in to an MCP server (`?mcp=`) and the desktop app's
+/// "Settings…" menu item (`?app-settings=`) are for Settings, on the main page, and go there. The
+/// `#/c/<id>` of a notification's link stays with the browser, and the Today page hands it to the
+/// main page.
 async fn to_home(RawQuery(query): RawQuery) -> Redirect {
     let query = query.filter(|q| !q.is_empty());
-    let for_settings = query.as_deref().is_some_and(|q| q.split('&').any(|pair| matches!(pair.split('=').next(), Some("integrations" | "app-settings"))));
+    let for_settings = query.as_deref().is_some_and(|q| q.split('&').any(|pair| matches!(pair.split('=').next(), Some("integrations" | "mcp" | "app-settings"))));
     match query {
         Some(q) if for_settings => Redirect::temporary(&format!("/chat/?{q}")),
         Some(q) => Redirect::temporary(&format!("/today/?{q}")),
@@ -519,6 +523,7 @@ pub fn router(state: AppState) -> Router {
         .route("/integrations/mcp/probe", post(probe_mcp_server))
         .route("/integrations/mcp/{id}", put(put_mcp_server).delete(delete_mcp_server))
         .route("/integrations/mcp/{id}/refresh", post(refresh_mcp_server))
+        .route("/integrations/mcp/{id}/connect", post(connect_mcp_server))
         .route("/integrations/mcp/{id}/tools", get(get_mcp_tools))
         .route("/integrations/mcp/{id}/tools/approve", post(approve_mcp_tools))
         .route("/integrations/mcp/{id}/tools/{remote}", axum::routing::patch(review_mcp_tool))
@@ -546,6 +551,9 @@ pub fn router(state: AppState) -> Router {
         // Public too: Google redirects the browser here, which can't add the token. The single-use
         // `state` cedar issued for an admin's "Connect Google" is what authorizes it.
         .route("/oauth/google/callback", get(google_callback))
+        // The same for signing cedar in to an MCP server: the state, which names the server, is
+        // single-use and was issued for an admin's "Sign in".
+        .route("/oauth/mcp/callback", get(mcp_oauth_callback))
         // Public as well: whoever calls an agent's webhook has the hook's own secret, not the
         // access token (see `hooks`).
         .route("/hooks/{hook_id}", post(hooks::receive).layer(DefaultBodyLimit::max(hooks::MAX_BODY_BYTES)));
@@ -2464,6 +2472,11 @@ pub(crate) fn require_models_access(state: &AppState, headers: &HeaderMap) -> Re
 /// `Origin` header (sent with the POST that starts the sign-in) or `Referer` (sent with the GET
 /// that shows it), which a reverse proxy doesn't rewrite the way it may rewrite `Host`.
 fn redirect_uri(state: &AppState, headers: &HeaderMap) -> String {
+    callback_uri(state, headers, GOOGLE_CALLBACK_PATH)
+}
+
+/// `path` on this page's origin when it is opened on this computer, else under `CHAT_PUBLIC_URL`.
+fn callback_uri(state: &AppState, headers: &HeaderMap, path: &str) -> String {
     let loopback = headers
         .get(header::ORIGIN)
         .or_else(|| headers.get(header::REFERER))
@@ -2474,7 +2487,7 @@ fn redirect_uri(state: &AppState, headers: &HeaderMap) -> String {
                 && matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
         })
         .map(|u| u.origin().ascii_serialization());
-    format!("{}{GOOGLE_CALLBACK_PATH}", loopback.as_deref().unwrap_or(&state.cfg.public_url))
+    format!("{}{path}", loopback.as_deref().unwrap_or(&state.cfg.public_url))
 }
 
 async fn get_integrations(Scoped(state): Scoped, headers: HeaderMap) -> Result<Json<Value>, AppError> {
@@ -2674,8 +2687,12 @@ async fn mcp_call(
     Ok(if out.is_null() { StatusCode::NO_CONTENT.into_response() } else { Json(out).into_response() })
 }
 
-async fn get_mcp_servers(Scoped(state): Scoped, headers: HeaderMap) -> Result<axum::response::Response, AppError> {
-    mcp_call(&state, &headers, reqwest::Method::GET, &[], None).await
+async fn get_mcp_servers(Scoped(state): Scoped, headers: HeaderMap) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    let mut out = state.cedar.mcp_admin(reqwest::Method::GET, &[], None).await?;
+    // To register with the authorization server of a server cedar signs in to.
+    out["redirect_uri"] = json!(callback_uri(&state, &headers, MCP_CALLBACK_PATH));
+    Ok(Json(out))
 }
 
 async fn probe_mcp_server(
@@ -2701,6 +2718,51 @@ async fn delete_mcp_server(Scoped(state): Scoped, headers: HeaderMap, Path(id): 
 
 async fn refresh_mcp_server(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<axum::response::Response, AppError> {
     mcp_call(&state, &headers, reqwest::Method::POST, &[&id, "refresh"], None).await
+}
+
+/// "Sign in" on a server that asks for OAuth: the link to the authorization server, which sends
+/// the browser back to [`mcp_oauth_callback`].
+async fn connect_mcp_server(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<axum::response::Response, AppError> {
+    let body = json!({ "redirect_uri": callback_uri(&state, &headers, MCP_CALLBACK_PATH) });
+    mcp_call(&state, &headers, reqwest::Method::POST, &[&id, "authorize"], Some(&body)).await
+}
+
+/// The authorization server sends the browser here after "Sign in". Hand the code to cedar for
+/// the server the state names, then go back to Settings → MCP servers, which reports the outcome.
+async fn mcp_oauth_callback(State(state): State<AppState>, Query(params): Query<HashMap<String, String>>) -> Response {
+    // cedar's states are `<server>.<random>`; anything else never reaches it.
+    let server = params
+        .get("state")
+        .and_then(|s| s.split_once('.'))
+        .map(|(id, _)| id)
+        .filter(|id| !id.is_empty() && id.len() <= 24 && id.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'));
+    let outcome = match (server, params.get("state"), params.get("code"), params.get("error")) {
+        (_, _, _, Some(error)) => Err(format!("the sign-in was not completed ({error})")),
+        (Some(id), Some(s), Some(code), None) => {
+            let mut body = json!({ "state": s, "code": code });
+            if let Some(iss) = params.get("iss") {
+                body["iss"] = json!(iss);
+            }
+            state.cedar.mcp_admin(reqwest::Method::POST, &[id, "callback"], Some(&body)).await.map(|_| ()).map_err(|e| e.to_string())
+        }
+        _ => Err("the sign-in response is incomplete or names no server".to_string()),
+    };
+    if let Err(message) = &outcome {
+        // `?`: the message may carry the `error` the query string came with (security review, CORE-4).
+        tracing::warn!(error = ?message, "signing in to an MCP server failed");
+    }
+    let mut url = reqwest::Url::parse("http://local/").expect("static URL");
+    {
+        let mut q = url.query_pairs_mut();
+        q.append_pair("mcp", if outcome.is_ok() { "connected" } else { "error" });
+        if let Some(id) = server {
+            q.append_pair("server", id);
+        }
+        if let Err(message) = &outcome {
+            q.append_pair("message", message);
+        }
+    }
+    Redirect::to(&format!("/?{}", url.query().unwrap_or_default())).into_response()
 }
 
 async fn get_mcp_tools(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<axum::response::Response, AppError> {
