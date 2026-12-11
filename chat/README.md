@@ -50,7 +50,7 @@ saved on the server, and Settings → Language changes it.
 ### Settings
 
 The dialog's pages are grouped by where a person would look, not by subsystem: **What Cedar can
-do** (Tools, Slack, Feedback), **What Cedar knows** (Memory, Records, Contribute; also linked
+do** (Tools, Slack, MCP servers, Feedback), **What Cedar knows** (Memory, Records, Contribute; also linked
 beside Agents and Actions), **Your setup** (Models, Voice, Pictures, Phone, Notifications, Language) and, for
 whoever runs the server, **Running Cedar** (Advanced settings, Server). A tool that isn't set up
 says so plainly and has a **Connect** button that opens the key's form in place (after the admin
@@ -953,6 +953,24 @@ sent with every message (as the entry's id and the level), cedar checks them aga
 and the conversation remembers them, so opening it again shows the choice its last message used.
 Until cedar has a model registered, the message box says so and sending is off.
 
+### MCP servers
+
+**Settings → MCP servers** (with the admin token, like Settings → Server) adds the MCP servers
+cedar may use, through cedar's [`/v1/admin/mcp`](../README.md#mcp-servers): a server's URL, its
+headers (a saved value shows as its last four characters and is kept unless retyped), which of its
+tools to keep, and whether to ask before calls that change something or before every call.
+**Test** connects without saving. Under each server, its tools wait for review: each shows how
+Cedar will see it, what the lint found, and, for a tool that changed since it was approved, the two
+definitions side by side. **Approve** approves the definition shown, and cedar refuses it if the
+server changed the tool meanwhile; **Approve all waiting** lists the names and warnings first.
+Servers from cedar's `MCP_SERVERS_FILE` show here too, to review their tools, but are changed in
+the file.
+
+An approval card for an MCP tool names its server and shows every argument the server will
+receive. In the outbox, a call cut off while it was being sent may already have gone through: it
+can be sent again only with **Send again anyway**. In the tool picker, each server is a group of
+its own under *MCP servers*.
+
 ### Memory
 
 cedar remembers you across conversations (see [Memory](../README.md#memory)): the facts,
@@ -1408,7 +1426,7 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/actions` | cedar's `GET /v1/actions` for whoever is signed in, with `supported` (`false` on a cedar from before actions) |
 | `POST /api/actions/draft` | The steps cedar's model reads from a recording (cedar's body, up to 40 MB, passed on as it is). Saves nothing |
 | `POST /api/actions`, `GET`/`PUT`/`DELETE /api/actions/{id}` | Save, read, change and delete an action, as cedar's routes do |
-| `GET /api/outbox` | `{items}`: what waits for your approval in [the outbox](#the-outbox), newest first: cedar's held calls (`{id, run_id, tool, input, reason, why, status, edited, output, created_at, decided_at}`), each with `turn_id`, `conversation_id`, `title` and `agent: {id, title}` where the run is one of this chat's. `?status=` asks for `sent`, `failed`, `discarded` or `all` instead |
+| `GET /api/outbox` | `{items}`: what waits for your approval in [the outbox](#the-outbox), newest first: cedar's held calls (`{id, run_id, tool, input, reason, why, status, edited, output, created_at, decided_at}`), each with `turn_id`, `conversation_id`, `title` and `agent: {id, title}` where the run is one of this chat's. Unset, that is the `pending` calls and the `unknown` ones (an MCP call cut off while it was sent, which goes again only with **Send again anyway**); `?status=` asks for `pending`, `sent`, `failed`, `unknown`, `discarded`, `sending` or `all` instead |
 | `GET /api/outbox/{id}` | One held call, whatever became of it |
 | `POST /api/outbox/{id}` | `{"decision": "approve" \| "discard", "input"?}`: approve a held call, which makes it now (with `input` in place of what the model wrote, if given), or discard it. Returns the call as it is afterwards; the open tabs get an `outbox.changed` notice |
 | `PUT /api/turns/{id}/followups/{call_id}` | Decide about [a follow-up the model suggested](#follow-ups-the-agent-suggests) in that turn (`call_id` is the `suggest_follow_up` call's id in the run's events): `{"decision": "accept", "title", "prompt", "at", "timezone"}` makes a one-off agent, `{"decision": "dismiss"}` records that. Returns `{followup: {turn_id, call_id, status, agent_id, decided_at}, agent}`. The first decision stands; deciding again returns it. `400` if the time has passed |

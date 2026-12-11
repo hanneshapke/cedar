@@ -235,9 +235,9 @@ const cedarHandover = (() => {
       detail.textContent = '';
       foot.textContent = '';
       card.dataset.state = item?.status || 'loading';
-      const settled = !!item && !['pending', 'failed'].includes(item.status);
+      const settled = !!item && !['pending', 'failed', 'unknown'].includes(item.status);
       card.classList.toggle('settled', settled);
-      label.textContent = tr(settled ? 'handover.held.labelDone' : 'handover.held.label');
+      label.textContent = tr(settled ? 'handover.held.labelDone' : item?.status === 'unknown' ? 'trust.held.labelUnknown' : 'handover.held.label');
       if (!item) {
         foot.append(el('span', failed ? 'cedar-handover-error' : 'cedar-handover-note', failed || tr('handover.loading')));
         return;
@@ -246,7 +246,7 @@ const cedarHandover = (() => {
         foot.append(el('span', 'cedar-handover-note', tr('handover.held.gone')));
         return;
       }
-      const open = item.status === 'pending' || item.status === 'failed';
+      const open = ['pending', 'failed', 'unknown'].includes(item.status);
       const { box, fields } = inputRows(item.input, editing && open);
       if (editing && open) {
         detail.append(box);
@@ -281,6 +281,16 @@ const cedarHandover = (() => {
         for (const [name, area] of fields) input[name] = area.value;
         return input;
       };
+      // Cut off while it was being sent (an MCP server's call): it may have gone through, so
+      // sending it again takes a second, deliberate click.
+      if (item.status === 'unknown') {
+        foot.append(
+          el('span', failed ? 'cedar-handover-error' : 'cedar-handover-note', failed || tr('trust.held.unknown')),
+          decide(tr('trust.held.force'), 'copy-btn', () => ({ decision: 'approve', force: true })),
+          decide(tr('handover.held.discard'), 'copy-btn', () => ({ decision: 'discard' })),
+        );
+        return;
+      }
       foot.append(el('span', failed ? 'cedar-handover-error' : 'cedar-handover-note', failed || tr(spec.why === 'timeout' ? 'handover.held.noteTimeout' : 'handover.held.note')));
       if (editing) {
         foot.append(

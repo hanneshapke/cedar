@@ -1169,15 +1169,19 @@ pub async fn dispatch(state: &AppState, turn_id: Uuid) -> Result<Option<Result<S
     }
     let scheduled = schedule.is_some();
     let scope = if own.is_some() { Scope::All } else { settings.scope };
-    // What the run would have sent or changed and now waits in the outbox. A cedar that can't
-    // say (or doesn't know the outbox yet) is taken as none: the turn is still announced.
-    let held = match state.cedar.held(Some("pending"), Some(turn.run_id)).await {
-        Ok(held) => held.len(),
-        Err(e) => {
-            tracing::debug!(turn_id = %turn.id, error = %e, "could not ask cedar what the run left in the outbox");
-            0
+    // What the run would have sent or changed and now waits in the outbox, a call cut off while
+    // it was sent (`unknown`) included: that is when the person most needs to check. A cedar that
+    // can't say (or doesn't know the outbox yet) is taken as none: the turn is still announced.
+    let mut held = 0;
+    for status in crate::api::WAITING {
+        match state.cedar.held(Some(status), Some(turn.run_id)).await {
+            Ok(calls) => held += calls.len(),
+            Err(e) => {
+                tracing::debug!(turn_id = %turn.id, error = %e, "could not ask cedar what the run left in the outbox");
+                break;
+            }
         }
-    };
+    }
     if !wanted(scope, &turn, scheduled, held) {
         return Ok(None);
     }

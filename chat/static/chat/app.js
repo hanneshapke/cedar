@@ -820,7 +820,7 @@ async function approvePlan(view, steps) {
 
 /** A risky call waits on the reader: the card with Allow once / Always / Skip. */
 function showApproval(view, d, at) {
-  const spec = { id: d.id, tool: d.tool, input: d.input || {}, reason: d.reason, scope: d.scope, rule: d.rule };
+  const spec = { id: d.id, tool: d.tool, input: d.input || {}, reason: d.reason, scope: d.scope, rule: d.rule, always: d.always, server: d.server };
   const el = cedarTrust.approval.element(spec, {
     onDecide: async (decision) => {
       try { await api('POST', `/turns/${view.turn.id}/approvals/${encodeURIComponent(spec.id)}`, { decision }); }
@@ -1584,6 +1584,7 @@ async function init() {
   cedarNotify.init({ api, authHeaders, toast, button: els.inboxBtn, current: () => state.current, onChange: () => { loadConversations(); cedarAgents.refresh(); } });
   cedarPairing.init({ api, toast });
   cedarSlack.init({ api, toast, authHeaders });
+  cedarMcp.init({ api, toast, authHeaders });
   if (state.config.auth_required && !memoryToken) await askToken(false);
   // A browser with no language of its own takes the one another device saved on the server
   // (and reloads in it); nobody is asked.

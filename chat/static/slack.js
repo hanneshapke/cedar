@@ -14,8 +14,6 @@
 //   authHeaders() -> {Authorization?}          the access token's header, for the admin calls
 
 const cedarSlack = (() => {
-  // Where settings.js keeps the admin token Settings -> Server unlocked, for this browser session.
-  const ADMIN_KEY = 'cedar-chat-admin';
   let deps = null;
   let info = null;  // /api/slack, as last loaded
   let section = null;
@@ -36,9 +34,9 @@ const cedarSlack = (() => {
 
   const note = (text, className = 'cedar-set-note') => el('p', className, text);
 
-  function adminToken() {
-    try { return sessionStorage.getItem(ADMIN_KEY) || ''; } catch { return ''; }
-  }
+  /** The admin token Settings -> Server unlocked, from settings.js (which also keeps it where
+   * sessionStorage is unavailable). */
+  const adminToken = () => (typeof cedarSettings !== 'undefined' ? cedarSettings.adminToken() : '');
 
   /** An admin call, with the admin token (settings.js's adminApi, which this module can't reach). */
   async function adminApi(method, path, body) {

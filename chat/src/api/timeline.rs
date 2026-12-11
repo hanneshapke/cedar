@@ -58,11 +58,13 @@ pub(super) async fn timeline(Scoped(state): Scoped, ApiQuery(query): ApiQuery<Ti
     let in_now: HashSet<Uuid> = now_turns.iter().map(|t| t.turn_id).collect();
     let earlier: Vec<TimelineTurn> = state.store.timeline_between(start, end, MAX_DAY_TURNS).await?.into_iter().filter(|t| !in_now.contains(&t.turn_id)).collect();
     // The outbox waits on the person like a question does: today's, whenever it was held.
-    // A call the tool refused (`failed`) can be approved again, so it still waits on them.
+    // A call the tool refused (`failed`) can be approved again, so it still waits on them, and
+    // so does one cut off while it was sent (`unknown`).
     let mut outbox = Vec::new();
     if is_today {
-        outbox = handover::held_with_origin(&state, Some("pending"), None).await;
-        outbox.extend(handover::held_with_origin(&state, Some("failed"), None).await);
+        for status in super::WAITING.iter().copied().chain(["failed"]) {
+            outbox.extend(handover::held_with_origin(&state, Some(status), None).await);
+        }
     }
     outbox.sort_by(|a, b| a["created_at"].as_str().cmp(&b["created_at"].as_str()));
     outbox.truncate(MAX_OUTBOX);

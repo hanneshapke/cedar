@@ -74,6 +74,9 @@ const MAX_MESSAGE_BODY_BYTES: usize = 48 << 20;
 /// 8 MiB bundles.
 const MAX_BUNDLE_BODY_BYTES: usize = 9 << 20;
 const MAX_ATTACHMENT_NAME_CHARS: usize = 200;
+/// The outbox statuses that wait for the person's decision: a held call, and one cut off while it
+/// was sent, which may or may not have reached the server.
+pub const WAITING: [&str; 2] = ["pending", "unknown"];
 /// What a message may come with. cedar decides about the recordings among them: it takes one
 /// only while the agent can write it down (speech to text is turned on), and says so otherwise.
 const ATTACHMENT_TYPES: [&str; 17] = [
@@ -203,6 +206,7 @@ const UPDATE_CSS: &str = include_str!("../static/update.css");
 /// The Phone page of Settings: the QR code and token the iOS and Android apps connect with; every UI loads it.
 const PAIRING_JS: &str = include_str!("../static/pairing.js");
 const SLACK_JS: &str = include_str!("../static/slack.js");
+const MCP_JS: &str = include_str!("../static/mcp.js");
 /// The service worker that shows Web Push messages, served at the root so its scope is the whole site.
 const SW_JS: &str = include_str!("../static/sw.js");
 /// The plan, approval cards, folded reasoning, sources and citations.
@@ -480,6 +484,13 @@ pub fn router(state: AppState) -> Router {
         .route("/integrations/bestbuy", put(put_bestbuy_key).delete(delete_bestbuy_key))
         .route("/integrations/serpapi", put(put_serpapi_key).delete(delete_serpapi_key))
         .route("/integrations/slack", put(put_slack_token).delete(delete_slack_token))
+        .route("/integrations/mcp", get(get_mcp_servers))
+        .route("/integrations/mcp/probe", post(probe_mcp_server))
+        .route("/integrations/mcp/{id}", put(put_mcp_server).delete(delete_mcp_server))
+        .route("/integrations/mcp/{id}/refresh", post(refresh_mcp_server))
+        .route("/integrations/mcp/{id}/tools", get(get_mcp_tools))
+        .route("/integrations/mcp/{id}/tools/approve", post(approve_mcp_tools))
+        .route("/integrations/mcp/{id}/tools/{remote}", axum::routing::patch(review_mcp_tool))
         .route("/integrations/models", get(get_models))
         .route("/integrations/server-models", post(list_server_models))
         .route("/integrations/models/{id}", put(put_model).delete(delete_model))
@@ -579,6 +590,7 @@ pub fn router(state: AppState) -> Router {
         .route("/update.css", get(|| async { asset(CSS, UPDATE_CSS) }))
         .route("/pairing.js", get(|| async { asset(JS, PAIRING_JS) }))
         .route("/slack.js", get(|| async { asset(JS, SLACK_JS) }))
+        .route("/mcp.js", get(|| async { asset(JS, MCP_JS) }))
         .route("/sw.js", get(|| async { asset(JS, SW_JS) }))
         .route("/trust-view.js", get(|| async { asset(JS, TRUST_VIEW_JS) }))
         .route("/trust-view.css", get(|| async { asset(CSS, TRUST_VIEW_CSS) }))
@@ -2334,6 +2346,75 @@ async fn delete_slack_token(Scoped(state): Scoped, headers: HeaderMap) -> Result
     require_admin(&state, &headers)?;
     state.cedar.remove_slack_token().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// MCP servers (Settings -> MCP servers): passed to cedar's /v1/admin/mcp as they are, for an admin.
+
+async fn mcp_call(
+    state: &AppState,
+    headers: &HeaderMap,
+    method: reqwest::Method,
+    segments: &[&str],
+    body: Option<&Value>,
+) -> Result<axum::response::Response, AppError> {
+    require_admin(state, headers)?;
+    // The URL would drop a `.` or `..` segment, so the call would reach another route of cedar's.
+    if let Some(bad) = segments.iter().find(|s| s.is_empty() || **s == "." || **s == "..") {
+        return Err(AppError::BadRequest(format!("{bad:?} is not a server or tool name")));
+    }
+    let out = state.cedar.mcp_admin(method, segments, body).await?;
+    Ok(if out.is_null() { StatusCode::NO_CONTENT.into_response() } else { Json(out).into_response() })
+}
+
+async fn get_mcp_servers(Scoped(state): Scoped, headers: HeaderMap) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::GET, &[], None).await
+}
+
+async fn probe_mcp_server(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<Value>,
+) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::POST, &["probe"], Some(&body)).await
+}
+
+async fn put_mcp_server(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    ApiJson(body): ApiJson<Value>,
+) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::PUT, &[&id], Some(&body)).await
+}
+
+async fn delete_mcp_server(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::DELETE, &[&id], None).await
+}
+
+async fn refresh_mcp_server(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::POST, &[&id, "refresh"], None).await
+}
+
+async fn get_mcp_tools(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::GET, &[&id, "tools"], None).await
+}
+
+async fn approve_mcp_tools(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    ApiJson(body): ApiJson<Value>,
+) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::POST, &[&id, "tools", "approve"], Some(&body)).await
+}
+
+async fn review_mcp_tool(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Path((id, remote)): Path<(String, String)>,
+    ApiJson(body): ApiJson<Value>,
+) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::PATCH, &[&id, "tools", &remote], Some(&body)).await
 }
 
 /// Tool and secret names go into cedar's URLs, so only the characters cedar allows pass.
