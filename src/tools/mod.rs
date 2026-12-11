@@ -372,6 +372,9 @@ pub struct ToolSet {
     mcp_server_of: HashMap<String, String>,
     /// Every server an admin added, enabled or not, for the catalog.
     mcp_servers: Vec<crate::mcp::ServerCard>,
+    /// `mcp_search`, when a run's requests carry only some of the MCP tools (see
+    /// [`crate::mcp::budget`]).
+    mcp_search: Option<Arc<crate::mcp::budget::McpSearch>>,
 }
 
 impl ToolSet {
@@ -384,6 +387,7 @@ impl ToolSet {
             mcp: Vec::new(),
             mcp_server_of: HashMap::new(),
             mcp_servers: Vec::new(),
+            mcp_search: None,
         }
     }
 
@@ -605,7 +609,15 @@ impl ToolSet {
             mcp: self.mcp.clone(),
             mcp_server_of: self.mcp_server_of.clone(),
             mcp_servers: self.mcp_servers.clone(),
+            mcp_search: self.mcp_search.clone(),
         }
+    }
+
+    /// The same set with `mcp_search`, for one run.
+    pub fn with_mcp_search(&self, search: Arc<crate::mcp::budget::McpSearch>) -> Self {
+        let mut set = self.with_account(&AccountTools::none());
+        set.mcp_search = Some(search);
+        set
     }
 
     /// The same set with the tools of the admin's MCP servers that `snap` offers. One named like
@@ -625,6 +637,11 @@ impl ToolSet {
         }
         set.mcp_servers = snap.servers.clone();
         set
+    }
+
+    /// One of the admin's MCP tools, by name.
+    pub fn mcp_tool(&self, name: &str) -> Option<Arc<McpTool>> {
+        self.mcp.iter().find(|t| t.name() == name).cloned()
     }
 
     /// The id of the MCP server an admin added that `name` comes from.
@@ -660,7 +677,7 @@ impl ToolSet {
 
     /// The group a tool belongs to: `custom` for a personal tool, else by name (see [`group_of`]).
     pub fn group(&self, name: &str) -> &'static str {
-        if self.mcp_server_of.contains_key(name) {
+        if name == crate::mcp::budget::SEARCH_TOOL || self.mcp_server_of.contains_key(name) {
             MCP_GROUP
         } else if self.custom.contains(name) {
             custom::GROUP
@@ -689,6 +706,7 @@ impl ToolSet {
             .map(|t| t.as_ref())
             .chain(self.remote.iter().flat_map(|s| s.tools().iter().map(|t| t as &dyn Tool)))
             .chain(self.mcp.iter().map(|t| t.as_ref() as &dyn Tool))
+            .chain(self.mcp_search.iter().map(|t| t.as_ref() as &dyn Tool))
     }
 
     /// The tools a run may use. `None` (or an entry `*`) means every tool; otherwise each entry
@@ -817,15 +835,9 @@ impl ToolSet {
                 allow.push(name.to_string());
             }
         }
-        // An admin's MCP server, when the request names its id or a word of its label.
-        for s in &self.mcp_servers {
-            let entry = format!("mcp:{}", s.id);
-            let label = s.label.to_lowercase();
-            let named = mentions(&words, &s.id)
-                || label.split(|c: char| !c.is_alphanumeric()).any(|w| w.chars().count() >= 4 && mentions(&words, w));
-            if named && !allow.contains(&entry) {
-                allow.push(entry);
-            }
+        // The admin's MCP tools are chosen by their own budget (see `crate::mcp::budget`).
+        if !self.mcp.is_empty() {
+            allow.push(MCP_GROUP.to_string());
         }
         // A remote server's tools are only listed once it is connected; its prefix stands for them.
         for server in &self.remote {
@@ -1068,6 +1080,9 @@ impl<'a> ToolView<'a> {
         let Some(allow) = self.allow else {
             return true;
         };
+        if name == crate::mcp::budget::SEARCH_TOOL {
+            return allow.iter().any(|a| a == "*" || a == MCP_GROUP || a.starts_with("mcp:"));
+        }
         if group == MCP_GROUP {
             let server = self.set.server_of(name);
             return allow
@@ -1083,6 +1098,11 @@ impl<'a> ToolView<'a> {
 
     pub fn definitions(&self) -> Vec<Value> {
         self.all().map(|t| t.definition()).collect()
+    }
+
+    /// Every tool of the view.
+    pub fn listed(&self) -> Vec<&'a dyn Tool> {
+        self.all().collect()
     }
 
     pub fn get(&self, name: &str) -> Option<&'a dyn Tool> {

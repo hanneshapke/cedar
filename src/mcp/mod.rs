@@ -13,6 +13,7 @@
 
 pub mod acl;
 pub mod auth;
+pub mod budget;
 pub mod http;
 pub mod registry;
 pub mod review;
