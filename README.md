@@ -1652,6 +1652,14 @@ curl -X PUT localhost:8080/v1/admin/mcp/linear -H "Authorization: Bearer $ADMIN"
 curl localhost:8080/v1/admin/mcp/linear/tools -H "Authorization: Bearer $ADMIN"
 curl -X PATCH localhost:8080/v1/admin/mcp/linear/tools/create_issue -H "Authorization: Bearer $ADMIN" \
   -d '{"status": "approved", "sha": "..."}'
+# A server that asks to sign in with OAuth: add it with the client registered for cedar, then sign
+# in once in a browser, at the "url" authorize gives; it comes back to redirect_uri with a code.
+curl -X PUT localhost:8080/v1/admin/mcp/tracker -H "Authorization: Bearer $ADMIN" \
+  -d '{"label": "Tracker", "url": "https://mcp.example.com/mcp", "oauth": {"client_id": "cedar"}}'
+curl -X POST localhost:8080/v1/admin/mcp/tracker/authorize -H "Authorization: Bearer $ADMIN" \
+  -d '{"redirect_uri": "https://cedar.example.com/oauth/callback"}'
+curl -X POST localhost:8080/v1/admin/mcp/tracker/callback -H "Authorization: Bearer $ADMIN" \
+  -d '{"state": "...", "code": "..."}'
 ```
 
 - **Adding.** `PUT /v1/admin/mcp/{id}` connects to the server and lists its tools before saving
@@ -1664,6 +1672,20 @@ curl -X PATCH localhost:8080/v1/admin/mcp/linear/tools/create_issue -H "Authoriz
   never in the URL: a URL with a user name, a password or a parameter such as `api_key` or `token`
   is refused. At most 32 servers, 8 headers
   each, 128 tools a server. `DELETE` removes a server, its saved headers and its tools.
+- **Signing in with OAuth.** A server that asks to sign in, as the MCP authorization spec has it,
+  is added with the client registered for cedar at its authorization server:
+  `"oauth": {"client_id": "...", "client_secret": "..."}` (no secret for a public client; left out
+  of a later `PUT`, the saved one is kept, unless the URL now points to another host). It is
+  saved without listing its tools. `POST /v1/admin/mcp/{id}/authorize` with a `redirect_uri` gives
+  the link to open in a browser: cedar finds the authorization server the server names (RFC 9728,
+  then RFC 8414 or OpenID Connect discovery), refuses one without PKCE (S256), and asks for a token
+  for this server alone (`resource`, RFC 8707) with the scope the server asks for. The browser
+  comes back to `redirect_uri` with `code` and `state`, which `POST /v1/admin/mcp/{id}/callback`
+  takes once, within 10 minutes (with `iss`, when the authorization server sends it); cedar then
+  lists the server's tools. The tokens are stored encrypted with `CEDAR_SECRET_KEY` and never shown;
+  the access token is renewed with the refresh token before it expires, or when the server refuses
+  it. A sign-in that can't be renewed shows as `"oauth": {"signed_in": false}`: an admin signs in
+  again. Another URL or another client forgets the tokens; `"oauth": null` stops signing in.
 - **Reviewing.** `GET /v1/admin/mcp/{id}/tools` shows each tool as the server describes it, as the
   model will see it, what a lint found in it (hidden instructions, phrases that try to steer the
   model, links, invisible characters...), and, for one that changed, the definition approved

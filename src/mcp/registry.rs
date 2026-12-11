@@ -450,6 +450,19 @@ impl McpRegistry {
                 row.enabled = false;
                 row.last_error_kind = Some("unreachable".into());
             }
+            // A server signed in to with OAuth: its tokens are read at each request.
+            let oauth = match (secrets, row.source.as_str()) {
+                (Some(s), "api") => match super::oauth::saved_client(s, &row.id).await {
+                    Ok(client) => client.map(|c| (c, s.clone())),
+                    Err(e) => {
+                        tracing::warn!(server = %row.id, error = %format!("{e:#}"), "an MCP server's OAuth client can't be read");
+                        row.enabled = false;
+                        row.last_error_kind = Some("unreachable".into());
+                        None
+                    }
+                },
+                _ => None,
+            };
             let mut hasher = Sha256::new();
             hasher.update(row.fingerprint.as_bytes());
             for (k, v) in &headers {
@@ -457,6 +470,10 @@ impl McpRegistry {
                 hasher.update(k.as_bytes());
                 hasher.update([0]);
                 hasher.update(v.as_bytes());
+            }
+            if let Some((client, _)) = &oauth {
+                hasher.update([1]);
+                hasher.update(client.id.as_bytes());
             }
             let key: [u8; 32] = hasher.finalize().into();
             if let Some(rt) = current.get(&row.id).filter(|rt| {
@@ -468,8 +485,11 @@ impl McpRegistry {
             }
             // One server that can't be set up leaves the others as they are, and offers nothing.
             let made = super::validate::headers(&headers).map_err(anyhow::Error::msg).and_then(|pairs| {
-                let auth: Arc<dyn McpAuth> = Arc::new(StaticHeaders::new(pairs));
                 let http = super::http::mcp_http_client(self.cfg.mcp_allow_private)?;
+                let auth: Arc<dyn McpAuth> = match &oauth {
+                    Some((_, secrets)) => Arc::new(super::oauth::OAuthAuth::new(&row.id, secrets.clone(), http.clone(), pairs)),
+                    None => Arc::new(StaticHeaders::new(pairs)),
+                };
                 Ok(Arc::new(RmcpTransport::new(row.url.as_str(), http, auth)))
             });
             let transport = match made {

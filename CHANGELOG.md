@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **MCP servers that ask to sign in.** An admin adds such a server with the OAuth client registered for cedar (`"oauth": {"client_id"}`), then signs in once in a browser (`POST /v1/admin/mcp/{id}/authorize`, then `/callback`). cedar finds the authorization server the MCP server names, including one that publishes only OpenID Connect discovery such as LemonLDAP::NG, refuses one without PKCE, asks for a token for that server alone, keeps the tokens encrypted and renews the access token as it expires. A sign-in that ends shows as such, and an admin signs in again.
+
 ## Android 0.17.2, iOS 0.17.2
 
 - **The memory graph on the phone.** Settings → Memory in the iPhone and Android apps has a new **Graph** screen that draws what Cedar remembers as a network, as the web does: every memory a mark (a circle for what is about you, a square for a conversation, a diamond for a way of working; bigger the more it weighs in recall, ringed when pinned, hollow when archived), and a line between two that came from the same conversation, share a topic, were used together or replaced one another. Tap a mark to light up what it is linked to and see the memory under the picture with pin, archive, restore and delete and the list of what it is linked to and why; drag a mark and what it is linked to follows, drag the background to move the picture and pinch to zoom. The buttons above hide and show each kind of mark and line, and *Include the archive* adds what was replaced or archived. Both apps place the marks as the web's `memory-graph.js` does, so the picture is the same everywhere, and with Reduce Motion (or animations turned off on Android) it is drawn at rest.

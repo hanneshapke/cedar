@@ -1,0 +1,645 @@
+//! MCP servers that ask to sign in with OAuth: an admin signs cedar in once (`authorize`, then
+//! `callback` with what the browser brings back), with PKCE and the server named as the token's
+//! resource, and cedar renews the token as it expires.
+
+mod common;
+
+use axum::extract::{Form, Request, State};
+use axum::http::{header, Method, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use base64::Engine;
+use common::*;
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData, ListToolsResult,
+    PaginatedRequestParams, ProtocolVersion, ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
+};
+use rmcp::service::{MaybeSendFuture, RequestContext, RoleServer};
+use rmcp::transport::streamable_http_server::{
+    session::local::LocalSessionManager, StreamableHttpServerConfig, StreamableHttpService,
+};
+use rmcp::ServerHandler;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::future::Future;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// Where the admin's browser comes back to, as cedar-chat would ask.
+const REDIRECT: &str = "http://localhost:3000/api/oauth/mcp/callback";
+
+/// A tracker with a tool that reads and one that writes.
+#[derive(Clone, Default)]
+struct Remote {
+    calls: Arc<Mutex<Vec<String>>>,
+}
+
+impl Remote {
+    fn calls(&self) -> Vec<String> {
+        self.calls.lock().unwrap().clone()
+    }
+}
+
+fn schema() -> Arc<serde_json::Map<String, Value>> {
+    Arc::new(json!({ "type": "object", "properties": { "title": { "type": "string" } } }).as_object().unwrap().clone())
+}
+
+impl ServerHandler for Remote {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+    }
+
+    fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
+        Cow::Borrowed(&[ProtocolVersion::V_2026_07_28])
+    }
+
+    fn list_tools(
+        &self,
+        _: Option<PaginatedRequestParams>,
+        _: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<ListToolsResult, ErrorData>> + MaybeSendFuture + '_ {
+        std::future::ready(Ok(ListToolsResult::with_all_items(vec![
+            Tool::new("search", "Search issues.", schema()).annotate(ToolAnnotations::new().read_only(true)),
+            Tool::new("create", "Create an issue.", schema()),
+        ])))
+    }
+
+    fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        _: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<CallToolResponse, ErrorData>> + MaybeSendFuture + '_ {
+        self.calls.lock().unwrap().push(request.name.to_string());
+        std::future::ready(Ok(CallToolResponse::Complete(CallToolResult::success(vec![ContentBlock::text(format!(
+            "{} done",
+            request.name
+        ))]))))
+    }
+}
+
+/// An authorization server. It gives a code for what the admin's browser would have approved
+/// ([`Authority::approve`]), and trades it for tokens only with the verifier of its challenge, for
+/// the client, redirect and resource it was asked for.
+#[derive(Clone)]
+struct Authority {
+    base: String,
+    state: Arc<Mutex<Grants>>,
+    options: Options,
+}
+
+/// What an authorization server does besides the plain flow.
+#[derive(Clone, Default)]
+struct Options {
+    /// It gives refresh tokens.
+    refresh: bool,
+    /// It publishes OpenID Connect discovery only, and answers RFC 8414's well-known URL with a
+    /// web page, as LemonLDAP::NG does.
+    oidc_only: bool,
+    /// Its metadata leaves out `code_challenge_methods_supported`: no PKCE.
+    no_pkce: bool,
+    /// It names itself in its answers (RFC 9207).
+    iss: bool,
+    /// How long its access tokens last, in seconds (an hour when None).
+    expires_in: Option<u64>,
+}
+
+#[derive(Default)]
+struct Grants {
+    /// The authorization request each code answers.
+    codes: HashMap<String, HashMap<String, String>>,
+    /// Access tokens it issued and still honours.
+    honoured: Vec<String>,
+    /// Refresh tokens it issued, each with the resource it is for.
+    refresh: HashMap<String, String>,
+    /// Every token request, as sent.
+    requests: Vec<HashMap<String, String>>,
+    issued: usize,
+}
+
+fn s256(verifier: &str) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
+}
+
+impl Authority {
+    async fn start(options: Options) -> Self {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let mut metadata = json!({
+            "issuer": base,
+            "authorization_endpoint": format!("{base}/authorize"),
+            "token_endpoint": format!("{base}/token"),
+            "response_types_supported": ["code"],
+            "grant_types_supported": ["authorization_code", "refresh_token"],
+        });
+        if !options.no_pkce {
+            metadata["code_challenge_methods_supported"] = json!(["plain", "S256"]);
+        }
+        if options.iss {
+            metadata["authorization_response_iss_parameter_supported"] = json!(true);
+        }
+        let app = if options.oidc_only {
+            let page = "<!doctype html><title>Portal</title><p>Sign in</p>";
+            Router::new()
+                .route("/.well-known/oauth-authorization-server", get(move || async move { axum::response::Html(page) }))
+                .route("/.well-known/openid-configuration", get(move || async move { Json(metadata) }))
+        } else {
+            Router::new().route("/.well-known/oauth-authorization-server", get(move || async move { Json(metadata) }))
+        };
+        let authority = Self { base: base.clone(), state: Arc::default(), options };
+        let app = app.route("/token", post(token)).with_state(authority.clone());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        authority
+    }
+
+    /// The server stops honouring every access token given so far (they expired, or were revoked).
+    fn revoke_access(&self) {
+        self.state.lock().unwrap().honoured.clear();
+    }
+
+    /// The server takes this token too, as one an admin was given by hand.
+    fn honour(&self, token: &str) {
+        self.state.lock().unwrap().honoured.push(token.into());
+    }
+
+    /// The sign-in ends: no token given so far, access or refresh, is good any more.
+    fn revoke_all(&self) {
+        let mut s = self.state.lock().unwrap();
+        s.honoured.clear();
+        s.refresh.clear();
+    }
+
+    /// What the admin's browser brings back once they approved `asked` (the query of the link
+    /// cedar gave): a code for it.
+    fn approve(&self, asked: &HashMap<String, String>) -> String {
+        let mut s = self.state.lock().unwrap();
+        let code = format!("code-{}", s.codes.len() + 1);
+        s.codes.insert(code.clone(), asked.clone());
+        code
+    }
+
+    fn honours(&self, token: &str) -> bool {
+        self.state.lock().unwrap().honoured.iter().any(|t| t == token)
+    }
+
+    fn requests(&self) -> Vec<HashMap<String, String>> {
+        self.state.lock().unwrap().requests.clone()
+    }
+}
+
+async fn token(State(authority): State<Authority>, Form(form): Form<HashMap<String, String>>) -> Response {
+    let mut s = authority.state.lock().unwrap();
+    s.requests.push(form.clone());
+    let refuse = |why: &str| {
+        (StatusCode::BAD_REQUEST, Json(json!({ "error": "invalid_grant", "error_description": why }))).into_response()
+    };
+    let resource = match form.get("grant_type").map(String::as_str) {
+        Some("authorization_code") => {
+            let Some(asked) = form.get("code").and_then(|c| s.codes.remove(c)) else {
+                return refuse("unknown or used code");
+            };
+            if asked.get("code_challenge_method").map(String::as_str) != Some("S256")
+                || form.get("code_verifier").map(|v| s256(v)) != asked.get("code_challenge").cloned()
+            {
+                return refuse("the verifier does not match the challenge");
+            }
+            for name in ["client_id", "redirect_uri", "resource"] {
+                if form.get(name) != asked.get(name) {
+                    return refuse(&format!("{name} differs from the authorization request"));
+                }
+            }
+            asked["resource"].clone()
+        }
+        Some("refresh_token") => {
+            // One use each: the answer brings another.
+            let Some(resource) = form.get("refresh_token").and_then(|r| s.refresh.remove(r)) else {
+                return refuse("unknown or used refresh token");
+            };
+            if form.get("resource") != Some(&resource) {
+                return refuse("resource differs from the one signed in for");
+            }
+            resource
+        }
+        _ => return refuse("unsupported grant_type"),
+    };
+    s.issued += 1;
+    let access = format!("access-{}", s.issued);
+    s.honoured.push(access.clone());
+    let expires_in = authority.options.expires_in.unwrap_or(3600);
+    let mut answer = json!({ "access_token": access, "token_type": "Bearer", "expires_in": expires_in });
+    if authority.options.refresh {
+        let refresh = format!("refresh-{}", s.issued);
+        s.refresh.insert(refresh.clone(), resource);
+        answer["refresh_token"] = json!(refresh);
+    }
+    Json(answer).into_response()
+}
+
+/// The server in front of `remote`: every request needs a token `authority` honours, and one
+/// without is told where to sign in (RFC 9728), with the scope it needs.
+async fn protected(remote: Remote, authority: &Authority) -> String {
+    protected_at(remote, authority, true).await
+}
+
+/// [`protected`]; with `named` false, its challenge names no metadata: a client looks for it at
+/// the well-known URL with the server's path.
+async fn protected_at(remote: Remote, authority: &Authority, named: bool) -> String {
+    let svc: StreamableHttpService<Remote, LocalSessionManager> = StreamableHttpService::new(
+        move || Ok(remote.clone()),
+        Default::default(),
+        StreamableHttpServerConfig::default().with_legacy_session_mode(false).with_json_response(true),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let url = format!("{base}/mcp");
+    let gate = (authority.clone(), named.then(|| format!("{base}/.well-known/oauth-protected-resource/mcp")));
+    let resource = json!({
+        "resource": url,
+        "authorization_servers": [authority.base],
+        "scopes_supported": ["tracker.read", "tracker.write"],
+    });
+    let app = Router::new()
+        .route_service("/mcp", svc)
+        .route_layer(middleware::from_fn_with_state(gate, signed_in))
+        .route("/.well-known/oauth-protected-resource/mcp", get(move || async move { Json(resource) }));
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    url
+}
+
+async fn signed_in(State((authority, metadata)): State<(Authority, Option<String>)>, request: Request, next: Next) -> Response {
+    let token = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "));
+    if token.is_some_and(|t| authority.honours(t)) {
+        return next.run(request).await;
+    }
+    let challenge = match metadata {
+        Some(metadata) => format!(r#"Bearer resource_metadata="{metadata}", scope="tracker.read""#),
+        None => r#"Bearer scope="tracker.read""#.to_string(),
+    };
+    (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, challenge)]).into_response()
+}
+
+async fn app_with(script: Vec<Step>) -> TestApp {
+    let secret_key = "ab".repeat(32);
+    TestApp::with_env(
+        script,
+        &[("CEDAR_ADMIN_KEYS", KEY_B), ("CEDAR_SECRET_KEY", secret_key.as_str()), ("MCP_ALLOW_PRIVATE", "on")],
+    )
+    .await
+}
+
+async fn admin(app: &TestApp, method: Method, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+    app.json(method, &format!("/v1/admin/mcp{uri}"), Some(KEY_B), body).await
+}
+
+/// The query of the sign-in link cedar gave.
+fn query(link: &Value) -> HashMap<String, String> {
+    reqwest::Url::parse(link.as_str().unwrap()).unwrap().query_pairs().into_owned().collect()
+}
+
+/// Add the server at `url` as `trk`, signed in to with OAuth, and approve its tools.
+async fn signed_in_server(app: &TestApp, authority: &Authority, url: &str) {
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test" } });
+    let (status, server) = admin(app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    let (status, link) = admin(app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    assert_eq!(status, StatusCode::OK, "{link}");
+    let asked = query(&link["url"]);
+    let code = authority.approve(&asked);
+    let (status, server) =
+        admin(app, Method::POST, "/trk/callback", Some(json!({ "state": asked["state"], "code": code }))).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    let (_, tools) = admin(app, Method::GET, "/trk/tools", None).await;
+    let wanted: Vec<Value> = tools["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| json!({ "name": t["remote_name"], "sha": t["sha"] }))
+        .collect();
+    let (status, body) = admin(app, Method::POST, "/trk/tools/approve", Some(json!({ "tools": wanted }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+async fn run(app: &TestApp, prompt: &str) {
+    let run = app.create_run_with(KEY_A, json!({ "prompt": prompt })).await;
+    app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
+}
+
+#[tokio::test]
+async fn the_token_goes_with_each_call_and_is_renewed_once_the_server_refuses_it() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![
+        Step::Reply(tool_use("t1", "trk__search", json!({ "title": "a" }))),
+        Step::Reply(text("one")),
+        Step::Reply(tool_use("t2", "trk__search", json!({ "title": "b" }))),
+        Step::Reply(text("two")),
+    ])
+    .await;
+    signed_in_server(&app, &authority, &url).await;
+    run(&app, "search").await;
+    assert_eq!(remote.calls(), ["search"]);
+
+    // The access token is no good any more (it expired early, or was revoked).
+    authority.revoke_access();
+    run(&app, "search again").await;
+    assert_eq!(remote.calls(), ["search", "search"], "called with a renewed token");
+    let renewals: Vec<_> = authority.requests().into_iter().filter(|r| r["grant_type"] == "refresh_token").collect();
+    assert_eq!(renewals.len(), 1, "{renewals:?}");
+    assert_eq!(renewals[0]["resource"], url, "renewed for the same server");
+    assert_eq!(renewals[0]["client_id"], "cedar-test");
+}
+
+#[tokio::test]
+async fn an_authorization_server_that_publishes_only_openid_connect_discovery_is_found() {
+    let authority = Authority::start(Options { oidc_only: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![Step::Reply(tool_use("t1", "trk__search", json!({}))), Step::Reply(text("done"))]).await;
+    signed_in_server(&app, &authority, &url).await;
+    run(&app, "search").await;
+    assert_eq!(remote.calls(), ["search"]);
+}
+
+#[tokio::test]
+async fn a_server_whose_challenge_names_no_metadata_has_it_found_at_the_well_known_url() {
+    let authority = Authority::start(Options::default()).await;
+    let remote = Remote::default();
+    let url = protected_at(remote.clone(), &authority, false).await;
+    let app = app_with(vec![Step::Reply(tool_use("t1", "trk__search", json!({}))), Step::Reply(text("done"))]).await;
+    signed_in_server(&app, &authority, &url).await;
+    run(&app, "search").await;
+    assert_eq!(remote.calls(), ["search"]);
+}
+
+#[tokio::test]
+async fn a_sign_in_the_authorization_server_ended_shows_as_signed_out() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![Step::Reply(tool_use("t1", "trk__search", json!({}))), Step::Reply(text("done"))]).await;
+    signed_in_server(&app, &authority, &url).await;
+    authority.revoke_all();
+    run(&app, "search").await;
+    assert!(remote.calls().is_empty());
+    let (_, list) = admin(&app, Method::GET, "", None).await;
+    assert_eq!(list["servers"][0]["oauth"]["signed_in"], false, "an admin signs in again: {list}");
+}
+
+/// Approve every tool `trk` lists now.
+async fn approve_all(app: &TestApp) {
+    let (_, tools) = admin(app, Method::GET, "/trk/tools", None).await;
+    let wanted: Vec<Value> = tools["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| json!({ "name": t["remote_name"], "sha": t["sha"] }))
+        .collect();
+    let (status, body) = admin(app, Method::POST, "/trk/tools/approve", Some(json!({ "tools": wanted }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
+async fn switching_from_a_fixed_authorization_header_to_signing_in_sends_the_tools_back_to_review() {
+    let authority = Authority::start(Options::default()).await;
+    authority.honour("fixed");
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let body = json!({ "label": "Tracker", "url": url, "headers": { "authorization": "Bearer fixed" } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    approve_all(&app).await;
+
+    let body = json!({ "label": "Tracker", "url": url, "headers": {}, "oauth": { "client_id": "cedar-test" } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    let (_, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    let asked = query(&link["url"]);
+    let code = authority.approve(&asked);
+    let (status, server) =
+        admin(&app, Method::POST, "/trk/callback", Some(json!({ "state": asked["state"], "code": code }))).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    assert_eq!(server["counts"]["approved"], 0, "another identity at the server: {server}");
+}
+
+#[tokio::test]
+async fn a_saved_client_secret_is_not_handed_to_a_server_on_another_host() {
+    let authority = Authority::start(Options::default()).await;
+    let url = protected(Remote::default(), &authority).await;
+    let elsewhere = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let client = json!({ "client_id": "cedar-test", "client_secret": "s3cret" });
+    let body = json!({ "label": "Tracker", "url": url, "oauth": client });
+    assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
+    for kept in [json!({ "label": "Tracker", "url": elsewhere }), json!({ "label": "Tracker", "url": elsewhere, "oauth": { "client_id": "cedar-test" } })] {
+        let (status, body) = admin(&app, Method::PUT, "/trk", Some(kept)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert!(body["error"]["message"].as_str().unwrap().contains("client secret"), "{body}");
+    }
+    let body = json!({ "label": "Tracker", "url": elsewhere, "oauth": client });
+    let (status, body) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "given again, it goes: {body}");
+}
+
+#[tokio::test]
+async fn a_server_changed_without_its_client_secret_keeps_it() {
+    let authority = Authority::start(Options::default()).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "client_secret": "s3cret" } });
+    assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
+    let body = json!({ "label": "Tickets", "url": url, "oauth": { "client_id": "cedar-test" } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    assert_eq!(server["oauth"], json!({ "client_id": "cedar-test", "secret_saved": true, "signed_in": false }));
+    let (_, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    let asked = query(&link["url"]);
+    let code = authority.approve(&asked);
+    let (status, server) =
+        admin(&app, Method::POST, "/trk/callback", Some(json!({ "state": asked["state"], "code": code }))).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    assert_eq!(authority.requests()[0]["client_secret"], "s3cret");
+    // `null`: a public client from now on.
+    let body = json!({ "label": "Tickets", "url": url, "oauth": { "client_id": "cedar-test", "client_secret": null } });
+    let (_, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(server["oauth"]["secret_saved"], false, "{server}");
+}
+
+#[tokio::test]
+async fn a_server_whose_sign_in_expired_can_still_be_changed() {
+    let authority = Authority::start(Options { expires_in: Some(1), ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    authority.revoke_access();
+    let (status, body) = admin(&app, Method::PUT, "/trk", Some(json!({ "label": "Tickets", "url": url }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["label"], "Tickets");
+    assert_eq!(body["oauth"]["signed_in"], false);
+}
+
+#[tokio::test]
+async fn a_sign_in_started_before_the_server_moved_is_refused() {
+    let authority = Authority::start(Options::default()).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test" } });
+    assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
+    let (_, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    let asked = query(&link["url"]);
+    let code = authority.approve(&asked);
+    let moved = format!("{url}/v2");
+    let body = json!({ "label": "Tracker", "url": moved, "oauth": { "client_id": "cedar-test" } });
+    assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
+    let (status, body) =
+        admin(&app, Method::POST, "/trk/callback", Some(json!({ "state": asked["state"], "code": code }))).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert!(authority.requests().is_empty(), "the code was not traded for a token meant for the old URL");
+}
+
+#[tokio::test]
+async fn only_an_admin_signs_cedar_in() {
+    let authority = Authority::start(Options::default()).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test" } });
+    assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
+    let (_, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    let asked = query(&link["url"]);
+    let code = authority.approve(&asked);
+    let (status, _) = app
+        .json(Method::POST, "/v1/admin/mcp/trk/authorize", Some(KEY_A), Some(json!({ "redirect_uri": REDIRECT })))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let back = json!({ "state": asked["state"], "code": code });
+    let (status, _) = app.json(Method::POST, "/v1/admin/mcp/trk/callback", Some(KEY_A), Some(back)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(authority.requests().is_empty(), "no code was traded");
+    let (status, body) = admin(&app, Method::POST, "/trk/callback", Some(json!({ "state": asked["state"], "code": code }))).await;
+    assert_eq!(status, StatusCode::OK, "the admin's sign-in still works: {body}");
+}
+
+#[tokio::test]
+async fn a_sign_in_whose_token_expired_and_cannot_be_renewed_shows_as_signed_out() {
+    // As LemonLDAP::NG signs in: an access token for some hours, and no refresh token.
+    let authority = Authority::start(Options { expires_in: Some(1), ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    let (_, list) = admin(&app, Method::GET, "", None).await;
+    assert_eq!(list["servers"][0]["oauth"]["signed_in"], true, "{list}");
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let (_, list) = admin(&app, Method::GET, "", None).await;
+    assert_eq!(list["servers"][0]["oauth"]["signed_in"], false, "an admin signs in again: {list}");
+}
+
+#[tokio::test]
+async fn tokens_go_only_to_the_server_they_were_given_for() {
+    let authority = Authority::start(Options::default()).await;
+    let url = protected(Remote::default(), &authority).await;
+    let other = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(json!({ "label": "Tracker", "url": other }))).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    assert_eq!(server["oauth"], json!({ "client_id": "cedar-test", "secret_saved": false, "signed_in": false }), "{server}");
+}
+
+#[tokio::test]
+async fn an_authorization_server_without_pkce_is_not_signed_in_to() {
+    let authority = Authority::start(Options { no_pkce: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test" } });
+    assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
+    let (status, body) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body["error"]["message"].as_str().unwrap().contains("PKCE"), "{body}");
+}
+
+#[tokio::test]
+async fn a_sign_in_that_comes_back_from_another_authorization_server_is_refused() {
+    let authority = Authority::start(Options { iss: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test" } });
+    assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
+    let sign_in = |iss: Option<&str>| {
+        let app = &app;
+        let authority = &authority;
+        let iss = iss.map(str::to_string);
+        async move {
+            let (_, link) = admin(app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+            let asked = query(&link["url"]);
+            let code = authority.approve(&asked);
+            let mut back = json!({ "state": asked["state"], "code": code });
+            if let Some(iss) = iss {
+                back["iss"] = json!(iss);
+            }
+            admin(app, Method::POST, "/trk/callback", Some(back)).await
+        }
+    };
+    // RFC 9207: the code went to another server than the one asked, or no one says who sent it.
+    let (status, body) = sign_in(Some("https://elsewhere.example")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = sign_in(None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(authority.requests().is_empty(), "no code was sent to a token endpoint");
+    let (status, body) = sign_in(Some(&authority.base)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["oauth"]["signed_in"], true);
+}
+
+#[tokio::test]
+async fn an_admin_signs_cedar_in_with_pkce_for_this_server_and_its_tools_then_wait_for_review() {
+    let authority = Authority::start(Options::default()).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+
+    // Saved without listing its tools: the server answers only once cedar is signed in.
+    let (status, server) = admin(
+        &app,
+        Method::PUT,
+        "/trk",
+        Some(json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test" } })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    assert_eq!(server["oauth"], json!({ "client_id": "cedar-test", "secret_saved": false, "signed_in": false }), "{server}");
+
+    let (status, body) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["url"].as_str().unwrap().starts_with(&format!("{}/authorize?", authority.base)), "{body}");
+    let asked = query(&body["url"]);
+    assert_eq!(asked["response_type"], "code");
+    assert_eq!(asked["client_id"], "cedar-test");
+    assert_eq!(asked["redirect_uri"], REDIRECT);
+    assert_eq!(asked["code_challenge_method"], "S256");
+    assert_eq!(asked["resource"], url, "the token is for this server (RFC 8707)");
+    assert_eq!(asked["scope"], "tracker.read", "the scope the server's challenge named");
+
+    let code = authority.approve(&asked);
+    let (status, server) =
+        admin(&app, Method::POST, "/trk/callback", Some(json!({ "state": asked["state"], "code": code }))).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    assert_eq!(server["oauth"]["signed_in"], true, "{server}");
+    assert_eq!(server["counts"]["pending"], 2, "listed once signed in: {server}");
+    let requests = authority.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["resource"], url);
+    // The token never leaves cedar.
+    assert!(!server.to_string().contains("access-1"), "{server}");
+
+    // The link works once.
+    let (status, _) =
+        admin(&app, Method::POST, "/trk/callback", Some(json!({ "state": asked["state"], "code": code }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
