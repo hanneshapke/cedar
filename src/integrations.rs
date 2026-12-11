@@ -83,6 +83,8 @@ pub struct Integrations {
     http: reqwest::Client,
     /// "Connect Google" attempts in flight, by their state.
     pending: Mutex<HashMap<String, PendingSignIn>>,
+    /// Sign-ins to MCP servers in flight, by their state (which names the server).
+    mcp_sign_ins: Mutex<HashMap<String, (Instant, crate::mcp::oauth::Pending)>>,
     /// Serializes changes, so two admins can't interleave a save and a rebuild.
     changing: tokio::sync::Mutex<()>,
     /// The model clients, when this server drives them (see [`Self::attach_router`]).
@@ -230,6 +232,7 @@ impl Integrations {
             tools: Arc::new(ArcSwap::from_pointee(tools)),
             http: http_client()?,
             pending: Mutex::default(),
+            mcp_sign_ins: Mutex::default(),
             changing: tokio::sync::Mutex::default(),
             router: OnceLock::new(),
             models: ArcSwap::from_pointee(vec![]),

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **MCP servers that ask to sign in.** An admin adds such a server with the OAuth client registered for cedar (`"oauth": {"client_id"}`), then signs in once in a browser (`POST /v1/admin/mcp/{id}/authorize`, then `/callback`). cedar finds the authorization server the MCP server names, including one that publishes only OpenID Connect discovery such as LemonLDAP::NG, refuses one without PKCE, asks for a token for that server alone, keeps the tokens encrypted and renews the access token as it expires. A sign-in that ends shows as such, and an admin signs in again.
+
 ## 0.17.3
 
 - **Unlock Cedar on another computer from the Mac and Windows app.** When the Cedar the app connects to is encrypted and restarted locked, the setup page used to say only that it "answered 423, not like a Cedar chat server", with *Open chat* greyed out. It now says the server is locked and asks for its password (or the recovery key) right there; *Unlock* opens the server, as the chat's lock screen and the phone apps do, and the chat shows once it is up. A wrong password, or too many tries, is said under the box. Connecting to a server that is locked works too.

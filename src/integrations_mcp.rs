@@ -1,11 +1,12 @@
 //! What admins do with MCP servers (`/v1/admin/mcp*`), and the tools of a run with them. A child
 //! module of `integrations`, for its private fields.
 
-use super::Integrations;
+use super::{Integrations, MAX_PENDING_STATES, OAUTH_STATE_TTL};
 use crate::error::AppError;
+use crate::mcp::oauth::{self, OAuthAuth, OAuthClient};
 use crate::mcp::registry::{listed_tools, title_of};
 use crate::mcp::{
-    acl, review, validate, Annotations, McpError, McpServerRow, McpToolRow, McpTransport, ReviewChange,
+    acl, review, validate, Annotations, McpAuth, McpError, McpServerRow, McpToolRow, McpTransport, ReviewChange,
     ReviewRefused, RmcpTransport, ServerInfo, StaticHeaders, MAX_SERVERS, MSG_FILE_SERVER, MSG_MCP_OFF,
     MAX_TOOLS_PER_SERVER, MSG_TOO_MANY_SERVERS, PROBE_TIMEOUT,
 };
@@ -17,7 +18,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// `PUT /v1/admin/mcp/{id}`.
 #[derive(Debug, Deserialize)]
@@ -32,6 +33,45 @@ pub struct PutServer {
     pub tools: Option<Vec<String>>,
     pub approvals: Option<String>,
     pub enabled: Option<bool>,
+    /// Absent: the server signs in as before. `null`: it doesn't sign in with OAuth (its tokens are
+    /// forgotten). An object: it signs in with OAuth as this client (see [`crate::mcp::oauth`]),
+    /// once an admin has signed cedar in (`authorize`, then `callback`).
+    #[serde(default, deserialize_with = "some")]
+    pub oauth: Option<Option<OAuthSetting>>,
+}
+
+/// The OAuth client cedar signs in to a server with, as the admin registered it with the server's
+/// authorization server.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OAuthSetting {
+    pub client_id: String,
+    /// For a confidential client; a public one has none and proves itself with PKCE alone. Left
+    /// out, the saved secret is kept for the same client; `null`, there is none.
+    #[serde(default, deserialize_with = "some")]
+    pub client_secret: Option<Option<String>>,
+}
+
+impl OAuthSetting {
+    /// The client as it will be, and whether its secret is the saved one.
+    fn client(&self, saved: Option<&OAuthClient>) -> Result<(OAuthClient, bool), AppError> {
+        let fine = |s: &str| !s.trim().is_empty() && s.len() <= 500 && !s.chars().any(char::is_control);
+        if !fine(&self.client_id) {
+            return Err(bad("oauth.client_id must be 1 to 500 characters, without control characters"));
+        }
+        let id = self.client_id.trim().to_string();
+        let (secret, kept) = match &self.client_secret {
+            Some(Some(s)) if !fine(s) => {
+                return Err(bad("oauth.client_secret must be 1 to 500 characters, without control characters"))
+            }
+            Some(given) => (given.clone(), false),
+            None => match saved.filter(|c| c.id == id).and_then(|c| c.secret.clone()) {
+                Some(s) => (Some(s), true),
+                None => (None, false),
+            },
+        };
+        Ok((OAuthClient { id, secret }, kept))
+    }
 }
 
 fn some<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
@@ -158,14 +198,9 @@ impl Integrations {
         self.store.mcp_server(id).await?.ok_or(AppError::NotFound("no such MCP server"))
     }
 
-    /// Connect to a server and list its tools, with the headers given.
-    async fn probe(&self, url: &str, headers: &[(String, String)]) -> Result<(ServerInfo, crate::mcp::Listing), AppError> {
-        let pairs = validate::headers(headers).map_err(bad)?;
-        let transport = RmcpTransport::new(
-            url,
-            crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?,
-            Arc::new(StaticHeaders::new(pairs)),
-        );
+    /// Connect to a server and list its tools, with the credentials given.
+    async fn probe(&self, url: &str, auth: Arc<dyn McpAuth>) -> Result<(ServerInfo, crate::mcp::Listing), AppError> {
+        let transport = RmcpTransport::new(url, crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?, auth);
         let found = async {
             let info = transport.discover(PROBE_TIMEOUT).await?;
             let listing = transport.list_tools(PROBE_TIMEOUT).await?;
@@ -215,6 +250,7 @@ impl Integrations {
             "era": row.era, "protocol_version": row.protocol_version, "server_name": row.server_name,
             "server_version": row.server_version, "last_checked_at": ms_to_json(row.last_checked_at),
             "last_error": row.last_error,
+            "oauth": oauth::status(self.secrets.as_ref(), &row.id).await?,
             "counts": {
                 "approved": count(&|t| t.offered()),
                 "pending": count(&|t| t.status == review::Review::Pending),
@@ -237,7 +273,8 @@ impl Integrations {
             validate::header_value(&k, v).map_err(bad)?;
             headers.push((k, v.clone()));
         }
-        let (info, listing) = self.probe(url.as_str(), &headers).await?;
+        let pairs = validate::headers(&headers).map_err(bad)?;
+        let (info, listing) = self.probe(url.as_str(), Arc::new(StaticHeaders::new(pairs))).await?;
         let tools: Vec<Value> = listing
             .tools
             .iter()
@@ -313,10 +350,55 @@ impl Integrations {
             .or_else(|| old.as_ref().map(|r| r.approvals.clone()))
             .unwrap_or_else(|| "writes".into());
         validate::approvals(&approvals).map_err(bad)?;
-        let secrets = if headers.is_empty() && saved.is_empty() { self.secrets.as_ref() } else { Some(self.writable(false)?) };
+        // How cedar signs in to it: with OAuth as a client the admin registered, or not.
+        let saved_client = match &self.secrets {
+            Some(s) => oauth::saved_client(s, id).await?,
+            None => None,
+        };
+        let (client, secret_kept) = match &body.oauth {
+            None => (saved_client.clone(), saved_client.as_ref().is_some_and(|c| c.secret.is_some())),
+            Some(None) => (None, false),
+            Some(Some(setting)) => {
+                let (client, kept) = setting.client(saved_client.as_ref())?;
+                (Some(client), kept)
+            }
+        };
+        // As a saved header: a client secret goes only where it went before.
+        if secret_kept && old.as_ref().is_some_and(|o| !same_origin(&o.url, &url)) {
+            return Err(bad("the URL points to another host now; give the OAuth client secret again"));
+        }
+        if client.is_some() && headers.iter().any(|(k, _, _)| k == "authorization") {
+            return Err(bad("a server cedar signs in to with OAuth gets its Authorization header from the sign-in; remove that header"));
+        }
+        // Tokens are for one client and one server: another of either needs signing in again.
+        let keep_tokens = client.is_some()
+            && client.as_ref().map(|c| &c.id) == saved_client.as_ref().map(|c| &c.id)
+            && old.as_ref().is_some_and(|o| o.url == url);
+        let any_secret = !headers.is_empty() || !saved.is_empty() || client.is_some() || saved_client.is_some();
+        let secrets = if any_secret { Some(self.writable(false)?) } else { self.secrets.as_ref() };
         let enabled = body.enabled.or(old.as_ref().map(|r| r.enabled)).unwrap_or(true);
         let pairs: Vec<(String, String)> = headers.iter().map(|(k, v, _)| (k.clone(), v.clone())).collect();
-        let probed = if enabled { Some(self.probe(&url, &pairs).await?) } else { None };
+        let extra = validate::headers(&pairs).map_err(bad)?;
+        // A sign-in that ended can't list the tools; an admin signs in again, then they are listed.
+        let signed_in = match secrets {
+            Some(s) if keep_tokens => oauth::signed_in(s, id).await?,
+            _ => false,
+        };
+        let auth: Option<Arc<dyn McpAuth>> = match (&client, secrets) {
+            (None, _) => Some(Arc::new(StaticHeaders::new(extra))),
+            (Some(_), Some(s)) if signed_in => Some(Arc::new(OAuthAuth::new(
+                id,
+                s.clone(),
+                crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?,
+                extra,
+            ))),
+            // Not signed in yet: it lists its tools once an admin has signed cedar in.
+            (Some(_), _) => None,
+        };
+        let probed = match auth {
+            Some(auth) if enabled => Some(self.probe(&url, auth).await?),
+            _ => None,
+        };
 
         let _guard = self.changing.lock().await;
         if let Some(secrets) = secrets {
@@ -330,9 +412,24 @@ impl Integrations {
             for name in saved.iter().filter(|n| !headers.iter().any(|(k, _, _)| k == *n)) {
                 secrets.delete(&secrets::mcp_header(id, name)).await?;
             }
+            match &client {
+                Some(c) => oauth::save_client(secrets, id, c).await?,
+                None => {
+                    secrets.delete(&secrets::mcp_oauth_client(id)).await?;
+                }
+            }
+            if !keep_tokens {
+                secrets.delete(&secrets::mcp_oauth_tokens(id)).await?;
+            }
         }
         let names: Vec<String> = headers.iter().map(|(k, _, _)| k.clone()).collect();
-        let fingerprint = review::fingerprint(&url, &names, &tools);
+        // Signing in is another identity at the server, as a header is: one no header name can
+        // stand for, so trading a fixed Authorization header for it is a change too.
+        let mut identity = names.clone();
+        if client.is_some() {
+            identity.push("(oauth)".into());
+        }
+        let fingerprint = review::fingerprint(&url, &identity, &tools);
         let mut row = server_row(old.as_ref(), id, &body.label, &url, names, tools.clone(), &approvals, enabled, "api", fingerprint.clone());
         if let Some((info, _)) = &probed {
             row.era = Some(match info.era { crate::mcp::Era::Modern => "modern", crate::mcp::Era::Legacy => "legacy" }.into());
@@ -380,6 +477,77 @@ impl Integrations {
         self.reload().await?;
         tracing::info!(server = %id, "MCP server removed");
         Ok(())
+    }
+
+    /// `POST /v1/admin/mcp/{id}/authorize`: start signing cedar in to a server that asks for
+    /// OAuth: the link to send the admin's browser to. The browser comes back to `redirect_uri`
+    /// with a code and a state that works once (`callback`).
+    pub async fn authorize_mcp_server(&self, id: &str, redirect_uri: &str) -> Result<Value, AppError> {
+        self.mcp_on()?;
+        let row = self.server_row(id).await?;
+        let secrets = self.writable(false)?;
+        let client = oauth::saved_client(secrets, id)
+            .await?
+            .ok_or_else(|| AppError::Conflict("this server does not sign in with OAuth: give it an OAuth client first".into()))?;
+        let redirect = reqwest::Url::parse(redirect_uri)
+            .ok()
+            .filter(|u| matches!(u.scheme(), "http" | "https") && redirect_uri.len() <= 500)
+            .ok_or_else(|| bad("redirect_uri must be an http(s) URL"))?;
+        let state = oauth::new_state(id);
+        let http = crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?;
+        let sign_in = oauth::begin(&http, &row.url, &client, redirect.as_str(), &state, self.cfg.mcp_allow_private)
+            .await
+            .map_err(bad)?;
+        let mut pending = self.mcp_sign_ins.lock().unwrap();
+        pending.retain(|_, (at, _)| at.elapsed() < OAUTH_STATE_TTL);
+        if pending.len() >= MAX_PENDING_STATES {
+            return Err(AppError::TooManyRequests("too many sign-ins to MCP servers in progress; try again in a few minutes".into()));
+        }
+        pending.insert(state, (Instant::now(), sign_in.pending));
+        Ok(json!({ "url": sign_in.url }))
+    }
+
+    /// `POST /v1/admin/mcp/{id}/callback`: finish a sign-in with what the browser brought back:
+    /// trade the code for tokens, keep them encrypted, and list the server's tools, which then
+    /// wait for review. `iss` is the authorization server's name in its answer, when it gives it.
+    pub async fn mcp_server_callback(&self, id: &str, state: &str, code: &str, iss: Option<&str>) -> Result<Value, AppError> {
+        self.mcp_on()?;
+        let pending = match self.mcp_sign_ins.lock().unwrap().remove(state) {
+            Some((at, pending)) if at.elapsed() < OAUTH_STATE_TTL && oauth::state_server(state) == Some(id) => pending,
+            _ => return Err(bad("this sign-in link is unknown, used, or expired; start again")),
+        };
+        if code.is_empty() || code.len() > 2000 {
+            return Err(bad("code is missing or malformed"));
+        }
+        let secrets = self.writable(false)?;
+        // The tokens are for the server and the client the sign-in started with: an admin may
+        // have changed either since, before the code is traded or while it is.
+        let unchanged = || async {
+            let row = self.server_row(id).await?;
+            let client = oauth::saved_client(secrets, id).await?.filter(|c| c.id == pending.client_id);
+            match client {
+                Some(client) if row.url == pending.server_url => Ok(client),
+                _ => Err(AppError::Conflict("the server changed since this sign-in started; start again".into())),
+            }
+        };
+        let client = unchanged().await?;
+        let http = crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?;
+        let tokens = oauth::finish(&http, &pending, code, iss, &client).await.map_err(bad)?;
+        {
+            let _guard = self.changing.lock().await;
+            unchanged().await?;
+            oauth::save_tokens(secrets, id, &tokens).await?;
+        }
+        tracing::info!(server = %id, "signed in to an MCP server with OAuth");
+        // Its tools, now that it answers.
+        if let Some(rt) = self.mcp.get(id) {
+            rt.invalidate();
+            let taken = self.taken_names(&self.tools.load());
+            if let Err(e) = rt.refresh(&self.store, true, &taken).await {
+                tracing::warn!(server = %id, error = %e, "listing an MCP server's tools once signed in");
+            }
+        }
+        self.server_json(&self.server_row(id).await?).await
     }
 
     /// `POST /v1/admin/mcp/{id}/refresh`: list the server's tools now.

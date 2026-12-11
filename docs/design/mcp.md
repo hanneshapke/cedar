@@ -18,6 +18,10 @@ Status: implemented, December 2026 (issue #294). How to use it is in the README'
 - `src/mcp/store.rs` (tables of `migrations/0027_mcp.sql`), `src/mcp/registry.rs` (one runtime per
   server: its transport, breaker, last listing and the tools it offers now) and
   `src/integrations_mcp.rs` (the admin routes and `MCP_SERVERS_FILE`).
+- `src/mcp/oauth.rs`: signing in to a server that asks for OAuth (discovery, PKCE, the code for
+  tokens), and `OAuthAuth`, the `McpAuth` that sends the access token and renews it. The client and
+  the tokens are secrets of the server (`mcp:{id}:oauth:client`, `mcp:{id}:oauth:tokens`), so no
+  table changes.
 
 ## Invariants
 
@@ -38,6 +42,10 @@ Status: implemented, December 2026 (issue #294). How to use it is in the README'
 8. A held call is sent only if the tool's definition is still the one it was held with.
 9. A server's tools are named `<id>__<name>`; ids can't take the prefix of one of cedar's groups.
 10. A tool keeps its name for as long as its server lists it.
+11. An OAuth token is asked for one server (`resource`) and sent to that server alone; another URL
+    or another client forgets it. A sign-in is finished once, by an admin, within 10 minutes, and
+    only with the PKCE verifier of the request that started it, for the server and client it
+    started with. A client secret goes to another host only when the admin gives it again.
 
 Once a run has read what others wrote (rule `taint`), "always" no longer counts for MCP writes,
 and a run nobody watches doesn't make them unless it holds them.
@@ -51,4 +59,9 @@ and a run nobody watches doesn't make them unless it holds them.
 - Discovery happens when a run starts, within a budget, not at startup: a slow server delays
   nothing, and the next run sees what a late listing found.
 - Gmail and Calendar keep their own path (`GOOGLE_BACKEND=mcp`), through the same transport.
+- OAuth goes through cedar's own HTTP client, not rmcp's `auth` feature, which would bring a second
+  reqwest and TLS stack. The client is one the admin registered: company authorization servers
+  (LemonLDAP::NG, Keycloak) seldom open dynamic registration, and a client ID metadata document
+  needs cedar at a public https address. Signing in to OAuth makes another identity at the server,
+  as a header does: switching to it sends the tools back to review.
 - The run's taint lives in the agent loop's `Breaker`, with its other per-run state.
