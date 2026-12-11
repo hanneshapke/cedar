@@ -461,7 +461,7 @@ pub async fn run_agent(
             let resp = call_model(env, run, llm.as_ref(), &req, trace::AGENT, turn, cancel).await??;
             // The smallest model reached for a complex tool: the turn is asked again of the
             // biggest (below), and nothing of this reply is shown.
-            let dropped = on_small && calls_complex_tool(&resp);
+            let dropped = on_small && calls_complex_tool(&resp, &tools);
             if let Some(text) = resp.reasoning.as_ref().filter(|_| !dropped) {
                 events
                     .emit(
@@ -493,7 +493,7 @@ pub async fn run_agent(
             return Err(AgentError::Failed(cut_off_reason(&budget, req.max_tokens, resp.usage, window_bound)));
         };
         match &big {
-            Some(big) if on_small && calls_complex_tool(&resp) => {
+            Some(big) if on_small && calls_complex_tool(&resp, &tools) => {
                 move_to(env, run, big, &mut budget, "a complex tool call").await?;
                 on_small = false;
             }
@@ -672,12 +672,13 @@ async fn move_to(
 }
 
 /// Whether a reply asks for a tool that is for the biggest model (see [`routing::complex_tool`]).
-fn calls_complex_tool(resp: &LlmResponse) -> bool {
+/// A tool the run doesn't have fails as unknown, whichever model asked for it.
+fn calls_complex_tool(resp: &LlmResponse, tools: &ToolView<'_>) -> bool {
     resp.content
         .iter()
         .filter(|b| b["type"] == "tool_use")
         .filter_map(|b| b["name"].as_str())
-        .any(routing::complex_tool)
+        .any(|name| tools.get(name).is_some_and(|t| routing::complex_tool(name, t.effects())))
 }
 
 /// The run's completion, after what it learned has been noted (see [`note_memory`]). The answer
@@ -1633,7 +1634,8 @@ fn runs_alone(tools: &ToolView<'_>, name: &str) -> bool {
     matches!(group, "core" | "browser" | "computer" | "ask_user" | "memory" | "records")
         || name == "download_file"
         || name == plan::TOOL
-        || tools.get(name).map_or_else(|| crate::tools::writes(name), |t| t.effects().is_write())
+        // A tool the run doesn't have fails as unknown at once: nothing to keep apart.
+        || tools.get(name).is_some_and(|t| t.effects().is_write())
 }
 
 /// A tool call that was approved (or refused) and announced, ready to run.
