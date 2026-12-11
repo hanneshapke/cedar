@@ -172,6 +172,8 @@ pub struct ServerRuntime {
     /// One listing at a time.
     refresh: tokio::sync::Mutex<()>,
     status: Mutex<ServerStatus>,
+    /// cedar signs in to the server with OAuth (an admin saved a client for it).
+    signs_in: bool,
 }
 
 impl ServerRuntime {
@@ -197,7 +199,14 @@ impl ServerRuntime {
                 },
                 last_checked_at: row.last_checked_at,
             }),
+            signs_in: false,
         }
+    }
+
+    /// The server signs in with OAuth and cedar isn't signed in: it never was (the server was
+    /// never listed), or the server has refused the sign-in since.
+    pub fn waits_for_sign_in(&self) -> bool {
+        self.signs_in && matches!(self.status(), "unchecked" | "unauthorized")
     }
 
     pub fn transport(&self) -> Arc<dyn McpTransport> {
@@ -413,6 +422,8 @@ pub struct ServerCard {
     pub id: String,
     pub label: String,
     pub status: &'static str,
+    /// An admin has to sign cedar in to the server (see [`ServerRuntime::waits_for_sign_in`]).
+    pub sign_in: bool,
 }
 
 pub struct McpRegistry {
@@ -482,6 +493,10 @@ impl McpRegistry {
             if let Some((client, _)) = &oauth {
                 hasher.update([1]);
                 hasher.update(client.id.as_bytes());
+                // Another authorization server is another sign-in: the runtime starts again from
+                // what the server's row says.
+                hasher.update([0]);
+                hasher.update(client.issuer.as_bytes());
             }
             let key: [u8; 32] = hasher.finalize().into();
             if let Some(rt) = current.get(&row.id).filter(|rt| {
@@ -514,7 +529,9 @@ impl McpRegistry {
                     continue;
                 }
             };
-            let rt = Arc::new(ServerRuntime::new(&row, transport, key));
+            let mut rt = ServerRuntime::new(&row, transport, key);
+            rt.signs_in = oauth.is_some();
+            let rt = Arc::new(rt);
             rt.offer_from(store).await;
             next.insert(row.id.clone(), rt);
         }
@@ -579,7 +596,12 @@ impl McpRegistry {
             if rt.enabled {
                 snap.tools.extend(rt.offered().iter().cloned());
             }
-            snap.servers.push(ServerCard { id: rt.id.clone(), label: rt.label.clone(), status: rt.status() });
+            snap.servers.push(ServerCard {
+                id: rt.id.clone(),
+                label: rt.label.clone(),
+                status: rt.status(),
+                sign_in: rt.waits_for_sign_in(),
+            });
         }
         snap
     }

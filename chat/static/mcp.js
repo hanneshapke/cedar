@@ -695,5 +695,6 @@ const cedarMcp = (() => {
     reportRedirect();
   }
 
-  return { init, start };
+  // `signIn` also serves Settings → Tools, whose "Connect" signs an MCP server in.
+  return { init, start, signIn: (id) => signIn({ id }) };
 })();

@@ -952,7 +952,9 @@ tools), and **Settings → Models** the default model (one of those cedar has
 system prompt reads as a document showing cedar's own default text until you press **Edit**, and
 "Use the default" puts it back; the default text is saved as "unset", so it keeps following cedar's
 `SYSTEM_PROMPT`. The groups come from cedar's `GET /v1/tools`, so a group cedar doesn't offer is shown
-greyed out with the reason (no Brave key, `BROWSER=off`, no Google account). Tools that send or
+greyed out with the reason (no Brave key, `BROWSER=off`, no Google account). An
+[MCP server](#mcp-servers) Cedar isn't signed in to says *Needs signing in* with **Connect**, which
+asks for the admin token if the page doesn't have it, then signs Cedar in. Tools that send or
 change things (sending mail, editing events) ask before they are switched on. The sandbox tools
 (files, shell, Python, documents, charts) are always on.
 

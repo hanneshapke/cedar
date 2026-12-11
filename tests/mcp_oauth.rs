@@ -590,6 +590,70 @@ async fn a_sign_in_the_authorization_server_ended_shows_as_signed_out() {
     assert_eq!(list["servers"][0]["oauth"]["signed_in"], false, "an admin signs in again: {list}");
 }
 
+/// The group of server `id` in the tools catalog, as a user's Tools page gets it.
+async fn tools_group(app: &TestApp, id: &str) -> Value {
+    let (status, catalog) = app.json(Method::GET, "/v1/tools", Some(KEY_A), None).await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    let groups = catalog["groups"].as_array().unwrap();
+    groups.iter().find(|g| g["id"] == format!("mcp:{id}")).cloned().unwrap_or_else(|| panic!("no group for {id}: {catalog}"))
+}
+
+#[tokio::test]
+async fn the_tools_page_offers_to_sign_in_to_a_server_cedar_is_not_signed_in_to() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    authority.honour("fixed");
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], &g["sign_in"]), (&json!(false), &json!(true)), "saved, never signed in: {g}");
+
+    signed_in_server(&app, &authority, &url).await;
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], g.get("sign_in")), (&json!(true), None), "{g}");
+
+    // A server with a fixed header has nothing to sign in to when it is refused: its header is wrong.
+    let body = json!({ "label": "Fixed", "url": url, "headers": { "authorization": "Bearer fixed" } });
+    let (status, server) = admin(&app, Method::PUT, "/fixed", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+
+    // The authorization server ends the sign-in, and the next listing finds out.
+    authority.revoke_all();
+    for id in ["trk", "fixed"] {
+        let (status, _) = admin(&app, Method::POST, &format!("/{id}/refresh"), None).await;
+        assert_ne!(status, StatusCode::OK, "{id}");
+    }
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], &g["sign_in"]), (&json!(false), &json!(true)), "{g}");
+    let g = tools_group(&app, "fixed").await;
+    assert_eq!((&g["available"], g.get("sign_in")), (&json!(false), None), "{g}");
+}
+
+#[tokio::test]
+async fn the_tools_page_asks_to_sign_in_again_once_the_client_or_its_issuer_changed() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let other = Authority::start(Options::default()).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    for client in [
+        json!({ "client_id": "cedar-other", "issuer": authority.base }),
+        json!({ "client_id": "cedar-test", "issuer": other.base }),
+    ] {
+        signed_in_server(&app, &authority, &url).await;
+        let g = tools_group(&app, "trk").await;
+        assert_eq!((&g["available"], g.get("sign_in")), (&json!(true), None), "signed in: {g}");
+        // The tokens saved were the old client's, and are gone: Cedar signs in again.
+        let body = json!({ "label": "Tracker", "url": url, "oauth": client });
+        let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{server}");
+        assert_eq!(server["oauth"]["signed_in"], false, "{server}");
+        let g = tools_group(&app, "trk").await;
+        assert_eq!((&g["available"], &g["sign_in"]), (&json!(false), &json!(true)), "{client}: {g}");
+    }
+}
+
 /// Approve every tool `trk` lists now.
 async fn approve_all(app: &TestApp) {
     let (_, tools) = admin(app, Method::GET, "/trk/tools", None).await;
