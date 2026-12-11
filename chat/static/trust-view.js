@@ -175,10 +175,7 @@ const cedarTrust = (() => {
     el.append(body);
     if (mcp) {
       // Every argument, whole: the reader approves exactly what the server will receive.
-      const args = h('pre', 'cedar-approval-args', JSON.stringify(spec.input || {}, null, 2));
-      args.style.maxHeight = '240px';
-      args.style.overflow = 'auto';
-      el.append(args);
+      el.append(h('pre', 'cedar-approval-args', JSON.stringify(spec.input || {}, null, 2)));
     }
     const acts = h('div', 'cedar-approval-actions');
     const button = (label, decision, primary) => {

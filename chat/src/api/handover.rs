@@ -79,7 +79,7 @@ pub(super) async fn held_with_origin(state: &AppState, status: Option<&str>, run
 pub(super) async fn list_outbox(Scoped(state): Scoped, Query(q): Query<OutboxQuery>) -> Result<Json<Value>, AppError> {
     // A call cut off while it was sent (`unknown`) waits for a decision as much as a pending one.
     let statuses: Vec<Option<&str>> = match q.status.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        None => vec![Some("pending"), Some("unknown")],
+        None => super::WAITING.iter().copied().map(Some).collect(),
         Some("all") => vec![None],
         Some(s @ ("pending" | "sent" | "failed" | "unknown" | "discarded" | "sending")) => vec![Some(s)],
         Some(_) => return Err(AppError::BadRequest("status must be pending, sent, failed, unknown, discarded, sending or all".into())),
@@ -88,7 +88,8 @@ pub(super) async fn list_outbox(Scoped(state): Scoped, Query(q): Query<OutboxQue
     for status in statuses {
         held.extend(state.cedar.held(status, None).await?);
     }
-    // Newest first, as cedar lists each status.
+    // Newest first, as cedar lists each status. `created_at` is compared as text: cedar writes it
+    // in one format, in UTC (RFC 3339 with `Z`), so that is its time order too.
     held.sort_by(|a, b| b["created_at"].as_str().cmp(&a["created_at"].as_str()));
     let mut items = Vec::new();
     for call in held {

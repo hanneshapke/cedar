@@ -203,7 +203,6 @@ const cedarSettings = (() => {
     };
     for (const g of groups()) {
       const row = el('div', `cedar-set-tool${g.available ? '' : ' unavailable'}${g.parent ? ' child' : ''}`);
-      if (g.parent) row.style.marginInlineStart = '1.5em';
       const label = el('label', 'cedar-set-check');
       const box = el('input');
       box.type = 'checkbox';
@@ -2691,5 +2690,6 @@ const cedarSettings = (() => {
 
   const setup = { canAddModels, servers: modelServers, modelsAt, suggestedAmong, addFirstModel, appModel };
 
-  return { init, start, beforeSend, conversationChanged, setup };
+  // The admin token for the other Settings pages (MCP servers, Slack), memoryAdmin included.
+  return { init, start, beforeSend, conversationChanged, setup, adminToken: () => adminToken() || memoryAdmin };
 })();

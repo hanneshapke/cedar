@@ -13,14 +13,13 @@
 //   authHeaders() -> {Authorization?}          the access token's header, for the admin calls
 
 const cedarMcp = (() => {
-  // Where settings.js keeps the admin token Settings -> Server unlocked, for this browser session.
-  const ADMIN_KEY = 'cedar-chat-admin';
   const LINT_RULES = ['hidden_instructions', 'override_phrases', 'urls', 'other_tools', 'invisible_chars', 'long_description'];
   let deps = null;
   let info = null;  // /api/integrations/mcp, as last loaded
   let section = null;
   let reviewing = null;  // the id of the server whose tools are shown
   let serverList = null;  // the list of servers on the page, redrawn after a review changes counts
+  let renders = 0;  // each render's number: one that a later render overtook drops what it drew
 
   function el(tag, className, text) {
     const e = document.createElement(tag);
@@ -39,9 +38,9 @@ const cedarMcp = (() => {
   const note = (text, className = 'cedar-set-note') => el('p', className, text);
   const shell = () => (typeof cedarSettingsShell !== 'undefined' ? cedarSettingsShell : null);
 
-  function adminToken() {
-    try { return sessionStorage.getItem(ADMIN_KEY) || ''; } catch { return ''; }
-  }
+  /** The admin token Settings -> Server unlocked, from settings.js (which also keeps it where
+   * sessionStorage is unavailable). */
+  const adminToken = () => (typeof cedarSettings !== 'undefined' ? cedarSettings.adminToken() : '');
 
   async function adminApi(method, path, body) {
     const headers = { ...(deps.authHeaders ? deps.authHeaders() : {}), 'X-Admin-Token': adminToken() };
@@ -201,19 +200,60 @@ const cedarMcp = (() => {
 
   // -- the review --------------------------------------------------------------------------------
 
-  /** Two definitions side by side, the lines that differ marked. */
+  /**
+   * The longest common subsequence of `a` and `b`, as steps: ['same', x], ['del', x] (only in `a`)
+   * and ['add', x] (only in `b`), in order. A line added in the middle marks only that line.
+   */
+  function steps(a, b) {
+    const n = a.length;
+    const m = b.length;
+    const len = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) len[i][j] = a[i] === b[j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+    }
+    const out = [];
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (a[i] === b[j]) { out.push(['same', a[i]]); i++; j++; }
+      else if (len[i + 1][j] >= len[i][j + 1]) out.push(['del', a[i++]]);
+      else out.push(['add', b[j++]]);
+    }
+    while (i < n) out.push(['del', a[i++]]);
+    while (j < m) out.push(['add', b[j++]]);
+    return out;
+  }
+
+  /** A description's words, old and new: the removed ones struck out, the added ones marked. */
+  function wordDiff(before, after) {
+    const words = (text) => String(text || '').split(/(\s+)/).filter(Boolean);
+    const p = el('p', 'cedar-mcp-words');
+    for (const [kind, word] of steps(words(before), words(after))) {
+      p.append(kind === 'same' ? document.createTextNode(word) : el(kind === 'del' ? 'del' : 'ins', '', word));
+    }
+    return p;
+  }
+
+  /** Two definitions side by side, each line only in one of them marked; a changed description
+   * word by word as well, since it is one long line. */
   function diff(before, after) {
     const a = JSON.stringify(before, null, 2).split('\n');
     const b = JSON.stringify(after, null, 2).split('\n');
     const box = el('div', 'cedar-mcp-diff');
-    for (const [lines, other, label] of [[a, b, 'mcp.review.before'], [b, a, 'mcp.review.after']]) {
+    const cols = [el('pre'), el('pre')];
+    for (const [kind, line] of steps(a, b)) {
+      if (kind !== 'add') cols[0].append(el('div', kind === 'del' ? 'differs' : '', line || ' '));
+      if (kind !== 'del') cols[1].append(el('div', kind === 'add' ? 'differs' : '', line || ' '));
+    }
+    for (const [pre, label] of [[cols[0], 'mcp.review.before'], [cols[1], 'mcp.review.after']]) {
       const col = el('div');
-      const pre = el('pre');
-      lines.forEach((line, i) => pre.append(el('div', other[i] !== line ? 'differs' : '', line || ' ')));
       col.append(el('small', '', tr(label)), pre);
       box.append(col);
     }
-    return box;
+    if ((before?.description || '') === (after?.description || '')) return box;
+    const wrap = el('div');
+    wrap.append(box, el('small', '', tr('mcp.review.descriptionChanged')), wordDiff(before?.description, after?.description));
+    return wrap;
   }
 
   function lintList(hits) {
@@ -257,8 +297,17 @@ const cedarMcp = (() => {
       o.value = value;
       effects.append(o);
     }
-    effects.value = t.writes_override === true ? 'write' : t.writes_override === false ? 'read' : 'auto';
-    effects.addEventListener('change', () => patch({ writes: effects.value === 'auto' ? null : effects.value === 'write' }));
+    const shown = t.writes_override === true ? 'write' : t.writes_override === false ? 'read' : 'auto';
+    effects.value = shown;
+    effects.addEventListener('change', async () => {
+      // A tool that changes things, taken as a read, is no longer asked about before it runs.
+      if (effects.value === 'read' && t.effects === 'write'
+        && !(await cedarConfirm(tr('mcp.review.confirmRead', { tool: t.name }), { ok: tr('mcp.review.effects.read') }))) {
+        effects.value = shown;
+        return;
+      }
+      patch({ writes: effects.value === 'auto' ? null : effects.value === 'write' });
+    });
     acts.append(effects);
     row.append(acts);
 
@@ -266,7 +315,15 @@ const cedarMcp = (() => {
     override.rows = 2;
     override.value = t.description_override || '';
     override.placeholder = t.definition?.description || '';
-    override.addEventListener('change', () => patch({ description: override.value.trim() || null }));
+    override.addEventListener('change', async () => {
+      const description = override.value.trim() || null;
+      // What the model is told the tool does: a new one is asked about, going back to the server's isn't.
+      if (description && !(await cedarConfirm(tr('mcp.review.confirmOverride', { tool: t.name }), { ok: tr('mcp.save') }))) {
+        override.value = t.description_override || '';
+        return;
+      }
+      patch({ description });
+    });
     row.append(field('mcp.review.override', override));
     return row;
   }
@@ -309,6 +366,7 @@ const cedarMcp = (() => {
   async function render(editing) {
     const target = section;
     if (!target) return;
+    const mine = ++renders;
     // The page's header already says what MCP servers are (`description` below).
     target.replaceChildren();
     if (!adminToken()) {
@@ -322,7 +380,10 @@ const cedarMcp = (() => {
     target.append(serverList);
     target.append(serverForm(editing && editing.id ? editing : null));
     const server = info.servers.find((s) => s.id === reviewing);
-    if (server) target.append(await reviewSection(server));
+    if (!server) return;
+    const review = await reviewSection(server);
+    // Two renders overlapping (the admin token changing during a load) add one review, not two.
+    if (mine === renders) target.append(review);
   }
 
   /** After a review: the servers' counts and the page's line in the nav, without redrawing the page. */

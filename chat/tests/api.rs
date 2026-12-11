@@ -5014,6 +5014,9 @@ async fn what_an_agents_run_would_send_waits_in_the_outbox_until_approved() {
     let ids: Vec<&str> = waiting["items"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap()).collect();
     assert_eq!(ids.len(), 2, "{waiting}");
     assert_eq!(ids[0], cut["id"].as_str().unwrap());
+    // The notification says so too: the cut-off call is all this run has left to check.
+    cedar_chat::channels::dispatch(&h.state, turn).await.unwrap();
+    assert!(h.cedar.pushover.lock().unwrap().last().unwrap()["title"].ends_with(": waiting for your approval"));
     h.cedar.held.lock().unwrap().retain(|c| c["id"] != cut["id"]);
     let (_, one) = h.json(Method::GET, &uri, None).await;
     assert_eq!(one["status"], "sent");
@@ -6001,6 +6004,14 @@ async fn mcp_routes_reach_cedar() {
         assert_eq!(called, route, "{uri}");
         assert_eq!(sent, body.unwrap_or(Value::Null), "{uri}: the body goes through as it is");
     }
+    // A `.` or `..` the URL would drop never reaches cedar, as the server or as the tool.
+    let calls = h.cedar.admin_calls.lock().unwrap().len();
+    for uri in ["/api/integrations/mcp/%2E%2E/tools", "/api/integrations/mcp/%2E/refresh", "/api/integrations/mcp/linear/tools/%2E%2E"] {
+        let body = uri.ends_with("%2E%2E").then(|| json!({ "status": "blocked" }));
+        let method = if body.is_some() { Method::PATCH } else if uri.ends_with("refresh") { Method::POST } else { Method::GET };
+        assert_eq!(admin_call(&h, method, uri, Some("admin"), body).await.0, StatusCode::BAD_REQUEST, "{uri}");
+    }
+    assert_eq!(h.cedar.admin_calls.lock().unwrap().len(), calls);
 }
 
 #[tokio::test]

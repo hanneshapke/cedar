@@ -74,6 +74,9 @@ const MAX_MESSAGE_BODY_BYTES: usize = 48 << 20;
 /// 8 MiB bundles.
 const MAX_BUNDLE_BODY_BYTES: usize = 9 << 20;
 const MAX_ATTACHMENT_NAME_CHARS: usize = 200;
+/// The outbox statuses that wait for the person's decision: a held call, and one cut off while it
+/// was sent, which may or may not have reached the server.
+pub const WAITING: [&str; 2] = ["pending", "unknown"];
 /// What a message may come with. cedar decides about the recordings among them: it takes one
 /// only while the agent can write it down (speech to text is turned on), and says so otherwise.
 const ATTACHMENT_TYPES: [&str; 17] = [
@@ -2355,6 +2358,10 @@ async fn mcp_call(
     body: Option<&Value>,
 ) -> Result<axum::response::Response, AppError> {
     require_admin(state, headers)?;
+    // The URL would drop a `.` or `..` segment, so the call would reach another route of cedar's.
+    if let Some(bad) = segments.iter().find(|s| s.is_empty() || **s == "." || **s == "..") {
+        return Err(AppError::BadRequest(format!("{bad:?} is not a server or tool name")));
+    }
     let out = state.cedar.mcp_admin(method, segments, body).await?;
     Ok(if out.is_null() { StatusCode::NO_CONTENT.into_response() } else { Json(out).into_response() })
 }
