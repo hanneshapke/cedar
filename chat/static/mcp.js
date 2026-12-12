@@ -5,7 +5,8 @@
 // /api/integrations/mcp*, with the admin token Settings -> Server unlocks; cedar-chat passes the
 // calls to cedar's /v1/admin/mcp. A tool reaches the model only once approved here, and comes back
 // here when its definition changes. A server that asks for OAuth is signed in to from here: the
-// browser goes to its authorization server and comes back to /?mcp=….
+// browser goes to its authorization server and comes back to /?mcp=… (the desktop app sends it
+// to the default browser instead, see signIn).
 //
 // Without the admin token the page is read-only: the servers and the approved tools the agent
 // may use, from cedar's tool catalog (/api/tools, which any user reads), so a user sees what
@@ -108,8 +109,49 @@ const cedarMcp = (() => {
   /** Send the browser to the authorization server of `server`; it comes back to /?mcp=… (see
    * reportRedirect), once cedar holds the tokens. */
   async function signIn(server) {
-    const answer = await attempt(() => adminApi('POST', `${seg(server.id)}/connect`));
-    if (answer?.url) location.assign(answer.url);
+    // The app's web view has none of the browser's sessions and can't do every way of signing
+    // in (passkeys, a password manager): cedar-chat says when the app can open the page in the
+    // default browser (desktop/src/window.rs), and this page checks again when the window comes
+    // forward.
+    const app = window.__CEDAR_DESKTOP_APP__ === true;
+    const answer = await attempt(() => adminApi('POST', `${seg(server.id)}/connect${app ? '?browser=1' : ''}`));
+    if (!answer?.url) return;
+    if (!answer.browser) { location.assign(answer.url); return; }
+    location.assign(`/__cedar-app/open?url=${encodeURIComponent(answer.url)}`);
+    deps.toast(tr('mcp.oauth.continueInBrowser', { server: server.label || server.id }));
+    awaitBrowserSignIn(server.id, new URL(answer.url).searchParams.get('state'));
+  }
+
+  /** After a "Sign in" the app sent to the browser: when the app's window comes forward again,
+   * show the servers anew and ask cedar-chat how the sign-in `state` names ended (the browser came
+   * back to it, which this page can't see when Cedar was signed in already); once it has, do what
+   * the redirect does in the window (reportRedirect). Ten minutes at most. */
+  let browserSignIn = null;
+  function awaitBrowserSignIn(id, state) {
+    browserSignIn?.();
+    const until = Date.now() + 10 * 60 * 1000;
+    const check = async () => {
+      if (document.visibilityState === 'hidden') return;
+      if (Date.now() > until) return stop();
+      const ended = state ? await adminApi('GET', `${seg(id)}/connect?state=${encodeURIComponent(state)}`).catch(() => null) : null;
+      const fresh = await adminApi('GET', '').catch(() => null);
+      if (fresh) showCards(fresh);
+      if (!ended?.done) return;  // asked again next time
+      stop();
+      if (!ended.ok) { deps.toast(tr('mcp.oauth.failed', { error: ended.message || '' })); return; }
+      deps.toast(tr('mcp.oauth.connected'));
+      // As after a sign-in in the window (reportRedirect): Settings shows the server's tools.
+      reviewing = id;
+      if (shell()?.isOpen()) { shell().go('mcp'); await render(); } else shell()?.open('mcp');
+    };
+    const stop = () => {
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+      browserSignIn = null;
+    };
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    browserSignIn = stop;
   }
 
   /** A server as a card: its name, status and address, what its tools are at, and what to do. */
@@ -599,7 +641,11 @@ const cedarMcp = (() => {
   /** After a review: the servers' counts and the page's line in the nav, without redrawing the page. */
   async function counts() {
     const fresh = await attempt(() => adminApi('GET', ''));
-    if (!fresh) return;
+    if (fresh) showCards(fresh);
+  }
+
+  /** Show `fresh` (the servers as cedar-chat gives them) on their cards and in the nav. */
+  function showCards(fresh) {
     info = fresh;
     // The cards only: a form open beside them keeps what was typed into it.
     for (const s of info.servers) serverList?.querySelector(`.cedar-mcp-server[data-id="${CSS.escape(s.id)}"]`)?.replaceWith(serverRow(s));
@@ -696,5 +742,5 @@ const cedarMcp = (() => {
   }
 
   // `signIn` also serves Settings → Tools, whose "Connect" signs an MCP server in.
-  return { init, start, signIn: (id) => signIn({ id }) };
+  return { init, start, signIn: (id) => signIn(info?.servers?.find((s) => s.id === id) || { id }) };
 })();

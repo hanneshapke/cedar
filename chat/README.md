@@ -1025,7 +1025,10 @@ and the client's secret if it has one. The form shows the redirect URI to regist
 one), and warns when it is plain http on another computer, which cedar refuses. **Sign in** sends
 the browser to the authorization server, which sends it back to Settings on the server's tools,
 waiting for review. The card says whether Cedar is signed in; once it has been, the button reads
-**Sign in again**, whether the sign-in still holds or has ended.
+**Sign in again**, whether the sign-in still holds or has ended. In the desktop app, **Sign in**
+opens an https authorization server's page in the default browser, as **Connect Google** does,
+where your session, passkeys and password manager are: the browser's tab says how it went, and once
+the app's window comes forward again, Settings says so too and shows the server's tools.
 
 Without the admin token the page is read-only: each server's name and status, and the tools of
 its that are approved, with their descriptions and whether they read or change things. It comes
@@ -1590,8 +1593,9 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `DELETE /api/integrations/google` | Admin: disconnect the Google account |
 | `GET /api/oauth/google/callback` | Where Google sends the browser back. Needs no token: the single-use `state` cedar issued for the admin's "Connect Google" is the check. Redirects to `/?integrations=connected` or `/?integrations=error&message=…` |
 | `GET /api/integrations/mcp` | Admin: cedar's MCP servers (`GET /v1/admin/mcp`), relayed, with the `redirect_uri` to register at the authorization server of a server that asks to sign in |
-| `POST /api/integrations/mcp/{id}/connect` | Admin: `{url}` of the server's authorization server, to sign Cedar in (cedar's `POST /v1/admin/mcp/{id}/authorize`, with this server's callback as `redirect_uri`) |
-| `GET /api/oauth/mcp/callback` | Where an MCP server's authorization server sends the browser back. Needs no token: the single-use `state` cedar issued for the admin's "Sign in", which names the server, is the check. Hands `code`, `state` and `iss` to cedar (`POST /v1/admin/mcp/{id}/callback`), then redirects to `/?mcp=connected&server=…` or `/?mcp=error&server=…&message=…` |
+| `POST /api/integrations/mcp/{id}/connect` | Admin: `{url}` of the server's authorization server, to sign Cedar in (cedar's `POST /v1/admin/mcp/{id}/authorize`, with this server's callback as `redirect_uri`). With `?browser=1` (the desktop app), `browser` says whether the app opens it in the default browser: only an https page goes there |
+| `GET /api/integrations/mcp/{id}/connect?state=…` | Admin: how a sign-in the desktop app sent to the default browser ended, `{done: false}` until the browser comes back, then `{done: true, ok}` and, when it failed, `message` |
+| `GET /api/oauth/mcp/callback` | Where an MCP server's authorization server sends the browser back. Needs no token: the single-use `state` cedar issued for the admin's "Sign in", which names the server, is the check. Hands `code`, `state` and `iss` to cedar (`POST /v1/admin/mcp/{id}/callback`), then redirects to `/?mcp=connected&server=…` or `/?mcp=error&server=…&message=…`. A sign-in the desktop app sent to the default browser ends on a page of its own instead, which says to go back to the app |
 
 A `trigger` is `{"kind", ...}`:
 
