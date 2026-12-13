@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Readable tables on iOS.** A table cell long enough to wrap was measured as one line but drawn wrapped, so its lines ran over the rows below it. Each cell is now as tall as its wrapped text.
+
 ## 0.15.2
 
 - **One place decides whether a tool call changes something.** Each tool now says what its calls do (`Tool::effects()`), and approvals, the outbox, the order calls run in and the catalog's `writes` all ask it. Nothing changes for the tools cedar has today, with one fix: a personal tool named like an account's (`slack_send_message` in `TOOLS_DIR`) no longer makes the system prompt promise that its calls are kept in the outbox, which never happened.
