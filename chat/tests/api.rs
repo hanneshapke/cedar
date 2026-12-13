@@ -2213,7 +2213,7 @@ async fn due_schedules_start_a_run_in_a_hidden_conversation() {
     // No one is there to answer a scheduled run: it neither plans nor waits.
     assert!(sent.get("interactive").is_none() && sent.get("plan").is_none(), "{sent}");
     let title = conv["conversation"]["title"].as_str().unwrap();
-    assert!(title.starts_with("Morning digest · "), "{title}");
+    assert_eq!(title, "Morning digest", "the run's time is the client's to show, not part of its title");
     assert_eq!(conv["turns"].as_array().unwrap().len(), 1);
     let (_, list) = h.json(Method::GET, "/api/conversations", None).await;
     let listed: Vec<&str> = list["conversations"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap()).collect();
