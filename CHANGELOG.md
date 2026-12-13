@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## iOS 0.15.1
 
 - **Readable tables on iOS.** A table cell long enough to wrap was measured as one line but drawn wrapped, so its lines ran over the rows below it. Each cell is now as tall as its wrapped text.
 
