@@ -984,6 +984,14 @@ starts, so the answer follows them from its first step, and the conversation's l
 goes to the model as typed. At most five skills per message, the first ones. The commands that will be sent are
 drawn in the accent colour, on a tint of it, in the message box itself; a `/word` that names no
 skill stays plain text. The Mac and Windows apps show this same page, so they work the same way.
+**Today** (`/today/`) has the same commands in its ask box: the `/` list, the colour, and the
+skills sent with an ask that runs now (`POST /api/asks` takes `skills` as a message does), and with
+an answer or a follow-up typed in the river. An ask that runs later, every so often or on a change
+becomes an agent, and an agent's prompt is read for `/name` words at each of its runs, against the
+skills cedar has then: a skill added after the agent was made counts, and one deleted since is left
+out. That holds for agents made on the Agents page too. *Work out the When from what I wrote* keeps
+the `/name` words in the sentence it gives back.
+
 The iPhone and Android apps have the same commands: a `/` starting a word in the message box lists
 the skills above it, and the commands are coloured in the box (on the iPhone, as tokens before the
 text that a tap removes: those the message starts with move into their token, one further on stays

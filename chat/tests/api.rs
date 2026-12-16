@@ -5747,11 +5747,40 @@ async fn an_ask_runs_now_or_becomes_an_agent_that_fits_its_when() {
 }
 
 #[tokio::test]
+async fn an_ask_invokes_skills_now_and_an_agent_reads_them_from_its_prompt() {
+    let h = Harness::new(&[]).await;
+    // Now: as a message, the skills the client found in the sentence.
+    let (status, now) = h.json(Method::POST, "/api/asks", Some(json!({ "content": "Profile sales.csv, use /csv-report", "skills": ["csv-report"] }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{now}");
+    assert_eq!(h.last_run_request().1["skills"], json!(["csv-report"]));
+    let (status, err) = h.json(Method::POST, "/api/asks", Some(json!({ "content": "x", "skills": ["Bad Name"] }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+
+    // An agent: each run reads its prompt, wherever the command is, against cedar's skills.
+    let every = json!({ "kind": "time", "frequency": "daily", "time": "07:00", "timezone": "UTC" });
+    let (status, made) = h.json(Method::POST, "/api/asks", Some(json!({ "content": "Sum up the sales, then /csv-report. Skip /nope.", "when": "every", "trigger": every }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let id = made["agent"]["id"].as_str().unwrap().to_string();
+    let (status, run) = h.json(Method::POST, &format!("/api/agents/{id}/run"), None).await;
+    assert!(status.is_success(), "{run}");
+    let (prompt, body) = h.last_run_request();
+    assert!(prompt.starts_with("Sum up the sales, then /csv-report. Skip /nope."), "{prompt}");
+    assert_eq!(body["skills"], json!(["csv-report"]), "an unknown name is left out");
+
+    // A prompt that names none sends none.
+    let (_, plain) = h.json(Method::POST, "/api/asks", Some(json!({ "content": "Check the news and/or the weather", "when": "every", "trigger": every }))).await;
+    let id = plain["agent"]["id"].as_str().unwrap().to_string();
+    h.json(Method::POST, &format!("/api/agents/{id}/run"), None).await;
+    assert!(h.last_run_request().1.get("skills").is_none());
+}
+
+#[tokio::test]
 async fn the_today_page_is_served_with_its_script_and_text() {
     let h = Harness::new(&[]).await;
     let (status, html) = h.call(Method::GET, "/today/", None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains("/today/today.js") && html.contains("/i18n/today.js"), "{html}");
+    assert!(html.contains("/skills.js") && html.contains("/i18n/skills.js") && html.contains("/skills.css"), "the ask box has the slash commands");
     for path in ["/today/today.js", "/today/today.css", "/i18n/today.js"] {
         assert_eq!(h.call(Method::GET, path, None, None).await.0, StatusCode::OK, "{path}");
     }

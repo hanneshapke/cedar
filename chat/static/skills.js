@@ -45,7 +45,8 @@ const cedarSkills = (() => {
     loading = api('GET', '/skills')
       .then((d) => { data = d; failed = false; boxes.forEach(paint); return d; })
       .catch(() => { failed = true; data = null; return null; })
-      .finally(() => { cedarSettingsShell?.refresh('skills'); });
+      // The Today page has skills in its box but no Settings.
+      .finally(() => { if (typeof cedarSettingsShell !== 'undefined') cedarSettingsShell.refresh('skills'); });
     return loading;
   }
 
@@ -123,9 +124,13 @@ const cedarSkills = (() => {
     layer.style.height = `${textarea.offsetHeight}px`;
   }
 
-  /** Colour the box's skill commands, or show it plain when it has none. */
+  /**
+   * Colour the box's skill commands, or show it plain when it has none. Only a textarea: a
+   * one-line field (the Today page's answers) scrolls sideways, which the layer can't follow, so
+   * there the commands are recognised and sent but not coloured.
+   */
   function paint(textarea) {
-    if (!textarea) return;
+    if (!textarea || textarea.tagName !== 'TEXTAREA') return;
     const found = data ? commands(textarea.value) : [];
     const layer = found.length ? layerFor(textarea) : layers.get(textarea);
     textarea.classList.toggle('cedar-skill-colored', found.length > 0);
@@ -155,7 +160,7 @@ const cedarSkills = (() => {
   function attach(textarea) {
     if (!textarea || textarea.dataset.skillsMenu) return;
     textarea.dataset.skillsMenu = '1';
-    boxes.add(textarea);
+    if (textarea.tagName === 'TEXTAREA') boxes.add(textarea);
     const menu = el('div', 'cedar-skill-menu');
     menu.id = `cedar-skill-menu-${Math.random().toString(36).slice(2, 8)}`;
     menu.setAttribute('role', 'listbox');
