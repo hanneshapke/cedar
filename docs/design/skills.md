@@ -13,7 +13,9 @@ message box, and Settings → Skills switches them per user (`PUT /v1/skills/{na
 in `skills_off`) rather than in the chat's own settings. The phone apps have the slash commands
 too, but not the Settings page. An admin can choose the folder at run time (`skills_dir` in
 `PUT /v1/admin/settings`, kept and winning over `SKILLS_DIR`), which the desktop app's
-Settings → Skills does with a folder picker. Not built yet: the bench category (phase 0),
+Settings → Skills does with a folder picker; an admin can also write a skill there, or edit one's
+description and instructions (`POST /v1/admin/skills`, `PUT /v1/admin/skills/{name}`), a small
+part of the drafts of phase 5. Not built yet: the bench category (phase 0),
 carrying skills through compaction, splitting a long body in a
 small window, feedback, owners' skills, the registry and drafts (phases 2 to 5), and the hint.
 

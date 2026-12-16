@@ -474,8 +474,9 @@ pub fn router(state: AppState) -> Router {
         .route("/voice", get(voice::get).put(voice::put).delete(voice::remove))
         .route("/voice/transcribe", post(voice::transcribe).layer(DefaultBodyLimit::max(voice::MAX_RECORDING_BYTES)))
         .route("/tools", get(list_tools))
-        .route("/skills", get(list_skills))
+        .route("/skills", get(list_skills).post(create_skill))
         .route("/skills/{name}", get(get_skill).put(put_skill))
+        .route("/skills/{name}/text", put(edit_skill))
         .route("/models", get(list_models))
         .route("/memory", get(list_memory).post(add_memory).delete(delete_all_memory))
         .route("/memory/profile", get(get_memory_profile).put(put_memory_profile))
@@ -1977,6 +1978,53 @@ struct SkillSwitch {
 async fn put_skill(Scoped(state): Scoped, Path(name): Path<String>, ApiJson(body): ApiJson<SkillSwitch>) -> Result<Json<Value>, AppError> {
     clean_skills(Some(vec![name.clone()]))?;
     Ok(Json(state.cedar.set_skill(&name, body.enabled).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewSkillBody {
+    name: String,
+    description: String,
+    instructions: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SkillTextBody {
+    description: String,
+    instructions: String,
+}
+
+/// Settings → Skills → New skill: write a skill into cedar's skills folder. Every user's runs
+/// may use it, so it takes the admin token, as Settings → Server does.
+async fn create_skill(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<NewSkillBody>,
+) -> Result<(StatusCode, Json<Value>), AppError> {
+    require_admin(&state, &headers)?;
+    clean_skills(Some(vec![body.name.clone()]))?;
+    let out = state
+        .cedar
+        .create_skill(&json!({ "name": body.name, "description": body.description, "instructions": body.instructions }))
+        .await?;
+    Ok((StatusCode::CREATED, Json(out)))
+}
+
+/// Settings → Skills → Edit: a skill's new description and instructions, with the admin token.
+async fn edit_skill(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+    ApiJson(body): ApiJson<SkillTextBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    clean_skills(Some(vec![name.clone()]))?;
+    let out = state
+        .cedar
+        .edit_skill(&name, &json!({ "description": body.description, "instructions": body.instructions }))
+        .await?;
+    Ok(Json(out))
 }
 
 /// The models cedar has registered, for the pickers, and whether there are pickers at all:

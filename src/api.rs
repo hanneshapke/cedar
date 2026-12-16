@@ -331,6 +331,8 @@ pub fn router_with(
         .route("/admin/models", get(get_models))
         .route("/admin/server-models", post(list_server_models))
         .route("/admin/settings", get(get_settings).put(put_settings))
+        .route("/admin/skills", post(create_skill))
+        .route("/admin/skills/{name}", axum::routing::put(edit_skill))
         .route(
             "/admin/models/{id}",
             axum::routing::put(put_model).delete(delete_model),
@@ -1547,6 +1549,80 @@ async fn put_skill(
     let skill = found.into_iter().find(|s| s.name == name).ok_or(AppError::NotFound("skill not found"))?;
     state.store.set_skill_on(&owner.0, &skill.name, body.enabled).await?;
     Ok(Json(skills::summary_for(&skill, body.enabled)))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewSkill {
+    name: String,
+    description: String,
+    instructions: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SkillText {
+    description: String,
+    instructions: String,
+}
+
+/// `POST /v1/admin/skills`: an admin writes a new skill (Settings → Skills → New skill), a folder
+/// with a `SKILL.md` in the skills folder. Runs have it from the next one on.
+async fn create_skill(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Extension(owner): Extension<Owner>,
+    ApiJson(body): ApiJson<NewSkill>,
+) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
+    require_admin(admin)?;
+    let out = write_skill(&state, &owner, &body.name, &body.description, &body.instructions, true).await?;
+    Ok((StatusCode::CREATED, out))
+}
+
+/// `PUT /v1/admin/skills/{name}`: an admin changes a skill's description and instructions. Its
+/// other frontmatter (license, metadata) and its files are kept.
+async fn edit_skill(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Extension(owner): Extension<Owner>,
+    Path(name): Path<String>,
+    ApiJson(body): ApiJson<SkillText>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    write_skill(&state, &owner, &name, &body.description, &body.instructions, false).await
+}
+
+async fn write_skill(
+    state: &AppState,
+    owner: &Owner,
+    name: &str,
+    description: &str,
+    instructions: &str,
+    create: bool,
+) -> Result<Json<serde_json::Value>, AppError> {
+    if !state.cfg.skills {
+        return Err(AppError::BadRequest("skills are turned off on this server (SKILLS=off)".into()));
+    }
+    let Some(dir) = state.skills.dir() else {
+        return Err(AppError::BadRequest("this server has no skills folder: choose one first (skills_dir)".into()));
+    };
+    let (name, description, instructions) = (name.to_string(), description.to_string(), instructions.to_string());
+    let written = tokio::task::spawn_blocking(move || skills::write(&dir, &name, &description, &instructions, create))
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("writing the skill: {e}")))?;
+    let skill = match written {
+        Ok(skill) => skill,
+        Err(skills::WriteError::Invalid(why)) => return Err(AppError::BadRequest(why)),
+        Err(skills::WriteError::NotFound) => return Err(AppError::NotFound("skill not found")),
+        Err(skills::WriteError::Exists) => {
+            return Err(AppError::Conflict("a skill (or another folder) of that name is already there".into()))
+        }
+        Err(skills::WriteError::Io(e)) => return Err(AppError::Internal(e)),
+    };
+    let off = state.store.skills_off(&owner.0).await?;
+    let mut out = skills::summary_for(&skill, !off.contains(&skill.name));
+    out["instructions"] = json!(skill.body);
+    Ok(Json(out))
 }
 
 fn require_admin(admin: Admin) -> Result<(), AppError> {

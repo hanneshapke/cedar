@@ -656,6 +656,27 @@ async fn get_skill(State(s): State<Shared>, Path(name): Path<String>) -> axum::r
     Json(one).into_response()
 }
 
+/// cedar's answer to a skill written in Settings: what was sent, as cedar would echo it.
+async fn admin_create_skill(Json(body): Json<Value>) -> axum::response::Response {
+    if body["name"] == "csv-report" {
+        return cedar_error(StatusCode::CONFLICT, "conflict", "a skill of that name is already there");
+    }
+    let mut one = skill(body["name"].as_str().unwrap(), true);
+    one["description"] = body["description"].clone();
+    one["instructions"] = body["instructions"].clone();
+    (StatusCode::CREATED, Json(one)).into_response()
+}
+
+async fn admin_edit_skill(Path(name): Path<String>, Json(body): Json<Value>) -> axum::response::Response {
+    if name != "csv-report" {
+        return cedar_error(StatusCode::NOT_FOUND, "not_found", "no such skill");
+    }
+    let mut one = skill(&name, true);
+    one["description"] = body["description"].clone();
+    one["instructions"] = body["instructions"].clone();
+    Json(one).into_response()
+}
+
 async fn put_skill(State(s): State<Shared>, Path(name): Path<String>, Json(body): Json<Value>) -> axum::response::Response {
     if name != "csv-report" {
         return cedar_error(StatusCode::NOT_FOUND, "not_found", "no such skill");
@@ -982,6 +1003,8 @@ impl Harness {
             .route("/v1/tools", get(tools))
             .route("/v1/skills", get(list_skills))
             .route("/v1/skills/{name}", get(get_skill).put(put_skill))
+            .route("/v1/admin/skills", post(admin_create_skill))
+            .route("/v1/admin/skills/{name}", axum::routing::put(admin_edit_skill))
             .route("/v1/tools/{name}/call", post(call_tool))
             .route("/v1/models", get(models))
             .route("/v1/memory", get(list_memory).post(add_memory).delete(forget_all_memory))
@@ -1497,6 +1520,34 @@ async fn skills_are_listed_switched_and_invoked_with_a_message() {
     let six: Vec<String> = (0..6).map(|i| format!("s{i}")).collect();
     let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "x", "skills": six }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn an_admin_writes_skills_through_the_chat() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin")]).await;
+    let new = json!({ "name": "tidy-notes", "description": "Tidy notes.", "instructions": "Actions first." });
+    // Every user's runs may use a skill, so writing one takes the admin token.
+    let (status, _) = admin_call(&h, Method::POST, "/api/skills", None, Some(new.clone())).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, made) = admin_call(&h, Method::POST, "/api/skills", Some("admin"), Some(new)).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["name"], "tidy-notes");
+    assert_eq!(made["instructions"], "Actions first.");
+    let dup = json!({ "name": "csv-report", "description": "d", "instructions": "i" });
+    let (status, _) = admin_call(&h, Method::POST, "/api/skills", Some("admin"), Some(dup)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let bad = json!({ "name": "Bad Name", "description": "d", "instructions": "i" });
+    let (status, _) = admin_call(&h, Method::POST, "/api/skills", Some("admin"), Some(bad)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let text = json!({ "description": "Profile a CSV.", "instructions": "Run it." });
+    let (status, _) = admin_call(&h, Method::PUT, "/api/skills/csv-report/text", None, Some(text.clone())).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, edited) = admin_call(&h, Method::PUT, "/api/skills/csv-report/text", Some("admin"), Some(text.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["description"], "Profile a CSV.");
+    let (status, _) = admin_call(&h, Method::PUT, "/api/skills/nope/text", Some("admin"), Some(text)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

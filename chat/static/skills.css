@@ -16,11 +16,24 @@ form:has(> .cedar-skill-menu) { position: relative; }
 .cedar-skill-folder-actions { flex: none; display: flex; align-items: center; gap: 8px; }
 /* Each UI's .copy-btn is a bare text button; here Open folder and Choose / Change folder… stand
    beside the .primary as buttons of their own, the same height (8px 16px, less the border). */
-.cedar-skill-folder-actions .copy-btn { padding: 7px 15px; border: 1px solid var(--line); border-radius: 6px; background: var(--sheet); color: var(--ink); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; }
-.cedar-skill-folder-actions .copy-btn:hover { background: var(--wash); }
-.cedar-skill-folder-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.cedar-skill-folder-actions button:disabled { opacity: .5; cursor: default; }
-.cedar-skill-folder-actions .primary { font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.cedar-skill-folder-actions .copy-btn, .cedar-skill-toolbar .copy-btn, .cedar-skill-form-actions .copy-btn { padding: 7px 15px; border: 1px solid var(--line); border-radius: 6px; background: var(--sheet); color: var(--ink); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.cedar-skill-folder-actions .copy-btn:hover, .cedar-skill-toolbar .copy-btn:hover, .cedar-skill-form-actions .copy-btn:hover { background: var(--wash); }
+.cedar-skill-folder-actions button:focus-visible, .cedar-skill-toolbar button:focus-visible, .cedar-skill-form-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cedar-skill-folder-actions button:disabled, .cedar-skill-form-actions button:disabled { opacity: .5; cursor: default; }
+.cedar-skill-folder-actions .primary, .cedar-skill-form-actions .primary { font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; }
+
+/* New skill and the form that writes one (skills.js, form()). */
+.cedar-skill-toolbar { display: flex; justify-content: flex-end; margin: 4px 0 8px; }
+.cedar-skill-form { display: flex; flex-direction: column; gap: 14px; margin: 4px 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); }
+.cedar-skill-form h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+.cedar-skill-field { display: flex; flex-direction: column; gap: 5px; }
+.cedar-skill-field input, .cedar-skill-field textarea { box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper, var(--sheet)); color: var(--ink); font: inherit; font-size: 13.5px; line-height: 1.45; resize: vertical; }
+.cedar-skill-field input { font-family: var(--mono); }
+.cedar-skill-field textarea.cedar-skill-form-body { min-height: 220px; font: 12.5px/1.5 var(--mono); }
+.cedar-skill-field input:focus-visible, .cedar-skill-field textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cedar-skill-form .cedar-set-error { margin: 0; }
+.cedar-skill-form-actions { display: flex; align-items: center; gap: 8px; }
+.cedar-skill-form-actions > .cedar-set-note { flex: 1; min-width: 0; }
 
 .cedar-skill-how { margin-bottom: 8px; }
 .cedar-skill-list { display: flex; flex-direction: column; }

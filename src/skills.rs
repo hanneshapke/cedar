@@ -234,6 +234,108 @@ pub fn load_folder(path: &Path, folder: &str) -> Result<Skill> {
     Ok(skill)
 }
 
+/// Why a skill could not be written (see [`write`]).
+#[derive(Debug)]
+pub enum WriteError {
+    /// What was sent is not a skill: the reason, for the person who wrote it.
+    Invalid(String),
+    /// Editing a skill that isn't in the folder.
+    NotFound,
+    /// Making a skill whose folder is already there.
+    Exists,
+    Io(anyhow::Error),
+}
+
+/// Writes the `SKILL.md` of the skill `name` in the skills folder `dir`, from Settings → Skills:
+/// a new skill (`create`), which gets a folder of its own, or a new description and instructions
+/// for one already there, whose other frontmatter and files are kept as they are. What is
+/// written is checked as a skill first, and replaces the old file in one step.
+pub fn write(dir: &Path, name: &str, description: &str, instructions: &str, create: bool) -> std::result::Result<Skill, WriteError> {
+    let invalid = |e: anyhow::Error| WriteError::Invalid(format!("{e:#}"));
+    check_name(name).map_err(invalid)?;
+    let description = one_line(description);
+    if description.is_empty() {
+        return Err(WriteError::Invalid("the description is empty: say what the skill does and when to use it".into()));
+    }
+    let instructions = instructions.trim();
+    if !std::fs::metadata(dir).is_ok_and(|m| m.is_dir()) {
+        return Err(WriteError::Invalid(format!("the skills folder {} is not there", dir.display())));
+    }
+    let folder = dir.join(name);
+    let file = folder.join(SKILL_FILE);
+    let found = std::fs::symlink_metadata(&folder).ok();
+    let line = format!("description: {}\n", yaml_quoted(&description));
+    let front = if create {
+        if found.is_some() {
+            return Err(WriteError::Exists);
+        }
+        format!("name: {name}\n{line}")
+    } else {
+        // Only a real folder and file: a link could point anywhere on the server.
+        if !found.is_some_and(|m| m.is_dir()) || !std::fs::symlink_metadata(&file).is_ok_and(|m| m.is_file()) {
+            return Err(WriteError::NotFound);
+        }
+        let old = std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display())).map_err(WriteError::Io)?;
+        let (front, _) = split_frontmatter(&old).map_err(invalid)?;
+        with_key(front, "description", &line)
+    };
+    let text = format!("---\n{front}---\n\n{instructions}\n");
+    // The same checks as a skill read from the folder: the name, the lengths, the instructions.
+    parse(name, &text).map_err(invalid)?;
+    if text.len() as u64 > MAX_SKILL_FILE_BYTES {
+        return Err(WriteError::Invalid(format!("{SKILL_FILE} would be larger than {} KB", MAX_SKILL_FILE_BYTES / 1024)));
+    }
+    if create {
+        std::fs::create_dir(&folder).with_context(|| format!("creating {}", folder.display())).map_err(WriteError::Io)?;
+    }
+    let tmp = folder.join(format!(".{SKILL_FILE}.saving"));
+    std::fs::write(&tmp, &text)
+        .and_then(|()| std::fs::rename(&tmp, &file))
+        .with_context(|| format!("writing {}", file.display()))
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            WriteError::Io(e)
+        })?;
+    load_folder(&folder, name).map_err(WriteError::Io)
+}
+
+/// The frontmatter with one top-level key's entry replaced by `entry` (a whole line), where it
+/// was: its line and the lines that continue it (indented, or blank) go. Added at the end if the
+/// key wasn't there. The rest is kept as it was.
+fn with_key(front: &str, key: &str, entry: &str) -> String {
+    let mut out = String::new();
+    let mut skipping = false;
+    let mut done = false;
+    for line in front.split_inclusive('\n') {
+        let top = !line.starts_with([' ', '\t']) && !line.trim().is_empty();
+        if top {
+            skipping = line.split_once(':').is_some_and(|(k, _)| k.trim() == key);
+            if skipping && !done {
+                if !out.is_empty() && !out.ends_with('\n') {
+                    out.push('\n');
+                }
+                out.push_str(entry);
+                done = true;
+            }
+        }
+        if !skipping {
+            out.push_str(line);
+        }
+    }
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    if !done {
+        out.push_str(entry);
+    }
+    out
+}
+
+/// A YAML double-quoted scalar, as [`scalar`] reads it.
+fn yaml_quoted(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\t', "\\t"))
+}
+
 /// Parse a `SKILL.md` for the folder `folder` and check it. The files are left empty.
 pub fn parse(folder: &str, text: &str) -> Result<Skill> {
     let (front, body) = split_frontmatter(text)?;
@@ -818,6 +920,50 @@ mod tests {
         assert_eq!(s.author.as_deref(), Some("Rosa"));
         assert_eq!(s.requires, ["drive", "sheets"]);
         assert_eq!(s.body, "# Monthly report\n\n1. Run `scripts/aggregate.py`.");
+    }
+
+    #[test]
+    fn an_admin_writes_a_new_skill_and_edits_it_keeping_the_rest() {
+        let dir = std::env::temp_dir().join(format!("cedar-skills-write-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let made = write(&dir, "tidy-notes", "Tidy meeting notes: \"actions\" first.\nUse after a meeting.", "# Tidy notes\n\nList the actions first.", true).unwrap();
+        assert_eq!(made.description, "Tidy meeting notes: \"actions\" first. Use after a meeting.");
+        assert_eq!(made.body, "# Tidy notes\n\nList the actions first.");
+        let text = std::fs::read_to_string(dir.join("tidy-notes/SKILL.md")).unwrap();
+        assert!(text.starts_with("---\nname: tidy-notes\ndescription: \"Tidy meeting notes: \\\"actions\\\" first."), "{text}");
+        assert!(matches!(write(&dir, "tidy-notes", "d", "b", true), Err(WriteError::Exists)));
+
+        // An edit keeps the other fields, however they were written, and the other files.
+        let folder = dir.join("monthly-report");
+        std::fs::create_dir_all(folder.join("scripts")).unwrap();
+        std::fs::write(folder.join("SKILL.md"), MD).unwrap();
+        std::fs::write(folder.join("scripts/aggregate.py"), "print(1)").unwrap();
+        let edited = write(&dir, "monthly-report", "Build the report.", "Run it.", false).unwrap();
+        assert_eq!(edited.description, "Build the report.");
+        assert_eq!(edited.body, "Run it.");
+        assert_eq!(edited.license.as_deref(), Some("Apache-2.0"));
+        assert_eq!(edited.version.as_deref(), Some("1.2.0"));
+        assert_eq!(edited.requires, ["drive", "sheets"]);
+        assert_eq!(edited.files.len(), 1);
+        let text = std::fs::read_to_string(folder.join("SKILL.md")).unwrap();
+        assert!(text.contains("allowed-tools:\n  - Bash\n"), "{text}");
+        assert!(text.starts_with("---\nname: monthly-report\ndescription: \"Build the report.\"\nlicense: Apache-2.0\n"), "the description stays where it was: {text}");
+        assert!(!text.contains("Use when the user asks"), "{text}");
+        assert!(!folder.join(".SKILL.md.saving").exists());
+
+        assert!(matches!(write(&dir, "missing", "d", "b", false), Err(WriteError::NotFound)));
+        assert!(matches!(write(&dir, "Bad Name", "d", "b", true), Err(WriteError::Invalid(_))));
+        assert!(matches!(write(&dir, "../up", "d", "b", true), Err(WriteError::Invalid(_))));
+        assert!(matches!(write(&dir, "empty", "  ", "b", true), Err(WriteError::Invalid(_))));
+        assert!(matches!(write(&dir, "empty", "d", " \n ", true), Err(WriteError::Invalid(_))));
+        assert!(!dir.join("empty").exists(), "a refused skill leaves no folder behind");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&folder, dir.join("linked")).unwrap();
+            assert!(matches!(write(&dir, "linked", "d", "b", false), Err(WriteError::NotFound)));
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

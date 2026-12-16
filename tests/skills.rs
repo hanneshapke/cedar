@@ -307,3 +307,65 @@ async fn an_admin_chooses_the_skills_folder_and_it_applies_at_once() {
     assert_eq!(status, StatusCode::FORBIDDEN);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[tokio::test]
+async fn an_admin_writes_a_skill_and_the_next_run_has_it() {
+    let dir = skills_dir();
+    let app = TestApp::with_env(
+        vec![Step::Reply(text("ok"))],
+        &[("SKILLS_DIR", dir.to_str().unwrap()), ("CEDAR_ADMIN_KEYS", KEY_A)],
+    )
+    .await;
+    let new = json!({
+        "name": "tidy-notes",
+        "description": "Tidy meeting notes, actions first. Use after a meeting.",
+        "instructions": "# Tidy notes\n\nList the actions first, each with who and when.",
+    });
+
+    // Only an admin key writes skills.
+    let (status, _) = app.json(Method::POST, "/v1/admin/skills", Some(KEY_B), Some(new.clone())).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, made) = app.json(Method::POST, "/v1/admin/skills", Some(KEY_A), Some(new.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["name"], "tidy-notes");
+    assert_eq!(made["enabled"], true);
+    assert_eq!(made["instructions"], "# Tidy notes\n\nList the actions first, each with who and when.");
+    assert!(dir.join("tidy-notes/SKILL.md").is_file());
+    let (status, _) = app.json(Method::POST, "/v1/admin/skills", Some(KEY_A), Some(new)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "a second skill of that name");
+
+    // Every key's list has it, and a run that names it has its instructions.
+    let (_, list) = app.get("/v1/skills", KEY_B).await;
+    assert!(list["skills"].as_array().unwrap().iter().any(|s| s["name"] == "tidy-notes"), "{list}");
+    let run = app.create_run_with(KEY_B, json!({ "prompt": "tidy these", "skills": ["tidy-notes"] })).await;
+    app.wait_status(KEY_B, run["id"].as_str().unwrap(), "completed").await;
+    assert!(system(&app, 0).contains("each with who and when"));
+
+    // Editing keeps the rest of the skill: its metadata and its files.
+    let app = &app;
+    let edit = |name: &str, body: Value| {
+        let path = format!("/v1/admin/skills/{name}");
+        async move { app.json(Method::PUT, &path, Some(KEY_A), Some(body)).await }
+    };
+    let (status, edited) = edit("monthly-report", json!({ "description": "The monthly report.", "instructions": "Run the script." })).await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["description"], "The monthly report.");
+    assert_eq!(edited["version"], "1.2.0");
+    assert_eq!(edited["files"].as_array().unwrap().len(), 2);
+    let (status, _) = edit("nope", json!({ "description": "d", "instructions": "i" })).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, err) = edit("monthly-report", json!({ "description": "", "instructions": "i" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    let (status, _) = app.json(Method::POST, "/v1/admin/skills", Some(KEY_A), Some(json!({ "name": "Not A Name", "description": "d", "instructions": "i" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[tokio::test]
+async fn writing_a_skill_needs_a_skills_folder() {
+    let app = TestApp::with_env(vec![], &[("CEDAR_ADMIN_KEYS", KEY_A)]).await;
+    let body = json!({ "name": "tidy-notes", "description": "d", "instructions": "i" });
+    let (status, err) = app.json(Method::POST, "/v1/admin/skills", Some(KEY_A), Some(body)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+}

@@ -20,6 +20,7 @@
 const cedarSkills = (() => {
   let api = null;
   let toast = () => {};
+  let authHeaders = () => ({});
   /**
    * `GET /api/skills`: `{ enabled, turned_off, skills: [{ name, description, version, enabled,
    * files, ... }], left_out?, dir? }`; `dir` (the folder in use, or null) only for an admin.
@@ -320,6 +321,12 @@ const cedarSkills = (() => {
     more.type = 'button';
     more.setAttribute('aria-expanded', 'false');
     side.append(more);
+    if (canWrite()) {
+      const edit = el('button', 'linkish cedar-skill-more', tr('skills.edit'));
+      edit.type = 'button';
+      edit.addEventListener('click', () => startEditing(skill));
+      side.append(edit);
+    }
     r.append(switchFor(skill, onChange), main, side);
     const box = el('pre', 'cedar-skill-text');
     box.hidden = true;
@@ -327,6 +334,131 @@ const cedarSkills = (() => {
     if (open.has(skill.name)) { open.delete(skill.name); showInstructions(skill, box, more); }
     wrap.append(r, box);
     return wrap;
+  }
+
+  // -- writing a skill, for an admin -------------------------------------------------------------
+  //
+  // New skill and Edit open a form on the page: a name (new skills only), the description the
+  // agent decides by, and the instructions in Markdown. Saving writes the skill's SKILL.md in the
+  // skills folder through cedar (POST /api/skills, PUT /api/skills/{name}/text), with the admin
+  // token Settings -> Server unlocks (the app hands it over), since every user's runs may use it.
+
+  const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+  /** The form's state, kept as typed so a redraw keeps it: `{ name, isNew, description, instructions, error, saving }`. */
+  let editing = null;
+
+  const adminToken = () => (typeof cedarSettings !== 'undefined' ? cedarSettings.adminToken() : '');
+
+  /** Whether this user may write skills: an admin (cedar told the folder), with one chosen. */
+  const canWrite = () => Boolean(data?.dir) && !data.turned_off && Boolean(adminToken());
+
+  async function adminApi(method, path, body) {
+    const headers = { ...authHeaders(), 'X-Admin-Token': adminToken(), 'Content-Type': 'application/json' };
+    const res = await fetch(`/api${path}`, { method, headers, body: JSON.stringify(body) });
+    const out = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(out?.error?.message || tr('settings.requestFailed', { status: res.status }));
+    return out;
+  }
+
+  function startNew() {
+    editing = { name: '', isNew: true, description: '', instructions: '', error: '', saving: false };
+    refreshPage();
+    document.querySelector('.cedar-skill-form input')?.focus();
+  }
+
+  async function startEditing(skill) {
+    editing = { name: skill.name, isNew: false, description: skill.description || '', instructions: texts.get(skill.name) ?? '', error: '', saving: false, loading: !texts.has(skill.name) };
+    refreshPage();
+    if (!editing.loading) return;
+    const mine = editing;
+    try {
+      const one = await api('GET', `/skills/${encodeURIComponent(skill.name)}`);
+      texts.set(skill.name, one?.instructions || '');
+      if (editing === mine) { mine.instructions = texts.get(skill.name); mine.loading = false; }
+    } catch (e) {
+      if (editing === mine) { mine.error = tr('skills.loadOneFailed', { error: e.message }); mine.loading = false; }
+    }
+    refreshPage();
+  }
+
+  function field(label, hint, input) {
+    const wrap = el('label', 'cedar-skill-field');
+    wrap.append(el('span', 'cedar-set-row-name', label), input);
+    if (hint) wrap.append(el('span', 'cedar-set-note', hint));
+    return wrap;
+  }
+
+  function form() {
+    const f = el('form', 'cedar-skill-form');
+    f.noValidate = true;
+    f.append(el('h3', '', editing.isNew ? tr('skills.form.newTitle') : tr('skills.form.editTitle', { name: editing.name })));
+    if (editing.isNew) {
+      const name = el('input');
+      name.type = 'text';
+      name.value = editing.name;
+      name.placeholder = 'tidy-notes';
+      name.maxLength = 64;
+      name.autocapitalize = 'off';
+      name.spellcheck = false;
+      name.addEventListener('input', () => { editing.name = name.value; });
+      f.append(field(tr('skills.form.name'), tr('skills.form.nameHint'), name));
+    }
+    const description = el('textarea');
+    description.rows = 3;
+    description.value = editing.description;
+    description.maxLength = 1024;
+    description.placeholder = tr('skills.form.descriptionPlaceholder');
+    description.addEventListener('input', () => { editing.description = description.value; });
+    f.append(field(tr('skills.form.description'), tr('skills.form.descriptionHint'), description));
+    const instructions = el('textarea', 'cedar-skill-form-body');
+    instructions.rows = 14;
+    instructions.value = editing.instructions;
+    instructions.disabled = Boolean(editing.loading);
+    instructions.placeholder = editing.loading ? tr('skills.loading') : tr('skills.form.instructionsPlaceholder');
+    instructions.spellcheck = false;
+    instructions.addEventListener('input', () => { editing.instructions = instructions.value; });
+    f.append(field(tr('skills.form.instructions'), tr('skills.form.instructionsHint'), instructions));
+    if (editing.error) {
+      const err = el('p', 'cedar-set-error', editing.error);
+      err.setAttribute('role', 'alert');
+      f.append(err);
+    }
+    const actions = el('div', 'cedar-skill-form-actions');
+    actions.append(el('span', 'cedar-set-note', tr('skills.form.shared')));
+    actions.append(button(tr('skills.form.cancel'), () => { editing = null; refreshPage(); }));
+    const save = el('button', 'primary', tr(editing.saving ? 'skills.form.saving' : 'skills.form.save'));
+    save.type = 'submit';
+    save.disabled = editing.saving || Boolean(editing.loading);
+    actions.append(save);
+    f.append(actions);
+    f.addEventListener('submit', (e) => { e.preventDefault(); saveSkill(); });
+    return f;
+  }
+
+  async function saveSkill() {
+    const draft = editing;
+    if (!draft || draft.saving) return;
+    const name = draft.name.trim();
+    if (draft.isNew && (!NAME.test(name) || name.length > 64)) { draft.error = tr('skills.form.badName'); refreshPage(); return; }
+    if (!draft.description.trim() || !draft.instructions.trim()) { draft.error = tr('skills.form.needed'); refreshPage(); return; }
+    draft.saving = true;
+    draft.error = '';
+    refreshPage();
+    const body = { description: draft.description, instructions: draft.instructions };
+    try {
+      const saved = draft.isNew
+        ? await adminApi('POST', '/skills', { name, ...body })
+        : await adminApi('PUT', `/skills/${encodeURIComponent(name)}/text`, body);
+      texts.set(name, saved?.instructions ?? draft.instructions.trim());
+      if (editing === draft) editing = null;
+      toast(tr('skills.form.saved', { name }));
+      await load(true);
+      refreshPage();
+    } catch (e) {
+      draft.saving = false;
+      draft.error = e.message;
+      refreshPage();
+    }
   }
 
   // -- the folder, in the desktop app -----------------------------------------------------------
@@ -424,7 +556,14 @@ const cedarSkills = (() => {
       return;
     }
     section.append(el('p', 'cedar-set-note cedar-skill-how', tr('skills.howTo')));
-    if (!list.length) section.append(el('p', 'cedar-set-note', tr('skills.empty')));
+    if (editing && canWrite()) {
+      section.append(form());
+    } else if (canWrite()) {
+      const bar = el('div', 'cedar-skill-toolbar');
+      bar.append(button(tr('skills.new'), startNew));
+      section.append(bar);
+    }
+    if (!list.length) section.append(el('p', 'cedar-set-note', tr(canWrite() ? 'skills.emptyWrite' : 'skills.empty')));
     const rows = el('div', 'cedar-skill-list');
     for (const skill of list) rows.append(row(skill, () => cedarSettingsShell.refresh('skills')));
     section.append(rows);
@@ -477,10 +616,13 @@ const cedarSkills = (() => {
   function init(opts) {
     api = opts.api;
     toast = opts.toast || toast;
+    authHeaders = opts.authHeaders || authHeaders;
     bindSettings();
     attach(opts.textarea);
     // The app says it can pick the folder once the page has loaded.
     window.addEventListener('cedar-app-skills', refreshPage);
+    // Unlocking Settings -> Server shows New skill and Edit.
+    document.addEventListener('cedar-admin-changed', refreshPage);
     load();
   }
 

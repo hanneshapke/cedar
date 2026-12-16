@@ -177,6 +177,16 @@ impl CedarClient {
         self.json(self.http.put(self.url(&format!("/skills/{name}"))).json(&json!({ "enabled": enabled }))).await
     }
 
+    /// Write a new skill into cedar's skills folder (`POST /v1/admin/skills`, an admin key's).
+    pub async fn create_skill(&self, body: &Value) -> Result<Value, AppError> {
+        admin(self.json(self.http.post(self.url("/admin/skills")).json(body)).await)
+    }
+
+    /// Change a skill's description and instructions (`PUT /v1/admin/skills/{name}`).
+    pub async fn edit_skill(&self, name: &str, body: &Value) -> Result<Value, AppError> {
+        admin(self.json(self.http.put(self.url(&format!("/admin/skills/{name}"))).json(body)).await)
+    }
+
     /// The tool groups cedar offers: `{groups: [{id, label, available, reason?, tools}]}`.
     pub async fn tools(&self) -> Result<Value, AppError> {
         self.json(self.http.get(self.url("/tools"))).await

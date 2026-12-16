@@ -1583,7 +1583,7 @@ async function init() {
   cedarVoice.init({ api, toast, authHeaders, textarea: els.input, before: els.send });
   cedarPictures.init({ toast, authHeaders });
   // Settings -> Skills, and the slash menu of the message box (typing / lists the skills).
-  cedarSkills.init({ api, toast, textarea: els.input });
+  cedarSkills.init({ api, toast, authHeaders, textarea: els.input });
   // The Private button goes after the paperclip; its note sits above the message box.
   cedarPrivate.init({ api, toast, form: els.composer, anchor: els.reasoning, before: els.input });
   bindLayout();
