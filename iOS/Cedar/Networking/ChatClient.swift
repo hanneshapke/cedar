@@ -14,6 +14,7 @@ enum ChatError: LocalizedError, Equatable {
         case .invalidURL: return L10n.string("That address doesn't look right.")
         case .unreachable(let detail): return L10n.format("Couldn't reach your Cedar: %@", detail)
         case .unauthorized: return L10n.string("Your Cedar needs its access token, or didn't accept this one. Scan the code again in Settings.")
+        case .api(423, _, _): return L10n.string("Cedar is locked. Enter its password to open it.")
         // The server's own messages are for developers and stay in English.
         case .api(_, _, let message): return message
         case .badResponse(let detail): return L10n.format("Your Cedar sent an answer the app didn't understand: %@", detail)
@@ -24,6 +25,21 @@ enum ChatError: LocalizedError, Equatable {
         if case .api(let status, _, _) = self { return status }
         return nil
     }
+
+    /// The server is locked (`423`): show the lock screen.
+    var isLocked: Bool { status == 423 }
+
+    /// The password, recovery key or device secret was wrong.
+    var isWrongCredential: Bool {
+        if case .api(_, "wrong_credential", _) = self { return true }
+        return false
+    }
+}
+
+extension Notification.Name {
+    /// Posted whenever a request finds the server locked, wherever it was made, so the app can
+    /// show its lock screen.
+    static let cedarLocked = Notification.Name("dev.cedar.locked")
 }
 
 /// A client for cedar-chat's HTTP API (`/api`). The browser's page talks to the same routes;
@@ -72,6 +88,45 @@ struct ChatClient: Sendable {
     /// The models, and whether people choose among them (see `ModelList`).
     func modelList() async throws -> ModelList {
         try await decode(makeRequest("api/models"))
+    }
+
+    // MARK: Encryption at rest and the lock
+
+    /// Whether the server is encrypted and locked, and whether this user may change it.
+    func vault() async throws -> VaultStatus {
+        try await decode(makeRequest("api/vault"))
+    }
+
+    /// Unlocks with the password. On a locked server it answers `202` and the servers start,
+    /// which takes a moment: wait for `config().locked` to be false. On an unlocked one it only
+    /// checks the password.
+    func unlock(password: String) async throws {
+        _ = try await send(makeRequest("api/unlock", method: "POST", json: ["password": password]))
+    }
+
+    /// Unlocks with an enrolled device's secret (see `enrollDevice`).
+    func unlock(deviceId: String, deviceSecret: String) async throws {
+        _ = try await send(makeRequest("api/unlock", method: "POST", json: ["device_id": deviceId, "device_secret": deviceSecret]))
+    }
+
+    /// Enrolls this device to unlock with a secret of its own, given the password.
+    func enrollDevice(name: String, password: String) async throws -> DeviceEnrollment {
+        try await decode(makeRequest("api/vault/devices", method: "POST", json: ["name": name, "password": password]))
+    }
+
+    /// Removes this device's enrollment, proven with its own secret.
+    func removeDevice(id: String, deviceSecret: String) async throws {
+        _ = try await send(makeRequest("api/vault/devices/\(id)", method: "DELETE", json: ["device_secret": deviceSecret]))
+    }
+
+    /// Locks the server now (the owner only). The servers restart locked.
+    func lock() async throws {
+        _ = try await send(makeRequest("api/lock", method: "POST", json: [String: String]()))
+    }
+
+    /// Turns encryption on with a password (the owner only). The servers restart locked.
+    func turnOnEncryption(password: String) async throws -> EncryptionTurnedOn {
+        try await decode(makeRequest("api/vault", method: "POST", json: ["password": password]))
     }
 
     // MARK: Memory
@@ -590,7 +645,7 @@ struct ChatClient: Sendable {
     private func send(_ request: URLRequest) async throws -> Data {
         let (data, response) = try await Self.transport(baseURL) { try await session.data(for: request) }
         guard let http = response as? HTTPURLResponse else { throw ChatError.badResponse("not HTTP") }
-        guard (200..<300).contains(http.statusCode) else { throw Self.error(status: http.statusCode, body: data) }
+        guard (200..<300).contains(http.statusCode) else { throw Self.failure(status: http.statusCode, body: data) }
         return data
     }
 
@@ -620,7 +675,7 @@ struct ChatClient: Sendable {
                     if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                         var body = Data()
                         for try await byte in bytes { body.append(byte) }
-                        throw Self.error(status: http.statusCode, body: body)
+                        throw Self.failure(status: http.statusCode, body: body)
                     }
                     var splitter = SSELineSplitter()
                     var parser = SSEParser()
@@ -665,6 +720,15 @@ struct ChatClient: Sendable {
         return .unreachable(L10n.format(
             "%@ Leave off the :%@ at the end and use the https:// address shown with the QR code.",
             error.localizedDescription, String(port)))
+    }
+
+    /// `error(status:body:)`, posting `.cedarLocked` when it is the lock.
+    static func failure(status: Int, body: Data) -> ChatError {
+        let error = error(status: status, body: body)
+        if error.isLocked {
+            NotificationCenter.default.post(name: .cedarLocked, object: nil)
+        }
+        return error
     }
 
     static func error(status: Int, body: Data) -> ChatError {

@@ -189,8 +189,16 @@ async fn the_chat_turns_encryption_on_follows_the_lock_and_turns_it_off() {
     assert_eq!(stack.cedar(Method::POST, "/v1/vault/lock", None).await.0, 202);
     stack.wait_locked().await;
     let proof = json!({ "device_id": device["device_id"], "device_secret": device["device_secret"] });
-    assert_eq!(stack.chat(Method::POST, "/api/unlock", Some(proof)).await.0, 202);
+    assert_eq!(stack.chat(Method::POST, "/api/unlock", Some(proof.clone())).await.0, 202);
     stack.wait_open().await;
+
+    // A device removes itself with its own secret (as the phone apps do), and not with another.
+    let path = format!("/api/vault/devices/{}", device["device_id"].as_str().unwrap());
+    let (code, body) = stack.chat(Method::DELETE, &path, Some(json!({ "device_secret": "not-it" }))).await;
+    assert_eq!((code, body["error"]["code"].as_str()), (403, Some("wrong_credential")));
+    let (code, body) = stack.chat(Method::DELETE, &path, Some(json!({ "device_secret": device["device_secret"] }))).await;
+    assert_eq!(code, 204, "{body}");
+    assert_eq!(stack.chat(Method::POST, "/api/unlock", Some(proof)).await.0, 403);
 
     // And unlocked at cedar: the chat notices and opens too.
     assert_eq!(stack.chat(Method::POST, "/api/lock", None).await.0, 202);

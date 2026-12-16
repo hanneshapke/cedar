@@ -71,6 +71,35 @@
         }
       }
     },
+    "NSFaceIDUsageDescription" : {
+      "comment" : "Privacy - Face ID Usage Description",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cedar verwendet Face ID, um dein Cedar zu entsperren, wenn seine Daten verschlüsselt sind, statt nach dem Passwort zu fragen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cedar uses Face ID to unlock your Cedar when its data is encrypted, instead of asking for its password."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cedar usa Face ID para desbloquear tu Cedar cuando sus datos están cifrados, en lugar de pedir su contraseña."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cedar utilise Face ID pour déverrouiller votre Cedar quand ses données sont chiffrées, au lieu de demander son mot de passe."
+          }
+        }
+      }
+    },
     "NSLocalNetworkUsageDescription" : {
       "comment" : "Privacy - Local Network Usage Description",
       "localizations" : {

@@ -1193,8 +1193,10 @@ password or the recovery key is entered. Lock now, a new password, and turning i
 offers it too, as its own step once a model is connected ("Cedar wants to keep your tasks
 safe"), to whoever may turn it on; "Skip" goes on without it. Both password forms show how
 hard the password would be to guess, worked out in the page. Under the last turn of a
-conversation a line says whether it is stored encrypted. The iOS and Android apps do not
-show the lock screen yet: on a locked Cedar their requests fail until it is unlocked in a browser.
+conversation a line says whether it is stored encrypted. The iOS and Android apps show the same
+lock screen, unlock with the password or, once enrolled, Face ID, Touch ID or a fingerprint, and
+have the same Settings → Encryption, without turning it off or changing the password (those are
+here).
 
 This server keeps no key of its own. It asks cedar for its database's key at start, which cedar
 only gives while unlocked, and only to a `CEDAR_API_KEY` that is in cedar's `CEDAR_ADMIN_KEYS` or
@@ -1210,7 +1212,7 @@ within a few seconds. Both servers restart themselves in place when the state ch
 | `POST /api/unlock` | `{"password"}`, `{"recovery_key"}` or `{"device_id", "device_secret"}`. On a locked server it needs no access token (users' tokens are in the locked database): the password is what counts, and cedar slows guessing. |
 | `POST /api/lock` | Lock now. |
 | `PUT /api/vault/password` | `{"new_password"}` with `password` or `recovery_key`. |
-| `POST /api/vault/devices`, `DELETE /api/vault/devices/{id}` | Enroll a device with the password (`{device_id, device_secret}`, once); remove one. |
+| `POST /api/vault/devices`, `DELETE /api/vault/devices/{id}` | Enroll a device with `{"name", "password"}` (answers `{device_id, device_secret}`, once); remove one: the owner any, a device itself with `{"device_secret"}`. |
 | `DELETE /api/vault` | Turn encryption off with the password: this database is decrypted first, then cedar's. |
 
 Changing anything needs the admin token where one is set (`CHAT_ADMIN_TOKEN`), and otherwise the

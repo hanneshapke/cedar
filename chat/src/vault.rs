@@ -384,10 +384,19 @@ async fn add_device(Scoped(state): Scoped, body: Body) -> Result<Json<Value>, Ap
     Ok(Json(state.cedar.vault_call(Method::POST, "/devices", Some(&body)).await?))
 }
 
-async fn remove_device(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<StatusCode, AppError> {
-    api::require_owner(&state, &headers)?;
+/// Remove an enrolled device: the owner may remove any, and a device itself, by sending its own
+/// `{"device_secret"}` (the phone apps, when someone turns Face ID unlock off there).
+async fn remove_device(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>, body: axum::body::Bytes) -> Result<StatusCode, AppError> {
     if !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err(AppError::NotFound("no such device"));
+    }
+    let secret = serde_json::from_slice::<Value>(&body).ok().and_then(|b| b["device_secret"].as_str().map(str::to_owned));
+    match secret {
+        // cedar checks the secret as it would for an unlock (and slows guessing the same way).
+        Some(secret) => {
+            state.cedar.vault_call(Method::POST, "/unlock", Some(&json!({ "device_id": id, "device_secret": secret }))).await?;
+        }
+        None => api::require_owner(&state, &headers)?,
     }
     state.cedar.vault_call(Method::DELETE, &format!("/devices/{id}"), None).await?;
     Ok(StatusCode::NO_CONTENT)

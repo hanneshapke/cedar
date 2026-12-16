@@ -48,6 +48,7 @@ struct SettingsView: View {
                 if app.serverHasMemory { memory }
                 if app.serverHasRecords { records }
                 if app.serverHasContributions { contribute }
+                if app.serverHasVault { encryption }
                 notificationsSection
                 language
                 about
@@ -331,6 +332,26 @@ struct SettingsView: View {
         } footer: {
             Text("Data Cedar keeps for you across conversations, like a running log or weekly measurements, to compare with later. Deleting a set applies from your next message.")
         }
+    }
+
+    private var encryption: some View {
+        Section {
+            // Its own screen; its choices apply at once, not on Save.
+            NavigationLink {
+                EncryptionSettingsView()
+            } label: {
+                SettingsRow("Encryption", systemImage: "lock", tint: Theme.ok) {
+                    if let vault = app.vault, vault.available {
+                        Text(vault.enabled ? LocalizedStringKey("Stored encrypted") : LocalizedStringKey("Not encrypted"))
+                    }
+                }
+            }
+        } header: {
+            Text("Encryption")
+        } footer: {
+            Text("Keeps what Cedar stores encrypted, behind a password or Face ID.")
+        }
+        .task { await app.refreshVault() }
     }
 
     private var memory: some View {

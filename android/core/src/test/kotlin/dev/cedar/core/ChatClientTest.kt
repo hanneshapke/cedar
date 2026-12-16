@@ -523,4 +523,84 @@ class ChatClientTest {
             assertEquals(j("""{"decision":"send","summary":"No booking tool","category":"missing_tool"}"""), j(it.body.readUtf8()))
         }
     }
+
+    // -- the lock --------------------------------------------------------------------------
+
+    @Test
+    fun aLockedServerIsReportedWhereverARequestFindsIt() = runBlocking {
+        var told = 0
+        ChatClient.onLocked = { told++ }
+        try {
+            server.enqueue(json("""{"error":{"code":"locked","message":"cedar is locked"}}""", 423))
+            val error = assertFailsWith<ChatException.Api> { client.conversations() }
+            assertTrue(error.isLocked)
+            assertEquals(1, told)
+            // Any other error is not the lock.
+            server.enqueue(json("""{"error":{"code":"not_found","message":"no such conversation"}}""", 404))
+            assertFalse(assertFailsWith<ChatException.Api> { client.conversations() }.isLocked)
+            assertEquals(1, told)
+        } finally {
+            ChatClient.onLocked = null
+        }
+    }
+
+    @Test
+    fun theConfigSaysWhetherTheServerIsLocked() = runBlocking {
+        server.enqueue(json("""{"auth_required":true,"admin_enabled":false,"vault":true,"locked":true}"""))
+        val config = client.config()
+        assertTrue(config.vault)
+        assertTrue(config.locked)
+        // An older server has neither.
+        server.enqueue(json("""{"auth_required":true,"admin_enabled":false}"""))
+        assertFalse(client.config().vault)
+    }
+
+    @Test
+    fun unlocksWithThePasswordOrTheDevicesSecret() = runBlocking {
+        server.enqueue(json("""{"enabled":true,"locked":false,"starting":true}""", 202))
+        client.unlock("correct horse")
+        var request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/api/unlock", request.path)
+        assertEquals("""{"password":"correct horse"}""", request.body.readUtf8())
+
+        server.enqueue(json("""{"error":{"code":"wrong_credential","message":"wrong"}}""", 403))
+        val wrong = assertFailsWith<ChatException.Api> { client.unlock("dev-1", "secret") }
+        assertTrue(wrong.isWrongCredential)
+        request = server.takeRequest()
+        assertEquals("""{"device_id":"dev-1","device_secret":"secret"}""", request.body.readUtf8())
+    }
+
+    @Test
+    fun enrollsAndRemovesThisDevice() = runBlocking {
+        server.enqueue(json("""{"device_id":"dev-1","device_secret":"s3cret"}"""))
+        val device = client.enrollDevice("Pixel", "correct horse")
+        assertEquals(DeviceEnrollment("dev-1", "s3cret"), device)
+        var request = server.takeRequest()
+        assertEquals("/api/vault/devices", request.path)
+        assertEquals("""{"name":"Pixel","password":"correct horse"}""", request.body.readUtf8())
+
+        server.enqueue(MockResponse().setResponseCode(204))
+        client.removeDevice("dev-1", "s3cret")
+        request = server.takeRequest()
+        assertEquals("DELETE", request.method)
+        assertEquals("/api/vault/devices/dev-1", request.path)
+        assertEquals("""{"device_secret":"s3cret"}""", request.body.readUtf8())
+    }
+
+    @Test
+    fun readsTheVaultAndTurnsEncryptionOn() = runBlocking {
+        server.enqueue(json("""{"available":true,"enabled":true,"locked":false,"changing":false,"manage":true,
+            "devices":[{"id":"dev-1","name":"Pixel","created_at":"2026-12-16T10:00:00Z"}]}"""))
+        val vault = client.vault()
+        assertTrue(vault.enabled && vault.manage)
+        assertEquals(listOf("Pixel"), vault.devices.map { it.name })
+
+        server.enqueue(json("""{"enabled":true,"locked":true,"recovery_key":"ABCD-EFGH"}""", 202))
+        assertEquals("ABCD-EFGH", client.turnOnEncryption("correct horse").recoveryKey)
+        server.takeRequest()
+        val request = server.takeRequest()
+        assertEquals("/api/vault", request.path)
+        assertEquals("POST", request.method)
+    }
 }

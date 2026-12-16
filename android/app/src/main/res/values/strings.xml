@@ -1149,4 +1149,58 @@
         <item quantity="one">%d failed</item>
         <item quantity="other">%d failed</item>
     </plurals>
+
+    <!-- The lock and encryption at rest (LockScreen.kt, EncryptionSettings.kt) -->
+    <string name="lock_title">Cedar is locked</string>
+    <string name="lock_text">Cedar keeps its data encrypted. Enter its password to open it.</string>
+    <string name="lock_password">Password</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_unlocking">Unlocking…</string>
+    <string name="lock_unlock_biometrics">Unlock with fingerprint or face</string>
+    <string name="lock_footnote">The password is the one set when encryption was turned on. Cedar stays locked from when it starts until someone enters it, here or in a browser.</string>
+    <string name="lock_server_settings">Server settings</string>
+    <string name="lock_offer_title">Unlock with your fingerprint or face?</string>
+    <string name="lock_offer_text">Next time Cedar is locked, this device can open it without the password. You can turn this off in Settings.</string>
+    <string name="lock_offer_yes">Turn On</string>
+    <string name="lock_not_now">Not Now</string>
+    <string name="lock_continue">Continue</string>
+    <string name="lock_biometrics_changed">The fingerprints or faces on this device changed, so it needs the password once more.</string>
+    <string name="lock_biometric_title">Unlock Cedar</string>
+    <string name="lock_biometric_subtitle">Opens your Cedar\'s encrypted data</string>
+    <string name="lock_use_password">Use Password</string>
+    <string name="lock_device_removed">Cedar no longer knows this device. Enter the password.</string>
+    <string name="lock_slow_start">Cedar took the password but hasn\'t started yet. Try again in a moment.</string>
+    <string name="lock_wrong_password">That\'s not the password.</string>
+    <string name="lock_enroll_title">Use your fingerprint or face</string>
+    <string name="lock_enroll_subtitle">To unlock Cedar on this device</string>
+    <string name="lock_forget_title">Stop unlocking with fingerprint or face</string>
+    <string name="lock_forget_subtitle">Cedar forgets this device</string>
+    <string name="lock_forget_server_failed">This device stopped, but Cedar couldn\'t be told. Remove it in Settings → Encryption in a browser.</string>
+    <string name="lock_locked_error">Cedar is locked. Enter its password to open it.</string>
+    <string name="encryption">Encryption</string>
+    <string name="encryption_loading">Checking…</string>
+    <string name="encryption_unavailable">This Cedar keeps its data in memory only, so there is nothing to encrypt.</string>
+    <string name="encryption_on">Stored encrypted</string>
+    <string name="encryption_on_footnote">Conversations, agents and the files the agent works on are encrypted where Cedar runs, and it starts locked until someone enters the password.</string>
+    <string name="encryption_biometrics">Unlock with fingerprint or face</string>
+    <string name="encryption_biometrics_footnote">This device keeps a key of its own, which only your fingerprint or face opens. Adding a fingerprint or face asks for the password again.</string>
+    <string name="encryption_lock_now">Lock Now</string>
+    <string name="encryption_off">Not encrypted</string>
+    <string name="encryption_off_footnote">With a password, Cedar encrypts what it keeps and starts locked until someone enters it.</string>
+    <string name="encryption_turn_on">Turn On Encryption</string>
+    <string name="encryption_not_yours">Only the person who runs this Cedar can turn it on.</string>
+    <string name="encryption_enroll_text">Enter Cedar\'s password once; from then on your fingerprint or face opens it on this device.</string>
+    <string name="encryption_turn_on_text">Cedar will restart locked and ask for this password every time it starts. Without the password or the recovery key, nobody can get the data back.</string>
+    <string name="encryption_new_password">New password</string>
+    <string name="encryption_password_again">Password again</string>
+    <plurals name="encryption_password_short">
+        <item quantity="one">At least %1$d character</item>
+        <item quantity="other">At least %1$d characters</item>
+    </plurals>
+    <string name="encryption_password_mismatch">The passwords don\'t match.</string>
+    <string name="encryption_turn_on_confirm">Encrypt</string>
+    <string name="encryption_recovery_title">Your recovery key</string>
+    <string name="encryption_recovery_text">Keep it somewhere safe, away from Cedar. It opens Cedar if the password is forgotten, and it\'s shown only this once.</string>
+    <string name="encryption_recovery_copy">Copy</string>
+    <string name="encryption_recovery_saved">I\'ve Saved It</string>
 </resources>

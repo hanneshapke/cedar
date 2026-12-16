@@ -170,3 +170,21 @@ async fn turning_encryption_on_seals_workspaces_on_disk_and_off_writes_them_back
     assert_eq!(names, ["before.txt", "during.txt"]);
     plain.remove_workspace(ws).await.unwrap();
 }
+
+/// Not ignored: needs no Docker, only a `docker` that can't be run.
+#[tokio::test]
+async fn without_docker_encryption_turns_off_unless_a_workspace_is_sealed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = config();
+    cfg.docker_bin = dir.path().join("no-docker-here").to_string_lossy().into_owned();
+    let seal = seal(dir.path());
+    let docker = DockerSandboxFactory::new(cfg).with_seal(seal.clone());
+    // Nothing sealed: nothing to write back, so turning encryption off goes ahead.
+    assert_eq!(docker.unseal_all().await.unwrap(), 0);
+    // A sealed workspace would be lost with the key file, so it stops there.
+    let ws = Uuid::new_v4();
+    std::fs::create_dir_all(dir.path().join("workspaces")).unwrap();
+    std::fs::write(sealed_file(dir.path(), ws), b"sealed").unwrap();
+    let error = docker.unseal_all().await.unwrap_err();
+    assert!(format!("{error:#}").contains("needs Docker"), "{error:#}");
+}

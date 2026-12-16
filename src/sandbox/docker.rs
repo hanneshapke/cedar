@@ -511,7 +511,18 @@ impl DockerSandboxFactory {
         let Some(seal) = &self.seal else { return Ok(0) };
         let workspaces = self.workspaces();
         let mut ids = seal.sealed()?;
-        for id in workspaces.volumes().await? {
+        let volumes = match workspaces.volumes().await {
+            Ok(volumes) => volumes,
+            // Without Docker there are no workspaces in memory either (they went with it). With no
+            // seals that leaves nothing to write back, so encryption can still be turned off; with
+            // seals it can't, since they'd be unreadable once the key file is gone.
+            Err(e) if ids.is_empty() => {
+                tracing::warn!(error = %format!("{e:#}"), "Docker isn't answering; no sealed workspaces to write back");
+                Vec::new()
+            }
+            Err(e) => return Err(e.context("writing sealed workspaces back needs Docker")),
+        };
+        for id in volumes {
             if !ids.contains(&id) && seal::backing(&self.docker, id).await? == seal::Backing::Memory {
                 ids.push(id);
             }

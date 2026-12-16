@@ -1167,4 +1167,59 @@
         <item quantity="many">%d fallaron</item>
         <item quantity="other">%d fallaron</item>
     </plurals>
+
+    <!-- The lock and encryption at rest (LockScreen.kt, EncryptionSettings.kt) -->
+    <string name="lock_title">Cedar está bloqueado</string>
+    <string name="lock_text">Cedar mantiene sus datos cifrados. Escribe su contraseña para abrirlo.</string>
+    <string name="lock_password">Contraseña</string>
+    <string name="lock_unlock">Desbloquear</string>
+    <string name="lock_unlocking">Desbloqueando…</string>
+    <string name="lock_unlock_biometrics">Desbloquear con huella o rostro</string>
+    <string name="lock_footnote">La contraseña es la que se eligió al activar el cifrado. Cedar queda bloqueado desde que arranca hasta que alguien la escribe, aquí o en un navegador.</string>
+    <string name="lock_server_settings">Ajustes del servidor</string>
+    <string name="lock_offer_title">¿Desbloquear con tu huella o tu rostro?</string>
+    <string name="lock_offer_text">La próxima vez que Cedar esté bloqueado, este dispositivo podrá abrirlo sin la contraseña. Puedes desactivarlo en Ajustes.</string>
+    <string name="lock_offer_yes">Activar</string>
+    <string name="lock_not_now">Ahora no</string>
+    <string name="lock_continue">Continuar</string>
+    <string name="lock_biometrics_changed">Las huellas o rostros de este dispositivo cambiaron, así que necesita la contraseña una vez más.</string>
+    <string name="lock_biometric_title">Desbloquear Cedar</string>
+    <string name="lock_biometric_subtitle">Abre los datos cifrados de tu Cedar</string>
+    <string name="lock_use_password">Usar contraseña</string>
+    <string name="lock_device_removed">Cedar ya no reconoce este dispositivo. Escribe la contraseña.</string>
+    <string name="lock_slow_start">Cedar aceptó la contraseña, pero aún no ha arrancado. Inténtalo de nuevo en un momento.</string>
+    <string name="lock_wrong_password">Esa no es la contraseña.</string>
+    <string name="lock_enroll_title">Usa tu huella o tu rostro</string>
+    <string name="lock_enroll_subtitle">Para desbloquear Cedar en este dispositivo</string>
+    <string name="lock_forget_title">Dejar de desbloquear con huella o rostro</string>
+    <string name="lock_forget_subtitle">Cedar olvida este dispositivo</string>
+    <string name="lock_forget_server_failed">Este dispositivo ya no desbloquea, pero no se pudo avisar a Cedar. Quítalo en Ajustes → Cifrado desde un navegador.</string>
+    <string name="lock_locked_error">Cedar está bloqueado. Escribe su contraseña para abrirlo.</string>
+    <string name="encryption">Cifrado</string>
+    <string name="encryption_loading">Comprobando…</string>
+    <string name="encryption_unavailable">Este Cedar solo guarda sus datos en memoria, así que no hay nada que cifrar.</string>
+    <string name="encryption_on">Guardado cifrado</string>
+    <string name="encryption_on_footnote">Las conversaciones, los agentes y los archivos con los que trabaja el agente están cifrados donde se ejecuta Cedar, y arranca bloqueado hasta que alguien escribe la contraseña.</string>
+    <string name="encryption_biometrics">Desbloquear con huella o rostro</string>
+    <string name="encryption_biometrics_footnote">Este dispositivo guarda una clave propia que solo abre tu huella o tu rostro. Si se agrega una huella o un rostro, se vuelve a pedir la contraseña.</string>
+    <string name="encryption_lock_now">Bloquear ahora</string>
+    <string name="encryption_off">Sin cifrar</string>
+    <string name="encryption_off_footnote">Con una contraseña, Cedar cifra lo que guarda y arranca bloqueado hasta que alguien la escribe.</string>
+    <string name="encryption_turn_on">Activar el cifrado</string>
+    <string name="encryption_not_yours">Solo quien administra este Cedar puede activarlo.</string>
+    <string name="encryption_enroll_text">Escribe una vez la contraseña de Cedar; desde entonces, tu huella o tu rostro lo abre en este dispositivo.</string>
+    <string name="encryption_turn_on_text">Cedar se reiniciará bloqueado y pedirá esta contraseña cada vez que arranque. Sin la contraseña ni la clave de recuperación, nadie puede recuperar los datos.</string>
+    <string name="encryption_new_password">Nueva contraseña</string>
+    <string name="encryption_password_again">Repite la contraseña</string>
+    <plurals name="encryption_password_short">
+        <item quantity="one">Al menos %1$d carácter</item>
+        <item quantity="many">Al menos %1$d caracteres</item>
+        <item quantity="other">Al menos %1$d caracteres</item>
+    </plurals>
+    <string name="encryption_password_mismatch">Las contraseñas no coinciden.</string>
+    <string name="encryption_turn_on_confirm">Cifrar</string>
+    <string name="encryption_recovery_title">Tu clave de recuperación</string>
+    <string name="encryption_recovery_text">Guárdala en un lugar seguro, lejos de Cedar. Abre Cedar si se olvida la contraseña y solo se muestra esta vez.</string>
+    <string name="encryption_recovery_copy">Copiar</string>
+    <string name="encryption_recovery_saved">Ya la guardé</string>
 </resources>
