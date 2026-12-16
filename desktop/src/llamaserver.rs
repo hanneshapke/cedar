@@ -314,7 +314,7 @@ mod tests {
         std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
         // A port that is free right now.
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let paths = Paths { data: dir.clone(), logs: dir.clone(), tools: dir.clone() };
+        let paths = Paths { data: dir.clone(), logs: dir.clone(), tools: dir.clone(), skills: dir.clone() };
         let server = LlamaServer::new(paths.clone());
         let spec = Spec {
             exe,

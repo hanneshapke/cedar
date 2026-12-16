@@ -12,6 +12,7 @@ form:has(> .cedar-skill-menu) { position: relative; }
 .cedar-skill-folder { display: flex; align-items: center; gap: 14px; padding: 10px 0 12px; margin-bottom: 8px; border-bottom: 1px solid var(--line-soft); }
 .cedar-skill-folder-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .cedar-skill-folder-path { font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.cedar-skill-folder-suggested .cedar-skill-folder-path { font-size: 11.5px; }
 .cedar-skill-folder-actions { flex: none; display: flex; gap: 8px; }
 
 .cedar-skill-how { margin-bottom: 8px; }

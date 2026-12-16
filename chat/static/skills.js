@@ -14,7 +14,8 @@
 // In the desktop app, an admin picks the skills folder here: "Choose folder…" sends the window to
 // /__cedar-app/skills/choose, the app shows the system's folder picker and saves the folder with
 // cedar (the `skills_dir` admin setting), and answers through `cedarSkills.fromApp`. The app says
-// it can (`window.__CEDAR_APP_SKILLS__`) only while it runs the servers itself.
+// it can (`window.__CEDAR_APP_SKILLS__`, with the folder it suggests for this computer) only
+// while it runs the servers itself. "Use suggested folder" has the app make that folder and save it.
 
 const cedarSkills = (() => {
   let api = null;
@@ -332,10 +333,21 @@ const cedarSkills = (() => {
 
   const CHOOSE_PATH = '/__cedar-app/skills/choose';
   const SHOW_PATH = '/__cedar-app/skills/show';
+  const SUGGESTED_PATH = '/__cedar-app/skills/suggested';
   let choosing = false;
 
+  /** What the app said: `{ suggested }`, the folder it proposes for this computer. */
+  const app = () => window.__CEDAR_APP_SKILLS__;
+
   /** Whether this page may pick the folder: in the app that runs the servers, for an admin. */
-  const canChoose = () => window.__CEDAR_APP_SKILLS__ === true && data && 'dir' in data && !data.turned_off;
+  const canChoose = () => Boolean(app()) && data && 'dir' in data && !data.turned_off;
+
+  /** Asks the app for something; the answer comes through `fromApp`. */
+  function ask(path) {
+    choosing = true;
+    refreshPage();
+    location.assign(path);
+  }
 
   function button(label, onClick, className = 'copy-btn') {
     const b = el('button', className, label);
@@ -348,17 +360,24 @@ const cedarSkills = (() => {
     const box = el('div', 'cedar-skill-folder');
     const main = el('div', 'cedar-skill-folder-main');
     main.append(el('span', 'cedar-set-row-name', tr('skills.folder.label')));
+    const suggested = !data.dir && typeof app()?.suggested === 'string' ? app().suggested : '';
     main.append(data.dir
       ? el('code', 'cedar-skill-folder-path', data.dir)
       : el('span', 'cedar-set-note', tr('skills.folder.none')));
+    if (suggested) {
+      const line = el('span', 'cedar-set-note cedar-skill-folder-suggested', `${tr('skills.folder.suggested')} `);
+      line.append(el('code', 'cedar-skill-folder-path', suggested));
+      main.append(line);
+    }
     const actions = el('div', 'cedar-skill-folder-actions');
     if (data.dir) actions.append(button(tr('skills.folder.show'), () => location.assign(SHOW_PATH)));
     const choose = button(
-      tr(choosing ? 'skills.folder.choosing' : data.dir ? 'skills.folder.change' : 'skills.folder.choose'),
-      () => { choosing = true; refreshPage(); location.assign(CHOOSE_PATH); },
-      data.dir ? 'copy-btn' : 'primary');
-    choose.disabled = choosing;
+      tr(data.dir ? 'skills.folder.change' : 'skills.folder.choose'),
+      () => ask(CHOOSE_PATH),
+      data.dir || suggested ? 'copy-btn' : 'primary');
     actions.append(choose);
+    if (suggested) actions.append(button(tr('skills.folder.useSuggested'), () => ask(SUGGESTED_PATH), 'primary'));
+    for (const b of actions.querySelectorAll('button')) b.disabled = choosing;
     box.append(main, actions);
     return box;
   }

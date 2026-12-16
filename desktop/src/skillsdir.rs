@@ -4,6 +4,9 @@
 //! the app saves the choice with cedar (`skills_dir` in `PUT /v1/admin/settings`), which applies it
 //! to the next run without a restart, and the page hears back through `cedarSkills.fromApp`.
 //!
+//! With no folder yet, the page suggests one (`~/.cedar/skills`, see `paths::suggested_skills`)
+//! that the app makes and saves in one step.
+//!
 //! Only for the servers this app runs: a chat on another computer has its own folders, which a
 //! picker here can't name.
 
@@ -17,13 +20,15 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
-/// Shows the folder picker, starting at the folder in use (if any), and saves the folder picked.
+/// Shows the folder picker, starting at the folder in use, else the suggested one (once it
+/// exists), and saves the folder picked.
 pub fn choose(app: &AppHandle) {
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let current = current_dir(&handle).await.ok().flatten();
+        let suggested = handle.state::<AppState>().paths.skills.clone();
         let mut dialog = handle.dialog().file().set_title(t("skills.choose_title"));
-        if let Some(dir) = current.as_ref().filter(|d| d.is_dir()) {
+        if let Some(dir) = current.into_iter().chain([suggested]).find(|d| d.is_dir()) {
             dialog = dialog.set_directory(dir);
         }
         if let Ok(win) = window::main_window(&handle) {
@@ -49,6 +54,24 @@ pub fn choose(app: &AppHandle) {
     });
 }
 
+/// Makes the suggested folder, if it isn't there, and saves it as the skills folder.
+pub fn use_suggested(app: &AppHandle) {
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let dir = handle.state::<AppState>().paths.skills.clone();
+        let answer = match make_and_save(&handle, &dir).await {
+            Ok(dir) => json!({ "dir": dir }),
+            Err(e) => json!({ "error": format!("{e:#}") }),
+        };
+        tell(&handle, answer);
+    });
+}
+
+async fn make_and_save(app: &AppHandle, dir: &Path) -> Result<String> {
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    save(app, dir).await
+}
+
 /// Shows the folder in use in Finder or Explorer. The path comes from cedar, not from the page,
 /// and only a folder is opened.
 pub fn show(app: &AppHandle) {
@@ -65,8 +88,8 @@ pub fn show(app: &AppHandle) {
     });
 }
 
-/// Tells the chat page, once it has loaded, that it may offer the folder picker: only while the
-/// app runs the servers here.
+/// Tells the chat page, once it has loaded, that it may offer the folder picker, and which folder
+/// to suggest: only while the app runs the servers here.
 pub fn push(app: &AppHandle) {
     let state = app.state::<AppState>();
     if state.config().remote_server().is_some() {
@@ -79,7 +102,10 @@ pub fn push(app: &AppHandle) {
     if !win.url().is_ok_and(|u| u.origin().ascii_serialization() == chat) {
         return;
     }
-    let _ = win.eval("window.__CEDAR_APP_SKILLS__ = true; window.dispatchEvent(new Event('cedar-app-skills'));");
+    let hello = json!({ "suggested": state.paths.skills.to_string_lossy() });
+    let _ = win.eval(format!(
+        "window.__CEDAR_APP_SKILLS__ = {hello}; window.dispatchEvent(new Event('cedar-app-skills'));"
+    ));
 }
 
 /// Hands the page what came of a request: `{dir}` (saved), `{error}`, or `{cancelled}`.
@@ -140,6 +166,12 @@ async fn save(app: &AppHandle, dir: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_suggested_folder_is_beside_the_personal_tools() {
+        let home = Path::new("/Users/me");
+        assert_eq!(crate::paths::suggested_skills(home), PathBuf::from("/Users/me/.cedar/skills"));
+    }
 
     #[test]
     fn the_folder_in_use_is_the_chosen_one_else_the_default() {

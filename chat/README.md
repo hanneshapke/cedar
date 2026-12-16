@@ -961,7 +961,8 @@ instructions to read. A skill that is on is offered to the agent by its descript
 reads it when a task calls for it; switching one off stops that for you (each user has their own
 switches, kept by cedar). With no folder of skills the page says how to add some; in the desktop
 app (which runs cedar itself) an admin chooses the folder there instead, with the system's folder
-picker (*Choose folder…*, saved as cedar's `skills_dir` setting and used from the next message),
+picker (*Choose folder…*, saved as cedar's `skills_dir` setting and used from the next message) or
+the folder the app suggests, `~/.cedar/skills` (*Use suggested folder*, which makes it),
 and *Show folder* opens it in Finder or Explorer.
 
 Typing `/` at the start of the message box lists the skills that are on, filtered as you type;
