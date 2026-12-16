@@ -150,6 +150,21 @@ const cedarSkills = (() => {
     layer.scrollTop = textarea.scrollTop;
   }
 
+  /**
+   * Colour the box again whenever its text is set from code (cleared once sent, filled from a
+   * draft or by voice), which fires no `input` event: otherwise the layer would go on showing the
+   * old commands over an empty box. The textarea's own `value` setter does the setting.
+   */
+  function repaintOnSet(textarea) {
+    const own = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+    if (!own?.set || !own.configurable) return;
+    Object.defineProperty(textarea, 'value', {
+      configurable: true,
+      get() { return own.get.call(this); },
+      set(v) { own.set.call(this, v); paint(this); },
+    });
+  }
+
   // -- the slash menu ----------------------------------------------------------------------------
 
   /**
@@ -160,7 +175,10 @@ const cedarSkills = (() => {
   function attach(textarea) {
     if (!textarea || textarea.dataset.skillsMenu) return;
     textarea.dataset.skillsMenu = '1';
-    if (textarea.tagName === 'TEXTAREA') boxes.add(textarea);
+    if (textarea.tagName === 'TEXTAREA') {
+      boxes.add(textarea);
+      repaintOnSet(textarea);
+    }
     const menu = el('div', 'cedar-skill-menu');
     menu.id = `cedar-skill-menu-${Math.random().toString(36).slice(2, 8)}`;
     menu.setAttribute('role', 'listbox');
