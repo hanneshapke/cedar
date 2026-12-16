@@ -137,6 +137,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
         Some(seal) => sandboxes.with_seal(seal),
         None => sandboxes,
     });
+    crate::sandbox::openshell_off_for_encryption(&store, sandboxes.docker_sealing()).await?;
     let sandboxes_at_exit = sandboxes.clone();
     let bind_addr = cfg.bind_addr;
     let workspace_ttl = cfg.workspace_ttl;

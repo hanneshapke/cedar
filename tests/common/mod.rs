@@ -423,6 +423,8 @@ pub struct FakeFactory {
     pub store: std::sync::OnceLock<Store>,
     /// Make switching to OpenShell fail, as without a gateway.
     pub openshell_down: AtomicBool,
+    /// Act as with encryption on: workspaces are sealed, and OpenShell is off.
+    pub sealing: AtomicBool,
     /// Files every new workspace starts with (see [`FakeFactory::seed`]).
     pub seeds: Mutex<HashMap<String, Vec<u8>>>,
     /// Workspaces sealed at the end of a run, in order.
@@ -442,6 +444,7 @@ impl FakeFactory {
             removed_tool_envs: Mutex::default(),
             store: std::sync::OnceLock::new(),
             openshell_down: AtomicBool::new(false),
+            sealing: AtomicBool::new(false),
             seeds: Mutex::default(),
             sealed: Mutex::default(),
         })
@@ -570,6 +573,10 @@ impl SandboxFactory for FakeFactory {
                 .unwrap_or(Runtime::Docker),
             None => Runtime::Docker,
         }
+    }
+
+    fn sealing(&self) -> bool {
+        self.sealing.load(Ordering::SeqCst)
     }
 
     async fn check_runtime(&self, runtime: Runtime) -> Result<()> {

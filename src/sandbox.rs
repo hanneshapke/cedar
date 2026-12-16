@@ -196,6 +196,11 @@ pub trait SandboxFactory: Send + Sync {
     async fn check_runtime(&self, _runtime: Runtime) -> Result<()> {
         Ok(())
     }
+    /// Whether workspaces are sealed (encryption at rest is on). OpenShell is off then: see
+    /// [`OPENSHELL_WITH_ENCRYPTION`].
+    fn sealing(&self) -> bool {
+        false
+    }
     /// Install a personal tool's `pip` requirements into its own environment (see
     /// [`tool_env_volume`]), in a sandbox that can reach PyPI and nothing else. Returns pip's
     /// output.
@@ -726,6 +731,26 @@ impl Runtime {
     }
 }
 
+/// Why OpenShell is off while encryption is on. An encrypted workspace lives in memory only while a
+/// sandbox cedar started on Docker holds it, and cedar unpacks it before the agent starts and
+/// seals it when the run ends. OpenShell's sandboxes are started by its gateway, outside those
+/// steps, and handing a workspace to OpenShell can copy it into ordinary volumes (see
+/// `openshell::ensure_volume`), which would leave the files unencrypted on the disk.
+pub const OPENSHELL_WITH_ENCRYPTION: &str = "OpenShell is off while encryption is on: cedar keeps \
+the files an agent works on encrypted only in the sandboxes it starts on Docker itself. Turn \
+encryption off to use OpenShell.";
+
+/// If encryption is on and OpenShell was chosen, go back to Docker (see
+/// [`OPENSHELL_WITH_ENCRYPTION`]). Returns whether it did.
+pub async fn openshell_off_for_encryption(store: &Store, sealing: bool) -> Result<bool> {
+    if !sealing || saved_runtime(store).await? != Some(Runtime::OpenShell) {
+        return Ok(false);
+    }
+    set_runtime(store, None).await?;
+    tracing::info!("encryption is on, so sandboxes go back from OpenShell to Docker, which keeps workspaces encrypted");
+    Ok(true)
+}
+
 /// The saved `sandbox_runtime`, or `None` when it is the default (Docker).
 pub async fn saved_runtime(store: &Store) -> Result<Option<Runtime>> {
     Ok(store
@@ -837,6 +862,11 @@ impl Sandboxes {
         self
     }
 
+    /// Whether workspaces are sealed (encryption is on).
+    pub fn docker_sealing(&self) -> bool {
+        self.docker.sealing()
+    }
+
     /// See [`DockerSandboxFactory::unseal_all`].
     pub async fn unseal_all(&self) -> Result<usize> {
         self.docker.unseal_all().await
@@ -913,7 +943,7 @@ impl SandboxFactory for Sandboxes {
     }
 
     async fn runtime(&self) -> Runtime {
-        // An OpenShell sandbox mounts the workspace where cedar can't seal it.
+        // See OPENSHELL_WITH_ENCRYPTION.
         if self.docker.sealing() {
             return Runtime::Docker;
         }
@@ -926,9 +956,13 @@ impl SandboxFactory for Sandboxes {
     async fn check_runtime(&self, runtime: Runtime) -> Result<()> {
         check_platform(runtime).map_err(|e| anyhow!(e))?;
         if runtime == Runtime::OpenShell && self.docker.sealing() {
-            bail!("with encryption on, sandboxes run on Docker, which keeps workspaces encrypted; turn encryption off to use OpenShell");
+            bail!(OPENSHELL_WITH_ENCRYPTION);
         }
         self.current(runtime).health().await
+    }
+
+    fn sealing(&self) -> bool {
+        self.docker.sealing()
     }
 
     async fn setup_tool(&self, name: &str, requirements: &[String]) -> Result<String> {

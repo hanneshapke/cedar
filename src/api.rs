@@ -1817,6 +1817,9 @@ async fn settings_json(state: &AppState) -> Result<serde_json::Value, AppError> 
         "skills_dir": crate::skills::saved_dir(&state.store).await?.map(|d| d.to_string_lossy().into_owned()),
         // Where OpenShell can't run (Windows), sandboxes always run on Docker.
         "openshell_supported": sandbox::OPENSHELL_SUPPORTED,
+        // With encryption on, sandboxes run on Docker and OpenShell can't be chosen (why:
+        // `sandbox::OPENSHELL_WITH_ENCRYPTION`).
+        "openshell_blocked_by_encryption": state.sandboxes.sealing(),
         // The OS cedar runs on (`linux`, `macos`, `windows`), for the steps that set OpenShell up.
         "server_os": std::env::consts::OS,
         "defaults": {
@@ -1881,6 +1884,9 @@ async fn put_settings(
                 AppError::BadRequest("sandbox_runtime must be \"docker\" or \"openshell\"".into())
             })?;
             sandbox::check_platform(runtime).map_err(AppError::BadRequest)?;
+            if runtime == sandbox::Runtime::OpenShell && state.sandboxes.sealing() {
+                return Err(AppError::BadRequest(sandbox::OPENSHELL_WITH_ENCRYPTION.into()));
+            }
             // Switching to a runtime that can't start a sandbox would fail every run after it.
             if let Err(e) = state.sandboxes.check_runtime(runtime).await {
                 tracing::warn!(error = %format!("{e:#}"), runtime = runtime.as_str(), "refused to switch the sandbox runtime");
