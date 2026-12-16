@@ -344,33 +344,80 @@
 .cedar-set-advanced { display: flex; flex-direction: column; gap: 8px; }
 .cedar-set-advanced[hidden] { display: none; }
 
-/* Settings → MCP servers (mcp.js). */
-.cedar-mcp-server, .cedar-mcp-tool { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; padding: 10px 12px; }
-.cedar-mcp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.cedar-mcp-head code { font: 12px var(--mono); color: var(--muted); }
-.cedar-mcp-head small, .cedar-mcp-counts { font-size: 12px; color: var(--muted); }
-.cedar-mcp-status { display: inline-flex; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 11.5px; line-height: 1.7; color: var(--muted); white-space: nowrap; }
+/* Settings → MCP servers (mcp.js): the servers as cards, the way the Server page shows its
+   models; the form to add or change one as a card of its own, its fields in pairs; the review of a
+   server's tools under them. Buttons are the dialog's own: bordered, one filled for the form. */
+.cedar-mcp-title { margin: 0; font: 600 14px var(--sans); color: var(--ink); }
+.cedar-mcp-servers > .cedar-set-note { padding: 14px 16px; border: 1px dashed var(--line); border-radius: 10px; }
+.cedar-mcp-server { align-items: center; }
+.cedar-mcp-server.off .cedar-mcp-name strong, .cedar-mcp-server.off .cedar-mcp-where { opacity: .6; }
+.cedar-mcp-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.cedar-mcp-name strong { font-weight: 600; }
+.cedar-set-integration-main small.cedar-mcp-where { display: flex; min-width: 0; color: var(--muted); }
+.cedar-set-integration-main .cedar-mcp-where code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
+.cedar-mcp-where span { flex: none; padding-left: .5em; font-size: 12px; }
+.cedar-set-integration-main small.cedar-mcp-counts { font-variant-numeric: tabular-nums; }
+.cedar-mcp-counts.waiting { color: #b0662a; }
+@media (prefers-color-scheme: dark) { .cedar-mcp-counts.waiting { color: #e2a66a; } }
+.cedar-mcp-status { display: inline-flex; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 11.5px; line-height: 1.6; color: var(--muted); white-space: nowrap; }
 .cedar-mcp-status.ready, .cedar-mcp-status.approved { color: var(--accent); border-color: var(--accent); }
 .cedar-mcp-status.pending { color: #b0662a; border-color: #b0662a; }
 .cedar-mcp-status.blocked, .cedar-mcp-status.unreachable, .cedar-mcp-status.unauthorized, .cedar-mcp-status.open_breaker { color: var(--error, #b3261e); border-color: var(--error, #b3261e); }
 .cedar-mcp-status.gone { text-decoration: line-through; }
 @media (prefers-color-scheme: dark) { .cedar-mcp-status.pending { color: #e2a66a; border-color: #e2a66a; } }
-.cedar-mcp-form { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
-.cedar-mcp-headers { display: flex; flex-direction: column; gap: 6px; }
-.cedar-mcp-headers .cedar-set-inline { display: flex; gap: 6px; align-items: center; }
-.cedar-mcp-form > .copy-btn { align-self: flex-start; }
-.cedar-mcp-review { margin-top: 22px; }
-.cedar-mcp-review > .cedar-set-tools > .primary { align-self: flex-start; margin-bottom: 10px; }
+/* The filled button, the height of the bordered ones beside it. */
+.settings-page .primary.cedar-mcp-btn { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: 10px; font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.settings-page .primary.cedar-mcp-btn:disabled { opacity: .5; cursor: default; }
+.cedar-mcp-unlock { align-self: flex-start; }
+
+.cedar-mcp-form { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.cedar-mcp-form h4 { margin: 0; font: 600 14px var(--sans); color: var(--ink); }
+.cedar-mcp-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.cedar-mcp-form .cedar-set-field-head { color: var(--ink-2, var(--ink)); }
+.cedar-mcp-form .cedar-set-field-note { font-size: 12px; line-height: 1.4; }
+.cedar-mcp-form input:disabled { opacity: .6; cursor: default; }
+.cedar-mcp-headers { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; font-size: 12.5px; color: var(--muted); }
+.cedar-mcp-headers legend { padding: 0; margin-bottom: 4px; }
+.cedar-mcp-header-rows { display: flex; flex-direction: column; gap: 6px; }
+.cedar-mcp-header-rows:empty { display: none; }
+.cedar-mcp-header { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 34px; gap: 6px; }
+.cedar-mcp-header input { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--sheet); color: var(--ink); font: inherit; font-size: 13.5px; outline: none; }
+.cedar-mcp-header input:focus { border-color: var(--accent); }
+.cedar-mcp-header input:first-child { font-family: var(--mono); font-size: 12.5px; }
+.cedar-mcp-remove { display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--sheet); color: var(--muted); font-size: 12px; cursor: pointer; }
+.cedar-mcp-remove:hover { background: var(--wash); color: var(--ink); }
+.cedar-mcp-add-header { align-self: flex-start; padding: 2px 0; color: var(--accent); font-size: 12.5px; font-weight: 500; text-decoration: none; }
+.cedar-mcp-add-header:hover { color: var(--accent); text-decoration: underline; }
+.cedar-mcp-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line-soft, var(--line)); }
+.cedar-mcp-result { flex: 1 1 200px; min-width: 0; }
+.cedar-mcp-result.ok { color: var(--accent); }
+
+.cedar-mcp-tools { gap: 8px; }
+.cedar-mcp-approve-all { align-self: flex-start; }
+.cedar-mcp-tool { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+.cedar-mcp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13.5px; }
+.cedar-mcp-head code { font: 12px var(--mono); color: var(--ink); }
+.cedar-mcp-head > span:not(.cedar-mcp-status) { font-size: 12.5px; color: var(--muted); }
+.cedar-mcp-head > .cedar-mcp-status { margin-left: auto; }
+.cedar-mcp-head small { font-size: 12px; color: var(--muted); }
+.cedar-mcp-tool .copy-btn { box-sizing: border-box; min-height: 30px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--sheet); color: var(--ink); font-size: 12.5px; font-weight: 500; line-height: 1.3; white-space: nowrap; cursor: pointer; }
+.cedar-mcp-tool .copy-btn:hover { background: var(--wash); }
+.cedar-mcp-tool .primary { min-height: 30px; padding: 5px 14px; border-radius: 7px; font-size: 12.5px; cursor: pointer; }
+.cedar-mcp-tool .cedar-set-inline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 0; }
+.cedar-mcp-tool .cedar-set-inline select { width: auto; min-height: 30px; padding: 5px 30px 5px 10px; border: 1px solid var(--line); border-radius: 7px; background-color: var(--sheet); color: var(--ink); font: inherit; font-size: 12.5px; }
 .cedar-mcp-lint { margin: 0; padding-left: 18px; font-size: 12.5px; }
 .cedar-mcp-diff { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .cedar-mcp-diff small { color: var(--muted); font-size: 11.5px; }
-.cedar-mcp-diff pre, .cedar-mcp-sees pre { margin: 4px 0 0; max-height: 320px; overflow: auto; padding: 8px; border: 1px solid var(--line-soft); border-radius: 7px; font: 11.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cedar-mcp-diff pre, .cedar-mcp-sees pre { margin: 4px 0 0; max-height: 320px; overflow: auto; padding: 8px; border: 1px solid var(--line-soft); border-radius: 7px; background: var(--sheet); font: 11.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .cedar-mcp-diff .differs { background: rgba(255, 196, 0, .25); }
 .cedar-mcp-words { margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; }
 .cedar-mcp-words del { background: rgba(179, 38, 30, .15); }
 .cedar-mcp-words ins { background: rgba(255, 196, 0, .25); text-decoration: none; }
+.cedar-mcp-sees summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
+@media (max-width: 760px) {
+  .cedar-mcp-pair { grid-template-columns: minmax(0, 1fr); }
+  .cedar-mcp-form { padding: 14px; }
+  .cedar-mcp-server .cedar-set-integration-side { justify-content: flex-start; }
+}
 /* An MCP server's group, under the MCP group in the tool picker. */
 .cedar-set-tool.child { margin-inline-start: 1.5em; }
-.cedar-mcp-sees summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
-.cedar-mcp-tool .cedar-set-inline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.cedar-mcp-tool .cedar-set-inline select { width: auto; }
