@@ -13,7 +13,14 @@ form:has(> .cedar-skill-menu) { position: relative; }
 .cedar-skill-folder-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .cedar-skill-folder-path { font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .cedar-skill-folder-suggested .cedar-skill-folder-path { font-size: 11.5px; }
-.cedar-skill-folder-actions { flex: none; display: flex; gap: 8px; }
+.cedar-skill-folder-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+/* Each UI's .copy-btn is a bare text button; here Open folder and Choose / Change folder… stand
+   beside the .primary as buttons of their own, the same height (8px 16px, less the border). */
+.cedar-skill-folder-actions .copy-btn { padding: 7px 15px; border: 1px solid var(--line); border-radius: 6px; background: var(--sheet); color: var(--ink); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.cedar-skill-folder-actions .copy-btn:hover { background: var(--wash); }
+.cedar-skill-folder-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cedar-skill-folder-actions button:disabled { opacity: .5; cursor: default; }
+.cedar-skill-folder-actions .primary { font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; }
 
 .cedar-skill-how { margin-bottom: 8px; }
 .cedar-skill-list { display: flex; flex-direction: column; }
