@@ -222,7 +222,7 @@ where the download and *Remove* are. That option is greyed out while the app alr
 model: the GPU's memory holds one at a time. Settings → Skills suggests `~/.cedar/skills` (beside `~/.cedar/tools`;
 *Use suggested folder* makes it) and has *Choose folder…*, the system's
 folder picker for the folder of [skills](../README.md#skills) cedar reads (kept by cedar as its
-`skills_dir` setting, used from the next message, no restart), and *Show folder*. Also, Settings → Server manages the Brave Search key and the Google account: cedar
+`skills_dir` setting, used from the next message, no restart), and *Open folder* (the suggested folder until one is chosen). Also, Settings → Server manages the Brave Search key and the Google account: cedar
 runs with `CEDAR_SECRET_KEY`, the chat's key is an admin key, and the app hands the chat page its
 admin token, so Settings works without typing anything. A phone or a browser that connects with
 the access token can add models too (cedar-chat's default, `CHAT_MODELS_ACCESS=users`); the API

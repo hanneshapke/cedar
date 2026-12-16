@@ -72,14 +72,21 @@ async fn make_and_save(app: &AppHandle, dir: &Path) -> Result<String> {
     save(app, dir).await
 }
 
-/// Shows the folder in use in Finder or Explorer. The path comes from cedar, not from the page,
-/// and only a folder is opened.
+/// Opens the folder in use in Finder or Explorer. The path comes from cedar (or is the app's
+/// suggestion), not from the page, and only a folder is opened.
+///
+/// With no folder chosen yet it opens the suggested one, made if it isn't there, without choosing
+/// it: somewhere to put skills before *Use suggested folder*.
 pub fn show(app: &AppHandle) {
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
+        let suggested = handle.state::<AppState>().paths.skills.clone();
         let result = match current_dir(&handle).await {
             Ok(Some(dir)) if dir.is_dir() => open::that(&dir).context("opening the folder"),
-            Ok(_) => Err(anyhow::anyhow!("no skills folder is chosen")),
+            Ok(Some(dir)) => Err(anyhow::anyhow!("{} is not there any more", dir.display())),
+            Ok(None) => std::fs::create_dir_all(&suggested)
+                .with_context(|| format!("creating {}", suggested.display()))
+                .and_then(|()| open::that(&suggested).context("opening the folder")),
             Err(e) => Err(e),
         };
         if let Err(e) = result {

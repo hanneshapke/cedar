@@ -183,7 +183,8 @@ enum PageAction {
     RecordCancel,
     /// Settings → Skills' "Choose folder…": the folder picker, for the folder cedar reads skills from.
     SkillsChoose,
-    /// Settings → Skills' "Show folder": the folder in use, in Finder or Explorer.
+    /// Settings → Skills' "Open folder": the folder in use (else the suggested one), in Finder or
+    /// Explorer.
     SkillsShow,
     /// Settings → Skills' "Use suggested folder": make `~/.cedar/skills` and use it.
     SkillsSuggested,

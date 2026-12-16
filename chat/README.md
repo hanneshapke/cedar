@@ -963,7 +963,7 @@ switches, kept by cedar). With no folder of skills the page says how to add some
 app (which runs cedar itself) an admin chooses the folder there instead, with the system's folder
 picker (*Choose folder…*, saved as cedar's `skills_dir` setting and used from the next message) or
 the folder the app suggests, `~/.cedar/skills` (*Use suggested folder*, which makes it),
-and *Show folder* opens it in Finder or Explorer.
+and *Open folder* opens it in Finder or Explorer (before one is chosen, the suggested folder, to put skills in).
 
 Typing `/` at the start of the message box lists the skills that are on, filtered as you type;
 arrow keys move, Enter or Tab picks one (it becomes `/csv-report ` in the box) and Escape closes
