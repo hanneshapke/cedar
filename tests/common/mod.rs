@@ -425,6 +425,8 @@ pub struct FakeFactory {
     pub openshell_down: AtomicBool,
     /// Files every new workspace starts with (see [`FakeFactory::seed`]).
     pub seeds: Mutex<HashMap<String, Vec<u8>>>,
+    /// Workspaces sealed at the end of a run, in order.
+    pub sealed: Mutex<Vec<Uuid>>,
 }
 
 impl FakeFactory {
@@ -441,6 +443,7 @@ impl FakeFactory {
             store: std::sync::OnceLock::new(),
             openshell_down: AtomicBool::new(false),
             seeds: Mutex::default(),
+            sealed: Mutex::default(),
         })
     }
 
@@ -496,6 +499,11 @@ impl SandboxFactory for FakeFactory {
         });
         self.created.lock().unwrap().push((run_id, sandbox.clone()));
         Ok(sandbox)
+    }
+
+    async fn seal_workspace(&self, workspace_id: Uuid) -> Result<()> {
+        self.sealed.lock().unwrap().push(workspace_id);
+        Ok(())
     }
 
     async fn cleanup_orphans(&self) -> Result<usize> {

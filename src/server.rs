@@ -117,13 +117,27 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     if opened.is_some() {
         tracing::info!("the database is encrypted at rest, and unlocked");
     }
+    // With encryption on, workspaces are kept in memory and sealed between runs.
+    let seal = match (&opened, &keys_path) {
+        (Some((_, master)), Some(keys_path)) => Some(Arc::new(crate::sandbox::Seal::new(
+            master.db_key(cedar_vault::WORKSPACES),
+            crate::sandbox::Seal::dir_beside(keys_path),
+            cfg.encrypted_workspace_size.clone(),
+        )?)),
+        _ => None,
+    };
     let vault = Arc::new(crate::vault::VaultCtl::new(keys_path, opened));
     let database_url = cfg.database_url.clone();
     let store_at_exit = store.clone();
     // One client per registered model; Integrations fills it from the registry and keeps it
     // current as admins change it.
     let llm = Arc::new(LlmRouter::new());
-    let sandboxes = Arc::new(Sandboxes::new(cfg.sandbox.clone(), store.clone()));
+    let sandboxes = Sandboxes::new(cfg.sandbox.clone(), store.clone());
+    let sandboxes = Arc::new(match seal {
+        Some(seal) => sandboxes.with_seal(seal),
+        None => sandboxes,
+    });
+    let sandboxes_at_exit = sandboxes.clone();
     let bind_addr = cfg.bind_addr;
     let workspace_ttl = cfg.workspace_ttl;
 
@@ -260,6 +274,18 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     // The runs just cancelled have webhooks to send; give them a moment.
     state_webhooks_stop(&state_for_shutdown, webhooks).await;
     if vault.restarting() {
+        // Turning encryption off: the sealed workspaces go back on disk first, while the key is
+        // still here. If that fails, everything stays encrypted, the key file with it.
+        if vault.disabling() {
+            match sandboxes_at_exit.unseal_all().await {
+                Ok(0) => {}
+                Ok(n) => tracing::info!(count = n, "wrote the sealed workspaces back to disk"),
+                Err(e) => {
+                    tracing::error!(error = %format!("{e:#}"), "could not write the sealed workspaces back (is Docker running?); encryption stays on");
+                    vault.keep_encrypted();
+                }
+            }
+        }
         // Lock, or encryption turned on or off: forget the key by becoming a new process.
         store_at_exit.close().await;
         if let Err(e) = vault.before_restart(&database_url).await {

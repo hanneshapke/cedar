@@ -14,9 +14,13 @@
 //! command operation goes through the sandbox, never the host filesystem. Reading host-side from
 //! the volume would let the agent point a symlink outside its workspace; the files API reads a
 //! finished conversation's volume through a locked-down, read-only container.
+//!
+//! With encryption on, workspaces are kept in memory and sealed (encrypted) at the end of each
+//! run; see [`seal`]. Sandboxes then run on Docker only.
 
 pub mod docker;
 pub mod openshell;
+pub mod seal;
 
 use crate::config::SandboxConfig;
 use crate::openshell::Denial;
@@ -33,6 +37,7 @@ use tokio::process::Command;
 use uuid::Uuid;
 
 pub use docker::DockerSandboxFactory;
+pub use seal::Seal;
 pub use openshell::{run_sandbox_name, OpenShellSandboxFactory};
 
 /// The sandbox itself is broken (e.g. a command wouldn't die). Unlike an ordinary tool error,
@@ -200,6 +205,15 @@ pub trait SandboxFactory: Send + Sync {
     /// Delete a personal tool's environment. Succeeds if it doesn't exist.
     async fn remove_tool_env(&self, _name: &str) -> Result<()> {
         Ok(())
+    }
+    /// With encryption on, encrypt the workspace's files where they are kept between runs (see
+    /// [`seal`]). Called at the end of each run, while its sandbox still holds them.
+    async fn seal_workspace(&self, _workspace_id: Uuid) -> Result<()> {
+        Ok(())
+    }
+    /// At startup, with encryption on: seal the workspaces still on disk. Returns how many.
+    async fn prepare_workspaces(&self) -> Result<usize> {
+        Ok(0)
     }
 }
 
@@ -453,12 +467,17 @@ fn check_path(path: &str) -> Result<()> {
 struct Workspaces<'a> {
     docker: &'a str,
     cfg: &'a SandboxConfig,
+    /// Set while encryption is on: workspaces are in memory, and sealed between runs.
+    seal: Option<&'a Seal>,
 }
 
 impl Workspaces<'_> {
     /// `docker run` would silently create a missing volume, so check first. [`WorkspaceMissing`]
     /// if it doesn't exist; other docker failures are returned as they are.
     async fn require(&self, workspace_id: Uuid) -> Result<()> {
+        if self.seal.is_some_and(|seal| seal.has(workspace_id)) {
+            return Ok(());
+        }
         let args = [
             "volume",
             "inspect",
@@ -489,11 +508,50 @@ impl Workspaces<'_> {
         args: &[&str],
     ) -> Result<std::process::Output> {
         self.require(workspace_id).await?;
+        if let Some(seal) = self.seal {
+            self.prepare(workspace_id).await?;
+            // Nothing holds the files in memory: they are restored for this look only.
+            if seal.has(workspace_id) && !seal::held(self.docker, workspace_id).await? {
+                return seal.restore(self.docker, self.cfg, workspace_id, script, args).await;
+            }
+        }
         let args = workspace_run_args(self.cfg, workspace_id, script, args);
         docker_output(self.docker, &args, DOCKER_CREATE_TIMEOUT).await
     }
 
+    /// With encryption on, make sure the workspace's volume keeps its files in memory before
+    /// anything mounts it (`docker run` would make a missing one on disk). One on disk, from
+    /// before encryption was turned on, is sealed and replaced.
+    async fn prepare(&self, workspace_id: Uuid) -> Result<()> {
+        let Some(seal) = self.seal else { return Ok(()) };
+        match seal::backing(self.docker, workspace_id).await? {
+            seal::Backing::Memory => Ok(()),
+            seal::Backing::Missing => seal.create_volume(self.docker, workspace_id).await,
+            seal::Backing::Disk => {
+                self.seal_disk(seal, workspace_id).await?;
+                seal.create_volume(self.docker, workspace_id).await
+            }
+        }
+    }
+
+    /// Seal a workspace whose files are on disk, and remove its volume.
+    async fn seal_disk(&self, seal: &Seal, workspace_id: Uuid) -> Result<()> {
+        seal.seal(self.docker, self.cfg, workspace_id)
+            .await
+            .context("sealing a workspace from before encryption was turned on")?;
+        tracing::info!(%workspace_id, "sealed a workspace that was on disk");
+        self.remove_volume(workspace_id).await
+    }
+
     async fn remove(&self, workspace_id: Uuid) -> Result<()> {
+        self.remove_volume(workspace_id).await?;
+        if let Some(seal) = self.seal {
+            seal.forget(workspace_id)?;
+        }
+        Ok(())
+    }
+
+    async fn remove_volume(&self, workspace_id: Uuid) -> Result<()> {
         // A sandbox that was just removed can hold on to the volume for a moment.
         let args = ["volume", "rm", "-f", &volume_name(workspace_id)].map(String::from);
         let mut last = None;
@@ -519,6 +577,24 @@ impl Workspaces<'_> {
             &format!("label={WORKSPACE_LABEL}"),
         ]
         .map(String::from);
+        let names = docker_checked(self.docker, &ls, DOCKER_CALL_TIMEOUT).await?;
+        let mut ids: Vec<Uuid> = names
+            .split_whitespace()
+            .filter_map(|n| n.strip_prefix(VOLUME_PREFIX)?.parse().ok())
+            .collect();
+        if let Some(seal) = self.seal {
+            for id in seal.sealed()? {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+        }
+        Ok(ids)
+    }
+
+    /// The workspaces that have a volume (sealed ones may have none).
+    async fn volumes(&self) -> Result<Vec<Uuid>> {
+        let ls = ["volume", "ls", "-q", "--filter", &format!("label={WORKSPACE_LABEL}")].map(String::from);
         let names = docker_checked(self.docker, &ls, DOCKER_CALL_TIMEOUT).await?;
         Ok(names
             .split_whitespace()
@@ -754,6 +830,18 @@ impl Sandboxes {
         }
     }
 
+    /// Encryption is on: workspaces are kept in memory and sealed between runs, and sandboxes
+    /// run on Docker, whatever `sandbox_runtime` says (see [`seal`]).
+    pub fn with_seal(mut self, seal: Arc<Seal>) -> Self {
+        self.docker = self.docker.with_seal(seal);
+        self
+    }
+
+    /// See [`DockerSandboxFactory::unseal_all`].
+    pub async fn unseal_all(&self) -> Result<usize> {
+        self.docker.unseal_all().await
+    }
+
     fn current(&self, runtime: Runtime) -> &dyn SandboxFactory {
         match runtime {
             Runtime::Docker => &self.docker,
@@ -792,6 +880,14 @@ impl SandboxFactory for Sandboxes {
         self.workspaces().remove_workspace(workspace_id).await
     }
 
+    async fn seal_workspace(&self, workspace_id: Uuid) -> Result<()> {
+        self.docker.seal_workspace(workspace_id).await
+    }
+
+    async fn prepare_workspaces(&self) -> Result<usize> {
+        self.docker.prepare_workspaces().await
+    }
+
     async fn list_workspaces(&self) -> Result<Vec<Uuid>> {
         self.workspaces().list_workspaces().await
     }
@@ -817,6 +913,10 @@ impl SandboxFactory for Sandboxes {
     }
 
     async fn runtime(&self) -> Runtime {
+        // An OpenShell sandbox mounts the workspace where cedar can't seal it.
+        if self.docker.sealing() {
+            return Runtime::Docker;
+        }
         runtime(&self.store).await.unwrap_or_else(|e| {
             tracing::warn!(error = %format!("{e:#}"), "could not read sandbox_runtime; using Docker");
             Runtime::Docker
@@ -825,6 +925,9 @@ impl SandboxFactory for Sandboxes {
 
     async fn check_runtime(&self, runtime: Runtime) -> Result<()> {
         check_platform(runtime).map_err(|e| anyhow!(e))?;
+        if runtime == Runtime::OpenShell && self.docker.sealing() {
+            bail!("with encryption on, sandboxes run on Docker, which keeps workspaces encrypted; turn encryption off to use OpenShell");
+        }
         self.current(runtime).health().await
     }
 

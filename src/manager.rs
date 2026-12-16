@@ -243,6 +243,12 @@ impl RunManager {
                 tracing::warn!(error = %format!("{e:#}"), "could not clean up leftover sandboxes")
             }
         }
+        // Encryption was turned on since: the workspaces still on disk are sealed.
+        match self.0.sandboxes.prepare_workspaces().await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(count = n, "sealed workspaces that were on disk"),
+            Err(e) => tracing::warn!(error = %format!("{e:#}"), "could not seal the workspaces on disk; they are sealed when next used"),
+        }
         if let Some(browsers) = &self.0.browsers {
             match browsers.cleanup_orphans().await {
                 Ok(0) => {}
@@ -383,11 +389,15 @@ impl RunManager {
             tracing::warn!("runs were still finishing after the shutdown grace period");
         }
         let parked = std::mem::take(&mut *self.0.parked.lock().unwrap());
-        join_all(
-            parked
-                .into_values()
-                .map(|p| async move { p.take().await.destroy().await }),
-        )
+        let sandboxes = &self.0.sandboxes;
+        join_all(parked.into_iter().map(|(workspace_id, p)| async move {
+            let sandbox = p.take().await;
+            // What a kept sandbox changed since its run ended (a server it left running).
+            if let Err(e) = sandboxes.seal_workspace(workspace_id).await {
+                tracing::error!(%workspace_id, error = %format!("{e:#}"), "could not seal the workspace; its last seal stands");
+            }
+            sandbox.destroy().await
+        }))
         .await;
     }
 }
@@ -428,6 +438,11 @@ impl Inner {
         };
         let leftover = sandbox.lock().unwrap().take();
         if let Some(sandbox) = leftover {
+            // With encryption on, the files are sealed while the sandbox still holds them,
+            // whichever way the run ended (see `sandbox::seal`).
+            if let Err(e) = self.sandboxes.seal_workspace(run.workspace_id).await {
+                tracing::error!(run_id = %run.id, workspace_id = %run.workspace_id, error = %format!("{e:#}"), "could not seal the workspace; its last seal stands");
+            }
             // Kept before the run is finalized, so a continuation (which can only be created
             // once it is) finds it. Shutdown destroys whatever is kept once runs have drained.
             if outcome.is_ok() && !self.shutting_down.load(Ordering::SeqCst) {

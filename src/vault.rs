@@ -103,6 +103,16 @@ impl VaultCtl {
         self.restart.is_cancelled()
     }
 
+    /// Encryption is being turned off: the restart decrypts what is encrypted.
+    pub fn disabling(&self) -> bool {
+        matches!(*self.after.lock().unwrap(), Some(After::Decrypt))
+    }
+
+    /// Something encrypted couldn't be decrypted: restart with encryption still on, key kept.
+    pub fn keep_encrypted(&self) {
+        self.after.lock().unwrap().take();
+    }
+
     /// The last step before the restart, with the database closed: what turning encryption off
     /// left to do.
     pub async fn before_restart(&self, database_url: &str) -> Result<()> {

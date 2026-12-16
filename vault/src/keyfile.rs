@@ -48,6 +48,11 @@ impl MasterKey {
 pub struct DbKey(Zeroizing<[u8; 32]>);
 
 impl DbKey {
+    /// The key itself, for a cipher that takes it raw ([`crate::stream`]).
+    pub fn bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+
     pub fn to_hex(&self) -> Zeroizing<String> {
         Zeroizing::new(hex::encode(self.0.as_ref()))
     }

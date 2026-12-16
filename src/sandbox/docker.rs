@@ -463,9 +463,25 @@ impl Sandbox for DockerSandbox {
     }
 }
 
+/// A workspace volume on disk, as without encryption. A no-op if it exists.
+async fn create_plain_volume(docker: &str, workspace_id: Uuid) -> Result<()> {
+    let args = [
+        "volume",
+        "create",
+        "--label",
+        &format!("{WORKSPACE_LABEL}={workspace_id}"),
+        &volume_name(workspace_id),
+    ]
+    .map(String::from);
+    docker_checked(docker, &args, DOCKER_CALL_TIMEOUT).await?;
+    Ok(())
+}
+
 pub struct DockerSandboxFactory {
     docker: String,
     cfg: SandboxConfig,
+    /// While encryption is on (see [`super::seal`]).
+    seal: Option<Arc<Seal>>,
 }
 
 impl DockerSandboxFactory {
@@ -473,7 +489,45 @@ impl DockerSandboxFactory {
         Self {
             docker: cfg.docker_bin.clone(),
             cfg,
+            seal: None,
         }
+    }
+
+    /// Keep workspaces in memory and sealed between runs.
+    pub fn with_seal(mut self, seal: Arc<Seal>) -> Self {
+        self.seal = Some(seal);
+        self
+    }
+
+    pub fn sealing(&self) -> bool {
+        self.seal.is_some()
+    }
+
+    /// Turning encryption off: write every sealed workspace back to an ordinary volume, and move
+    /// those kept in memory to disk, before the key goes. Nothing may mount them (runs have
+    /// drained). Stops at the first failure: what is left stays sealed, under the key that is
+    /// then kept. Returns how many were written back.
+    pub async fn unseal_all(&self) -> Result<usize> {
+        let Some(seal) = &self.seal else { return Ok(0) };
+        let workspaces = self.workspaces();
+        let mut ids = seal.sealed()?;
+        for id in workspaces.volumes().await? {
+            if !ids.contains(&id) && seal::backing(&self.docker, id).await? == seal::Backing::Memory {
+                ids.push(id);
+            }
+        }
+        for &ws in &ids {
+            workspaces.remove_volume(ws).await?;
+            create_plain_volume(&self.docker, ws).await?;
+            if seal.has(ws) {
+                let out = seal.restore(&self.docker, &self.cfg, ws, ":", &[]).await?;
+                if !out.status.success() {
+                    bail!("restoring workspace {ws} failed ({}): {}", out.status, String::from_utf8_lossy(&out.stderr).trim());
+                }
+                seal.forget(ws)?;
+            }
+        }
+        Ok(ids.len())
     }
 
     fn label_filter() -> String {
@@ -484,6 +538,7 @@ impl DockerSandboxFactory {
         Workspaces {
             docker: &self.docker,
             cfg: &self.cfg,
+            seal: self.seal.as_deref(),
         }
     }
 }
@@ -500,22 +555,26 @@ impl SandboxFactory for DockerSandboxFactory {
             paused: AtomicBool::new(false),
         };
         let started: Result<()> = async {
-            // Creating a volume that already exists is a no-op, which is what a continuation wants.
-            let volume_args = [
-                "volume",
-                "create",
-                "--label",
-                &format!("{WORKSPACE_LABEL}={workspace_id}"),
-                &volume_name(workspace_id),
-            ]
-            .map(String::from);
-            docker_checked(&self.docker, &volume_args, DOCKER_CALL_TIMEOUT).await?;
+            if self.seal.is_some() {
+                self.workspaces().prepare(workspace_id).await?;
+            } else {
+                // Creating a volume that already exists is a no-op, which is what a continuation wants.
+                create_plain_volume(&self.docker, workspace_id).await?;
+            }
             docker_checked(
                 &self.docker,
                 &run_args(&self.cfg, run_id, workspace_id),
                 DOCKER_CREATE_TIMEOUT,
             )
             .await?;
+            // The files of a sealed workspace come back before the agent sees it. A failure stops
+            // the run: one that went on in an empty workspace would seal that over the files.
+            if let Some(seal) = self.seal.as_ref().filter(|seal| seal.has(workspace_id)) {
+                let out = seal.restore(&self.docker, &self.cfg, workspace_id, ":", &[]).await?;
+                if !out.status.success() {
+                    bail!("restoring the workspace failed ({}): {}", out.status, String::from_utf8_lossy(&out.stderr).trim());
+                }
+            }
             Ok(())
         }
         .await;
@@ -590,6 +649,36 @@ impl SandboxFactory for DockerSandboxFactory {
 
     async fn health(&self) -> Result<()> {
         docker_health(&self.docker, &self.cfg.image).await
+    }
+
+    async fn seal_workspace(&self, workspace_id: Uuid) -> Result<()> {
+        let Some(seal) = &self.seal else { return Ok(()) };
+        // Without a container holding it, a workspace in memory is empty: its last seal stands.
+        if !seal::held(&self.docker, workspace_id).await? {
+            tracing::debug!(%workspace_id, "nothing holds the workspace; keeping its last seal");
+            return Ok(());
+        }
+        seal.seal(&self.docker, &self.cfg, workspace_id).await
+    }
+
+    async fn prepare_workspaces(&self) -> Result<usize> {
+        let Some(seal) = &self.seal else { return Ok(0) };
+        let workspaces = self.workspaces();
+        let mut sealed = 0;
+        // One that can't be sealed now (still mounted) is sealed when next used; the rest go on.
+        for ws in workspaces.volumes().await? {
+            let done = match seal::backing(&self.docker, ws).await {
+                Ok(seal::Backing::Disk) => workspaces.seal_disk(seal, ws).await.map(|()| true),
+                Ok(_) => Ok(false),
+                Err(e) => Err(e),
+            };
+            match done {
+                Ok(true) => sealed += 1,
+                Ok(false) => {}
+                Err(e) => tracing::warn!(workspace_id = %ws, error = %format!("{e:#}"), "could not seal a workspace on disk yet"),
+            }
+        }
+        Ok(sealed)
     }
 
     async fn setup_tool(&self, name: &str, requirements: &[String]) -> Result<String> {

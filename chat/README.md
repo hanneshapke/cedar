@@ -1186,7 +1186,7 @@ kept in the chat's database like its other credentials.
 
 Settings → Encryption encrypts what Cedar keeps on its computer and puts a password in front of it
 (cedar's [encryption at rest](../README.md#encryption-at-rest), which this page drives). Setting
-a password encrypts cedar's database and this server's own (`CHAT_DATABASE_URL`: conversations,
+a password encrypts cedar's database, the files the agent works on (its workspaces), and this server's own (`CHAT_DATABASE_URL`: conversations,
 schedules, notification credentials, users' tokens), and shows a recovery key once. From then on
 Cedar starts locked: the pages load, show a lock screen, and nothing else answers until the
 password or the recovery key is entered. Lock now, a new password, and turning it all off again are on the same page. The first-run setup
