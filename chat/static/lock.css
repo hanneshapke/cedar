@@ -23,3 +23,16 @@ dialog.cedar-lock button:disabled { opacity: .6; cursor: default; }
 .cedar-set-block .cedar-lock-acts { justify-content: flex-start; }
 .copy-btn.cedar-lock-danger { padding: 6px 12px; border: 1px solid var(--error, #c4264b); color: var(--error, #c4264b); }
 .cedar-lock-gate { display: flex; flex-direction: column; gap: 8px; }
+.cedar-lock-strength { display: flex; flex-direction: column; gap: 5px; margin-top: 4px; }
+.cedar-lock-strength[hidden] { display: none; }
+.cedar-lock-strength-bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.cedar-lock-strength-bars span { height: 4px; border-radius: 2px; background: var(--line, #dde); transition: background-color .15s; }
+.cedar-lock-strength-text { font-size: 12.5px; line-height: 1.4; color: var(--muted, #667); }
+.cedar-lock-strength[data-level="0"] .cedar-lock-strength-text,
+.cedar-lock-strength[data-level="1"] .cedar-lock-strength-text { color: var(--error, #c4264b); }
+.cedar-lock-strength[data-level="1"] .cedar-lock-strength-bars span:nth-child(-n+1) { background: var(--error, #c4264b); }
+.cedar-lock-strength[data-level="2"] .cedar-lock-strength-bars span:nth-child(-n+2) { background: var(--warn, #c27c0e); }
+.cedar-lock-strength[data-level="3"] .cedar-lock-strength-bars span:nth-child(-n+3),
+.cedar-lock-strength[data-level="4"] .cedar-lock-strength-bars span { background: var(--ok, #2e8b57); }
+.cedar-lock-strength[data-level="3"] .cedar-lock-strength-text,
+.cedar-lock-strength[data-level="4"] .cedar-lock-strength-text { color: var(--ok, #2e8b57); }

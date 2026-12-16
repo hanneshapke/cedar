@@ -323,3 +323,11 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
   .turn-sources { position: static; }
   .cost { display: none; }
 }
+
+/* Whether the conversation is kept encrypted, after its last turn (ledger.js placeEncryption). */
+.enc-note { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; font-size: 12px; color: var(--faint, var(--muted)); }
+.enc-note .enc-icon { display: inline-flex; }
+.enc-note svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.enc-note[data-kind="on"] { color: var(--ok, var(--muted)); }
+.enc-note .enc-turn-on { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.enc-note .enc-turn-on:hover { color: var(--ink); }

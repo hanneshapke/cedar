@@ -27,6 +27,20 @@ const cedarLock = (() => {
   let status = null;       // GET /api/vault, as last loaded
   let recoveryKey = '';    // shown until the person says they have it
   let pageSection = null;
+  const listeners = new Set();  // told when what is known of encryption changes (encryption())
+
+  /** What GET /api/vault last said, kept and passed on to whoever shows it elsewhere. */
+  function setStatus(v) {
+    const before = encryption();
+    status = v;
+    if (encryption() !== before) for (const fn of listeners) fn(encryption());
+  }
+
+  /** 'on' or 'off' for this Cedar's database, or null while unknown or not available. */
+  function encryption() {
+    if (!status?.available) return null;
+    return status.enabled ? 'on' : 'off';
+  }
   let adminEnabled = false;  // this Cedar has an admin password (/api/config)
 
   const nativeFetch = window.fetch.bind(window);
@@ -53,6 +67,69 @@ const cedarLock = (() => {
     Object.assign(input, attrs);
     wrap.append(el('span', '', label), input);
     return { wrap, input };
+  }
+
+  // How hard a new password would be to guess, judged here as it is typed; it is never sent
+  // anywhere for this. A rough estimate, not zxcvbn: the size of the alphabet it draws from,
+  // times its length once repeats, runs (abc, 4321, qwerty) and well-known passwords are
+  // discounted. 0: too short, 1: weak, 2: fair, 3: good, 4: strong.
+  const COMMON = new Set(('password passwort motdepasse contrasena contraseña qwerty qwertz azerty '
+    + 'letmein welcome admin administrator iloveyou monkey dragon sunshine princess football '
+    + 'baseball master shadow superman batman trustno1 secret hello freedom whatever cedar '
+    + 'abc123 changeme default login starwars pokemon').split(' '));
+  const ROWS = ['abcdefghijklmnopqrstuvwxyz', '01234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm', 'qwertzuiop', 'azertyuiop'];
+
+  function strength(password) {
+    const chars = [...password];
+    if (chars.length < MIN_PASSWORD) return { level: 0, common: false };
+    const base = password.toLowerCase().replace(/[^\p{L}]+$/u, '').replace(/^[^\p{L}]+/u, '');
+    const common = COMMON.has(base) || COMMON.has(password.toLowerCase())
+      || /^(\d)\1*$/.test(password) || /^(.+?)\1+$/.test(password) && new Set(chars).size <= 3;
+    let pool = 0;
+    if (/[a-z]/.test(password)) pool += 26;
+    if (/[A-Z]/.test(password)) pool += 26;
+    if (/\d/.test(password)) pool += 10;
+    if (/[\x20-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/.test(password)) pool += 33;
+    if (/[^\x00-\x7e]/.test(password)) pool += 100;
+    // Characters that repeat the one before, or carry on a run, add little.
+    const lower = chars.map((c) => c.toLowerCase());
+    let effective = 0;
+    for (let i = 0; i < lower.length; i += 1) {
+      const pair = (lower[i - 1] || '') + lower[i];
+      const run = i > 0 && ROWS.some((r) => r.includes(pair) || [...r].reverse().join('').includes(pair));
+      effective += i > 0 && (lower[i] === lower[i - 1] || run) ? 0.25 : 1;
+    }
+    const bits = effective * Math.log2(Math.max(pool, 2));
+    if (common) return { level: 1, common: true };
+    const level = bits < 40 ? 1 : bits < 60 ? 2 : bits < 80 ? 3 : 4;
+    return { level, common: false };
+  }
+
+  /** The meter under a new-password box: four bars and a word, read out as it changes. */
+  function strengthMeter(input) {
+    const meter = el('div', 'cedar-lock-strength');
+    meter.dataset.level = '0';
+    const bars = el('div', 'cedar-lock-strength-bars');
+    bars.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 4; i += 1) bars.append(el('span'));
+    const text = el('span', 'cedar-lock-strength-text');
+    text.setAttribute('aria-live', 'polite');
+    meter.append(bars, text);
+    const update = () => {
+      const value = input.value;
+      meter.hidden = !value;
+      if (!value) return;
+      const { level, common } = strength(value);
+      meter.dataset.level = String(level);
+      const word = tr(`lock.strength.${level}`);
+      const hint = level === 0 ? tr('lock.tooShort', { count: MIN_PASSWORD })
+        : common ? tr('lock.strength.common')
+        : level <= 2 ? tr('lock.strength.hint') : '';
+      text.textContent = hint ? `${word}. ${hint}` : word;
+    };
+    input.addEventListener('input', update);
+    update();
+    return { meter, update };
   }
 
   function stored(store, key) {
@@ -223,6 +300,12 @@ const cedarLock = (() => {
   function form(fields, label, run, className = 'primary') {
     const f = el('form', 'cedar-lock-set-form');
     const inputs = fields.map((spec) => field(spec.label, spec.attrs));
+    const meters = fields.flatMap((spec, i) => {
+      if (!spec.strength) return [];
+      const m = strengthMeter(inputs[i].input);
+      inputs[i].wrap.append(m.meter);
+      return [m];
+    });
     const error = note('', 'cedar-set-error');
     error.hidden = true;
     const submit = el('button', className, label);
@@ -235,6 +318,7 @@ const cedarLock = (() => {
       try {
         await run(inputs.map((i) => i.input.value));
         for (const i of inputs) i.input.value = '';
+        for (const m of meters) m.update();
       } catch (err) {
         error.textContent = err.status ? explain(err) : err.message;
         error.hidden = false;
@@ -259,7 +343,7 @@ const cedarLock = (() => {
           try { sessionStorage.removeItem(ADMIN_KEY); } catch { /* nothing was kept then */ }
           throw new Error(tr('lock.adminWrong'));
         }
-        status = s;
+        setStatus(s);
         render(section);
       },
     );
@@ -282,7 +366,7 @@ const cedarLock = (() => {
         await sleep(700);
         try {
           const s = await call('GET', '/vault');
-          if (!s.changing && done(s)) break;
+          if (!s.changing && done(s)) { setStatus(s); break; }
         } catch { /* restarting */ }
       }
     } finally {
@@ -322,7 +406,7 @@ const cedarLock = (() => {
       if (s.manage) {
         intro.push(form(
           [
-            { label: tr('lock.newPassword'), attrs: { autocomplete: 'new-password', required: true, minLength: MIN_PASSWORD } },
+            { label: tr('lock.newPassword'), strength: true, attrs: { autocomplete: 'new-password', required: true, minLength: MIN_PASSWORD } },
             { label: tr('lock.again'), attrs: { autocomplete: 'new-password', required: true } },
           ],
           tr('lock.turnOn'),
@@ -368,7 +452,7 @@ const cedarLock = (() => {
         parts.push(block(tr('lock.changePassword'), note(tr('lock.changeNote')), form(
           [
             { label: tr('lock.currentOrKey'), attrs: { autocomplete: 'current-password', required: true } },
-            { label: tr('lock.newPassword'), attrs: { autocomplete: 'new-password', required: true, minLength: MIN_PASSWORD } },
+            { label: tr('lock.newPassword'), strength: true, attrs: { autocomplete: 'new-password', required: true, minLength: MIN_PASSWORD } },
             { label: tr('lock.again'), attrs: { autocomplete: 'new-password', required: true } },
           ],
           tr('lock.change'),
@@ -405,7 +489,7 @@ const cedarLock = (() => {
     if (settling) { renderBusy(); return; }
     section.replaceChildren(note(tr('lock.loading')));
     try {
-      status = await call('GET', '/vault');
+      setStatus(await call('GET', '/vault'));
       if (!status.manage) adminEnabled = (await (await nativeFetch('/api/config')).json()).admin_enabled === true;
     } catch (e) {
       status = null;
@@ -439,7 +523,7 @@ const cedarLock = (() => {
       render: renderPage, summary, footer: false,
     });
     // The nav shows On or Off before the page was ever opened.
-    call('GET', '/vault').then((v) => { status = v; s.refresh('security'); }).catch(() => {});
+    call('GET', '/vault').then((v) => { setStatus(v); s.refresh('security'); }).catch(() => {});
   }
 
   function init(helpers) {
@@ -451,5 +535,14 @@ const cedarLock = (() => {
   // A page opened on a locked server: the lock screen first.
   serverLocked().then((locked) => { if (locked) showScreen(); });
 
-  return { init };
+  /** Opens Settings on this page, for a link elsewhere ("Stored unencrypted · Turn on encryption"). */
+  function openSettings() {
+    const s = shell();
+    if (s) s.open('security');
+  }
+
+  return {
+    init, encryption, openSettings,
+    onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
+  };
 })();
