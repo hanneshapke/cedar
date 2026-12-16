@@ -1430,7 +1430,7 @@ async function sendMessage(answer) {
     if (els.reasoning.value) body.reasoning = els.reasoning.value;
     const attachments = typed ? cedarAttach.payload() : [];
     if (attachments.length) body.attachments = attachments;
-    // `/name` at the start invokes skills (skills.js); the text is sent as typed.
+    // `/name` words anywhere in the text invoke skills (skills.js); the text is sent as typed.
     const skills = typed ? cedarSkills.invoked(content) : [];
     if (skills.length) body.skills = skills;
     const turn = await api('POST', `/conversations/${conversation.id}/messages`, body);

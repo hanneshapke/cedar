@@ -8,7 +8,7 @@ policies, so no new sandbox image is needed (decision 2). The note lists skills 
 within a fixed budget (40 skills or 6,000 characters; 8 or 2,000 with a small window) instead of
 ranking them by use and reading `SKILLS_NOTE_TOKENS`. The trace has no `skills` section of its own:
 the `skill.loaded` events are in the trace's events. The chat invokes skills with slash commands
-(`/name` at the start of a message, from a list that opens on `/`) rather than a picker beside the
+(`/name` anywhere in a message, from a list that opens on `/`) rather than a picker beside the
 message box, and Settings → Skills switches them per user (`PUT /v1/skills/{name}`, kept by cedar
 in `skills_off`) rather than in the chat's own settings. The phone apps have the slash commands
 too, but not the Settings page. An admin can choose the folder at run time (`skills_dir` in

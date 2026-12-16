@@ -904,7 +904,7 @@ unless their tools are chosen to include them.
 
 Each user can switch skills off for their own runs (`PUT /v1/skills/{name}`): a skill that is off
 is left out of the list in their runs' prompts and out of what `skill` reads, but a run that names
-it still gets it. In the web chat that is **Settings → Skills**, and typing `/` at the start of a
+it still gets it. In the web chat that is **Settings → Skills**, and typing `/` in a
 message lists the skills to invoke by name (see [the chat's README](chat/README.md#skills)).
 
 ## Web chat

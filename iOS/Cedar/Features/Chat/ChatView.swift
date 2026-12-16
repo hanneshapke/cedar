@@ -412,7 +412,8 @@ private struct Composer: View {
     private var row: some View {
         HStack(alignment: .bottom, spacing: 4) {
             attachMenu
-            ForEach(chat.skillCommands, id: \.self) { name in
+            // The tokens, then a token for each skill named further on in the text.
+            ForEach(chat.skillCommands + chat.inlineSkills, id: \.self) { name in
                 SkillToken(name: name) { chat.removeSkillCommand(name) }
                     .frame(minHeight: 36)
             }

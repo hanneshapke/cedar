@@ -22,31 +22,44 @@ class SkillsTest {
     }
 
     @Test
-    fun leadingCommandsOfInstalledSkillsAreRecognised() {
+    fun commandsOfInstalledSkillsAreRecognisedAnywhere() {
         val text = "/csv-report /old-thing /csv-report /nope profile it"
         assertEquals(
             listOf(SlashCommands.Command(0, 11, "csv-report"), SlashCommands.Command(12, 22, "old-thing"), SlashCommands.Command(23, 34, "csv-report")),
             SlashCommands.commands(text, catalog),
         )
         assertEquals(listOf("csv-report", "old-thing"), SlashCommands.invoked(text, catalog))
-        // Only at the start, and only whole names.
-        assertEquals(emptyList(), SlashCommands.invoked("please /csv-report", catalog))
+        // Anywhere in the text, also after an unknown one, and before punctuation.
+        assertEquals(listOf("csv-report"), SlashCommands.invoked("please /csv-report", catalog))
+        assertEquals(listOf("csv-report"), SlashCommands.invoked("/nope then /csv-report", catalog))
+        assertEquals(
+            listOf(SlashCommands.Command(30, 46, "contract-review")),
+            SlashCommands.commands("Write a synopsis of Bach, use /contract-review.", catalog),
+        )
+        assertEquals(listOf("csv-report"), SlashCommands.invoked("first line\n/csv-report, then more", catalog))
+        // Only whole names, starting a word.
         assertEquals(emptyList(), SlashCommands.invoked("/csv-reports", catalog))
+        assertEquals(emptyList(), SlashCommands.invoked("a/csv-report", catalog))
+        assertEquals(emptyList(), SlashCommands.invoked("/csv-report/x", catalog))
         assertEquals(listOf("csv-report"), SlashCommands.invoked("  /csv-report", catalog))
         assertEquals(listOf("csv-report"), SlashCommands.invoked("/csv-report\nline two", catalog))
         // No more than the server allows.
         val small = catalog.copy(limits = SkillCatalog.Limits(1))
         assertEquals(listOf("csv-report"), SlashCommands.invoked("/csv-report /contract-review", small))
+        assertEquals(
+            listOf(SlashCommands.Command(4, 15, "csv-report"), SlashCommands.Command(37, 48, "csv-report")),
+            SlashCommands.commands("use /csv-report and /contract-review /csv-report", small),
+        )
     }
 
     @Test
-    fun aSlashAtTheStartListsTheSkillsThatAreOn() {
+    fun aSlashStartingAWordListsTheSkillsThatAreOn() {
         assertEquals(SlashCommands.Query(0, 3, "cs"), SlashCommands.query("/cs"))
         assertEquals(SlashCommands.Query(0, 1, ""), SlashCommands.query("/"))
         // After other commands too, and with the caret inside a name.
         assertEquals(SlashCommands.Query(12, 16, "co"), SlashCommands.query("/csv-report /con", 15))
         assertEquals(SlashCommands.Query(0, 11, "csv"), SlashCommands.query("/csv-report x", 4))
-        assertNull(SlashCommands.query("hello /cs"))
+        assertEquals(SlashCommands.Query(6, 9, "cs"), SlashCommands.query("hello /cs"))
         assertNull(SlashCommands.query("a/cs"))
         assertNull(SlashCommands.query("/csv-report x", 13))
         assertEquals(listOf("csv-report", "contract-review"), SlashCommands.suggestions(catalog, "").map { it.name })

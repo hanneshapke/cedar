@@ -973,17 +973,21 @@ move the skill's folder to `.deleted/` in the skills folder, where it can be got
 through cedar's `/v1/admin/skills` (`POST /api/skills`, `PUT /api/skills/{name}/text`,
 `DELETE /api/skills/{name}`), and the `/` menu follows at once.
 
-Typing `/` at the start of the message box lists the skills that are on, filtered as you type;
+Typing `/` at the start of a word in the message box lists the skills that are on, filtered as you type;
 arrow keys move, Enter or Tab picks one (it becomes `/csv-report ` in the box) and Escape closes
-the list. A message that starts with one or more `/name` words naming installed skills, switched
-off or not, sends them as `skills`: cedar reads their instructions before the run starts, so the
-answer follows them from its first step, and the conversation's later messages keep them. The text
-goes to the model as typed. At most five skills per message. The commands that will be sent are
+the list. A message with `/name` words naming installed skills, switched off or not, sends them as
+`skills`, wherever they are in it: at the start, or further on, as in `Summarise this, use
+/brief-messages`. A command starts a word (at the start or after a space or line break), and its
+name ends at a space, a line break, the end of the message or one of `.,;:!?)`, so `a/b`,
+`/usr/bin` and `/csv-reports` are not commands. Cedar reads the skills' instructions before the run
+starts, so the answer follows them from its first step, and the conversation's later messages keep them. The text
+goes to the model as typed. At most five skills per message, the first ones. The commands that will be sent are
 drawn in the accent colour, on a tint of it, in the message box itself; a `/word` that names no
 skill stays plain text. The Mac and Windows apps show this same page, so they work the same way.
-The iPhone and Android apps have the same commands: a `/` at the start of the message box lists the
-skills above it, and the commands are coloured in the box (on the iPhone, as tokens before the text
-that a tap removes).
+The iPhone and Android apps have the same commands: a `/` starting a word in the message box lists
+the skills above it, and the commands are coloured in the box (on the iPhone, as tokens before the
+text that a tap removes: those the message starts with move into their token, one further on stays
+in the text and gets a token too).
 
 ### MCP servers
 

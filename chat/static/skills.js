@@ -5,10 +5,10 @@
 // one by name.
 //
 // A skill that is on is offered to the agent by its description: the agent reads its
-// instructions when a task calls for them. Typing `/` at the start of the message box lists the
-// skills that are on; picking one puts `/name ` in the box, and a message that starts with such
-// names sends them along (`skills` of the message), so the run has their instructions from the
-// start. The typed text is sent as it is, slash commands included. A skill that is off can still
+// instructions when a task calls for them. Typing `/` at the start of a word in the message box
+// lists the skills that are on; picking one puts `/name ` in the box, and a message with such
+// names in it, at the start or anywhere else, sends them along (`skills` of the message), so the
+// run has their instructions from the start. The typed text is sent as it is, slash commands included. A skill that is off can still
 // be invoked by name: switching it off only stops it being offered.
 //
 // In the desktop app, an admin picks the skills folder here: "Choose folder…" sends the window to
@@ -55,22 +55,25 @@ const cedarSkills = (() => {
   // -- invoking ----------------------------------------------------------------------------------
 
   /**
-   * The `/name` words a message starts with that name skills the server has, as
-   * `{ start, end, name }`: at most `limits.named_per_run` (five) different skills. These are what
-   * the message invokes, and what the message box colours.
+   * The `/name` words of a message that name skills the server has, wherever they are, as
+   * `{ start, end, name }`: a `/` at the start or after a space or line break, and a name that
+   * ends the text or is followed by a space or `.,;:!?)`, so `a/b`, `/usr/bin` and `/csv-reports`
+   * are not commands. At most `limits.named_per_run` (five) different skills, the first ones.
+   * These are what the message invokes, and what the message box colours.
    */
+  const COMMAND = /(^|\s)(\/([a-z0-9-]+))(?=$|[\s.,;:!?)])/g;
+
   function commands(text) {
     const out = [];
     const max = data?.limits?.named_per_run || 5;
-    const re = /\s*(\/([a-z0-9-]+))(?=\s|$)/y;
-    const value = String(text);
     const names = new Set();
-    let m;
-    while ((m = re.exec(value)) && find(m[2])) {
-      if (!names.has(m[2]) && names.size === max) break;
-      names.add(m[2]);
-      const start = m.index + m[0].length - m[1].length;
-      out.push({ start, end: start + m[1].length, name: m[2] });
+    for (const m of String(text).matchAll(COMMAND)) {
+      const name = m[3];
+      if (!find(name)) continue;
+      if (!names.has(name) && names.size === max) continue;
+      names.add(name);
+      const start = m.index + m[1].length;
+      out.push({ start, end: start + m[2].length, name });
     }
     return out;
   }
@@ -84,7 +87,7 @@ const cedarSkills = (() => {
 
   /**
    * A layer behind the message box that draws its text, with the skill commands in the accent
-   * colour. A textarea can't colour part of its text, so while the box starts with commands its
+   * colour. A textarea can't colour part of its text, so while the box has commands its
    * own text is made transparent (the caret and the selection stay) and this layer shows through,
    * laid out exactly as the box is.
    */
@@ -120,7 +123,7 @@ const cedarSkills = (() => {
     layer.style.height = `${textarea.offsetHeight}px`;
   }
 
-  /** Colour the box's skill commands, or show it plain when it starts with none. */
+  /** Colour the box's skill commands, or show it plain when it has none. */
   function paint(textarea) {
     if (!textarea) return;
     const found = data ? commands(textarea.value) : [];
@@ -145,8 +148,8 @@ const cedarSkills = (() => {
   // -- the slash menu ----------------------------------------------------------------------------
 
   /**
-   * Put the slash menu on a message box: typing `/` (and more of a name) at the start of a word
-   * at the start of the box lists the skills that are on and match; arrow keys move, Enter or Tab
+   * Put the slash menu on a message box: typing `/` (and more of a name) at the start of a word,
+   * anywhere in the box, lists the skills that are on and match; arrow keys move, Enter or Tab
    * picks, Escape closes.
    */
   function attach(textarea) {
@@ -164,7 +167,7 @@ const cedarSkills = (() => {
     let active = 0;
     let span = null;   // [start, end) of the `/word` being typed
 
-    /** The `/word` before the caret, when it is one of the box's leading slash commands. */
+    /** The `/word` before the caret, when it starts a word (at the start of the box or after a space). */
     function typedWord() {
       const caret = textarea.selectionStart;
       if (caret !== textarea.selectionEnd) return null;
@@ -172,8 +175,6 @@ const cedarSkills = (() => {
       const m = /(^|\s)\/([a-z0-9-]*)$/.exec(before);
       if (!m) return null;
       const start = caret - m[2].length - 1;
-      // Only slash commands at the start: before it, nothing or other slash commands.
-      if (!/^\s*(\/[a-z0-9-]+\s+)*$/.test(before.slice(0, start))) return null;
       let end = caret;
       while (end < textarea.value.length && /[a-z0-9-]/.test(textarea.value[end])) end += 1;
       return { start, end, prefix: m[2] };

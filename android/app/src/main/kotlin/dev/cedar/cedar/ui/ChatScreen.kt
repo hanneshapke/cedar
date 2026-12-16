@@ -416,7 +416,7 @@ private fun ErrorBanner(message: String, dismiss: () -> Unit) {
 }
 
 /**
- * Colours the slash commands a draft starts with (`/csv-report`, each a skill the server has) in the
+ * Colours the slash commands in a draft (`/csv-report`, each a skill the server has) in the
  * accent colour, on a tint of it: what the message will invoke. The text itself is unchanged.
  */
 private class SkillCommandColors(private val catalog: SkillCatalog, private val accent: Color) : VisualTransformation {

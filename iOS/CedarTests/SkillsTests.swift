@@ -24,6 +24,12 @@ final class SkillsTests: XCTestCase {
         XCTAssertNil(SlashCommands.query("hello"))
         XCTAssertNil(SlashCommands.query("/csv report"))
         XCTAssertNil(SlashCommands.query("/CSV"))
+        // At the start of a later word too, but not inside one.
+        XCTAssertEqual(SlashCommands.query("profile it /cs"), "cs")
+        XCTAssertEqual(SlashCommands.query("line one\n/"), "")
+        XCTAssertNil(SlashCommands.query("a/cs"))
+        XCTAssertEqual(SlashCommands.complete("profile it /cs", with: "csv-report"), "profile it /csv-report ")
+        XCTAssertEqual(SlashCommands.complete("hello", with: "csv-report"), "hello")
         XCTAssertEqual(SlashCommands.suggestions(catalog, query: "").map(\.name), ["csv-report", "contract-review"])
         XCTAssertEqual(SlashCommands.suggestions(catalog, query: "cs").map(\.name), ["csv-report"])
         XCTAssertEqual(SlashCommands.suggestions(catalog, query: "", excluding: ["csv-report"]).map(\.name), ["contract-review"])
@@ -54,6 +60,22 @@ final class SkillsTests: XCTestCase {
         result = SlashCommands.absorb("/csv-report /contract-review x", into: [], catalog: small)
         XCTAssertEqual(result.commands, ["csv-report"])
         XCTAssertEqual(result.draft, "/contract-review x")
+    }
+
+    func testSkillsNamedFurtherOnAreFound() {
+        XCTAssertEqual(SlashCommands.mentions("Write a synopsis of Bach\nuse /csv-report", catalog: catalog), ["csv-report"])
+        XCTAssertEqual(SlashCommands.mentions("use /contract-review, then /csv-report. And /csv-report", catalog: catalog),
+                       ["contract-review", "csv-report"])
+        // A switched-off skill counts when typed; unknown names and partial words don't.
+        XCTAssertEqual(SlashCommands.mentions("/nope /old-thing", catalog: catalog), ["old-thing"])
+        XCTAssertEqual(SlashCommands.mentions("a/csv-report /csv-reports /csv-report/x", catalog: catalog), [])
+    }
+
+    func testRemovingASkillTakesItOutOfTheText() {
+        XCTAssertEqual(SlashCommands.removing("csv-report", from: "use /csv-report now"), "use now")
+        XCTAssertEqual(SlashCommands.removing("csv-report", from: "please use /csv-report."), "please use.")
+        XCTAssertEqual(SlashCommands.removing("csv-report", from: "/csv-report a /csv-report"), "a")
+        XCTAssertEqual(SlashCommands.removing("csv-report", from: "keep /csv-reports"), "keep /csv-reports")
     }
 
     func testTheMessageCarriesTheCommandsFirst() {

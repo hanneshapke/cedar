@@ -37,8 +37,8 @@ data class SkillCatalog(
 }
 
 /**
- * Slash commands in the message box, as on the web: `/name` words at the start of a message invoke
- * the skills of those names. The composer colours each one it recognises and sends the message with
+ * Slash commands in the message box, as on the web: `/name` words anywhere in a message invoke the
+ * skills of those names. The composer colours each one it recognises and sends the message with
  * them as `skills`; the text goes to the model as typed.
  */
 object SlashCommands {
@@ -53,26 +53,31 @@ object SlashCommands {
 
     fun isNameChar(c: Char): Boolean = c in 'a'..'z' || c in '0'..'9' || c == '-'
 
+    /** What may follow a command's name: the end of the text, whitespace, or one of these. */
+    private const val AFTER_NAME = ".,;:!?)"
+
     /**
-     * The `/name` words the text starts with that name installed skills, in order: what the
-     * message invokes and the composer colours. At most [SkillCatalog.maxPerMessage] different skills.
+     * The `/name` words of the text that name installed skills, wherever they are, in order: a `/`
+     * at the start or after whitespace, and a name that ends the text or is followed by whitespace
+     * or `.,;:!?)`, so `a/b`, `/usr/bin` and `/csv-reports` are not commands. What the message
+     * invokes and the composer colours; at most [SkillCatalog.maxPerMessage] different skills, the
+     * first ones. The same rule as the web chat's.
      */
     fun commands(text: String, catalog: SkillCatalog): List<Command> {
         val out = mutableListOf<Command>()
         val names = mutableSetOf<String>()
         var i = 0
-        while (true) {
-            while (i < text.length && text[i].isWhitespace()) i++
-            if (i >= text.length || text[i] != '/') break
+        while (i < text.length) {
+            if (text[i] != '/' || (i > 0 && !text[i - 1].isWhitespace())) { i++; continue }
             var end = i + 1
             while (end < text.length && isNameChar(text[end])) end++
             val name = text.substring(i + 1, end)
-            val ended = end == text.length || text[end].isWhitespace()
-            if (name.isEmpty() || !ended || !catalog.has(name)) break
-            if (name !in names && names.size >= catalog.maxPerMessage) break
-            names += name
-            out += Command(i, end, name)
-            i = end
+            val ended = end == text.length || text[end].isWhitespace() || text[end] in AFTER_NAME
+            if (name.isNotEmpty() && ended && catalog.has(name) && (name in names || names.size < catalog.maxPerMessage)) {
+                names += name
+                out += Command(i, end, name)
+            }
+            i = maxOf(end, i + 1)
         }
         return out
     }
@@ -81,8 +86,8 @@ object SlashCommands {
     fun invoked(text: String, catalog: SkillCatalog): List<String> = commands(text, catalog).map { it.name }.distinct()
 
     /**
-     * The `/name` being typed at `caret`, when it is where a command can be (nothing but commands
-     * before it), so the composer lists the skills it could be; `null` otherwise.
+     * The `/name` being typed at `caret`, when its `/` starts a word (at the start of the text or
+     * after whitespace), so the composer lists the skills it could be; `null` otherwise.
      */
     fun query(text: String, caret: Int = text.length): Query? {
         if (caret < 1 || caret > text.length) return null
@@ -91,9 +96,6 @@ object SlashCommands {
         if (start == 0 || text[start - 1] != '/') return null
         val slash = start - 1
         if (slash > 0 && !text[slash - 1].isWhitespace()) return null
-        // Only commands before it.
-        val before = text.substring(0, slash)
-        if (!Regex("""^\s*(/[a-z0-9-]+\s+)*$""").matches(before)) return null
         var end = caret
         while (end < text.length && isNameChar(text[end])) end++
         return Query(slash, end, text.substring(start, caret))
