@@ -20662,29 +20662,6 @@
         }
       }
     },
-    "Unlock with %@?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mit %@ entsperren?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Desbloquear con %@?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Déverrouiller avec %@ ?"
-          }
-        }
-      }
-    },
     "Unlock your Cedar's encrypted data" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20863,6 +20840,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utiliser %@ pour déverrouiller Cedar sur cet appareil"
+          }
+        }
+      }
+    },
+    "Use %@ to unlock?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ zum Entsperren verwenden?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Usar %@ para desbloquear?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser %@ pour déverrouiller ?"
           }
         }
       }

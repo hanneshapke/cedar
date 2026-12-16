@@ -115,7 +115,7 @@ struct BiometricOfferModifier: ViewModifier {
     func body(content: Content) -> some View {
         let name = DeviceUnlock.biometry?.name ?? "Face ID"
         content.alert(
-            L10n.format("Unlock with %@?", name),
+            L10n.format("Use %@ to unlock?", name),
             // Answered only by its buttons, which clear it.
             isPresented: Binding(get: { app.biometricOffer != nil }, set: { _ in })
         ) {
