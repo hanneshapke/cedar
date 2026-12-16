@@ -50,7 +50,7 @@ saved on the server, and Settings → Language changes it.
 ### Settings
 
 The dialog's pages are grouped by where a person would look, not by subsystem: **What Cedar can
-do** (Tools, Skills, Slack, Feedback), **What Cedar knows** (Memory, Records, Contribute; also linked
+do** (Tools, Skills, Slack, MCP servers, Feedback), **What Cedar knows** (Memory, Records, Contribute; also linked
 beside Agents and Actions), **Your setup** (Models, Voice, Pictures, Phone, Notifications, Language) and, for
 whoever runs the server, **Running Cedar** (Advanced settings, Server). A tool that isn't set up
 says so plainly and has a **Connect** button that opens the key's form in place (after the admin
@@ -973,6 +973,24 @@ The iPhone and Android apps have the same commands: a `/` at the start of the me
 skills above it, and the commands are coloured in the box (on the iPhone, as tokens before the text
 that a tap removes).
 
+### MCP servers
+
+**Settings → MCP servers** (with the admin token, like Settings → Server) adds the MCP servers
+cedar may use, through cedar's [`/v1/admin/mcp`](../README.md#mcp-servers): a server's URL, its
+headers (a saved value shows as its last four characters and is kept unless retyped), which of its
+tools to keep, and whether to ask before calls that change something or before every call.
+**Test** connects without saving. Under each server, its tools wait for review: each shows how
+Cedar will see it, what the lint found, and, for a tool that changed since it was approved, the two
+definitions side by side. **Approve** approves the definition shown, and cedar refuses it if the
+server changed the tool meanwhile; **Approve all waiting** lists the names and warnings first.
+Servers from cedar's `MCP_SERVERS_FILE` show here too, to review their tools, but are changed in
+the file.
+
+An approval card for an MCP tool names its server and shows every argument the server will
+receive. In the outbox, a call cut off while it was being sent may already have gone through: it
+can be sent again only with **Send again anyway**. In the tool picker, each server is a group of
+its own under *MCP servers*.
+
 ### Memory
 
 cedar remembers you across conversations (see [Memory](../README.md#memory)): the facts,
@@ -1176,20 +1194,28 @@ this computer, or by a provider. Then a microphone button sits beside Send in th
 cursor for you to read and correct before you send it. Esc discards a recording; one may be up
 to 120 seconds long.
 
-The page has two cards, as Pictures has:
+The page has three cards:
 
 - **On this computer**, the speech is written down by cedar, on the computer it runs on, by
   [Parakeet TDT 0.6B v3] (described below). Nothing of a recording leaves that computer.
 - **A provider** is any server that speaks OpenAI's audio API (`/audio/transcriptions`), for
   larger models and more languages than this computer runs. The page offers Groq, DeepInfra and
   Together AI (Whisper large v3), Mistral (Voxtral) and OpenAI, each with a model to start from
-  (the `speech_providers` of [`static/model-servers.json`](static/model-servers.json)), or any
-  other address, such as a faster-whisper or whisper.cpp server of your own. Name the model and
-  the API key; cedar asks the provider for its models before it saves anything, keeps the key
-  encrypted and sends it only to that host. The provider then gets the sound of what is
-  dictated and of the recordings the agent writes down, and nothing else of the conversation.
-  While a provider elsewhere is chosen, private chats have no microphone and the agent writes no
-  recordings down in them; one on this computer (`localhost`) keeps them.
+  (the `speech_providers` of [`static/model-servers.json`](static/model-servers.json)), or
+  another company's address.
+- **A server you run yourself**, as *Use a model server you already run* is for the chat
+  model: an address, and presets that fill in the address and model of
+  [Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-vllm) and its
+  Nano (Apache 2.0, 14 languages, served by vLLM on an NVIDIA GPU), Speaches (faster-whisper)
+  and whisper.cpp (the file's `speech_presets`), each with what that server needs. The page
+  shows the steps to start Cohere's model, with the commands to copy.
+
+For either of the last two, name the model and the API key, if the server asks for one; cedar
+asks the server for its models before it saves anything, keeps the key encrypted and sends it
+only to that host. The server then gets the sound of what is dictated and of the recordings the
+agent writes down, and nothing else of the conversation. While a server on another computer is
+chosen, private chats have no microphone and the agent writes no recordings down in them; one
+on this computer (`localhost`) keeps them.
 
 The model for this computer is
 [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (NVIDIA, CC-BY-4.0):
@@ -1420,7 +1446,7 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/actions` | cedar's `GET /v1/actions` for whoever is signed in, with `supported` (`false` on a cedar from before actions) |
 | `POST /api/actions/draft` | The steps cedar's model reads from a recording (cedar's body, up to 40 MB, passed on as it is). Saves nothing |
 | `POST /api/actions`, `GET`/`PUT`/`DELETE /api/actions/{id}` | Save, read, change and delete an action, as cedar's routes do |
-| `GET /api/outbox` | `{items}`: what waits for your approval in [the outbox](#the-outbox), newest first: cedar's held calls (`{id, run_id, tool, input, reason, why, status, edited, output, created_at, decided_at}`), each with `turn_id`, `conversation_id`, `title` and `agent: {id, title}` where the run is one of this chat's. `?status=` asks for `sent`, `failed`, `discarded` or `all` instead |
+| `GET /api/outbox` | `{items}`: what waits for your approval in [the outbox](#the-outbox), newest first: cedar's held calls (`{id, run_id, tool, input, reason, why, status, edited, output, created_at, decided_at}`), each with `turn_id`, `conversation_id`, `title` and `agent: {id, title}` where the run is one of this chat's. Unset, that is the `pending` calls and the `unknown` ones (an MCP call cut off while it was sent, which goes again only with **Send again anyway**); `?status=` asks for `pending`, `sent`, `failed`, `unknown`, `discarded`, `sending` or `all` instead |
 | `GET /api/outbox/{id}` | One held call, whatever became of it |
 | `POST /api/outbox/{id}` | `{"decision": "approve" \| "discard", "input"?}`: approve a held call, which makes it now (with `input` in place of what the model wrote, if given), or discard it. Returns the call as it is afterwards; the open tabs get an `outbox.changed` notice |
 | `PUT /api/turns/{id}/followups/{call_id}` | Decide about [a follow-up the model suggested](#follow-ups-the-agent-suggests) in that turn (`call_id` is the `suggest_follow_up` call's id in the run's events): `{"decision": "accept", "title", "prompt", "at", "timezone"}` makes a one-off agent, `{"decision": "dismiss"}` records that. Returns `{followup: {turn_id, call_id, status, agent_id, decided_at}, agent}`. The first decision stands; deciding again returns it. `400` if the time has passed |
