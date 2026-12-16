@@ -22,7 +22,7 @@
 const $ = (id) => document.getElementById(id);
 const els = {
   app: $('app'), title: $('title'), titleInput: $('title-input'), when: $('when'), status: $('status'), statusText: $('status-text'),
-  stop: $('stop'), newChat: $('new-chat'), deleteChat: $('delete-chat'),
+  stop: $('stop'), newChat: $('new-chat'), newChatDivider: $('new-chat-divider'), deleteChat: $('delete-chat'),
   filesBtn: $('files-btn'), filesDialog: $('files-dialog'), filesList: $('files-list'),
   agentBtn: $('agent-btn'), agentBadge: $('agent-badge'), inboxBtn: $('inbox-btn'),
   chatsBtn: $('chats-btn'), drawer: $('drawer'), drawerClose: $('drawer-close'), backdrop: $('backdrop'), recents: $('recents'),
@@ -60,6 +60,7 @@ const scrollers = layout.scrollers();
 const state = {
   config: { auth_required: false },
   noModels: false,     // cedar has no model registered: messages can't be sent yet
+  onPage: false,       // the Agents, Actions or What Cedar knows page is open over the chat
   conversations: [],
   current: null,
   views: new Map(),   // turn id -> view
@@ -1060,6 +1061,12 @@ function hasCompletedTurn() {
   return false;
 }
 
+/** New leads to the start page, so on the start page itself it has nothing to do: shown only
+ *  with a conversation open, or over the Agents, Actions or What Cedar knows page. */
+function syncNewChat() {
+  els.newChat.hidden = els.newChatDivider.hidden = !state.current && !state.onPage;
+}
+
 function updateChrome() {
   const c = state.current;
   const busy = Boolean(state.activeTurn);
@@ -1069,6 +1076,7 @@ function updateChrome() {
   els.deleteChat.hidden = !c;
   els.renameItem.hidden = !c;
   els.filesBtn.hidden = !c;
+  syncNewChat();
   cedarAgents.badge(els.agentBadge, c, c?.agent);
   cedarStar.setCurrent(c);
   cedarPrivate.setCurrent(c);
@@ -1225,7 +1233,9 @@ function route() {
   // The Agents page has the hash to itself (agents.js); everything else is a conversation.
   // (So have the Actions page, actions.js, and What Cedar knows, knows.js; all are asked, so each
   // can close when it isn't its turn.)
-  if ([cedarAgents.route(), cedarActions.route(), cedarKnows.route()].some(Boolean)) return;
+  state.onPage = [cedarAgents.route(), cedarActions.route(), cedarKnows.route()].some(Boolean);
+  syncNewChat();
+  if (state.onPage) return;
   const m = location.hash.match(/^#\/c\/([0-9a-f-]{36})$/i);
   if (m) { if (state.current?.id !== m[1]) openConversation(m[1]); } else showNewChat();
 }
