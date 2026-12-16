@@ -187,6 +187,11 @@ impl CedarClient {
         admin(self.json(self.http.put(self.url(&format!("/admin/skills/{name}"))).json(body)).await)
     }
 
+    /// Delete a skill (`DELETE /v1/admin/skills/{name}`): cedar moves its folder to `.deleted/`.
+    pub async fn delete_skill(&self, name: &str) -> Result<Value, AppError> {
+        admin(self.json(self.http.delete(self.url(&format!("/admin/skills/{name}")))).await)
+    }
+
     /// The tool groups cedar offers: `{groups: [{id, label, available, reason?, tools}]}`.
     pub async fn tools(&self) -> Result<Value, AppError> {
         self.json(self.http.get(self.url("/tools"))).await

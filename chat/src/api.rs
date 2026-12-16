@@ -475,7 +475,7 @@ pub fn router(state: AppState) -> Router {
         .route("/voice/transcribe", post(voice::transcribe).layer(DefaultBodyLimit::max(voice::MAX_RECORDING_BYTES)))
         .route("/tools", get(list_tools))
         .route("/skills", get(list_skills).post(create_skill))
-        .route("/skills/{name}", get(get_skill).put(put_skill))
+        .route("/skills/{name}", get(get_skill).put(put_skill).delete(delete_skill))
         .route("/skills/{name}/text", put(edit_skill))
         .route("/models", get(list_models))
         .route("/memory", get(list_memory).post(add_memory).delete(delete_all_memory))
@@ -2025,6 +2025,14 @@ async fn edit_skill(
         .edit_skill(&name, &json!({ "description": body.description, "instructions": body.instructions }))
         .await?;
     Ok(Json(out))
+}
+
+/// Settings → Skills → Delete, with the admin token: cedar moves the skill's folder to `.deleted/`
+/// in the skills folder, where it can be got back.
+async fn delete_skill(Scoped(state): Scoped, headers: HeaderMap, Path(name): Path<String>) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    clean_skills(Some(vec![name.clone()]))?;
+    Ok(Json(state.cedar.delete_skill(&name).await?))
 }
 
 /// The models cedar has registered, for the pickers, and whether there are pickers at all:

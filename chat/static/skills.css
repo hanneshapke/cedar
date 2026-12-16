@@ -34,6 +34,8 @@ form:has(> .cedar-skill-menu) { position: relative; }
 .cedar-skill-form .cedar-set-error { margin: 0; }
 .cedar-skill-form-actions { display: flex; align-items: center; gap: 8px; }
 .cedar-skill-form-actions > .cedar-set-note { flex: 1; min-width: 0; }
+.cedar-skill-form-actions .copy-btn.cedar-skill-delete { color: var(--error, #c4264b); border-color: color-mix(in srgb, var(--error, #c4264b) 45%, transparent); }
+.cedar-skill-form-actions .copy-btn.cedar-skill-delete:hover { background: color-mix(in srgb, var(--error, #c4264b) 10%, transparent); }
 
 .cedar-skill-how { margin-bottom: 8px; }
 .cedar-skill-list { display: flex; flex-direction: column; }

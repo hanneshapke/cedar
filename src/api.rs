@@ -332,7 +332,7 @@ pub fn router_with(
         .route("/admin/server-models", post(list_server_models))
         .route("/admin/settings", get(get_settings).put(put_settings))
         .route("/admin/skills", post(create_skill))
-        .route("/admin/skills/{name}", axum::routing::put(edit_skill))
+        .route("/admin/skills/{name}", axum::routing::put(edit_skill).delete(delete_skill))
         .route(
             "/admin/models/{id}",
             axum::routing::put(put_model).delete(delete_model),
@@ -1590,6 +1590,33 @@ async fn edit_skill(
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_admin(admin)?;
     write_skill(&state, &owner, &name, &body.description, &body.instructions, false).await
+}
+
+/// `DELETE /v1/admin/skills/{name}`: an admin deletes a skill. Its folder is moved to `.deleted/`
+/// in the skills folder (where skills aren't read from), so it can be got back; `kept` says where.
+async fn delete_skill(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(name): Path<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    if !state.cfg.skills {
+        return Err(AppError::BadRequest("skills are turned off on this server (SKILLS=off)".into()));
+    }
+    let Some(dir) = state.skills.dir() else {
+        return Err(AppError::NotFound("skill not found"));
+    };
+    let gone = name.clone();
+    let moved = tokio::task::spawn_blocking(move || skills::remove(&dir, &gone))
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("deleting the skill: {e}")))?;
+    match moved {
+        Ok(kept) => Ok(Json(json!({ "name": name, "deleted": true, "kept": kept }))),
+        Err(skills::WriteError::Invalid(why)) => Err(AppError::BadRequest(why)),
+        Err(skills::WriteError::NotFound) => Err(AppError::NotFound("skill not found")),
+        Err(skills::WriteError::Exists) => Err(AppError::Conflict("already there".into())),
+        Err(skills::WriteError::Io(e)) => Err(AppError::Internal(e)),
+    }
 }
 
 async fn write_skill(

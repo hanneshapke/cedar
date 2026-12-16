@@ -667,6 +667,13 @@ async fn admin_create_skill(Json(body): Json<Value>) -> axum::response::Response
     (StatusCode::CREATED, Json(one)).into_response()
 }
 
+async fn admin_delete_skill(Path(name): Path<String>) -> axum::response::Response {
+    if name != "csv-report" {
+        return cedar_error(StatusCode::NOT_FOUND, "not_found", "no such skill");
+    }
+    Json(json!({ "name": name, "deleted": true, "kept": ".deleted/csv-report-1" })).into_response()
+}
+
 async fn admin_edit_skill(Path(name): Path<String>, Json(body): Json<Value>) -> axum::response::Response {
     if name != "csv-report" {
         return cedar_error(StatusCode::NOT_FOUND, "not_found", "no such skill");
@@ -1004,7 +1011,7 @@ impl Harness {
             .route("/v1/skills", get(list_skills))
             .route("/v1/skills/{name}", get(get_skill).put(put_skill))
             .route("/v1/admin/skills", post(admin_create_skill))
-            .route("/v1/admin/skills/{name}", axum::routing::put(admin_edit_skill))
+            .route("/v1/admin/skills/{name}", axum::routing::put(admin_edit_skill).delete(admin_delete_skill))
             .route("/v1/tools/{name}/call", post(call_tool))
             .route("/v1/models", get(models))
             .route("/v1/memory", get(list_memory).post(add_memory).delete(forget_all_memory))
@@ -1547,6 +1554,14 @@ async fn an_admin_writes_skills_through_the_chat() {
     assert_eq!(status, StatusCode::OK, "{edited}");
     assert_eq!(edited["description"], "Profile a CSV.");
     let (status, _) = admin_call(&h, Method::PUT, "/api/skills/nope/text", Some("admin"), Some(text)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = admin_call(&h, Method::DELETE, "/api/skills/csv-report", None, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, gone) = admin_call(&h, Method::DELETE, "/api/skills/csv-report", Some("admin"), None).await;
+    assert_eq!(status, StatusCode::OK, "{gone}");
+    assert_eq!(gone["kept"], ".deleted/csv-report-1");
+    let (status, _) = admin_call(&h, Method::DELETE, "/api/skills/nope", Some("admin"), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 

@@ -968,8 +968,10 @@ and *Open folder* opens it in Finder or Explorer (before one is chosen, the sugg
 With the admin token (Settings → Server; the desktop app hands it over), the page also writes
 skills: *New skill* opens a form for a name, the description the agent decides by and the
 instructions in Markdown, and *Edit* on a skill changes its description and instructions, keeping
-the rest of its `SKILL.md` and its files. Saving goes through cedar's `/v1/admin/skills`
-(`POST /api/skills`, `PUT /api/skills/{name}/text`), and the skill is in the `/` menu at once.
+the rest of its `SKILL.md` and its files. *Delete skill* in that form asks first, then has cedar
+move the skill's folder to `.deleted/` in the skills folder, where it can be got back. Saving goes
+through cedar's `/v1/admin/skills` (`POST /api/skills`, `PUT /api/skills/{name}/text`,
+`DELETE /api/skills/{name}`), and the `/` menu follows at once.
 
 Typing `/` at the start of the message box lists the skills that are on, filtered as you type;
 arrow keys move, Enter or Tab picks one (it becomes `/csv-report ` in the box) and Escape closes

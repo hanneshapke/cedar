@@ -354,7 +354,7 @@ const cedarSkills = (() => {
 
   async function adminApi(method, path, body) {
     const headers = { ...authHeaders(), 'X-Admin-Token': adminToken(), 'Content-Type': 'application/json' };
-    const res = await fetch(`/api${path}`, { method, headers, body: JSON.stringify(body) });
+    const res = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     const out = await res.json().catch(() => null);
     if (!res.ok) throw new Error(out?.error?.message || tr('settings.requestFailed', { status: res.status }));
     return out;
@@ -424,6 +424,11 @@ const cedarSkills = (() => {
       f.append(err);
     }
     const actions = el('div', 'cedar-skill-form-actions');
+    if (!editing.isNew) {
+      const del = button(tr('skills.form.delete'), () => deleteSkill(editing.name), 'copy-btn cedar-skill-delete');
+      del.disabled = editing.saving;
+      actions.append(del);
+    }
     actions.append(el('span', 'cedar-set-note', tr('skills.form.shared')));
     actions.append(button(tr('skills.form.cancel'), () => { editing = null; refreshPage(); }));
     const save = el('button', 'primary', tr(editing.saving ? 'skills.form.saving' : 'skills.form.save'));
@@ -457,6 +462,28 @@ const cedarSkills = (() => {
     } catch (e) {
       draft.saving = false;
       draft.error = e.message;
+      refreshPage();
+    }
+  }
+
+  /** Delete, after asking: cedar moves the folder to `.deleted/` in the skills folder. */
+  async function deleteSkill(name) {
+    const skill = find(name);
+    const files = Array.isArray(skill?.files) ? skill.files.length : 0;
+    const ask = tr('skills.form.deleteConfirm', { name, files: tr('skills.files', { count: files + 1 }) });
+    if (!(await cedarConfirm(ask, { ok: tr('skills.form.delete') }))) return;
+    const draft = editing;
+    if (draft) { draft.saving = true; draft.error = ''; refreshPage(); }
+    try {
+      await adminApi('DELETE', `/skills/${encodeURIComponent(name)}`);
+      texts.delete(name);
+      open.delete(name);
+      if (editing === draft) editing = null;
+      toast(tr('skills.form.deleted', { name }));
+      await load(true);
+      refreshPage();
+    } catch (e) {
+      if (draft) { draft.saving = false; draft.error = e.message; }
       refreshPage();
     }
   }

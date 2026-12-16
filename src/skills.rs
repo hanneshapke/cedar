@@ -299,6 +299,30 @@ pub fn write(dir: &Path, name: &str, description: &str, instructions: &str, crea
     load_folder(&folder, name).map_err(WriteError::Io)
 }
 
+/// Where [`remove`] puts a deleted skill, in the skills folder: a dot-folder, which the folder's
+/// skills are never read from.
+pub const DELETED_DIR: &str = ".deleted";
+
+/// Deletes the skill `name` from Settings → Skills by moving its folder to
+/// `.deleted/<name>-<unix ms>` in the skills folder, where it can be got back (its scripts may
+/// exist nowhere else). Returns where it went, relative to the skills folder.
+pub fn remove(dir: &Path, name: &str) -> std::result::Result<String, WriteError> {
+    check_name(name).map_err(|e| WriteError::Invalid(format!("{e:#}")))?;
+    let folder = dir.join(name);
+    // Only a real folder: a link could point anywhere on the server.
+    if !std::fs::symlink_metadata(&folder).is_ok_and(|m| m.is_dir()) {
+        return Err(WriteError::NotFound);
+    }
+    let trash = dir.join(DELETED_DIR);
+    std::fs::create_dir_all(&trash).with_context(|| format!("creating {}", trash.display())).map_err(WriteError::Io)?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let kept = format!("{name}-{stamp}");
+    std::fs::rename(&folder, trash.join(&kept))
+        .with_context(|| format!("moving {} to {DELETED_DIR}", folder.display()))
+        .map_err(WriteError::Io)?;
+    Ok(format!("{DELETED_DIR}/{kept}"))
+}
+
 /// The frontmatter with one top-level key's entry replaced by `entry` (a whole line), where it
 /// was: its line and the lines that continue it (indented, or blank) go. Added at the end if the
 /// key wasn't there. The rest is kept as it was.
@@ -962,7 +986,20 @@ mod tests {
         {
             std::os::unix::fs::symlink(&folder, dir.join("linked")).unwrap();
             assert!(matches!(write(&dir, "linked", "d", "b", false), Err(WriteError::NotFound)));
+            assert!(matches!(remove(&dir, "linked"), Err(WriteError::NotFound)));
+            std::fs::remove_file(dir.join("linked")).unwrap();
         }
+
+        // Deleting moves the folder, files and all, where the skills aren't read from.
+        let kept = remove(&dir, "monthly-report").unwrap();
+        assert!(kept.starts_with(".deleted/monthly-report-"), "{kept}");
+        assert!(!folder.exists());
+        assert!(dir.join(&kept).join("scripts/aggregate.py").is_file());
+        let (left, out) = load_dir(&dir);
+        assert_eq!(left.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["tidy-notes"]);
+        assert!(out.is_empty(), "{out:?}");
+        assert!(matches!(remove(&dir, "monthly-report"), Err(WriteError::NotFound)));
+        assert!(matches!(remove(&dir, ".deleted"), Err(WriteError::Invalid(_))));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -359,6 +359,18 @@ async fn an_admin_writes_a_skill_and_the_next_run_has_it() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
     let (status, _) = app.json(Method::POST, "/v1/admin/skills", Some(KEY_A), Some(json!({ "name": "Not A Name", "description": "d", "instructions": "i" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Deleting moves the folder aside; the next list doesn't have it, and only an admin may.
+    let (status, _) = app.json(Method::DELETE, "/v1/admin/skills/tidy-notes", Some(KEY_B), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, gone) = app.json(Method::DELETE, "/v1/admin/skills/tidy-notes", Some(KEY_A), None).await;
+    assert_eq!(status, StatusCode::OK, "{gone}");
+    assert!(dir.join(gone["kept"].as_str().unwrap()).join("SKILL.md").is_file());
+    let (_, list) = app.get("/v1/skills", KEY_A).await;
+    assert!(!list["skills"].as_array().unwrap().iter().any(|s| s["name"] == "tidy-notes"), "{list}");
+    assert!(!list["left_out"].to_string().contains(".deleted"), "the deleted skills aren't a folder left out: {list}");
+    let (status, _) = app.json(Method::DELETE, "/v1/admin/skills/tidy-notes", Some(KEY_A), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
