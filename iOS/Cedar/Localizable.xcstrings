@@ -2890,6 +2890,28 @@
         }
       }
     },
+    "Add what you want done with %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreib dazu, was mit %@ gemacht werden soll."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade qué quieres hacer con %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez ce que vous voulez faire avec %@."
+          }
+        }
+      }
+    },
     "Address" : {
       "localizations" : {
         "de" : {

@@ -53,6 +53,16 @@ class SkillsTest {
     }
 
     @Test
+    fun onlySkillCommandsAskNothing() {
+        assertEquals(true, SlashCommands.onlyCommands("/csv-report ", catalog))
+        assertEquals(true, SlashCommands.onlyCommands(" /csv-report /contract-review.", catalog))
+        assertEquals(false, SlashCommands.onlyCommands("/csv-report profile it", catalog))
+        assertEquals(false, SlashCommands.onlyCommands("profile it, /csv-report", catalog))
+        assertEquals(false, SlashCommands.onlyCommands("/nope", catalog), "no skill named: plain text")
+        assertEquals(false, SlashCommands.onlyCommands("", catalog))
+    }
+
+    @Test
     fun aSlashStartingAWordListsTheSkillsThatAreOn() {
         assertEquals(SlashCommands.Query(0, 3, "cs"), SlashCommands.query("/cs"))
         assertEquals(SlashCommands.Query(0, 1, ""), SlashCommands.query("/"))

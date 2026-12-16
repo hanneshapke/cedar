@@ -78,6 +78,13 @@ final class SkillsTests: XCTestCase {
         XCTAssertEqual(SlashCommands.removing("csv-report", from: "keep /csv-reports"), "keep /csv-reports")
     }
 
+    func testSkillCommandsAloneAskNothing() {
+        XCTAssertFalse(SlashCommands.asksSomething("", besides: []))
+        XCTAssertFalse(SlashCommands.asksSomething(" /csv-report.", besides: ["csv-report"]))
+        XCTAssertTrue(SlashCommands.asksSomething("profile it /csv-report", besides: ["csv-report"]))
+        XCTAssertTrue(SlashCommands.asksSomething("/nope", besides: []), "a name that is no skill is text")
+    }
+
     func testTheMessageCarriesTheCommandsFirst() {
         XCTAssertEqual(SlashCommands.content(commands: ["csv-report"], text: "profile it"), "/csv-report profile it")
         XCTAssertEqual(SlashCommands.content(commands: ["a", "b"], text: ""), "/a /b")

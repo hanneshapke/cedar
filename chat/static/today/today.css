@@ -145,6 +145,7 @@ a.what-title:hover { text-decoration: underline; }
 .primary { height: 44px; padding: 0 20px; border-radius: 22px; border: 0; background: var(--primary-bg); color: var(--primary-ink); font-weight: 600; cursor: pointer; }
 .primary:disabled { opacity: 0.6; cursor: default; }
 .error { margin: 0; color: var(--bad); }
+.ask .box-error { margin-top: -4px; font-size: 14px; }
 
 .cards { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
 .card { display: flex; gap: 16px; }

@@ -568,6 +568,16 @@ private fun Composer(chat: ChatModel) {
                     }
                 }
             }
+            // Only skill commands, nothing asked yet: say why Send waits.
+            if (SlashCommands.onlyCommands(chat.draft, chat.skillCatalog)) {
+                val names = SlashCommands.invoked(chat.draft, chat.skillCatalog).joinToString(" ") { "/$it" }
+                Text(
+                    stringResource(R.string.skill_needs_task, names),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CedarColors.secondaryText,
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                )
+            }
         }
     }
 }

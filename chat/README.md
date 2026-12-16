@@ -981,7 +981,10 @@ the list. A message with `/name` words naming installed skills, switched off or 
 name ends at a space, a line break, the end of the message or one of `.,;:!?)`, so `a/b`,
 `/usr/bin` and `/csv-reports` are not commands. Cedar reads the skills' instructions before the run
 starts, so the answer follows them from its first step, and the conversation's later messages keep them. The text
-goes to the model as typed. At most five skills per message, the first ones. The commands that will be sent are
+goes to the model as typed. At most five skills per message, the first ones. A message of skill
+commands alone (`/brief-messages` and nothing else) isn't sent: the box keeps it and says to add
+what is to be done, here and on Today and in the phone apps (where Send waits, with the same note
+under the box). The commands that will be sent are
 drawn in the accent colour, on a tint of it, in the message box itself; a `/word` that names no
 skill stays plain text. The Mac and Windows apps show this same page, so they work the same way.
 **Today** (`/today/`) has the same commands in its ask box: the `/` list, the colour, and the

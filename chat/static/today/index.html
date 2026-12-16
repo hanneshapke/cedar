@@ -59,6 +59,8 @@
           <form class="ask" id="ask" autocomplete="off">
             <label class="sr" for="ask-input" data-i18n="today.askLabel">Ask Cedar</label>
             <textarea id="ask-input" rows="2" maxlength="32000" placeholder="Ask for something. Look it up, work through files, write it, keep watch." data-i18n-attr="placeholder:today.askPlaceholder"></textarea>
+            <!-- What's wrong with what was typed itself (only /skill commands): under the box. -->
+            <p class="error box-error" id="ask-box-error" role="alert" hidden></p>
             <fieldset class="when" id="when">
               <legend data-i18n="today.when">When</legend>
               <label><input type="radio" name="when" value="now" checked><span data-i18n="today.when.now">Now</span></label>

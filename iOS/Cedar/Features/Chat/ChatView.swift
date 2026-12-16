@@ -367,6 +367,13 @@ private struct Composer: View {
                 SkillSuggestions(skills: chat.skillSuggestions) { chat.pickSkill($0) }
             }
             row
+            if let hint = chat.skillTaskHint {
+                Text(hint)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+            }
         }
         .task { await chat.loadSkills() }
         // `/csv-report ` typed in full becomes a token, as a picked one does.

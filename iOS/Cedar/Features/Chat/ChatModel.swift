@@ -62,8 +62,19 @@ final class ChatModel {
     }
 
     var canSend: Bool {
-        !isActive && !isAddingAttachments
-            && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !skillCommands.isEmpty)
+        guard !isActive, !isAddingAttachments else { return false }
+        // Skill commands alone ask nothing: something to do has to go with them.
+        if !skillCommands.isEmpty || !inlineSkills.isEmpty {
+            return SlashCommands.asksSomething(draft, besides: inlineSkills)
+        }
+        return !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Under the message box while it holds skills and nothing asked yet: why Send waits.
+    var skillTaskHint: String? {
+        let names = skillCommands + inlineSkills
+        guard !names.isEmpty, !SlashCommands.asksSomething(draft, besides: inlineSkills) else { return nil }
+        return L10n.format("Add what you want done with %@.", names.map { "/\($0)" }.joined(separator: " "))
     }
 
     // MARK: Slash commands

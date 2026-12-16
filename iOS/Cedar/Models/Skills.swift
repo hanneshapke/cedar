@@ -153,6 +153,13 @@ enum SlashCommands {
         return (commands, String(rest))
     }
 
+    /// Whether `text`, without its `/name` commands for `names`, still asks for something: a
+    /// letter or a digit is left. A message of skill commands alone isn't sent.
+    static func asksSomething(_ text: String, besides names: [String]) -> Bool {
+        let rest = names.reduce(text) { removing($1, from: $0) }
+        return rest.contains { $0.isLetter || $0.isNumber }
+    }
+
     /// What is sent: the commands, then the text, as the web sends what was typed.
     static func content(commands: [String], text: String) -> String {
         (commands.map { "/\($0)" } + (text.isEmpty ? [] : [text])).joined(separator: " ")

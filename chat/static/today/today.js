@@ -225,6 +225,7 @@ function nowCard(t) {
       e.preventDefault();
       const content = input.value.trim();
       if (!content) return;
+      if (cedarSkills.needsTask(content)) { toast(cedarSkills.needsTask(content)); input.focus(); return; }
       busy(send, body, () => api('POST', `/conversations/${t.conversation_id}/messages`, { content, locale, timezone: zone, ...withSkills(content) }));
     });
     body.append(form);
@@ -455,6 +456,9 @@ async function ask(e) {
   const error = $('ask-error');
   error.hidden = true;
   if (!content) { $('ask-input').focus(); return; }
+  // Only skill commands, nothing asked (skills.js): say so under the box and keep the text.
+  const needsTask = cedarSkills.needsTask(content);
+  if (needsTask) { $('ask-box-error').textContent = needsTask; $('ask-box-error').hidden = false; $('ask-input').focus(); return; }
   const when = currentWhen();
   let body;
   try {
@@ -851,6 +855,7 @@ function renderOutcome(o) {
     e.preventDefault();
     const content = input.value.trim();
     if (!content) return;
+    if (cedarSkills.needsTask(content)) { toast(cedarSkills.needsTask(content)); input.focus(); return; }
     busyOutcome(send, async () => {
       const next = await api('POST', `/conversations/${o.conversation.id}/messages`, { content, locale, timezone: zone, ...withSkills(content) });
       location.hash = outcomeHref(next.id);
@@ -1040,6 +1045,8 @@ function start() {
   // A field changed by hand is no longer what was read out of the sentence.
   for (const id of ['later-at', 'every-time', 'every-weekday', 'watch-query', 'watch-minutes']) $(id).addEventListener('input', whenChanged);
   $('ask').addEventListener('submit', ask);
+  // An error about what was asked goes once the ask is being changed.
+  $('ask-input').addEventListener('input', () => { $('ask-error').hidden = true; $('ask-box-error').hidden = true; });
   $('ask-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('ask').requestSubmit(); }
   });

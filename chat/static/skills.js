@@ -84,6 +84,20 @@ const cedarSkills = (() => {
     return [...new Set(commands(text).map((c) => c.name))];
   }
 
+  /**
+   * Why a message can't go as it is: it names skills and asks nothing else (`/brief-messages`
+   * alone), so the run would have a way to answer and nothing to answer. The message to show
+   * where it was typed; empty when the message is fine.
+   */
+  function needsTask(text) {
+    const found = commands(text);
+    if (!found.length) return '';
+    let rest = String(text);
+    for (const c of [...found].reverse()) rest = rest.slice(0, c.start) + rest.slice(c.end);
+    if (/[\p{L}\p{N}]/u.test(rest)) return '';
+    return tr('skills.needTask', { names: invoked(text).map((n) => `/${n}`).join(' ') });
+  }
+
   // -- colouring the commands --------------------------------------------------------------------
 
   /**
@@ -718,5 +732,5 @@ const cedarSkills = (() => {
     load();
   }
 
-  return { init, attach, invoked, commands, paint, load, fromApp };
+  return { init, attach, invoked, needsTask, commands, paint, load, fromApp };
 })();

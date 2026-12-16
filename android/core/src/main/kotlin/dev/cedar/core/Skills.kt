@@ -82,6 +82,18 @@ object SlashCommands {
         return out
     }
 
+    /**
+     * Whether the text names skills and asks nothing else (`/brief-messages` alone): the run would
+     * have a way to answer and nothing to answer, so it isn't sent.
+     */
+    fun onlyCommands(text: String, catalog: SkillCatalog): Boolean {
+        val found = commands(text, catalog)
+        if (found.isEmpty()) return false
+        val rest = StringBuilder(text)
+        found.asReversed().forEach { rest.delete(it.start, it.end) }
+        return rest.none { it.isLetterOrDigit() }
+    }
+
     /** The skills a message invokes, each once. */
     fun invoked(text: String, catalog: SkillCatalog): List<String> = commands(text, catalog).map { it.name }.distinct()
 

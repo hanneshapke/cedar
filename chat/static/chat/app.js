@@ -1412,6 +1412,9 @@ async function sendMessage(answer) {
   const typed = typeof answer !== 'string';
   const content = (typed ? els.input.value : answer).trim();
   if (!content || state.sending || state.activeTurn) return false;
+  // Only skill commands, nothing asked: say so and keep the text (skills.js).
+  const needsTask = typed ? cedarSkills.needsTask(content) : '';
+  if (needsTask) { toast(needsTask); els.input.focus(); return false; }
   state.sending = true;
   updateChrome();
   const token = state.loadToken;

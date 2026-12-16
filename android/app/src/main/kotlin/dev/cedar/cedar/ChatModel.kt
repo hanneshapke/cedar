@@ -101,7 +101,8 @@ class ChatModel(private val app: AppModel, conversationId: String? = null) {
 
     val client: ChatClient? get() = app.client
     val isActive: Boolean get() = pendingPrompt != null || turns.any { it.isActive }
-    val canSend: Boolean get() = !isActive && !isAddingAttachments && draft.isNotBlank()
+    /** Not while the draft is only skill commands, with nothing asked (see [SlashCommands.onlyCommands]). */
+    val canSend: Boolean get() = !isActive && !isAddingAttachments && draft.isNotBlank() && !SlashCommands.onlyCommands(draft, skillCatalog)
 
     /**
      * Whether the model new messages go to takes images: the one picked in Settings, or the server's default; while the
