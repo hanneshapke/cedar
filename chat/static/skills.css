@@ -32,6 +32,9 @@ form:has(> .cedar-skill-menu) { position: relative; }
 .cedar-skill-field textarea.cedar-skill-form-body { min-height: 220px; font: 12.5px/1.5 var(--mono); }
 .cedar-skill-field input:focus-visible, .cedar-skill-field textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cedar-skill-form .cedar-set-error { margin: 0; }
+.cedar-skill-field-error { color: var(--error, #c4264b); font-size: 13px; line-height: 1.4; }
+.cedar-skill-field input[aria-invalid="true"], .cedar-skill-field textarea[aria-invalid="true"] { border-color: var(--error, #c4264b); }
+.cedar-skill-field input[aria-invalid="true"]:focus-visible, .cedar-skill-field textarea[aria-invalid="true"]:focus-visible { outline-color: var(--error, #c4264b); }
 .cedar-skill-form-actions { display: flex; align-items: center; gap: 8px; }
 .cedar-skill-form-actions > .cedar-set-note { flex: 1; min-width: 0; }
 .cedar-skill-form-actions .copy-btn.cedar-skill-delete { color: var(--error, #c4264b); border-color: color-mix(in srgb, var(--error, #c4264b) 45%, transparent); }

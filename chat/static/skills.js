@@ -344,7 +344,12 @@ const cedarSkills = (() => {
   // token Settings -> Server unlocks (the app hands it over), since every user's runs may use it.
 
   const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-  /** The form's state, kept as typed so a redraw keeps it: `{ name, isNew, description, instructions, error, saving }`. */
+  /**
+   * The form's state, kept as typed so a redraw keeps it:
+   * `{ name, isNew, description, instructions, errors, error, saving }`. `errors` holds a message
+   * per field (`name`, `description`, `instructions`), shown under that field; `error` is one that
+   * belongs to no field (the server failed), shown above the buttons.
+   */
   let editing = null;
 
   const adminToken = () => (typeof cedarSettings !== 'undefined' ? cedarSettings.adminToken() : '');
@@ -356,18 +361,22 @@ const cedarSkills = (() => {
     const headers = { ...authHeaders(), 'X-Admin-Token': adminToken(), 'Content-Type': 'application/json' };
     const res = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     const out = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(out?.error?.message || tr('settings.requestFailed', { status: res.status }));
+    if (!res.ok) {
+      const err = new Error(out?.error?.message || tr('settings.requestFailed', { status: res.status }));
+      err.status = res.status;
+      throw err;
+    }
     return out;
   }
 
   function startNew() {
-    editing = { name: '', isNew: true, description: '', instructions: '', error: '', saving: false };
+    editing = { name: '', isNew: true, description: '', instructions: '', errors: {}, error: '', saving: false };
     refreshPage();
     document.querySelector('.cedar-skill-form input')?.focus();
   }
 
   async function startEditing(skill) {
-    editing = { name: skill.name, isNew: false, description: skill.description || '', instructions: texts.get(skill.name) ?? '', error: '', saving: false, loading: !texts.has(skill.name) };
+    editing = { name: skill.name, isNew: false, description: skill.description || '', instructions: texts.get(skill.name) ?? '', errors: {}, error: '', saving: false, loading: !texts.has(skill.name) };
     refreshPage();
     if (!editing.loading) return;
     const mine = editing;
@@ -381,9 +390,29 @@ const cedarSkills = (() => {
     refreshPage();
   }
 
-  function field(label, hint, input) {
+  /**
+   * One labelled input, with its hint and, right under the input, its error if it has one.
+   * Typing in the field clears its error in place (no redraw, so the caret stays put).
+   */
+  function field(key, label, hint, input) {
     const wrap = el('label', 'cedar-skill-field');
     wrap.append(el('span', 'cedar-set-row-name', label), input);
+    const message = editing.errors?.[key];
+    if (message) {
+      const err = el('span', 'cedar-skill-field-error', message);
+      err.id = `cedar-skill-error-${key}`;
+      err.setAttribute('role', 'alert');
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-describedby', err.id);
+      wrap.append(err);
+      const mine = editing;
+      input.addEventListener('input', () => {
+        if (mine.errors) delete mine.errors[key];
+        err.remove();
+        input.removeAttribute('aria-invalid');
+        input.removeAttribute('aria-describedby');
+      }, { once: true });
+    }
     if (hint) wrap.append(el('span', 'cedar-set-note', hint));
     return wrap;
   }
@@ -401,7 +430,7 @@ const cedarSkills = (() => {
       name.autocapitalize = 'off';
       name.spellcheck = false;
       name.addEventListener('input', () => { editing.name = name.value; });
-      f.append(field(tr('skills.form.name'), tr('skills.form.nameHint'), name));
+      f.append(field('name', tr('skills.form.name'), tr('skills.form.nameHint'), name));
     }
     const description = el('textarea');
     description.rows = 3;
@@ -409,7 +438,7 @@ const cedarSkills = (() => {
     description.maxLength = 1024;
     description.placeholder = tr('skills.form.descriptionPlaceholder');
     description.addEventListener('input', () => { editing.description = description.value; });
-    f.append(field(tr('skills.form.description'), tr('skills.form.descriptionHint'), description));
+    f.append(field('description', tr('skills.form.description'), tr('skills.form.descriptionHint'), description));
     const instructions = el('textarea', 'cedar-skill-form-body');
     instructions.rows = 14;
     instructions.value = editing.instructions;
@@ -417,7 +446,7 @@ const cedarSkills = (() => {
     instructions.placeholder = editing.loading ? tr('skills.loading') : tr('skills.form.instructionsPlaceholder');
     instructions.spellcheck = false;
     instructions.addEventListener('input', () => { editing.instructions = instructions.value; });
-    f.append(field(tr('skills.form.instructions'), tr('skills.form.instructionsHint'), instructions));
+    f.append(field('instructions', tr('skills.form.instructions'), tr('skills.form.instructionsHint'), instructions));
     if (editing.error) {
       const err = el('p', 'cedar-set-error', editing.error);
       err.setAttribute('role', 'alert');
@@ -444,10 +473,14 @@ const cedarSkills = (() => {
     const draft = editing;
     if (!draft || draft.saving) return;
     const name = draft.name.trim();
-    if (draft.isNew && (!NAME.test(name) || name.length > 64)) { draft.error = tr('skills.form.badName'); refreshPage(); return; }
-    if (!draft.description.trim() || !draft.instructions.trim()) { draft.error = tr('skills.form.needed'); refreshPage(); return; }
-    draft.saving = true;
+    const errors = {};
+    if (draft.isNew && (!NAME.test(name) || name.length > 64)) errors.name = tr(name ? 'skills.form.badName' : 'skills.form.needName');
+    if (!draft.description.trim()) errors.description = tr('skills.form.needDescription');
+    if (!draft.instructions.trim()) errors.instructions = tr('skills.form.needInstructions');
+    draft.errors = errors;
     draft.error = '';
+    if (Object.keys(errors).length) { refreshPage(); focusFirstError(); return; }
+    draft.saving = true;
     refreshPage();
     const body = { description: draft.description, instructions: draft.instructions };
     try {
@@ -461,9 +494,17 @@ const cedarSkills = (() => {
       refreshPage();
     } catch (e) {
       draft.saving = false;
-      draft.error = e.message;
+      // A skill of that name exists already: that is the name field's problem.
+      if (draft.isNew && e.status === 409) draft.errors = { name: tr('skills.form.nameTaken', { name }) };
+      else draft.error = e.message;
       refreshPage();
+      if (draft.errors.name) focusFirstError();
     }
+  }
+
+  /** Put the caret in the first field with an error, so the user lands where the fix goes. */
+  function focusFirstError() {
+    document.querySelector('#skills-section .cedar-skill-form [aria-invalid="true"]')?.focus();
   }
 
   /** Delete, after asking: cedar moves the folder to `.deleted/` in the skills folder. */
