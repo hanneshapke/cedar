@@ -39,3 +39,5 @@
   .cedar-setup-title { font-size: 26px; }
 }
 @media (prefers-reduced-motion: reduce) { .cedar-setup-spinner { animation-duration: 2.4s; } }
+.cedar-setup-note { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.cedar-setup-body .cedar-lock-key { font-size: 15px; }

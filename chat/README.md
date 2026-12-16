@@ -1189,8 +1189,11 @@ Settings → Encryption encrypts what Cedar keeps on its computer and puts a pas
 a password encrypts cedar's database and this server's own (`CHAT_DATABASE_URL`: conversations,
 schedules, notification credentials, users' tokens), and shows a recovery key once. From then on
 Cedar starts locked: the pages load, show a lock screen, and nothing else answers until the
-password or the recovery key is entered. Lock now, a new password, and turning it all off again are on the same page. The offer to
-set a password also sits at the end of the first-run setup. The iOS and Android apps do not
+password or the recovery key is entered. Lock now, a new password, and turning it all off again are on the same page. The first-run setup
+offers it too, as its own step once a model is connected ("Cedar wants to keep your tasks
+safe"), to whoever may turn it on; "Skip" goes on without it. Both password forms show how
+hard the password would be to guess, worked out in the page. Under the last turn of a
+conversation a line says whether it is stored encrypted. The iOS and Android apps do not
 show the lock screen yet: on a locked Cedar their requests fail until it is unlocked in a browser.
 
 This server keeps no key of its own. It asks cedar for its database's key at start, which cedar

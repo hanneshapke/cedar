@@ -359,20 +359,40 @@ const cedarLock = (() => {
 
   /** Wait while a change restarts the servers, then draw the page again. */
   async function settle(done) {
-    settling = true;
     renderBusy();
+    await waitFor(done);
+    if (pageSection) await renderPage(pageSection);
+  }
+
+  /** Waits, without the lock screen, until the servers are through a change: `done(status)`. */
+  async function waitFor(done) {
+    settling = true;
     try {
       for (let i = 0; i < 400; i++) {
         await sleep(700);
         try {
           const s = await call('GET', '/vault');
-          if (!s.changing && done(s)) { setStatus(s); break; }
+          if (!s.changing && done(s)) { setStatus(s); return true; }
         } catch { /* restarting */ }
       }
+      return false;
     } finally {
       settling = false;
     }
-    if (pageSection) await renderPage(pageSection);
+  }
+
+  /** Turns encryption on with `password` (checked by checkNewPassword first). Answers the
+   *  recovery key at once, and `settled`, which resolves once Cedar is back, encrypted and open. */
+  async function turnOn(password) {
+    const answer = await call('POST', '/vault', { password });
+    return { recoveryKey: answer.recovery_key || '', settled: waitFor((v) => v.enabled && !v.locked) };
+  }
+
+  /** GET /api/vault, fresh. */
+  async function vault() {
+    const v = await call('GET', '/vault');
+    setStatus(v);
+    return v;
   }
 
   function recoveryBlock() {
@@ -543,6 +563,8 @@ const cedarLock = (() => {
 
   return {
     init, encryption, openSettings,
+    // For the first-run setup (setup.js), which offers encryption as one of its steps.
+    vault, turnOn, checkNewPassword: newPassword, meter: strengthMeter, minPassword: MIN_PASSWORD,
     onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
   };
 })();

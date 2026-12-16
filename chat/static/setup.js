@@ -9,7 +9,10 @@
 //   2. found   the server it found, with the model it would use picked; one click takes it.
 //      choose  nothing found, or "use something else": let the desktop app download a model,
 //              paste a key from a hosted provider, or give the address of a server elsewhere.
-//   3. ready   three first tasks that need nothing but the sandbox. One click sends one.
+//   3. protect a password, so that what Cedar keeps is stored encrypted (lock.js); "Not now"
+//              goes on. Shown only where this person may turn it on and it is off. Then the
+//              recovery key, once, while Cedar restarts.
+//   4. ready   three first tasks that need nothing but the sandbox. One click sends one.
 //
 // The work is settings.js's (`cedarSettings.setup`): this file only walks through it. Someone who
 // may not add models here (CHAT_MODELS_ACCESS=admins, without the admin password) is told who can.
@@ -21,6 +24,7 @@ const cedarSetup = (() => {
   let deps = null;
   let root = null;
   let body = null;
+  let later = null;  // the header's "Not now", away while the recovery key shows
   /** The model servers found on cedar's computer: [{ name, baseUrl, models }]. */
   let found = [];
   /** How long one server may take to answer before it counts as not there. */
@@ -48,6 +52,7 @@ const cedarSetup = (() => {
   function show(title, lead, ...children) {
     const h = el('h1', 'cedar-setup-title', title);
     h.tabIndex = -1;
+    if (later) later.hidden = false;
     body.replaceChildren(h, ...(lead ? [el('p', 'cedar-setup-lead', lead)] : []), ...children.filter(Boolean));
     h.focus();
   }
@@ -107,7 +112,7 @@ const cedarSetup = (() => {
       error.hidden = true;
       try {
         await api().addFirstModel({ baseUrl: server.baseUrl, apiKey, model: select.value });
-        ready(select.value.split('/').pop());
+        protect(select.value.split('/').pop());
       } catch (e) {
         fail(error, e.message);
         use.disabled = false;
@@ -213,7 +218,73 @@ const cedarSetup = (() => {
     }
   }
 
-  // -- 3. ready: a first task ----------------------------------------------------------------------
+  // -- 3. protect: a password on what Cedar is about to start keeping (lock.js) -------------------
+
+  /** Offered once there is a model and before the first task: nothing is kept yet, so turning
+   *  encryption on is quick. Skipped where it can't be done here (a database in memory, an old
+   *  server, someone without the admin password) or is on already. */
+  async function protect(model) {
+    let v = null;
+    try { v = typeof cedarLock === 'undefined' ? null : await cedarLock.vault(); } catch { /* go on without */ }
+    if (!v?.available || v.enabled || !v.manage) { ready(model); return; }
+
+    const password = input('password');
+    password.autocomplete = 'new-password';
+    password.minLength = cedarLock.minPassword;
+    const again = input('password');
+    again.autocomplete = 'new-password';
+    const first = field(tr('lock.setup.password'), password);
+    first.append(cedarLock.meter(password).meter);
+    const error = errorLine();
+    const form = el('form', 'cedar-setup-form');
+    const go = button(tr('lock.setup.go'), () => form.requestSubmit(), 'cedar-setup-btn primary');
+    const row = el('div', 'cedar-setup-actions');
+    row.append(go, button(tr('lock.setup.skip'), () => ready(model), 'cedar-setup-link'));
+    form.append(first, field(tr('lock.again'), again), el('p', 'cedar-setup-note', tr('lock.setup.note')), error, row);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      error.hidden = true;
+      try {
+        cedarLock.checkNewPassword(password.value, again.value);
+      } catch (err) { fail(error, err.message); return; }
+      go.disabled = true;
+      go.textContent = tr('lock.setup.going');
+      try {
+        const { recoveryKey, settled } = await cedarLock.turnOn(password.value);
+        password.value = '';
+        again.value = '';
+        recovery(model, recoveryKey, settled);
+      } catch (err) {
+        fail(error, err.status === 403 ? tr('lock.setup.notAllowed') : err.message);
+        go.disabled = false;
+        go.textContent = tr('lock.setup.go');
+      }
+    });
+    show(tr('lock.setup.title'), tr('lock.setup.lead'), form);
+    password.focus();
+  }
+
+  /** The recovery key, shown this once, while Cedar restarts to encrypt what it keeps. */
+  function recovery(model, key, settled) {
+    const code = el('code', 'cedar-lock-key', key);
+    const row = el('div', 'cedar-setup-actions');
+    const copy = button(tr('lock.copy'), async () => {
+      try { await navigator.clipboard.writeText(key); deps.toast(tr('lock.copied')); } catch { deps.toast(tr('lock.copyFailed')); }
+    });
+    const done = button(tr('lock.setup.restarting'), () => ready(model), 'cedar-setup-btn primary');
+    done.disabled = true;
+    row.append(done, copy);
+    show(tr('lock.recoveryTitle'), tr('lock.recoveryNote'), code, row);
+    // Leaving now would lose the key: it is shown only this once.
+    later.hidden = true;
+    settled.then((ok) => {
+      if (!body?.contains(done)) return;
+      done.disabled = false;
+      done.textContent = ok ? tr('lock.savedIt') : tr('setup.continue');
+    });
+  }
+
+  // -- 4. ready: a first task ----------------------------------------------------------------------
 
   function ready(model) {
     const cards = el('div', 'cedar-setup-cards');
@@ -224,13 +295,6 @@ const cedarSetup = (() => {
     }
     const row = el('div', 'cedar-setup-actions');
     row.append(button(tr('setup.ready.skip'), close, 'cedar-setup-link'));
-    // The moment to put a password on what Cedar is about to start keeping (lock.js).
-    row.append(button(tr('lock.setupOffer'), () => {
-      close();
-      const open = document.getElementById('settings-btn');
-      open.dataset.page = 'security';
-      open.click();
-    }, 'cedar-setup-link'));
     show(tr('setup.ready.title'), tr('setup.ready.lead', { model }), cards, row);
   }
 
@@ -264,7 +328,8 @@ const cedarSetup = (() => {
     mark.alt = '';
     mark.src = matchMedia('(prefers-color-scheme: dark)').matches ? '/assets/cedar-mark-on-dark.svg' : '/assets/cedar-mark.svg';
     brand.append(mark, el('span', '', 'Cedar'));
-    head.append(brand, button(tr('setup.later'), close, 'cedar-setup-link'));
+    later = button(tr('setup.later'), close, 'cedar-setup-link');
+    head.append(brand, later);
     body = el('main', 'cedar-setup-body');
     root.append(head, body);
     document.body.append(root);
