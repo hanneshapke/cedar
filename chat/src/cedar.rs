@@ -147,12 +147,49 @@ impl CedarClient {
         if let Some(z) = opts.timezone {
             body["timezone"] = json!(z);
         }
+        if let Some(s) = opts.skills.filter(|s| !s.is_empty()) {
+            body["skills"] = json!(s);
+        }
         let mut timeout = REQUEST_TIMEOUT;
         if let Some(a) = opts.attachments.filter(|a| !a.is_empty()) {
             body["attachments"] = json!(a);
             timeout = UPLOAD_TIMEOUT;
         }
         self.json_within(self.http.post(self.url("/runs")).json(&body), timeout).await
+    }
+
+    /// The skills cedar has, each with whether this user has it on (`GET /v1/skills`). A cedar
+    /// from before skills has none: `{enabled: false, skills: []}`.
+    pub async fn skills(&self) -> Result<Value, AppError> {
+        match self.json(self.http.get(self.url("/skills"))).await {
+            Err(AppError::Upstream { status: StatusCode::NOT_FOUND, .. }) => Ok(json!({ "enabled": false, "skills": [] })),
+            other => other,
+        }
+    }
+
+    /// One skill with its instructions (`GET /v1/skills/{name}`).
+    pub async fn skill(&self, name: &str) -> Result<Value, AppError> {
+        self.json(self.http.get(self.url(&format!("/skills/{name}")))).await
+    }
+
+    /// Switch a skill on or off for this user (`PUT /v1/skills/{name}`).
+    pub async fn set_skill(&self, name: &str, enabled: bool) -> Result<Value, AppError> {
+        self.json(self.http.put(self.url(&format!("/skills/{name}"))).json(&json!({ "enabled": enabled }))).await
+    }
+
+    /// Write a new skill into cedar's skills folder (`POST /v1/admin/skills`, an admin key's).
+    pub async fn create_skill(&self, body: &Value) -> Result<Value, AppError> {
+        admin(self.json(self.http.post(self.url("/admin/skills")).json(body)).await)
+    }
+
+    /// Change a skill's description and instructions (`PUT /v1/admin/skills/{name}`).
+    pub async fn edit_skill(&self, name: &str, body: &Value) -> Result<Value, AppError> {
+        admin(self.json(self.http.put(self.url(&format!("/admin/skills/{name}"))).json(body)).await)
+    }
+
+    /// Delete a skill (`DELETE /v1/admin/skills/{name}`): cedar moves its folder to `.deleted/`.
+    pub async fn delete_skill(&self, name: &str) -> Result<Value, AppError> {
+        admin(self.json(self.http.delete(self.url(&format!("/admin/skills/{name}")))).await)
     }
 
     /// The tool groups cedar offers: `{groups: [{id, label, available, reason?, tools}]}`.
@@ -817,6 +854,9 @@ pub struct RunOptions<'a> {
     /// The user's time zone (an IANA name), so the run's "today" is theirs; `None` leaves
     /// cedar's default (or the parent's).
     pub timezone: Option<&'a str>,
+    /// Skills whose instructions the run is given from the start (cedar's `skills`); `None`
+    /// leaves the parent's. Only sent when a message names some, so an older cedar is not asked.
+    pub skills: Option<&'a [String]>,
 }
 
 /// cedar refuses the admin routes to a key that isn't an admin key: say which setting to fix.

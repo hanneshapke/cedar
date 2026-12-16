@@ -33,6 +33,9 @@ pub(super) struct AskBody {
     timezone: Option<String>,
     /// Only with `now`, as for a message.
     attachments: Option<Vec<Attachment>>,
+    /// The skills the sentence invokes with `/name`, as for a message. An agent reads them from
+    /// its prompt at each run instead (see `slash`), so for any other When they are only checked.
+    skills: Option<Vec<String>>,
 }
 
 /// Which triggers fit a When.
@@ -48,6 +51,7 @@ fn fits(when: &str, trigger: &Trigger) -> bool {
 pub(super) async fn ask(Scoped(state): Scoped, ApiJson(body): ApiJson<AskBody>) -> Result<(StatusCode, Json<Value>), AppError> {
     let when = body.when.as_deref().map(str::trim).filter(|w| !w.is_empty()).unwrap_or("now").to_ascii_lowercase();
     let content = clean_message("content", &body.content)?;
+    let skills = clean_skills(body.skills)?;
     match when.as_str() {
         "now" => {
             if body.trigger.is_some() {
@@ -64,7 +68,7 @@ pub(super) async fn ask(Scoped(state): Scoped, ApiJson(body): ApiJson<AskBody>) 
                 ..Default::default()
             };
             let (attachments, infos) = clean_attachments(body.attachments.unwrap_or_default())?;
-            let message = NewMessage { attachments, infos, ..message };
+            let message = NewMessage { attachments, infos, skills, ..message };
             let conversation = match body.private {
                 true => state.store.create_private_conversation(title.as_deref()).await?,
                 false => state.store.create_conversation(title.as_deref()).await?,
@@ -175,7 +179,7 @@ pub(super) async fn draft(Scoped(state): Scoped, ApiJson(body): ApiJson<DraftBod
 fn draft_prompt(content: &str, zone: &str, now: &str) -> String {
     format!(
         "Read the request below and decide when it should run. Do not carry it out. Reply with JSON only, no other text:\n\
-         {{\"when\": \"now\" | \"later\" | \"every\" | \"watch\", \"trigger\": ..., \"task\": \"the request without its timing, in the request's own language\"}}\n\
+         {{\"when\": \"now\" | \"later\" | \"every\" | \"watch\", \"trigger\": ..., \"task\": \"the request without its timing, in the request's own language, keeping any /name words exactly as written\"}}\n\
          - now: no time or repetition is asked for. trigger is null.\n\
          - later: once, at a time. trigger: {{\"kind\": \"once\", \"at\": \"YYYY-MM-DDTHH:MM\"}} in local time.\n\
          - every: it repeats. trigger is one of {{\"kind\": \"time\", \"frequency\": \"daily\" | \"weekdays\" | \"weekly\", \"weekday\": 0 to 6 with 0 = Monday (weekly only), \"time\": \"HH:MM\"}}, \

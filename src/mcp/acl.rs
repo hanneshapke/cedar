@@ -169,6 +169,7 @@ pub fn shape(r: RemoteResult, reads_images: bool, max_image_side: u32, max_outpu
         output: ToolOutput {
             text: truncate_output(&parts.join("\n"), max_output),
             images,
+            reference: false,
         },
         is_error: r.is_error,
     }

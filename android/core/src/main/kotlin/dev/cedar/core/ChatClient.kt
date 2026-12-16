@@ -291,6 +291,13 @@ class ChatClient(val baseURL: HttpUrl, val accessToken: String, private val http
     /** Cedar's tools by group: which ones a condition can watch, and what an agent's runs may use. */
     suspend fun tools(): ToolCatalog = decode(request("api/tools"), ToolCatalog.serializer())
 
+    /** The skills on the cedar server, for the message box's slash commands; none on a server from before skills. */
+    suspend fun skills(): SkillCatalog = try {
+        decode(request("api/skills"), SkillCatalog.serializer())
+    } catch (e: ChatException.Api) {
+        if (e.status == 404) SkillCatalog.EMPTY else throw e
+    }
+
     /** The notification methods that are set up, and the default one. */
     suspend fun notifications(): NotificationStatus = decode(request("api/notifications"), NotificationStatus.serializer())
 
@@ -316,6 +323,8 @@ class ChatClient(val baseURL: HttpUrl, val accessToken: String, private val http
         val locale: String? = null,
         /** The device's time zone (`America/Los_Angeles`), so "today" and "tomorrow" are the user's. */
         val timezone: String? = null,
+        /** Skills the message invokes with slash commands (`/csv-report`); absent keeps the conversation's. */
+        val skills: List<String>? = null,
     ) {
         @Serializable
         data class Upload(

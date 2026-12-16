@@ -220,6 +220,7 @@ async fn the_catalog_lists_every_group_and_why_some_are_missing() {
             "memory",
             "records",
             "actions",
+            "skills",
             "browser",
             "computer",
             "transcription", "image_generation",
@@ -238,6 +239,8 @@ async fn the_catalog_lists_every_group_and_why_some_are_missing() {
         group(&catalog, "computer")["reason"],
         "Turned off on the server (COMPUTER=off)"
     );
+    // Skills are on without SKILLS_DIR: an admin can choose the folder in Settings.
+    assert_eq!(group(&catalog, "skills")["available"], true);
     assert_eq!(
         group(&catalog, "slack")["reason"],
         "Needs a Slack bot token"
@@ -1063,6 +1066,7 @@ async fn attached_images_are_downscaled_to_the_admins_max_image_side() {
             "model_selection": false,
             "openshell_supported": cfg!(not(windows)),
             "server_os": std::env::consts::OS,
+            "skills_dir": null,
             "defaults": {
                 "sandbox_runtime": "docker",
                 "computer_runtime": "docker",
@@ -1070,6 +1074,7 @@ async fn attached_images_are_downscaled_to_the_admins_max_image_side() {
                 "sandbox_idle_minutes": 10, "max_sandbox_idle_minutes": 1440,
                 "run_timeout_secs": 600, "min_run_timeout_secs": 60, "max_run_timeout_secs": 86400,
                 "model_selection": false,
+                "skills_dir": null,
             },
         })
     );

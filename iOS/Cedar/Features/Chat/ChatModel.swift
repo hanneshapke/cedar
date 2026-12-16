@@ -19,6 +19,12 @@ final class ChatModel {
     private(set) var isLoading = false
     var errorMessage: String?
     var draft = ""
+    /// The skills the next message invokes, typed or picked as `/name` and shown as tokens in the
+    /// message box (see `SlashCommands`).
+    var skillCommands: [String] = []
+    /// The server's skills, for the slash commands; loaded when the message box first shows.
+    private(set) var skillCatalog = SkillCatalog.empty
+    @ObservationIgnored private var skillsLoaded = false
     /// A private chat: in no list, not remembered, and deleted when it is left (see
     /// `AppModel.left`). Chosen before the first message; after that it is what the server says.
     var isPrivate = false
@@ -46,8 +52,76 @@ final class ChatModel {
 
     var client: ChatClient? { app?.client }
     var isActive: Bool { pendingPrompt != nil || turns.contains { $0.isActive } }
+    /// The skills the draft names further on than its start (`/name` after other text), each once
+    /// and not already a token, up to what one message may invoke: they stay in the text and are
+    /// sent along, as on the web.
+    var inlineSkills: [String] {
+        guard !skillCatalog.skills.isEmpty else { return [] }
+        let room = max(0, skillCatalog.maxPerMessage - skillCommands.count)
+        return Array(SlashCommands.mentions(draft, catalog: skillCatalog).filter { !skillCommands.contains($0) }.prefix(room))
+    }
+
     var canSend: Bool {
-        !isActive && !isAddingAttachments && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard !isActive, !isAddingAttachments else { return false }
+        // Skill commands alone ask nothing: something to do has to go with them.
+        if !skillCommands.isEmpty || !inlineSkills.isEmpty {
+            return SlashCommands.asksSomething(draft, besides: inlineSkills)
+        }
+        return !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Under the message box while it holds skills and nothing asked yet: why Send waits.
+    var skillTaskHint: String? {
+        let names = skillCommands + inlineSkills
+        guard !names.isEmpty, !SlashCommands.asksSomething(draft, besides: inlineSkills) else { return nil }
+        return L10n.format("Add what you want done with %@.", names.map { "/\($0)" }.joined(separator: " "))
+    }
+
+    // MARK: Slash commands
+
+    /// Loads the server's skills once; without them a `/` is just text.
+    func loadSkills() async {
+        guard !skillsLoaded, let client else { return }
+        skillsLoaded = true
+        if let catalog = try? await client.skills() {
+            skillCatalog = catalog
+            absorbSlashCommands()
+        }
+    }
+
+    /// The skills to list while a `/name` is being typed at the end of the draft; empty otherwise.
+    var skillSuggestions: [SkillCatalog.Skill] {
+        guard let query = SlashCommands.query(draft) else { return [] }
+        return SlashCommands.suggestions(skillCatalog, query: query, excluding: skillCommands)
+    }
+
+    /// Turns the finished `/name` commands the draft starts with into tokens.
+    func absorbSlashCommands() {
+        guard !skillCatalog.skills.isEmpty else { return }
+        let result = SlashCommands.absorb(draft, into: skillCommands, catalog: skillCatalog)
+        if result.commands != skillCommands { skillCommands = result.commands }
+        if result.draft != draft { draft = result.draft }
+    }
+
+    /// Picks a suggested skill. Typed as the whole draft, it becomes a token and the `/name` typed
+    /// so far goes; after other text, the name is completed where it is.
+    func pickSkill(_ skill: SkillCatalog.Skill) {
+        if let query = SlashCommands.query(draft), query.count + 1 == draft.count {
+            if !skillCommands.contains(skill.name), skillCommands.count < skillCatalog.maxPerMessage {
+                skillCommands.append(skill.name)
+            }
+            draft = ""
+        } else {
+            draft = SlashCommands.complete(draft, with: skill.name)
+        }
+    }
+
+    /// Takes a skill out of the message: its token, or its `/name` in the text.
+    func removeSkillCommand(_ name: String) {
+        skillCommands.removeAll { $0 == name }
+        if SlashCommands.mentions(draft, catalog: skillCatalog).contains(name) {
+            draft = SlashCommands.removing(name, from: draft)
+        }
     }
 
     /// Whether the model new messages go to takes images: the one picked in Settings, or the
@@ -233,17 +307,21 @@ final class ChatModel {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend else { return }
         let files = attachments
+        let commands = skillCommands
+        let skills = commands + inlineSkills
         draft = ""
         attachments = []
-        if !(await send(text: text, attachments: files)) {
+        skillCommands = []
+        if !(await send(text: SlashCommands.content(commands: commands, text: text), attachments: files, skills: skills)) {
             draft = text
             attachments = files
+            skillCommands = commands
         }
     }
 
     /// Sends `text`, with `attachments`, as the next message. Returns whether the server took it.
     @discardableResult
-    func send(text: String, attachments: [OutgoingAttachment] = []) async -> Bool {
+    func send(text: String, attachments: [OutgoingAttachment] = [], skills: [String] = []) async -> Bool {
         guard let app, !isActive else { return false }
         guard let client = app.client else {
             errorMessage = ChatError.notConfigured.errorDescription
@@ -278,7 +356,8 @@ final class ChatModel {
                 // The reply comes in the interface language.
                 locale: LanguageStore.shared.effectiveTag,
                 // "Today" and "tomorrow" are the user's.
-                timezone: TimeZone.current.identifier
+                timezone: TimeZone.current.identifier,
+                skills: skills.isEmpty ? nil : skills
             ))
             turns.append(TurnTranscript(turn: turn))
             follow(turnId: turn.id)

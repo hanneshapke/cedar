@@ -145,6 +145,7 @@ a.what-title:hover { text-decoration: underline; }
 .primary { height: 44px; padding: 0 20px; border-radius: 22px; border: 0; background: var(--primary-bg); color: var(--primary-ink); font-weight: 600; cursor: pointer; }
 .primary:disabled { opacity: 0.6; cursor: default; }
 .error { margin: 0; color: var(--bad); }
+.ask .box-error { margin-top: -4px; font-size: 14px; }
 
 .cards { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; }
 .card { display: flex; gap: 16px; }
@@ -206,6 +207,8 @@ dialog input { height: 44px; padding: 0 12px; border-radius: 10px; border: 1px s
 /* -- one ask's outcome -------------------------------------------------------------------- */
 /* The follow-up card (followup-view.css) draws with these. */
 :root, #now { --sheet: var(--surface); --ink: var(--text); --ink-2: var(--text-2); --accent: var(--now); --warn: var(--need); --warn-line: var(--need-fill); --warn-wash: var(--surface); }
+/* The skill menu and the coloured /name commands of the ask box (skills.css). */
+:root { --wash: var(--now-soft); --shadow-card: 0 10px 30px rgba(13, 16, 32, .14); }
 /* The outbox card (handover-view.css) inside a card of the river, or a part of an outcome. */
 .card-body .cedar-handover, .part .cedar-handover { margin: 0; max-width: none; }
 .card-body .cedar-handover { border: 0; padding: 0; background: none; }

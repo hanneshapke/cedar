@@ -380,6 +380,16 @@ struct ChatClient: Sendable {
         try await decode(makeRequest("api/tools"))
     }
 
+    /// The skills on the cedar server, for the message box's slash commands. A server from before
+    /// skills has none.
+    func skills() async throws -> SkillCatalog {
+        do {
+            return try await decode(makeRequest("api/skills"))
+        } catch let error as ChatError where error.status == 404 {
+            return .empty
+        }
+    }
+
     /// The default notification method and the ones that are set up.
     func notificationStatus() async throws -> NotificationStatus {
         try await decode(makeRequest("api/notifications"))
@@ -408,6 +418,9 @@ struct ChatClient: Sendable {
         /// The device's time zone (`America/Los_Angeles`), so "today" and "tomorrow" are the
         /// user's, not the server's.
         var timezone: String? = nil
+        /// Skills the message invokes with slash commands (`/csv-report`): the run has their
+        /// instructions from the start. Absent: the conversation's so far.
+        var skills: [String]? = nil
 
         struct Upload: Encodable, Hashable, Sendable {
             var name: String

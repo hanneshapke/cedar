@@ -41,6 +41,7 @@ mod product_page;
 mod products;
 mod python;
 mod recipe;
+mod skill;
 mod stocks;
 mod tasks;
 mod transit;
@@ -74,6 +75,7 @@ pub use pdf::GeneratePdf;
 pub use products::SearchProducts;
 pub use python::RunPython;
 pub use recipe::ShowRecipe;
+pub use skill::{SkillTool, SkillsContext, NAME as SKILL};
 pub use slack::SlackApi;
 pub use stocks::CompareStocks;
 pub use transit::PlanTrip;
@@ -134,6 +136,9 @@ pub struct ToolContext {
     /// The run owner's saved actions, for `saved_actions` and the secrets the browser types for
     /// them. `None` when actions are turned off, or outside a run.
     pub actions: Option<ActionsContext>,
+    /// The skills the run may read, for `skill`. `None` when skills are turned off, or outside
+    /// a run.
+    pub skills: Option<SkillsContext>,
 }
 
 /// The run's model as a tool may use it: one tool-free request at a time, with the tokens it
@@ -199,6 +204,10 @@ impl ToolModel {
 pub struct ToolOutput {
     pub text: String,
     pub images: Vec<ToolImage>,
+    /// Instructions to go back to (a skill's), not a reading of how things are: the result is
+    /// kept whole where older results are cut down to fit the window (see
+    /// [`crate::context::fit`]).
+    pub reference: bool,
 }
 
 /// An image in a tool's result, base64-encoded.
@@ -226,7 +235,7 @@ impl ToolImage {
 
 impl From<String> for ToolOutput {
     fn from(text: String) -> Self {
-        Self { text, images: Vec::new() }
+        Self { text, images: Vec::new(), reference: false }
     }
 }
 
@@ -531,6 +540,11 @@ impl ToolSet {
         }
         if cfg.actions {
             set.tools.push(Arc::new(SavedActions));
+        }
+        // Whether there is a folder of skills can change while cedar runs (an admin chooses
+        // one), so the tool is there whenever skills are on; a run with none isn't shown it.
+        if cfg.skills {
+            set.tools.push(Arc::new(SkillTool));
         }
         if cfg.browser.enabled {
             set.tools
@@ -859,7 +873,7 @@ impl ToolSet {
 
 /// Tool groups a run with a small context window always keeps when its selection is narrowed
 /// (see [`ToolSet::narrow_selection`]): looking things up and the run's own bookkeeping.
-const ALWAYS_OFFERED: &[&str] = &["web_search", "web_fetch", "ask_user", "follow_up", "feedback", "memory", "records", "actions"];
+const ALWAYS_OFFERED: &[&str] = &["web_search", "web_fetch", "ask_user", "follow_up", "feedback", "memory", "records", "actions", crate::skills::GROUP];
 
 /// Words that show a request may need a tool group, matched as whole words (or with a plural
 /// `s`) in the request.
@@ -941,6 +955,7 @@ pub const GROUPS: &[(&str, &str)] = &[
     ("memory", "Memory"),
     ("records", "Records"),
     ("actions", "Saved actions"),
+    (crate::skills::GROUP, "Skills"),
     ("browser", "Browser"),
     ("computer", "Computer use"),
     ("transcription", "Transcription"),
@@ -1000,6 +1015,7 @@ pub fn group_of(name: &str) -> &'static str {
         REMEMBER | FORGET | RECALL => "memory",
         RECORDS_LIST | RECORDS_DESCRIBE | RECORDS_SAVE | RECORDS_LOOKUP | RECORDS_DROP => "records",
         SAVED_ACTIONS => "actions",
+        SKILL => crate::skills::GROUP,
         "browser" => "browser",
         "computer" => "computer",
         TRANSCRIBE_AUDIO => TRANSCRIPTION_GROUP,
@@ -1112,6 +1128,11 @@ impl<'a> ToolView<'a> {
     /// The group a tool belongs to (see [`ToolSet::group`]).
     pub fn group(&self, name: &str) -> &'static str {
         self.set.group(name)
+    }
+
+    /// Whether the run has the tool `entry` names, or any tool of the group it names.
+    pub fn offers(&self, entry: &str) -> bool {
+        self.all().any(|t| t.name() == entry || self.set.group(t.name()) == entry)
     }
 
     /// The id of the admin's MCP server `name` comes from.
@@ -1732,7 +1753,12 @@ mod tests {
     fn web_tools_follow_the_configuration() {
         let with = |extra: &[&str]| {
             let mut names: Vec<String> = STANDARD.iter().map(|s| s.to_string()).collect();
-            names.extend(extra.iter().map(|s| s.to_string()));
+            // Skills are on unless SKILLS=off, with or without a folder (see `SkillTool`): the
+            // tool comes before the browser's and the computer's.
+            let later = |s: &&&str| matches!(**s, "browser" | "computer");
+            names.extend(extra.iter().filter(|s| !later(s)).map(|s| s.to_string()));
+            names.push("skill".to_string());
+            names.extend(extra.iter().filter(later).map(|s| s.to_string()));
             names
         };
         assert_eq!(

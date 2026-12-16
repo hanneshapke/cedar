@@ -18,6 +18,7 @@ pub mod poll;
 pub mod private;
 pub mod prompt;
 pub mod schedule;
+pub mod slash;
 pub mod slack;
 pub mod store;
 pub mod trigger;

@@ -20,6 +20,7 @@ use crate::marketplace::{InstallRequest, Marketplace};
 use crate::memory::{self, Actor, Memories, Refused};
 use crate::records::{self, Records, SaveOptions};
 use crate::routing;
+use crate::skills;
 use crate::polls::{self, Polls};
 use crate::models::{
     Attachment, CreateRunRequest, HeldCall, ModelEntry, NewRun, Rating, Run, RunStatus,
@@ -105,6 +106,9 @@ pub struct AppState {
     pub polls: Arc<Polls>,
     /// Encryption at rest: the key file and locking. Off unless `server::serve` wires it in.
     pub vault: Arc<crate::vault::VaultCtl>,
+    /// Where the server's skills are kept: `SKILLS_DIR`, or the folder an admin chose since
+    /// (`skills_dir`). Runs share it, so a new folder applies to the next run.
+    pub skills: crate::skills::Skills,
 }
 
 impl AppState {
@@ -161,6 +165,7 @@ impl AppState {
         let hub = Arc::new(EventHub::new());
         let cfg = Arc::new(cfg);
         let integrations = Arc::new(Integrations::new(cfg.clone(), store.clone())?);
+        let skills = crate::skills::Skills::new(cfg.skills_dir.clone());
         let memories = Memories::new(
             store.clone(),
             memory::Limits {
@@ -190,6 +195,7 @@ impl AppState {
             memory_consolidate_after: if cfg.memory_consolidate { cfg.memory_consolidate_after } else { 0 },
             records: cfg.records.then(|| records.clone()),
             actions: cfg.actions.then(|| actions.clone()),
+            skills: cfg.skills.then(|| skills.clone()),
         };
         let manager = RunManager::new(
             store.clone(),
@@ -231,6 +237,7 @@ impl AppState {
             actions,
             polls,
             vault: Arc::new(crate::vault::VaultCtl::off()),
+            skills,
         })
     }
 }
@@ -271,6 +278,8 @@ pub fn router_with(
         .route("/events", get(stream_notifications))
         .route("/compact", post(compact_conversation))
         .route("/tools", get(list_tools))
+        .route("/skills", get(list_skills))
+        .route("/skills/{name}", get(get_skill).put(put_skill))
         .route("/google", get(get_own_google).delete(delete_own_google))
         .route("/google/authorize", post(authorize_own_google))
         .route("/google/callback", post(own_google_callback))
@@ -325,6 +334,8 @@ pub fn router_with(
         .route("/admin/models", get(get_models))
         .route("/admin/server-models", post(list_server_models))
         .route("/admin/settings", get(get_settings).put(put_settings))
+        .route("/admin/skills", post(create_skill))
+        .route("/admin/skills/{name}", axum::routing::put(edit_skill).delete(delete_skill))
         .route(
             "/admin/models/{id}",
             axum::routing::put(put_model).delete(delete_model),
@@ -721,6 +732,11 @@ async fn create_run(
         }
     };
 
+    let skills = match req.skills {
+        None => parent.as_ref().map(|p| p.skills.clone()).unwrap_or_default(),
+        Some(names) => named_skills(cfg, &state.skills, names)?,
+    };
+
     let max_turns = match req.max_turns {
         None => cfg.max_turns_cap,
         Some(0) => return Err(AppError::BadRequest("max_turns must be at least 1".into())),
@@ -773,6 +789,7 @@ async fn create_run(
         max_turns,
         parent_id: req.parent_id,
         tools,
+        skills,
         attachments,
         callback_url,
         callback_secret,
@@ -1452,6 +1469,193 @@ async fn delete_action(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Check the skills a run names: installed ones, at most [`skills::MAX_NAMED`], each once.
+fn named_skills(cfg: &Config, installed: &crate::skills::Skills, names: Vec<String>) -> Result<Vec<String>, AppError> {
+    let mut out: Vec<String> = Vec::new();
+    for name in names.iter().map(|n| n.trim()).filter(|n| !n.is_empty()) {
+        if !out.iter().any(|o| o == name) {
+            out.push(name.to_string());
+        }
+    }
+    if out.is_empty() {
+        return Ok(out);
+    }
+    if !cfg.skills || installed.dir().is_none() {
+        return Err(AppError::BadRequest("this server offers no skills (see SKILLS_DIR)".into()));
+    }
+    if out.len() > skills::MAX_NAMED {
+        return Err(AppError::BadRequest(format!("a run may name at most {} skills", skills::MAX_NAMED)));
+    }
+    let (installed, _) = installed.load();
+    for name in &out {
+        if !installed.iter().any(|s| &s.name == name) {
+            return Err(AppError::BadRequest(format!("there is no skill named {name:?}")));
+        }
+    }
+    Ok(out)
+}
+
+/// The server's skills, for clients that let people choose them, with what each needs. An admin
+/// also sees the folders that were left out, and why.
+async fn list_skills(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Extension(admin): Extension<Admin>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let cfg = &state.cfg;
+    let (found, left_out) = state.skills.load();
+    let off = state.store.skills_off(&owner.0).await?;
+    let dir = state.skills.dir();
+    let mut out = json!({
+        "enabled": cfg.skills && dir.is_some(),
+        // `SKILLS=off`: choosing a folder would change nothing.
+        "turned_off": !cfg.skills,
+        "skills": found.iter().map(|s| skills::summary_for(s, !off.contains(&s.name))).collect::<Vec<_>>(),
+        "limits": { "named_per_run": skills::MAX_NAMED },
+    });
+    if admin.0 {
+        out["left_out"] = json!(left_out);
+        // Where they are read from, for an admin's Settings (the desktop app's folder picker).
+        out["dir"] = json!(dir.map(|d| d.to_string_lossy().into_owned()));
+    }
+    Ok(Json(out))
+}
+
+/// One skill with its instructions.
+async fn get_skill(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Path(name): Path<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let (found, _) = state.skills.load();
+    let skill = found.into_iter().find(|s| s.name == name).ok_or(AppError::NotFound("skill not found"))?;
+    let off = state.store.skills_off(&owner.0).await?;
+    let mut out = skills::summary_for(&skill, !off.contains(&skill.name));
+    out["instructions"] = json!(skill.body);
+    Ok(Json(out))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SkillSwitch {
+    enabled: bool,
+}
+
+/// Switch a skill on or off for this key's owner (a user, when the chat acts for one): runs of
+/// theirs are not told of a skill that is off and can't read it, unless a run names it.
+async fn put_skill(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Path(name): Path<String>,
+    ApiJson(body): ApiJson<SkillSwitch>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let (found, _) = state.skills.load();
+    let skill = found.into_iter().find(|s| s.name == name).ok_or(AppError::NotFound("skill not found"))?;
+    state.store.set_skill_on(&owner.0, &skill.name, body.enabled).await?;
+    Ok(Json(skills::summary_for(&skill, body.enabled)))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewSkill {
+    name: String,
+    description: String,
+    instructions: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SkillText {
+    description: String,
+    instructions: String,
+}
+
+/// `POST /v1/admin/skills`: an admin writes a new skill (Settings → Skills → New skill), a folder
+/// with a `SKILL.md` in the skills folder. Runs have it from the next one on.
+async fn create_skill(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Extension(owner): Extension<Owner>,
+    ApiJson(body): ApiJson<NewSkill>,
+) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
+    require_admin(admin)?;
+    let out = write_skill(&state, &owner, &body.name, &body.description, &body.instructions, true).await?;
+    Ok((StatusCode::CREATED, out))
+}
+
+/// `PUT /v1/admin/skills/{name}`: an admin changes a skill's description and instructions. Its
+/// other frontmatter (license, metadata) and its files are kept.
+async fn edit_skill(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Extension(owner): Extension<Owner>,
+    Path(name): Path<String>,
+    ApiJson(body): ApiJson<SkillText>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    write_skill(&state, &owner, &name, &body.description, &body.instructions, false).await
+}
+
+/// `DELETE /v1/admin/skills/{name}`: an admin deletes a skill. Its folder is moved to `.deleted/`
+/// in the skills folder (where skills aren't read from), so it can be got back; `kept` says where.
+async fn delete_skill(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(name): Path<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    if !state.cfg.skills {
+        return Err(AppError::BadRequest("skills are turned off on this server (SKILLS=off)".into()));
+    }
+    let Some(dir) = state.skills.dir() else {
+        return Err(AppError::NotFound("skill not found"));
+    };
+    let gone = name.clone();
+    let moved = tokio::task::spawn_blocking(move || skills::remove(&dir, &gone))
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("deleting the skill: {e}")))?;
+    match moved {
+        Ok(kept) => Ok(Json(json!({ "name": name, "deleted": true, "kept": kept }))),
+        Err(skills::WriteError::Invalid(why)) => Err(AppError::BadRequest(why)),
+        Err(skills::WriteError::NotFound) => Err(AppError::NotFound("skill not found")),
+        Err(skills::WriteError::Exists) => Err(AppError::Conflict("already there".into())),
+        Err(skills::WriteError::Io(e)) => Err(AppError::Internal(e)),
+    }
+}
+
+async fn write_skill(
+    state: &AppState,
+    owner: &Owner,
+    name: &str,
+    description: &str,
+    instructions: &str,
+    create: bool,
+) -> Result<Json<serde_json::Value>, AppError> {
+    if !state.cfg.skills {
+        return Err(AppError::BadRequest("skills are turned off on this server (SKILLS=off)".into()));
+    }
+    let Some(dir) = state.skills.dir() else {
+        return Err(AppError::BadRequest("this server has no skills folder: choose one first (skills_dir)".into()));
+    };
+    let (name, description, instructions) = (name.to_string(), description.to_string(), instructions.to_string());
+    let written = tokio::task::spawn_blocking(move || skills::write(&dir, &name, &description, &instructions, create))
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("writing the skill: {e}")))?;
+    let skill = match written {
+        Ok(skill) => skill,
+        Err(skills::WriteError::Invalid(why)) => return Err(AppError::BadRequest(why)),
+        Err(skills::WriteError::NotFound) => return Err(AppError::NotFound("skill not found")),
+        Err(skills::WriteError::Exists) => {
+            return Err(AppError::Conflict("a skill (or another folder) of that name is already there".into()))
+        }
+        Err(skills::WriteError::Io(e)) => return Err(AppError::Internal(e)),
+    };
+    let off = state.store.skills_off(&owner.0).await?;
+    let mut out = skills::summary_for(&skill, !off.contains(&skill.name));
+    out["instructions"] = json!(skill.body);
+    Ok(Json(out))
+}
+
 fn require_admin(admin: Admin) -> Result<(), AppError> {
     if admin.0 {
         Ok(())
@@ -1591,6 +1795,10 @@ struct SettingsBody {
     /// among the registered models by their size (see [`crate::routing`]).
     #[serde(default, deserialize_with = "crate::integrations::present")]
     model_selection: Option<Option<bool>>,
+    /// The folder skills are read from: an absolute path to a folder on the computer cedar runs
+    /// on (the desktop app's folder picker sets it). `null` goes back to `SKILLS_DIR`.
+    #[serde(default, deserialize_with = "crate::integrations::present")]
+    skills_dir: Option<Option<String>>,
 }
 
 async fn settings_json(state: &AppState) -> Result<serde_json::Value, AppError> {
@@ -1605,6 +1813,8 @@ async fn settings_json(state: &AppState) -> Result<serde_json::Value, AppError> 
         "computer_enabled": state.computers.is_some(),
         "native_computer_supported": state.computers.as_ref().is_some_and(|c| c.native_supported()),
         "model_selection": routing::selection_on(&state.store).await?,
+        // The folder an admin chose for skills; null while `SKILLS_DIR` applies.
+        "skills_dir": crate::skills::saved_dir(&state.store).await?.map(|d| d.to_string_lossy().into_owned()),
         // Where OpenShell can't run (Windows), sandboxes always run on Docker.
         "openshell_supported": sandbox::OPENSHELL_SUPPORTED,
         // The OS cedar runs on (`linux`, `macos`, `windows`), for the steps that set OpenShell up.
@@ -1623,6 +1833,8 @@ async fn settings_json(state: &AppState) -> Result<serde_json::Value, AppError> 
             "min_run_timeout_secs": manager::MIN_RUN_TIMEOUT_SECS,
             "max_run_timeout_secs": manager::MAX_RUN_TIMEOUT_SECS,
             "model_selection": false,
+            // `SKILLS_DIR`, which applies while no admin has chosen a folder.
+            "skills_dir": state.cfg.skills_dir.as_ref().map(|d| d.to_string_lossy().into_owned()),
         },
     }))
 }
@@ -1651,6 +1863,16 @@ async fn put_settings(
     if let Some(Some(secs)) = body.run_timeout_secs {
         manager::check_run_timeout_secs(secs).map_err(AppError::BadRequest)?;
     }
+    let skills_dir = match &body.skills_dir {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(path)) => {
+            if !state.cfg.skills {
+                return Err(AppError::BadRequest("skills are turned off on the server (SKILLS=off)".into()));
+            }
+            Some(Some(crate::skills::check_dir(path).map_err(AppError::BadRequest)?))
+        }
+    };
     let runtime = match &body.sandbox_runtime {
         None => None,
         Some(None) => Some(None),
@@ -1713,6 +1935,12 @@ async fn put_settings(
     }
     if let Some(on) = body.model_selection {
         routing::set_selection(&state.store, on.unwrap_or(false)).await?;
+    }
+    if let Some(dir) = skills_dir {
+        crate::skills::save_dir(&state.store, dir.as_deref()).await?;
+        // At once, for the next run and the next list: no restart.
+        state.skills.set_dir(dir.or_else(|| state.cfg.skills_dir.clone()));
+        state.skills.check();
     }
     if let Some(runtime) = runtime {
         // Docker is the default, so it is saved as no setting at all.

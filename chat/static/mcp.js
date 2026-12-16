@@ -6,6 +6,10 @@
 // calls to cedar's /v1/admin/mcp. A tool reaches the model only once approved here, and comes back
 // here when its definition changes.
 //
+// Without the admin token the page is read-only: the servers and the approved tools the agent
+// may use, from cedar's tool catalog (/api/tools, which any user reads), so a user sees what
+// is connected without seeing addresses, headers or the review.
+//
 // The app hands over its helpers through cedarMcp.init():
 //
 //   api(method, path, body) -> Promise<json>   the app's /api client (sends the access token)
@@ -16,8 +20,10 @@ const cedarMcp = (() => {
   const LINT_RULES = ['hidden_instructions', 'override_phrases', 'urls', 'other_tools', 'invisible_chars', 'long_description'];
   let deps = null;
   let info = null;  // /api/integrations/mcp, as last loaded
+  let shared = null;  // without the admin token: { available, servers: [{ id, label, status, tools }] }
   let section = null;
   let reviewing = null;  // the id of the server whose tools are shown
+  let formFor = null;  // the form that is open: null, 'new', or the id of the server being changed
   let serverList = null;  // the list of servers on the page, redrawn after a review changes counts
   let renders = 0;  // each render's number: one that a later render overtook drops what it drew
 
@@ -62,46 +68,79 @@ const cedarMcp = (() => {
 
   function statusPill(server) {
     const key = server.enabled ? `mcp.status.${server.status || 'unchecked'}` : 'mcp.status.disabled';
-    const pill = el('span', `cedar-mcp-status ${server.status || ''}`, tr(key));
+    const pill = el('span', `cedar-mcp-status ${server.enabled ? server.status || '' : 'disabled'}`, tr(key));
     if (server.last_error) pill.title = server.last_error;
     return pill;
   }
 
+  /** Draw the page with the form open, and put the cursor in its first field. */
+  async function openForm() {
+    await render();
+    const form = section?.querySelector('.cedar-mcp-form');
+    // A server's form stands where its card was, which may be far down the list.
+    if (formFor !== 'new') form?.scrollIntoView({ block: 'start' });
+    form?.querySelector('input:not(:disabled)')?.focus();
+  }
+
+  /** The servers' heading, with the button that opens the form to add one. */
+  function serversHead(empty) {
+    const head = el('div', 'cedar-set-block-head');
+    head.append(el('h3', 'cedar-mcp-title', tr('mcp.servers')));
+    if (formFor !== 'new') {
+      const add = button(`+ ${tr('mcp.add')}`, () => { formFor = 'new'; openForm(); }, empty ? 'primary cedar-mcp-btn' : 'settings-ghost');
+      head.append(add);
+    }
+    return head;
+  }
+
+  /** A server as a card: its name, status and address, what its tools are at, and what to do. */
   function serverRow(server) {
-    const row = el('div', 'cedar-set-tool cedar-mcp-server');
-    const head = el('div', 'cedar-mcp-head');
-    head.append(el('strong', '', server.label), el('code', '', server.id), statusPill(server));
-    if (server.era) head.append(el('small', '', server.era));
-    if (server.source === 'file') head.append(el('span', 'cedar-set-warn', tr('mcp.source.file')));
-    row.append(head);
+    const row = el('div', 'cedar-set-integration cedar-mcp-server');
+    row.dataset.id = server.id;
+    if (!server.enabled) row.classList.add('off');
+    const main = el('div', 'cedar-set-integration-main');
+    const name = el('div', 'cedar-mcp-name');
+    name.append(el('strong', '', server.label || server.id), statusPill(server));
+    if (server.source === 'file') name.append(el('span', 'cedar-set-badge', tr('mcp.source.file')));
+    main.append(name);
+    const where = el('small', 'cedar-mcp-where');
+    where.append(el('code', '', server.url || server.id));
+    if (server.era) where.append(el('span', '', `· ${server.era}`));
+    main.append(where);
     // cedar counts a changed tool among the pending ones too: each tool is told once here.
     const raw = server.counts || {};
     const c = { ...raw, pending: (raw.pending || 0) - (raw.changed || 0) };
+    const waiting = (c.pending || 0) + (c.changed || 0);
     const counts = ['approved', 'pending', 'changed', 'blocked']
       .filter((k) => k === 'approved' || c[k] > 0)
       .map((k) => tr(`mcp.count.${k}`, { count: c[k] || 0 }));
-    row.append(el('small', 'cedar-mcp-counts', counts.join(' · ')));
-    const acts = el('div', 'cedar-set-inline');
-    acts.append(button(tr('mcp.review.title', { server: server.label }), () => { reviewing = server.id; render(); }));
-    if (server.source !== 'file') acts.append(button(tr('mcp.edit'), () => { render(server); }));
-    acts.append(button(tr('mcp.refresh'), async () => {
+    main.append(el('small', `cedar-mcp-counts${waiting ? ' waiting' : ''}`, counts.join(' · ')));
+
+    const side = el('div', 'cedar-set-integration-side');
+    const open = reviewing === server.id;
+    const review = button(tr('mcp.review.open'), () => { reviewing = open ? null : server.id; render(); }, waiting && !open ? 'copy-btn primary' : 'copy-btn');
+    review.setAttribute('aria-expanded', String(open));
+    side.append(review);
+    if (server.source !== 'file') side.append(button(tr('mcp.edit'), () => { formFor = server.id; openForm(); }));
+    side.append(button(tr('mcp.refresh'), async () => {
       if (await attempt(() => adminApi('POST', `${seg(server.id)}/refresh`)) !== undefined) await changed();
     }));
     if (server.source !== 'file') {
-      acts.append(button(tr('mcp.delete'), async () => {
+      side.append(button(tr('mcp.delete'), async () => {
         if (!(await cedarConfirm(tr('mcp.deleteConfirm', { server: server.label }), { ok: tr('mcp.delete') }))) return;
         if (await attempt(() => adminApi('DELETE', seg(server.id))) !== undefined) { reviewing = null; await changed(); }
       }));
     }
-    row.append(acts);
+    row.append(main, side);
     return row;
   }
 
   // -- the form ----------------------------------------------------------------------------------
 
-  function field(labelKey, input) {
+  function field(labelKey, input, hintKey) {
     const l = el('label', 'cedar-set-field');
-    l.append(el('span', '', tr(labelKey)), input);
+    l.append(el('span', 'cedar-set-field-head', tr(labelKey)), input);
+    if (hintKey) l.append(el('small', 'cedar-set-field-note', tr(hintKey)));
     return l;
   }
 
@@ -117,12 +156,16 @@ const cedarMcp = (() => {
   /** Add a server, or change `server`. A saved header's value is shown as its last four characters
    * and sent as null (keep it) unless retyped. */
   function serverForm(server) {
-    const form = el('form', 'cedar-set-endpoint cedar-mcp-form');
-    form.append(el('h3', '', server ? server.label : tr('mcp.add')));
+    const form = el('form', 'cedar-mcp-form');
+    const close = () => { formFor = null; render(); };
+    form.append(el('h4', '', server ? server.label : tr('mcp.add')));
     const id = input(server?.id);
     id.disabled = !!server;
+    id.placeholder = 'github';
     const label = input(server?.label);
+    label.placeholder = 'GitHub';
     const url = input(server?.url, 'url');
+    url.placeholder = 'https://mcp.example.com/mcp';
     const tools = input((server?.tools || ['*']).join(', '));
     const approvals = el('select');
     for (const a of ['writes', 'always']) {
@@ -135,29 +178,42 @@ const cedarMcp = (() => {
     enabled.type = 'checkbox';
     enabled.checked = server ? server.enabled : true;
     const enabledField = el('label', 'cedar-set-check');
-    enabledField.append(enabled, el('span', '', tr('mcp.field.enabled')));
-    form.append(field('mcp.field.id', id), field('mcp.field.label', label), field('mcp.field.url', url));
+    const enabledText = el('span');
+    enabledText.append(el('span', '', tr('mcp.field.enabled')), el('small', '', tr('mcp.hint.enabled')));
+    enabledField.append(enabled, enabledText);
 
-    const headerBox = el('div', 'cedar-mcp-headers');
+    const pair = (...children) => { const d = el('div', 'cedar-mcp-pair'); d.append(...children); return d; };
+    form.append(pair(field('mcp.field.label', label), field('mcp.field.id', id, server ? null : 'mcp.hint.id')));
+    form.append(field('mcp.field.url', url));
+
+    // Headers: a fieldset, since its rows hold two inputs each and the label can't name both.
+    const headerSet = el('fieldset', 'cedar-mcp-headers');
+    headerSet.append(el('legend', 'cedar-set-field-head', tr('mcp.field.headers')));
+    const headerRows = el('div', 'cedar-mcp-header-rows');
     const rows = [];
     const addHeader = (name = '', saved = null) => {
-      const r = el('div', 'cedar-set-inline');
+      const r = el('div', 'cedar-mcp-header');
       const n = input(name);
-      n.placeholder = 'authorization';
+      n.placeholder = 'Authorization';
       const v = input('', 'password');
-      v.placeholder = saved ? `••••${saved}` : '';
-      const remove = button('✕', () => { r.remove(); rows.splice(rows.indexOf(entry), 1); });
+      v.placeholder = saved ? `••••${saved}` : 'Bearer …';
+      const entry = { n, v, saved };
+      const remove = button('✕', () => { r.remove(); rows.splice(rows.indexOf(entry), 1); }, 'cedar-mcp-remove');
       remove.setAttribute('aria-label', tr('mcp.header.remove'));
+      remove.title = tr('mcp.header.remove');
       n.setAttribute('aria-label', tr('mcp.header.name'));
       v.setAttribute('aria-label', tr('mcp.header.value'));
       r.append(n, v, remove);
-      const entry = { n, v, saved };
       rows.push(entry);
-      headerBox.append(r);
+      headerRows.append(r);
+      return n;
     };
     for (const h of server?.headers || []) addHeader(h.name, h.last4 || '');
-    form.append(field('mcp.field.headers', headerBox), button(`+ ${tr('mcp.header.add')}`, () => addHeader()));
-    form.append(field('mcp.field.tools', tools), field('mcp.field.approvals', approvals), enabledField);
+    const addBtn = button(`+ ${tr('mcp.header.add')}`, () => addHeader().focus(), 'settings-link cedar-mcp-add-header');
+    headerSet.append(headerRows, addBtn, el('small', 'cedar-set-field-note', tr('mcp.hint.headers')));
+    form.append(headerSet);
+    form.append(pair(field('mcp.field.tools', tools, 'mcp.hint.tools'), field('mcp.field.approvals', approvals)));
+    form.append(enabledField);
 
     const headers = (forProbe) => {
       const out = {};
@@ -169,17 +225,25 @@ const cedarMcp = (() => {
       }
       return out;
     };
-    const result = el('p', 'cedar-set-note');
-    const acts = el('div', 'cedar-set-inline');
-    acts.append(button(tr('mcp.test'), async () => {
+    const result = el('p', 'cedar-set-note cedar-mcp-result');
+    const acts = el('div', 'cedar-mcp-actions');
+    const test = button(tr('mcp.test'), async () => {
       result.textContent = '';
+      result.className = 'cedar-set-note cedar-mcp-result';
+      test.disabled = true;
       const found = await attempt(() => adminApi('POST', '/probe', { url: url.value.trim(), headers: headers(true) }));
+      test.disabled = false;
       if (!found) return;
       const s = found.server || {};
       const version = [s.name || s.server_name, s.version || s.server_version, s.era].filter(Boolean).join(' ');
-      result.textContent = tr('mcp.test.ok', { version, count: (found.tools || []).length });
-    }));
-    const save = button(tr('mcp.save'), async () => {
+      result.textContent = `✓ ${tr('mcp.test.ok', { version, count: (found.tools || []).length })}`;
+      result.classList.add('ok');
+    }, 'settings-ghost');
+    const save = button(tr('mcp.save'), () => form.requestSubmit(), 'primary cedar-mcp-btn');
+    acts.append(result, button(tr('settings.cancel'), close, 'settings-ghost'), test, save);
+    form.append(acts);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
       const body = {
         label: label.value.trim(),
         url: url.value.trim(),
@@ -189,12 +253,11 @@ const cedarMcp = (() => {
         enabled: enabled.checked,
       };
       const target = server ? server.id : id.value.trim();
-      if (await attempt(() => adminApi('PUT', seg(target), body)) !== undefined) { reviewing = target; await changed(); }
-    }, 'primary');
-    acts.append(save);
-    if (server) acts.append(button(tr('handover.cancel'), () => render()));
-    form.append(acts, result);
-    form.addEventListener('submit', (e) => { e.preventDefault(); save.click(); });
+      save.disabled = true;
+      const done = await attempt(() => adminApi('PUT', seg(target), body));
+      save.disabled = false;
+      if (done !== undefined) { formFor = null; reviewing = target; await changed(); }
+    });
     return form;
   }
 
@@ -329,9 +392,12 @@ const cedarMcp = (() => {
   }
 
   async function reviewSection(server) {
-    const box = el('div', 'cedar-mcp-review');
-    box.append(el('h3', '', tr('mcp.review.title', { server: server.label })));
-    const list = el('div', 'cedar-set-tools');
+    const box = el('div', 'cedar-set-block cedar-mcp-review');
+    const head = el('div', 'cedar-set-block-head');
+    head.append(el('h3', 'cedar-mcp-title', tr('mcp.review.title', { server: server.label })));
+    head.append(button(tr('mcp.review.close'), () => { reviewing = null; render(); }, 'settings-ghost'));
+    box.append(head);
+    const list = el('div', 'cedar-set-tools cedar-mcp-tools');
     box.append(list);
     const reload = async () => {
       const data = await attempt(() => adminApi('GET', `${seg(server.id)}/tools`));
@@ -339,7 +405,7 @@ const cedarMcp = (() => {
       list.replaceChildren();
       const waiting = data.tools.filter((t) => t.status === 'pending' && !t.problem);
       if (waiting.length) {
-        list.append(button(tr('mcp.review.approveAll'), async () => {
+        list.append(button(`${tr('mcp.review.approveAll')} (${waiting.length})`, async () => {
           const lines = waiting.map((t) => {
             const hits = (t.lint || []).map((h) => (LINT_RULES.includes(h.rule) ? tr(`mcp.lint.${h.rule}`) : h.rule));
             return hits.length ? `${t.name} ⚠ ${hits.join(', ')}` : t.name;
@@ -353,8 +419,9 @@ const cedarMcp = (() => {
           if (done?.skipped?.length) deps.toast(tr('mcp.review.skipped', { count: done.skipped.length }));
           await reload();
           await counts();
-        }, 'primary'));
+        }, 'primary cedar-mcp-btn cedar-mcp-approve-all'));
       }
+      if (!data.tools.length) list.append(note(tr('mcp.review.none')));
       for (const t of data.tools) list.append(toolRow(server, t, reload));
     };
     await reload();
@@ -363,22 +430,29 @@ const cedarMcp = (() => {
 
   // -- the page ----------------------------------------------------------------------------------
 
-  async function render(editing) {
+  async function render() {
     const target = section;
     if (!target) return;
     const mine = ++renders;
     // The page's header already says what MCP servers are (`description` below).
     target.replaceChildren();
     if (!adminToken()) {
-      target.append(note(tr('mcp.locked')), button(tr('slack.openServer'), () => shell()?.go('server')));
+      renderShared(target);
       return;
     }
     if (!info) return;
     if (!info.enabled) { target.append(note(tr('mcp.status.disabled'))); return; }
-    serverList = el('div', 'cedar-set-tools');
-    for (const s of info.servers) serverList.append(serverRow(s));
-    target.append(serverList);
-    target.append(serverForm(editing && editing.id ? editing : null));
+    const block = el('div', 'cedar-set-block cedar-mcp-servers');
+    block.append(serversHead(!info.servers.length));
+    if (formFor === 'new') block.append(serverForm(null));
+    else if (!info.servers.length) block.append(note(tr('mcp.empty')));
+    serverList = el('div', 'cedar-set-models');
+    for (const s of info.servers) {
+      // The server being changed: its form stands where its card was.
+      serverList.append(formFor === s.id && s.source !== 'file' ? serverForm(s) : serverRow(s));
+    }
+    block.append(serverList);
+    target.append(block);
     const server = info.servers.find((s) => s.id === reviewing);
     if (!server) return;
     const review = await reviewSection(server);
@@ -386,12 +460,85 @@ const cedarMcp = (() => {
     if (mine === renders) target.append(review);
   }
 
+  // -- read-only, for everyone else ------------------------------------------------------------
+
+  /** The servers and their approved tools, from cedar's tool catalog (`GET /api/tools`). */
+  function fromCatalog(catalog) {
+    const groups = catalog?.groups || [];
+    const group = groups.find((g) => g.id === 'mcp');
+    const servers = (group?.servers || []).map((s) => ({
+      ...s,
+      tools: groups.find((g) => g.id === `mcp:${s.id}`)?.tools || [],
+    }));
+    return { available: Boolean(group?.available), servers };
+  }
+
+  /** A server as a card, like an admin's (serverRow), with its approved tools instead of buttons. */
+  function sharedServer(server) {
+    const row = el('div', 'cedar-set-integration cedar-mcp-server cedar-mcp-shared');
+    row.dataset.id = server.id;
+    if (server.status === 'disabled') row.classList.add('off');
+    const main = el('div', 'cedar-set-integration-main');
+    const name = el('div', 'cedar-mcp-name');
+    name.append(el('strong', '', server.label || server.id), statusPill({ ...server, enabled: server.status !== 'disabled' }));
+    main.append(name);
+    if (!server.tools.length) {
+      main.append(el('small', 'cedar-mcp-counts', tr('mcp.shared.noTools')));
+      row.append(main);
+      return row;
+    }
+    const list = el('div', 'cedar-mcp-shared-tools');
+    for (const t of server.tools) {
+      const item = el('div', 'cedar-mcp-shared-tool');
+      const top = el('div', 'cedar-mcp-head');
+      top.append(el('code', '', t.name));
+      top.append(el('span', t.writes ? 'cedar-set-warn' : '', tr(`mcp.review.effects.${t.writes ? 'write' : 'read'}`)));
+      item.append(top);
+      // cedar starts the description with "[<label>, third-party MCP server]" for the model.
+      const text = (t.description || '').replace(/^\[[^\]]*\]\s*/, '');
+      if (text) item.append(note(text, 'cedar-set-note cedar-mcp-shared-desc'));
+      list.append(item);
+    }
+    main.append(list);
+    row.append(main);
+    return row;
+  }
+
+  function renderShared(target) {
+    if (!shared) {
+      target.append(note(tr('settings.loading')));
+    } else if (!shared.servers.length) {
+      target.append(note(tr('mcp.shared.none')));
+    } else {
+      target.append(note(tr('mcp.shared.intro')));
+      const list = el('div', 'cedar-set-models');
+      for (const s of shared.servers) list.append(sharedServer(s));
+      target.append(list);
+    }
+    const admin = el('div', 'cedar-mcp-shared-admin');
+    admin.append(note(tr('mcp.shared.admin')), button(tr('slack.openServer'), () => shell()?.go('server'), 'settings-ghost cedar-mcp-unlock'));
+    target.append(admin);
+  }
+
+  async function loadShared() {
+    try {
+      shared = fromCatalog(await deps.api('GET', '/tools'));
+    } catch (e) {
+      shared = null;
+      section?.replaceChildren(note(e.message, 'cedar-set-error'));
+      return;
+    }
+    await render();
+    shell()?.refresh('mcp');
+  }
+
   /** After a review: the servers' counts and the page's line in the nav, without redrawing the page. */
   async function counts() {
     const fresh = await attempt(() => adminApi('GET', ''));
     if (!fresh) return;
     info = fresh;
-    serverList?.replaceChildren(...info.servers.map(serverRow));
+    // The cards only: a form open beside them keeps what was typed into it.
+    for (const s of info.servers) serverList?.querySelector(`.cedar-mcp-server[data-id="${CSS.escape(s.id)}"]`)?.replaceWith(serverRow(s));
     shell()?.refresh('mcp');
     toolsChanged();
   }
@@ -405,7 +552,8 @@ const cedarMcp = (() => {
   }
 
   async function load() {
-    if (!adminToken()) { info = null; await render(); return; }
+    if (!adminToken()) { info = null; await render(); await loadShared(); return; }
+    shared = null;
     try {
       info = await adminApi('GET', '');
     } catch (e) {
@@ -423,7 +571,14 @@ const cedarMcp = (() => {
   }
 
   function summary() {
-    if (!info?.servers?.length) return null;
+    if (!adminToken()) {
+      if (!shared) return null;
+      return shared.servers.length
+        ? { text: tr('mcp.summary.servers', { count: shared.servers.length }), kind: 'ok' }
+        : tr('mcp.summary.none');
+    }
+    if (!info) return null;
+    if (!info.servers?.length) return tr('mcp.summary.none');
     const waiting = info.servers.reduce((n, s) => n + (s.counts?.pending || 0), 0);
     return waiting
       ? tr('mcp.summary.waiting', { count: waiting })

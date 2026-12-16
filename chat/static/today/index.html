@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/update.css">
   <link rel="stylesheet" href="/voice.css">
   <link rel="stylesheet" href="/lock.css">
+  <link rel="stylesheet" href="/skills.css">
   <link rel="stylesheet" href="/today/today.css">
 </head>
 <body>
@@ -59,6 +60,8 @@
           <form class="ask" id="ask" autocomplete="off">
             <label class="sr" for="ask-input" data-i18n="today.askLabel">Ask Cedar</label>
             <textarea id="ask-input" rows="2" maxlength="32000" placeholder="Ask for something. Look it up, work through files, write it, keep watch." data-i18n-attr="placeholder:today.askPlaceholder"></textarea>
+            <!-- What's wrong with what was typed itself (only /skill commands): under the box. -->
+            <p class="error box-error" id="ask-box-error" role="alert" hidden></p>
             <fieldset class="when" id="when">
               <legend data-i18n="today.when">When</legend>
               <label><input type="radio" name="when" value="now" checked><span data-i18n="today.when.now">Now</span></label>
@@ -149,11 +152,13 @@
   <script src="/i18n/today.js"></script>
   <script src="/i18n/voice.js"></script>
   <script src="/i18n/lock.js"></script>
+  <script src="/i18n/skills.js"></script>
   <script>cedarI18n.apply(document);</script>
   <script src="/lock.js"></script>
   <script src="/followup-view.js"></script>
   <script src="/handover-view.js"></script>
   <script src="/voice.js"></script>
+  <script src="/skills.js"></script>
   <script src="/today/today.js"></script>
   <script src="/update.js"></script>
 </body>
