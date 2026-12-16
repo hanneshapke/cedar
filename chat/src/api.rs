@@ -171,8 +171,13 @@ const I18N_CATALOGS: &[(&str, &str)] = &[
     ("today.js", include_str!("../static/i18n/today.js")),
     ("voice.js", include_str!("../static/i18n/voice.js")),
     ("pictures.js", include_str!("../static/i18n/pictures.js")),
+    ("lock.js", include_str!("../static/i18n/lock.js")),
     ("skills.js", include_str!("../static/i18n/skills.js")),
 ];
+/// The lock screen every page shows on a locked server, and the Encryption page of
+/// Settings (see `crate::vault`).
+const LOCK_JS: &str = include_str!("../static/lock.js");
+const LOCK_CSS: &str = include_str!("../static/lock.css");
 /// The Pictures page of Settings: where the agent's pictures are made.
 const PICTURES_JS: &str = include_str!("../static/pictures.js");
 /// Voice input: the microphone button of the message boxes and the Voice page of Settings;
@@ -312,6 +317,9 @@ pub struct AppState {
     token_digest: Option<[u8; 32]>,
     /// SHA-256 of the admin token; `None` hides the Integrations settings.
     admin_digest: Option<[u8; 32]>,
+    /// Encryption at rest: this database's key and the switch that restarts the server. Off
+    /// unless `main` wires it in.
+    pub vault: Arc<crate::vault::VaultLink>,
     /// Serializes sending messages, so two tabs can't start overlapping runs in one conversation.
     send_lock: Arc<Mutex<()>>,
     /// Serializes starting the runs events ask for, so a webhook call and a check can't both find
@@ -358,7 +366,7 @@ impl AppState {
         let apns = Arc::new(channels::Apns::new(cfg.apns_url.clone())?);
         let primary = store.user();
         let slack = Arc::new(crate::slack::SlackHub::new(cfg.slack.clone(), cfg.slack_api_url.clone())?);
-        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), google_in_browser: Arc::default(), slack })
+        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, vault: Arc::new(crate::vault::VaultLink::off()), send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), google_in_browser: Arc::default(), slack })
     }
 }
 
@@ -515,6 +523,7 @@ pub fn router(state: AppState) -> Router {
         .route("/integrations/marketplace", get(get_marketplace))
         .route("/integrations/marketplace/{name}", axum::routing::delete(uninstall_tool))
         .route("/integrations/marketplace/{name}/install", post(install_tool))
+        .merge(crate::vault::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token))
         // Public: the page needs it to know whether to ask for a token.
         .route("/config", get(client_config))
@@ -525,6 +534,17 @@ pub fn router(state: AppState) -> Router {
         // access token (see `hooks`).
         .route("/hooks/{hook_id}", post(hooks::receive).layer(DefaultBodyLimit::max(hooks::MAX_BODY_BYTES)));
 
+    pages()
+        .nest("/api", api)
+        .fallback(|| async { AppError::NotFound("no such route") })
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}
+
+/// The pages and their files, which need no state and no token: also what a locked server
+/// serves, so that the page can show its lock screen (see [`crate::vault`]).
+pub(crate) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
     let pages = Router::new()
         .route("/", get(to_home))
         .route("/setup.js", get(|| async { asset(JS, SETUP_JS) }))
@@ -598,6 +618,8 @@ pub fn router(state: AppState) -> Router {
         .route("/update.js", get(|| async { asset(JS, UPDATE_JS) }))
         .route("/update.css", get(|| async { asset(CSS, UPDATE_CSS) }))
         .route("/pairing.js", get(|| async { asset(JS, PAIRING_JS) }))
+        .route("/lock.js", get(|| async { asset(JS, LOCK_JS) }))
+        .route("/lock.css", get(|| async { asset(CSS, LOCK_CSS) }))
         .route("/slack.js", get(|| async { asset(JS, SLACK_JS) }))
         .route("/mcp.js", get(|| async { asset(JS, MCP_JS) }))
         .route("/sw.js", get(|| async { asset(JS, SW_JS) }))
@@ -629,13 +651,7 @@ pub fn router(state: AppState) -> Router {
     // There is one interface, at /chat/. Its older address (/v3/) and those of the retired ones
     // ("Claude style" at /v1/, "Cedar style" at /v2/, "Dossier" at /v4/) open it.
     let pages = ["/v1", "/v1/", "/v2", "/v2/", "/v3", "/v3/", "/v4", "/v4/"].iter().fold(with_ui(pages, CHAT), |pages, path| pages.route(path, get(to_page)));
-    pages
-        .layer(middleware::from_fn(revalidate))
-        .nest("/api", api)
-        .fallback(|| async { AppError::NotFound("no such route") })
-        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
-        .layer(TraceLayer::new_for_http())
-        .with_state(state)
+    pages.layer(middleware::from_fn(revalidate))
 }
 
 const HTML: &str = "text/html; charset=utf-8";
@@ -647,7 +663,7 @@ const PNG: &str = "image/png";
 const WOFF2: &str = "font/woff2";
 
 /// Serve a front end's page at `/vN` and `/vN/`, and its script and stylesheet next to it.
-fn with_ui(router: Router<AppState>, ui: Ui) -> Router<AppState> {
+fn with_ui<S: Clone + Send + Sync + 'static>(router: Router<S>, ui: Ui) -> Router<S> {
     let Ui { prefix, index, js, css } = ui;
     router
         .route(prefix, get(move || async move { asset(HTML, index) }))
@@ -786,30 +802,40 @@ async fn refresh_all(state: &AppState, turns: Vec<Turn>) -> Vec<Turn> {
 // -- config ---------------------------------------------------------------------------------
 
 async fn client_config(State(state): State<AppState>) -> Json<serde_json::Value> {
-    Json(json!({
-        "auth_required": state.token_digest.is_some(),
-        "admin_enabled": state.admin_digest.is_some(),
+    Json(config_json(&state.cfg, false))
+}
+
+/// What the page and the apps learn before they have a token. `locked` is true on a server whose
+/// database is encrypted and not unlocked yet, which serves this and little else.
+pub(crate) fn config_json(cfg: &Config, locked: bool) -> serde_json::Value {
+    json!({
+        "auth_required": cfg.access_token.is_some(),
+        "admin_enabled": cfg.admin_token.is_some(),
+        // This chat server has the /api/vault routes (encryption at rest and the lock), and
+        // whether it is locked right now: then only /api/unlock works.
+        "vault": true,
+        "locked": locked,
         // Whether the models in Settings -> Server are open to everyone with the access token
         // ("users", the default) or need the admin token ("admins", CHAT_MODELS_ACCESS).
-        "models_access": state.cfg.models_access.as_str(),
+        "models_access": cfg.models_access.as_str(),
         // This chat server has the /api/memory routes (whether cedar has memory is in their answer).
         "memory": true,
         // Likewise the /api/records routes (whether cedar has records is in their answer).
         "records": true,
         // Whether a conversation can be sent to a corpus (CHAT_CONTRIBUTIONS_URL); the review
         // dialog exports to a file either way.
-        "contributions": state.cfg.contributions_url.is_some(),
+        "contributions": cfg.contributions_url.is_some(),
         // This chat server has private conversations (`"private": true` on a new one), so the
         // phone apps offer them; on an older server they don't.
         "private_chats": true,
         // Where the page opens an issue for a report the person wants the project to see
         // (CHAT_FEEDBACK_ISSUES_URL); null when that isn't offered. They file it themselves.
-        "feedback_issues_url": state.cfg.feedback_issues_url,
+        "feedback_issues_url": cfg.feedback_issues_url,
         // This chat server has the /api/voice routes: a recording can be written down here once
         // voice input is on (GET /api/voice says whether it is). On an older server the apps
         // offer no microphone.
         "voice": true,
-    }))
+    })
 }
 
 /// Settings -> Phone: the address, token and QR code the iOS and Android apps connect with, and
@@ -2259,6 +2285,19 @@ fn require_admin(state: &AppState, headers: &HeaderMap) -> Result<(), AppError> 
     match presented {
         Some(digest) if bool::from(digest.as_slice().ct_eq(expected)) => Ok(()),
         _ => Err(AppError::Forbidden("wrong or missing admin token".into())),
+    }
+}
+
+/// Who may turn encryption on and off, lock, and change the password: whoever has the admin
+/// token where there is one, otherwise the primary user (whose server it is).
+pub(crate) fn require_owner(state: &AppState, headers: &HeaderMap) -> Result<(), AppError> {
+    if state.admin_digest.is_some() {
+        return require_admin(state, headers);
+    }
+    if state.user() == state.primary {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden("only the person whose server this is may change its encryption".into()))
     }
 }
 

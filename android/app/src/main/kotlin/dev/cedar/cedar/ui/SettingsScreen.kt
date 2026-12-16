@@ -362,6 +362,12 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                     Footnote(stringResource(R.string.contribute_settings_footnote))
                 }
 
+                if (app.serverHasVault) {
+                    HorizontalDivider()
+                    // Its choices apply at once, not on Save.
+                    EncryptionSection(app)
+                }
+
                 HorizontalDivider()
                 Notifications(app, onAllowNotifications, testStatus) { testStatus = it }
 

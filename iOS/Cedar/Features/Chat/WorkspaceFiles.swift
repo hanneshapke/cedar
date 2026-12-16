@@ -308,9 +308,14 @@ struct WorkspaceFileViewer: View {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("workspace-files", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Readable only while the device is unlocked (and removed when Cedar locks).
+        try FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.complete]
+        )
         let file = folder.appendingPathComponent(name)
         try FileManager.default.moveItem(at: download, to: file)
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: file.path)
         return file
     }
 }

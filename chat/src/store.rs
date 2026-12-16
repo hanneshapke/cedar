@@ -807,14 +807,39 @@ pub struct Store {
 
 impl Store {
     pub async fn connect(url: &str) -> Result<Self> {
-        let opts = SqliteConnectOptions::from_str(url)
-            .with_context(|| format!("invalid CHAT_DATABASE_URL {url:?}"))?
+        Self::connect_keyed(url, None).await
+    }
+
+    /// Open the database at `url`, encrypted under `key` if one is given (cedar hands it out, see
+    /// `crate::vault`). A plain database is encrypted in place first; without a key an encrypted
+    /// one is refused rather than misread.
+    pub async fn connect_keyed(url: &str, key: Option<&cedar_vault::DbKey>) -> Result<Self> {
+        use cedar_vault::db::{self, DbState};
+        let opts = SqliteConnectOptions::from_str(url).with_context(|| format!("invalid CHAT_DATABASE_URL {url:?}"))?;
+        let opts = match (key, db::db_path(url)?) {
+            (Some(key), Some(path)) => {
+                if db::db_state(&path)? == DbState::Plain {
+                    tracing::info!(database = %path.display(), "encrypting the database");
+                    db::encrypt_file(&path, key).await?;
+                }
+                db::keyed(opts, key)
+            }
+            (Some(_), None) => anyhow::bail!("an in-memory database can't be encrypted"),
+            (None, Some(path)) if db::db_state(&path)? == DbState::Encrypted => anyhow::bail!("{} is encrypted, and cedar gave no key for it", path.display()),
+            (None, _) => opts,
+        };
+        let opts = opts
             .create_if_missing(true)
             .journal_mode(SqliteJournalMode::Wal)
             .busy_timeout(Duration::from_secs(5))
             .foreign_keys(true);
         let pool = SqlitePoolOptions::new().max_connections(4).connect_with(opts).await.context("opening database")?;
         Self::migrated(pool).await
+    }
+
+    /// Close every connection, for a server that is about to restart itself.
+    pub async fn close(&self) {
+        self.pool.close().await;
     }
 
     pub async fn connect_memory() -> Result<Self> {

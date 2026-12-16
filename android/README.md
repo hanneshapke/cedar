@@ -125,6 +125,17 @@ The same as the iOS app:
   and a tap to open the conversation it came from; long-press a set to delete it, or **Delete
   all**. Deletions apply at once. Shown only when the server has records (`records` in
   `GET /api/config`)
+- **The lock**: on a Cedar whose data is encrypted at rest (see
+  [Lock and encryption](../chat/README.md#lock-and-encryption)), a lock screen covers the app
+  until the password is entered, here or anywhere else. After a password unlock the app offers
+  the **fingerprint or face** (strong biometrics only): the server enrolls this phone as a device,
+  and its secret is sealed with an Android Keystore key that needs a biometric check for every use
+  and ends when a fingerprint or face is added (`storage/DeviceUnlock.kt`). **Settings →
+  Encryption** shows whether the data is stored encrypted, turns biometric unlock on and off (the
+  server forgets the phone too), locks now and turns encryption on, with the recovery key shown
+  once (the owner only; turning it off and a new password are in the browser). Shown only when
+  the server has it (`vault` in `GET /api/config`). Workspace files opened on the phone are
+  removed when Cedar locks
 - English, German, French and Spanish (see [Languages](#languages))
 
 ## Requirements
@@ -324,7 +335,10 @@ language (`PUT /api/settings/locale`, and `locale` with each message), Today (`G
 (`GET /api/memory`, `DELETE /api/memory/{id}`, `DELETE /api/memory`; a 404 means an older server).
 Records come from `GET /api/records`, a set's rows from `GET /api/records/{name}`, and go with
 `DELETE /api/records/{name}` and `DELETE /api/records` (a 404 means an older server).
-The push token or endpoint goes to `POST /api/notifications/android/devices`.
+The push token or endpoint goes to `POST /api/notifications/android/devices`. The lock as on
+iOS: a `423` or `"locked": true` in `GET /api/config` shows the lock screen, `POST /api/unlock`
+opens it, `POST`/`DELETE /api/vault/devices` enroll and remove the phone, and Settings uses
+`GET`/`POST /api/vault` and `POST /api/lock`.
 
 ## Continuous integration
 

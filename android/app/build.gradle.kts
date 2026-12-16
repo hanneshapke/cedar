@@ -108,6 +108,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.process)
     // The QR scanner brings an old Fragment; the ActivityResult APIs need 1.3 or newer.
     implementation(libs.androidx.fragment)
+    // Unlocking a locked Cedar with a fingerprint or a face (storage/DeviceUnlock.kt).
+    implementation(libs.androidx.biometric)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

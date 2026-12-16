@@ -281,7 +281,39 @@
 
   /** The bar shows a short total ("128K tokens"); the split and the price are in its tooltip and
    *  in More › Run details. */
+  // -- whether the conversation is kept encrypted (lock.js), said once after its last turn ----------
+
+  const LOCK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  const OPEN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>';
+  let encNote = null;      // made at first use: h() is app.js's, loaded after this file
+  let encWatched = false;
+
+  /** At the end of an open conversation that has a finished turn, unless one is being written:
+   *  "Stored encrypted", or "Stored unencrypted" with a way to turn it on. Nothing while
+   *  it isn't known, or this Cedar can't encrypt. */
+  function placeEncryption(c) {
+    const lock = typeof cedarLock === 'undefined' ? null : cedarLock;
+    if (lock && !encWatched) { encWatched = true; lock.onChange(() => placeEncryption(state.current)); }
+    const kind = lock?.encryption();
+    if (!c || !kind || state.activeTurn || !state.order.length) { encNote?.remove(); return; }
+    encNote ||= h('div', 'enc-note');
+    if (encNote.dataset.kind !== kind) {
+      encNote.dataset.kind = kind;
+      encNote.replaceChildren();
+      encNote.append(h('span', 'enc-icon', kind === 'on' ? LOCK_ICON : OPEN_ICON), t('span', '', tr(`lock.chat.${kind}`)));
+      encNote.title = tr(`lock.chat.${kind}Title`);
+      if (kind === 'off') {
+        const turnOn = t('button', 'enc-turn-on', tr('lock.chat.turnOn'));
+        turnOn.type = 'button';
+        turnOn.addEventListener('click', () => lock.openSettings());
+        encNote.append(t('span', 'enc-sep', '·'), turnOn);
+      }
+    }
+    if (els.notes.lastElementChild !== encNote) els.notes.append(encNote);
+  }
+
   function chromeChanged(c, total) {
+    placeEncryption(c);
     const used = c && (total.input || total.output);
     const full = used ? cedarTrust.cost.text(total) : '';
     els.cost.textContent = used ? tr('v3.tokensShort', { n: compactNumber(total.input + total.output) }) : '';

@@ -968,8 +968,10 @@ const cedarSettings = (() => {
 
   /** The switch between Docker (off, the default) and OpenShell (on) for conversations' sandboxes. */
   function openShellRow(settings) {
-    const supported = settings.openshell_supported !== false;
-    const on = settings.sandbox_runtime === 'openshell';
+    // With encryption on, sandboxes run on Docker: only there are workspaces kept encrypted.
+    const encrypted = settings.openshell_blocked_by_encryption === true;
+    const supported = settings.openshell_supported !== false && !encrypted;
+    const on = settings.sandbox_runtime === 'openshell' && !encrypted;
     const { row, main, side } = integrationRow(tr('settings.advanced.openshell.title'), tr('settings.advanced.openshell.desc'));
     const sw = el('button', 'cedar-set-switch');
     sw.type = 'button';
@@ -980,13 +982,21 @@ const cedarSettings = (() => {
     const state = badge(on ? 'OpenShell' : 'Docker', 'ok');
     const problem = el('small', 'cedar-set-error');
     problem.hidden = true;
-    if (!supported) {
+    if (encrypted) {
+      // Greyed out, with the reason in view and a way to the setting that causes it.
+      row.classList.add('unavailable');
+      sw.title = tr('settings.advanced.openshell.encrypted');
+      const open = el('div');
+      open.append(button(tr('settings.advanced.openshell.encryptionOpen'), () => shell()?.go('security'), 'settings-ghost'));
+      main.append(el('small', 'cedar-set-hint', tr('settings.advanced.openshell.encrypted')), open);
+    } else if (!supported) {
       // Greyed out: OpenShell has no Windows release, so there is nothing to switch to.
       row.classList.add('unavailable');
       sw.title = tr('settings.advanced.openshell.unsupported');
     }
     main.append(problem);
-    row.append(installSteps(settings.server_os || '', supported && !on));
+    // Nothing to install while encryption keeps sandboxes on Docker.
+    if (!encrypted) row.append(installSteps(settings.server_os || '', supported && !on));
     const show = (now) => {
       sw.setAttribute('aria-checked', String(now));
       state.textContent = now ? 'OpenShell' : 'Docker';

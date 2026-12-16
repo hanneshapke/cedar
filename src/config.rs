@@ -612,6 +612,13 @@ pub struct Config {
     pub service_keys: Vec<String>,
     /// Encrypts integration secrets saved through the admin API. Without it they can't be saved.
     pub secret_key: Option<[u8; 32]>,
+    /// A file holding the password or the recovery key, read at start to unlock an encrypted
+    /// database without anyone typing it (see `crate::vault`). For servers that must come back
+    /// by themselves; whoever can read the file can read the database.
+    pub unlock_file: Option<std::path::PathBuf>,
+    /// With encryption on, the most one workspace may hold, in memory (tmpfs's `size`, such as
+    /// `2g`): its files are kept there between turns and sealed on disk (see `sandbox::seal`).
+    pub encrypted_workspace_size: String,
     pub database_url: String,
     pub bind_addr: SocketAddr,
 
@@ -1013,6 +1020,16 @@ impl Config {
             admin_keys,
             service_keys,
             secret_key,
+            unlock_file: get("CEDAR_UNLOCK_FILE").map(|v| v.trim().into()),
+            encrypted_workspace_size: {
+                let size = get("ENCRYPTED_WORKSPACE_SIZE").unwrap_or_else(|| "2g".into());
+                let size = size.trim().to_ascii_lowercase();
+                let digits = size.trim_end_matches(['k', 'm', 'g']);
+                if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) || size.len() - digits.len() > 1 {
+                    anyhow::bail!("ENCRYPTED_WORKSPACE_SIZE must be a size such as 2g or 512m, not {size:?}");
+                }
+                size
+            },
             database_url: get("DATABASE_URL").unwrap_or_else(|| "sqlite://cedar.db".into()),
             bind_addr: parse(
                 "BIND_ADDR",

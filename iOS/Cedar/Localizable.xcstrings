@@ -4002,6 +4002,29 @@
         }
       }
     },
+    "At least %lld characters" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mindestens %lld Zeichen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al menos %lld caracteres"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au moins %lld caractères"
+          }
+        }
+      }
+    },
     "At most %lld files per message" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4884,6 +4907,29 @@
         }
       }
     },
+    "Cedar forgets this device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar vergisst dieses Gerät"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar olvida este dispositivo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar oublie cet appareil"
+          }
+        }
+      }
+    },
     "Cedar found no time in this sentence. It runs now." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4926,6 +4972,51 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cedar est occupé en ce moment ; %@ n’a donc pas été lancé. Réessayez dans un instant."
+          }
+        }
+      }
+    },
+    "Cedar is locked" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar ist gesperrt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar está bloqueado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar est verrouillé"
+          }
+        }
+      }
+    },
+    "Cedar is locked. Enter its password to open it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar ist gesperrt. Gib sein Passwort ein, um es zu öffnen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar está bloqueado. Escribe su contraseña para abrirlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar est verrouillé. Saisissez son mot de passe pour l'ouvrir."
           }
         }
       }
@@ -4997,6 +5088,28 @@
         }
       }
     },
+    "Cedar keeps its data encrypted. Enter its password to open it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar hält seine Daten verschlüsselt. Gib sein Passwort ein, um es zu öffnen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar mantiene sus datos cifrados. Escribe su contraseña para abrirlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar garde ses données chiffrées. Saisissez son mot de passe pour l'ouvrir."
+          }
+        }
+      }
+    },
     "Cedar keeps watch and runs it when that happens. Until then it waits under Ahead." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5062,6 +5175,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cedar regarde la valeur à chaque vérification, sans modèle d’IA, et lance une exécution quand elle passe le test. Un chemin comme price.eur ou /items/0/name extrait une valeur d’un résultat JSON ; sans chemin, la valeur est le résultat entier. Un test autre que « change » lance une exécution quand il commence à être vrai, puis de nouveau seulement après avoir cessé de l’être."
+          }
+        }
+      }
+    },
+    "Cedar no longer knows this device. Enter the password." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar kennt dieses Gerät nicht mehr. Gib das Passwort ein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar ya no reconoce este dispositivo. Escribe la contraseña."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar ne connaît plus cet appareil. Saisissez le mot de passe."
           }
         }
       }
@@ -5157,6 +5293,28 @@
         }
       }
     },
+    "Cedar restarts locked, on every device, until someone enters the password." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar startet gesperrt neu, auf jedem Gerät, bis jemand das Passwort eingibt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar se reinicia bloqueado, en todos los dispositivos, hasta que alguien escribe la contraseña."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar redémarre verrouillé, sur tous les appareils, jusqu'à ce que quelqu'un saisisse le mot de passe."
+          }
+        }
+      }
+    },
     "Cedar runs on a computer you choose. This app talks to it; your keys, files and conversations never leave that computer." : {
       "localizations" : {
         "de" : {
@@ -5203,6 +5361,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cedar repart de zéro avec ce texte à chaque fois, dans une conversation à part : dites tout ce dont il a besoin."
+          }
+        }
+      }
+    },
+    "Cedar took the password but hasn't started yet. Try again in a moment." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar hat das Passwort angenommen, ist aber noch nicht gestartet. Versuch es gleich noch einmal."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar aceptó la contraseña, pero aún no ha arrancado. Inténtalo de nuevo en un momento."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar a accepté le mot de passe mais n'a pas encore démarré. Réessayez dans un instant."
           }
         }
       }
@@ -5369,6 +5550,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cedar oubliera tout ce qu'il retient de vous, profil et archive compris. Cette action est irréversible."
+          }
+        }
+      }
+    },
+    "Cedar will restart locked and ask for this password every time it starts. Without the password or the recovery key, nobody can get the data back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar startet gesperrt neu und fragt bei jedem Start nach diesem Passwort. Ohne Passwort oder Wiederherstellungsschlüssel kann niemand die Daten zurückholen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar se reiniciará bloqueado y pedirá esta contraseña cada vez que arranque. Sin la contraseña ni la clave de recuperación, nadie puede recuperar los datos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar redémarrera verrouillé et demandera ce mot de passe à chaque démarrage. Sans le mot de passe ni la clé de récupération, personne ne peut récupérer les données."
           }
         }
       }
@@ -6381,6 +6584,28 @@
         }
       }
     },
+    "Conversations, agents and the files the agent works on are encrypted where Cedar runs, and it starts locked until someone enters the password." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterhaltungen, Agenten und die Dateien, an denen der Agent arbeitet, sind dort verschlüsselt, wo Cedar läuft, und es startet gesperrt, bis jemand das Passwort eingibt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las conversaciones, los agentes y los archivos con los que trabaja el agente están cifrados donde se ejecuta Cedar, y arranca bloqueado hasta que alguien escribe la contraseña."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les conversations, les agents et les fichiers sur lesquels l'agent travaille sont chiffrés là où Cedar tourne, et il démarre verrouillé jusqu'à ce que quelqu'un saisisse le mot de passe."
+          }
+        }
+      }
+    },
     "Cook" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6400,6 +6625,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cuisson"
+          }
+        }
+      }
+    },
+    "Copied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copié"
           }
         }
       }
@@ -7740,6 +7988,28 @@
         }
       }
     },
+    "Encryption" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschlüsselung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cifrado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiffrement"
+          }
+        }
+      }
+    },
     "End Chat" : {
       "localizations" : {
         "de" : {
@@ -7758,6 +8028,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Terminer"
+          }
+        }
+      }
+    },
+    "Enter Cedar's password once; from then on %@ opens it on this device." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib einmal das Passwort von Cedar ein; danach öffnet %@ es auf diesem Gerät."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe una vez la contraseña de Cedar; desde entonces, %@ lo abre en este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisissez une fois le mot de passe de Cedar ; ensuite, %@ l'ouvre sur cet appareil."
           }
         }
       }
@@ -9760,6 +10053,28 @@
         }
       }
     },
+    "I've Saved It" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeichert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya la guardé"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C'est noté"
+          }
+        }
+      }
+    },
     "In a shorter month it runs on the last day." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10214,6 +10529,50 @@
         }
       }
     },
+    "Keep it somewhere safe, away from Cedar. It opens Cedar if the password is forgotten, and it's shown only this once." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bewahre ihn sicher und getrennt von Cedar auf. Er öffnet Cedar, falls das Passwort vergessen wird, und wird nur dieses eine Mal angezeigt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guárdala en un lugar seguro, lejos de Cedar. Abre Cedar si se olvida la contraseña y solo se muestra esta vez."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservez-la en lieu sûr, loin de Cedar. Elle ouvre Cedar si le mot de passe est oublié, et ne s'affiche que cette fois."
+          }
+        }
+      }
+    },
+    "Keeps what Cedar stores encrypted, behind a password or Face ID." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hält verschlüsselt, was Cedar speichert, hinter einem Passwort oder Face ID."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantiene cifrado lo que Cedar guarda, detrás de una contraseña o Face ID."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garde chiffré ce que Cedar stocke, derrière un mot de passe ou Face ID."
+          }
+        }
+      }
+    },
     "Key features" : {
       "localizations" : {
         "de" : {
@@ -10663,6 +11022,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Charger la suite"
+          }
+        }
+      }
+    },
+    "Lock Now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt sperren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquear ahora"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verrouiller maintenant"
           }
         }
       }
@@ -11656,6 +12037,28 @@
         }
       }
     },
+    "New password" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Passwort"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nueva contraseña"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau mot de passe"
+          }
+        }
+      }
+    },
     "New pseudonym" : {
       "localizations" : {
         "de" : {
@@ -11785,6 +12188,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jour suivant"
+          }
+        }
+      }
+    },
+    "Next time Cedar is locked, this device can open it with %@ instead of the password. You can turn this off in Settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn Cedar das nächste Mal gesperrt ist, kann dieses Gerät es mit %@ statt mit dem Passwort öffnen. Du kannst das in den Einstellungen ausschalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La próxima vez que Cedar esté bloqueado, este dispositivo podrá abrirlo con %@ en lugar de la contraseña. Puedes desactivarlo en Ajustes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La prochaine fois que Cedar sera verrouillé, cet appareil pourra l'ouvrir avec %@ au lieu du mot de passe. Vous pouvez désactiver cela dans les Réglages."
           }
         }
       }
@@ -12371,6 +12797,29 @@
         }
       }
     },
+    "Not Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht jetzt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora no"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus tard"
+          }
+        }
+      }
+    },
     "Not connected" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12390,6 +12839,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Non connecté"
+          }
+        }
+      }
+    },
+    "Not encrypted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht verschlüsselt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin cifrar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non chiffré"
           }
         }
       }
@@ -13166,6 +13637,28 @@
         }
       }
     },
+    "Only the person who runs this Cedar can turn it on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur wer dieses Cedar betreibt, kann sie einschalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo quien administra este Cedar puede activarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seule la personne qui gère ce Cedar peut l'activer."
+          }
+        }
+      }
+    },
     "Open %@" : {
       "localizations" : {
         "de" : {
@@ -13912,6 +14405,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Partiellement nuageux"
+          }
+        }
+      }
+    },
+    "Password" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passwort"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contraseña"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mot de passe"
+          }
+        }
+      }
+    },
+    "Password again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passwort wiederholen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repite la contraseña"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmer le mot de passe"
           }
         }
       }
@@ -16787,6 +17324,28 @@
         }
       }
     },
+    "Server Settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server-Einstellungen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustes del servidor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglages du serveur"
+          }
+        }
+      }
+    },
     "Server defaults" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17726,6 +18285,28 @@
         }
       }
     },
+    "Stored encrypted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschlüsselt gespeichert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardado cifrado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stocké chiffré"
+          }
+        }
+      }
+    },
     "Subway" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18172,6 +18753,29 @@
         }
       }
     },
+    "That's not the password." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist nicht das Passwort."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esa no es la contraseña."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce n'est pas le mot de passe."
+          }
+        }
+      }
+    },
     "The AI models your Cedar can use are listed once the app is connected." : {
       "localizations" : {
         "de" : {
@@ -18375,6 +18979,29 @@
         }
       }
     },
+    "The faces or fingerprints on this device changed, so it needs the password once more." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Gesichter oder Fingerabdrücke auf diesem Gerät haben sich geändert, deshalb braucht es noch einmal das Passwort."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los rostros o huellas de este dispositivo cambiaron, así que necesita la contraseña una vez más."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les visages ou empreintes de cet appareil ont changé : le mot de passe est nécessaire une fois de plus."
+          }
+        }
+      }
+    },
     "The file isn't a PDF the app can show." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18446,6 +19073,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les fichiers dépasseraient %@ au total"
+          }
+        }
+      }
+    },
+    "The password is the one set when encryption was turned on. Cedar stays locked from when it starts until someone enters it, here or in a browser." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Passwort ist das beim Einschalten der Verschlüsselung gewählte. Cedar bleibt ab dem Start gesperrt, bis es jemand eingibt, hier oder im Browser."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La contraseña es la que se eligió al activar el cifrado. Cedar queda bloqueado desde que arranca hasta que alguien la escribe, aquí o en un navegador."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le mot de passe est celui choisi en activant le chiffrement. Cedar reste verrouillé dès son démarrage jusqu'à ce que quelqu'un le saisisse, ici ou dans un navigateur."
+          }
+        }
+      }
+    },
+    "The passwords don't match." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Passwörter stimmen nicht überein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las contraseñas no coinciden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les mots de passe ne correspondent pas."
           }
         }
       }
@@ -18745,6 +19416,28 @@
         }
       }
     },
+    "This Cedar keeps its data in memory only, so there is nothing to encrypt." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Cedar hält seine Daten nur im Arbeitsspeicher, es gibt also nichts zu verschlüsseln."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Cedar solo guarda sus datos en memoria, así que no hay nada que cifrar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Cedar ne garde ses données qu'en mémoire : il n'y a rien à chiffrer."
+          }
+        }
+      }
+    },
     "This agent keeps the tools it has now. Choose the careful selection unless you are sure about them." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18854,6 +19547,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cet appareil n'a pas d'appareil photo pour scanner. Saisissez plutôt l'adresse et le jeton."
+          }
+        }
+      }
+    },
+    "This device keeps a key of its own in the Keychain, which only %@ opens. Adding a face or a fingerprint asks for the password again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät hat einen eigenen Schlüssel im Schlüsselbund, den nur %@ öffnet. Kommt ein Gesicht oder Fingerabdruck hinzu, wird wieder nach dem Passwort gefragt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo guarda una clave propia en el llavero, que solo abre %@. Si se agrega un rostro o una huella, se vuelve a pedir la contraseña."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil garde une clé à lui dans le trousseau, que seul %@ ouvre. Ajouter un visage ou une empreinte redemande le mot de passe."
+          }
+        }
+      }
+    },
+    "This device stopped, but Cedar couldn't be told. Remove it in Settings → Encryption in a browser." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät entsperrt nicht mehr, aber Cedar konnte nicht benachrichtigt werden. Entferne es im Browser unter Einstellungen → Verschlüsselung."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo ya no desbloquea, pero no se pudo avisar a Cedar. Quítalo en Ajustes → Cifrado desde un navegador."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil n'est plus utilisé, mais Cedar n'a pas pu être prévenu. Retirez-le dans Réglages → Chiffrement depuis un navigateur."
           }
         }
       }
@@ -19719,6 +20458,51 @@
         }
       }
     },
+    "Turn On" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einschalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activer"
+          }
+        }
+      }
+    },
+    "Turn On Encryption" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschlüsselung einschalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar el cifrado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activer le chiffrement"
+          }
+        }
+      }
+    },
     "Turned off" : {
       "comment" : "The Notifications row's value in Settings: whether this phone may show them.",
       "localizations" : {
@@ -19833,6 +20617,96 @@
         }
       }
     },
+    "Unlock" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entsperren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desbloquear"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déverrouiller"
+          }
+        }
+      }
+    },
+    "Unlock with %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit %@ entsperren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desbloquear con %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déverrouiller avec %@"
+          }
+        }
+      }
+    },
+    "Unlock your Cedar's encrypted data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die verschlüsselten Daten deines Cedar entsperren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desbloquear los datos cifrados de tu Cedar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déverrouiller les données chiffrées de votre Cedar"
+          }
+        }
+      }
+    },
+    "Unlocking…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird entsperrt …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desbloqueando…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déverrouillage…"
+          }
+        }
+      }
+    },
     "Unpin" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19943,6 +20817,75 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajouté à la main"
+          }
+        }
+      }
+    },
+    "Use %@ to unlock Cedar on this device" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ verwenden, um Cedar auf diesem Gerät zu entsperren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa %@ para desbloquear Cedar en este dispositivo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser %@ pour déverrouiller Cedar sur cet appareil"
+          }
+        }
+      }
+    },
+    "Use %@ to unlock?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ zum Entsperren verwenden?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Usar %@ para desbloquear?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser %@ pour déverrouiller ?"
+          }
+        }
+      }
+    },
+    "Use Password" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passwort verwenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar contraseña"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser le mot de passe"
           }
         }
       }
@@ -21655,6 +22598,28 @@
         }
       }
     },
+    "With a password, Cedar encrypts what it keeps and starts locked until someone enters it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit einem Passwort verschlüsselt Cedar, was es speichert, und startet gesperrt, bis jemand es eingibt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con una contraseña, Cedar cifra lo que guarda y arranca bloqueado hasta que alguien la escribe."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec un mot de passe, Cedar chiffre ce qu'il garde et démarre verrouillé jusqu'à ce que quelqu'un le saisisse."
+          }
+        }
+      }
+    },
     "Withdraw" : {
       "localizations" : {
         "de" : {
@@ -22474,6 +23439,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vos demandes, les réponses et appels d'outils de l'agent, l'invite système et les définitions d'outils avec lesquelles il a tourné, la fin de l'exécution, et le résultat que vous indiquez."
+          }
+        }
+      }
+    },
+    "Your recovery key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Wiederherstellungsschlüssel"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu clave de recuperación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre clé de récupération"
           }
         }
       }

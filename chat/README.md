@@ -1182,6 +1182,43 @@ became of each: received, accepted by its screening, held for a reviewer, reject
 (with the release's version). Deleting the conversation keeps the receipt. The withdraw token is
 kept in the chat's database like its other credentials.
 
+### Lock and encryption
+
+Settings → Encryption encrypts what Cedar keeps on its computer and puts a password in front of it
+(cedar's [encryption at rest](../README.md#encryption-at-rest), which this page drives). Setting
+a password encrypts cedar's database, the files the agent works on (its workspaces), and this server's own (`CHAT_DATABASE_URL`: conversations,
+schedules, notification credentials, users' tokens), and shows a recovery key once. From then on
+Cedar starts locked: the pages load, show a lock screen, and nothing else answers until the
+password or the recovery key is entered. Lock now, a new password, and turning it all off again are on the same page. The first-run setup
+offers it too, as its own step once a model is connected ("Cedar wants to keep your tasks
+safe"), to whoever may turn it on; "Skip" goes on without it. Both password forms show how
+hard the password would be to guess, worked out in the page. Under the last turn of a
+conversation a line says whether it is stored encrypted. The iOS and Android apps show the same
+lock screen, unlock with the password or, once enrolled, Face ID, Touch ID or a fingerprint, and
+have the same Settings → Encryption, without turning it off or changing the password (those are
+here).
+
+This server keeps no key of its own. It asks cedar for its database's key at start, which cedar
+only gives while unlocked, and only to a `CEDAR_API_KEY` that is in cedar's `CEDAR_ADMIN_KEYS` or
+`CEDAR_SERVICE_KEYS`. While cedar is locked this server is too: `/api/config` says
+`"locked": true`, `POST /api/unlock` passes the password on, and the rest of `/api` answers
+`423`. It follows cedar from then on, so locking or unlocking cedar directly reaches the chat
+within a few seconds. Both servers restart themselves in place when the state changes.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/vault` | cedar's `GET /v1/vault`, plus `manage` (whether you may change it) and `changing` (a change is still restarting the servers; wait for `false`). |
+| `POST /api/vault` | Turn encryption on with `{"password"}`. `202` with `{recovery_key}`. |
+| `POST /api/unlock` | `{"password"}`, `{"recovery_key"}` or `{"device_id", "device_secret"}`. On a locked server it needs no access token (users' tokens are in the locked database): the password is what counts, and cedar slows guessing. |
+| `POST /api/lock` | Lock now. |
+| `PUT /api/vault/password` | `{"new_password"}` with `password` or `recovery_key`. |
+| `POST /api/vault/devices`, `DELETE /api/vault/devices/{id}` | Enroll a device with `{"name", "password"}` (answers `{device_id, device_secret}`, once); remove one: the owner any, a device itself with `{"device_secret"}`. |
+| `DELETE /api/vault` | Turn encryption off with the password: this database is decrypted first, then cedar's. |
+
+Changing anything needs the admin token where one is set (`CHAT_ADMIN_TOKEN`), and otherwise the
+primary user. Enrolling a device needs only the password. While Cedar is locked, scheduled
+agents, Slack and notifications do not run.
+
 ### Pairing the iOS and Android apps
 
 **Settings → Phone** has what the [iOS app](../iOS/README.md) and the Android app need to connect: the chat's
