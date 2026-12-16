@@ -237,12 +237,17 @@ mod tests {
     #[tokio::test]
     async fn what_was_only_in_the_log_is_encrypted_too() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("a.db");
-        let mut conn = open(&path, None).await.unwrap();
+        let live = dir.path().join("live.db");
+        let mut conn = open(&live, None).await.unwrap();
         sqlx::query("CREATE TABLE notes (body TEXT)").execute(&mut conn).await.unwrap();
         sqlx::query("INSERT INTO notes VALUES ('written last')").execute(&mut conn).await.unwrap();
-        // Dropped without a clean close, as after a crash: the row is in the log only.
-        std::mem::forget(conn);
+        // The files as a crash leaves them: the row is in the log only, and no process holds
+        // them open (Windows would not let a log still open be removed).
+        let path = dir.path().join("a.db");
+        std::fs::copy(&live, &path).unwrap();
+        std::fs::copy(sibling(&live, "-wal"), sibling(&path, "-wal")).unwrap();
+        assert!(std::fs::metadata(sibling(&path, "-wal")).unwrap().len() > 0);
+        conn.close().await.unwrap();
         let key = key(dir.path(), "k");
         encrypt_file(&path, &key).await.unwrap();
         assert!(!sibling(&path, "-wal").exists() || std::fs::metadata(sibling(&path, "-wal")).unwrap().len() == 0);
