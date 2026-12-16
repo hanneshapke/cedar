@@ -6,6 +6,10 @@
 // calls to cedar's /v1/admin/mcp. A tool reaches the model only once approved here, and comes back
 // here when its definition changes.
 //
+// Without the admin token the page is read-only: the servers and the approved tools the agent
+// may use, from cedar's tool catalog (/api/tools, which any user reads), so a user sees what
+// is connected without seeing addresses, headers or the review.
+//
 // The app hands over its helpers through cedarMcp.init():
 //
 //   api(method, path, body) -> Promise<json>   the app's /api client (sends the access token)
@@ -16,6 +20,7 @@ const cedarMcp = (() => {
   const LINT_RULES = ['hidden_instructions', 'override_phrases', 'urls', 'other_tools', 'invisible_chars', 'long_description'];
   let deps = null;
   let info = null;  // /api/integrations/mcp, as last loaded
+  let shared = null;  // without the admin token: { available, servers: [{ id, label, status, tools }] }
   let section = null;
   let reviewing = null;  // the id of the server whose tools are shown
   let serverList = null;  // the list of servers on the page, redrawn after a review changes counts
@@ -370,7 +375,7 @@ const cedarMcp = (() => {
     // The page's header already says what MCP servers are (`description` below).
     target.replaceChildren();
     if (!adminToken()) {
-      target.append(note(tr('mcp.locked')), button(tr('slack.openServer'), () => shell()?.go('server')));
+      renderShared(target);
       return;
     }
     if (!info) return;
@@ -384,6 +389,72 @@ const cedarMcp = (() => {
     const review = await reviewSection(server);
     // Two renders overlapping (the admin token changing during a load) add one review, not two.
     if (mine === renders) target.append(review);
+  }
+
+  // -- read-only, for everyone else ------------------------------------------------------------
+
+  /** The servers and their approved tools, from cedar's tool catalog (`GET /api/tools`). */
+  function fromCatalog(catalog) {
+    const groups = catalog?.groups || [];
+    const group = groups.find((g) => g.id === 'mcp');
+    const servers = (group?.servers || []).map((s) => ({
+      ...s,
+      tools: groups.find((g) => g.id === `mcp:${s.id}`)?.tools || [],
+    }));
+    return { available: Boolean(group?.available), servers };
+  }
+
+  function sharedServer(server) {
+    const row = el('div', 'cedar-set-tool cedar-mcp-server');
+    const head = el('div', 'cedar-mcp-head');
+    head.append(el('strong', '', server.label), el('code', '', server.id), statusPill({ ...server, enabled: server.status !== 'disabled' }));
+    row.append(head);
+    if (!server.tools.length) {
+      row.append(note(tr('mcp.shared.noTools')));
+      return row;
+    }
+    const list = el('div', 'cedar-mcp-shared-tools');
+    for (const t of server.tools) {
+      const item = el('div', 'cedar-mcp-shared-tool');
+      const top = el('div', 'cedar-mcp-head');
+      top.append(el('code', '', t.name));
+      top.append(el('span', t.writes ? 'cedar-set-warn' : 'cedar-set-note', tr(`mcp.review.effects.${t.writes ? 'write' : 'read'}`)));
+      item.append(top);
+      // cedar starts the description with "[<label>, third-party MCP server]" for the model.
+      const text = (t.description || '').replace(/^\[[^\]]*\]\s*/, '');
+      if (text) item.append(note(text, 'cedar-set-note cedar-mcp-shared-desc'));
+      list.append(item);
+    }
+    row.append(list);
+    return row;
+  }
+
+  function renderShared(target) {
+    if (!shared) {
+      target.append(note(tr('settings.loading')));
+    } else if (!shared.servers.length) {
+      target.append(note(tr('mcp.shared.none')));
+    } else {
+      target.append(note(tr('mcp.shared.intro')));
+      const list = el('div', 'cedar-set-tools');
+      for (const s of shared.servers) list.append(sharedServer(s));
+      target.append(list);
+    }
+    const admin = el('div', 'cedar-set-inline cedar-mcp-shared-admin');
+    admin.append(note(tr('mcp.shared.admin')), button(tr('slack.openServer'), () => shell()?.go('server')));
+    target.append(admin);
+  }
+
+  async function loadShared() {
+    try {
+      shared = fromCatalog(await deps.api('GET', '/tools'));
+    } catch (e) {
+      shared = null;
+      section?.replaceChildren(note(e.message, 'cedar-set-error'));
+      return;
+    }
+    await render();
+    shell()?.refresh('mcp');
   }
 
   /** After a review: the servers' counts and the page's line in the nav, without redrawing the page. */
@@ -405,7 +476,8 @@ const cedarMcp = (() => {
   }
 
   async function load() {
-    if (!adminToken()) { info = null; await render(); return; }
+    if (!adminToken()) { info = null; await render(); await loadShared(); return; }
+    shared = null;
     try {
       info = await adminApi('GET', '');
     } catch (e) {
@@ -423,6 +495,12 @@ const cedarMcp = (() => {
   }
 
   function summary() {
+    if (!adminToken()) {
+      if (!shared) return null;
+      return shared.servers.length
+        ? { text: tr('mcp.summary.servers', { count: shared.servers.length }), kind: 'ok' }
+        : tr('mcp.summary.none');
+    }
     if (!info?.servers?.length) return null;
     const waiting = info.servers.reduce((n, s) => n + (s.counts?.pending || 0), 0);
     return waiting

@@ -50,7 +50,7 @@ saved on the server, and Settings → Language changes it.
 ### Settings
 
 The dialog's pages are grouped by where a person would look, not by subsystem: **What Cedar can
-do** (Tools, Skills, Slack, MCP servers, Feedback), **What Cedar knows** (Memory, Records, Contribute; also linked
+do** (Tools, Skills, MCP servers, Slack, Feedback), **What Cedar knows** (Memory, Records, Contribute; also linked
 beside Agents and Actions), **Your setup** (Models, Voice, Pictures, Phone, Notifications, Language) and, for
 whoever runs the server, **Running Cedar** (Advanced settings, Server). A tool that isn't set up
 says so plainly and has a **Connect** button that opens the key's form in place (after the admin
@@ -988,6 +988,11 @@ definitions side by side. **Approve** approves the definition shown, and cedar r
 server changed the tool meanwhile; **Approve all waiting** lists the names and warnings first.
 Servers from cedar's `MCP_SERVERS_FILE` show here too, to review their tools, but are changed in
 the file.
+
+Without the admin token the page is read-only: each server's name and status, and the tools of
+its that are approved, with their descriptions and whether they read or change things. It comes
+from cedar's tool catalog (`GET /v1/tools`, which any key may read), so it shows no addresses,
+headers or tools waiting for review.
 
 An approval card for an MCP tool names its server and shows every argument the server will
 receive. In the outbox, a call cut off while it was being sent may already have gone through: it
