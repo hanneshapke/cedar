@@ -138,7 +138,8 @@ async fn export(path: &Path, from: Option<&DbKey>, to: Option<&DbKey>) -> Result
         let _ = std::fs::remove_file(&tmp);
         bail!("the copy has {after} tables and indexes, the original {before}");
     }
-    std::fs::File::open(&tmp).and_then(|f| f.sync_all()).context("writing the new database")?;
+    // Opened for writing: Windows refuses to flush a handle that was opened read-only.
+    std::fs::OpenOptions::new().write(true).open(&tmp).and_then(|f| f.sync_all()).context("writing the new database")?;
 
     // A log left from the old database must not be read as the new one's.
     for suffix in ["-wal", "-shm"] {
