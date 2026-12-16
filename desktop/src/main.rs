@@ -22,6 +22,7 @@ mod proc;
 mod pull;
 mod recorder;
 mod remote;
+mod skillsdir;
 mod supervisor;
 mod tailscale;
 mod tray;
@@ -46,6 +47,8 @@ fn main() {
     }));
     builder
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // The folder picker of Settings → Skills (skillsdir.rs).
+        .plugin(tauri_plugin_dialog::init())
         // Where the chat's Actions page fetches a screen recording the app made for it.
         .register_uri_scheme_protocol(recorder::SCHEME, |ctx, request| {
             recorder::serve(ctx.app_handle(), &request)

@@ -3,9 +3,10 @@
 //!
 //! A skill is a folder with a `SKILL.md` in the open Agent Skills format: YAML frontmatter with a
 //! `name` and a `description`, then the instructions in Markdown. It may hold other files
-//! (`scripts/`, `references/`, `assets/`). The server's skills live in `SKILLS_DIR`, one folder
+//! (`scripts/`, `references/`, `assets/`). The server's skills live in one folder, one folder
 //! per skill, and are read again at the start of every run, so a folder put there or changed
-//! applies to the next run.
+//! applies to the next run. That folder is `SKILLS_DIR`, unless an admin chose another
+//! (`skills_dir` in `PUT /v1/admin/settings`, which the desktop app's folder picker sets).
 //!
 //! A run is told each skill's name and description (see [`note`]). When a request matches one,
 //! the model reads it with the `skill` tool, which returns the instructions and copies the folder
@@ -22,7 +23,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 /// The file that makes a folder a skill.
@@ -106,26 +107,36 @@ pub struct LeftOut {
     pub reason: String,
 }
 
-/// The server's skills: where they are kept. Cheap to clone.
+/// The server's skills: where they are kept. Cheap to clone; the clones share the folder, so
+/// one an admin chooses applies at once wherever skills are read.
 #[derive(Debug, Clone, Default)]
 pub struct Skills {
-    dir: Option<Arc<PathBuf>>,
+    dir: Arc<RwLock<Option<PathBuf>>>,
 }
+
+/// The setting an admin's choice of folder is saved under; unset, `SKILLS_DIR` applies.
+pub const DIR_SETTING: &str = "skills_dir";
 
 impl Skills {
     pub fn new(dir: Option<PathBuf>) -> Self {
-        Self { dir: dir.map(Arc::new) }
+        Self { dir: Arc::new(RwLock::new(dir)) }
     }
 
-    pub fn dir(&self) -> Option<&Path> {
-        self.dir.as_deref().map(PathBuf::as_path)
+    /// The folder skills are read from, if there is one.
+    pub fn dir(&self) -> Option<PathBuf> {
+        self.dir.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Read skills from `dir` from now on (`None`: none).
+    pub fn set_dir(&self, dir: Option<PathBuf>) {
+        *self.dir.write().unwrap_or_else(|e| e.into_inner()) = dir;
     }
 
     /// The skills in the directory, in name order, and the folders that were left out. No
     /// directory, or one that can't be read, has none.
     pub fn load(&self) -> (Vec<Skill>, Vec<LeftOut>) {
         match self.dir() {
-            Some(dir) => load_dir(dir),
+            Some(dir) => load_dir(&dir),
             None => (Vec::new(), Vec::new()),
         }
     }
@@ -141,6 +152,34 @@ impl Skills {
             tracing::info!(dir = %dir.display(), skills = ?names, "skills loaded");
         }
         skills.len()
+    }
+}
+
+/// The folder an admin chose for skills, if one was saved.
+pub async fn saved_dir(store: &crate::store::Store) -> Result<Option<PathBuf>> {
+    Ok(store
+        .setting(DIR_SETTING)
+        .await?
+        .and_then(|v| v.as_str().map(PathBuf::from)))
+}
+
+/// Save the folder an admin chose (`None`: back to `SKILLS_DIR`).
+pub async fn save_dir(store: &crate::store::Store, dir: Option<&Path>) -> Result<()> {
+    let value = dir.map(|d| json!(d.to_string_lossy()));
+    store.set_setting(DIR_SETTING, value.as_ref()).await
+}
+
+/// Check a folder an admin chose: an absolute path to a folder that exists, kept as written (a
+/// resolved path reads `\\?\C:\...` on Windows).
+pub fn check_dir(path: &str) -> std::result::Result<PathBuf, String> {
+    let dir = PathBuf::from(path.trim());
+    if !dir.is_absolute() {
+        return Err("skills_dir must be an absolute path".into());
+    }
+    match std::fs::metadata(&dir) {
+        Ok(m) if m.is_dir() => Ok(dir),
+        Ok(_) => Err(format!("skills_dir {} is not a folder", dir.display())),
+        Err(e) => Err(format!("skills_dir {}: {e}", dir.display())),
     }
 }
 

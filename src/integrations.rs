@@ -1201,14 +1201,7 @@ impl Integrations {
             ("memory", off("MEMORY")),
             ("records", off("RECORDS")),
             ("actions", off("ACTIONS")),
-            (
-                crate::skills::GROUP,
-                if cfg.skills {
-                    "No skills directory is set (SKILLS_DIR)".to_string()
-                } else {
-                    off("SKILLS")
-                },
-            ),
+            (crate::skills::GROUP, off("SKILLS")),
             ("browser", off("BROWSER")),
             ("computer", off("COMPUTER")),
             (

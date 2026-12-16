@@ -541,7 +541,9 @@ impl ToolSet {
         if cfg.actions {
             set.tools.push(Arc::new(SavedActions));
         }
-        if cfg.skills && cfg.skills_dir.is_some() {
+        // Whether there is a folder of skills can change while cedar runs (an admin chooses
+        // one), so the tool is there whenever skills are on; a run with none isn't shown it.
+        if cfg.skills {
             set.tools.push(Arc::new(SkillTool));
         }
         if cfg.browser.enabled {
@@ -1751,7 +1753,12 @@ mod tests {
     fn web_tools_follow_the_configuration() {
         let with = |extra: &[&str]| {
             let mut names: Vec<String> = STANDARD.iter().map(|s| s.to_string()).collect();
-            names.extend(extra.iter().map(|s| s.to_string()));
+            // Skills are on unless SKILLS=off, with or without a folder (see `SkillTool`): the
+            // tool comes before the browser's and the computer's.
+            let later = |s: &&&str| matches!(**s, "browser" | "computer");
+            names.extend(extra.iter().filter(|s| !later(s)).map(|s| s.to_string()));
+            names.push("skill".to_string());
+            names.extend(extra.iter().filter(later).map(|s| s.to_string()));
             names
         };
         assert_eq!(

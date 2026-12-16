@@ -8,6 +8,12 @@ form:has(> .cedar-skill-menu) { position: relative; }
 .cedar-skill-item-name { flex: none; font: 500 13px var(--mono); }
 .cedar-skill-item-desc { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); }
 
+/* The folder skills come from, chosen in the desktop app. */
+.cedar-skill-folder { display: flex; align-items: center; gap: 14px; padding: 10px 0 12px; margin-bottom: 8px; border-bottom: 1px solid var(--line-soft); }
+.cedar-skill-folder-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cedar-skill-folder-path { font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.cedar-skill-folder-actions { flex: none; display: flex; gap: 8px; }
+
 .cedar-skill-how { margin-bottom: 8px; }
 .cedar-skill-list { display: flex; flex-direction: column; }
 .cedar-skill .cedar-set-row { align-items: start; }

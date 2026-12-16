@@ -11,7 +11,9 @@ the `skill.loaded` events are in the trace's events. The chat invokes skills wit
 (`/name` at the start of a message, from a list that opens on `/`) rather than a picker beside the
 message box, and Settings → Skills switches them per user (`PUT /v1/skills/{name}`, kept by cedar
 in `skills_off`) rather than in the chat's own settings. The phone apps have the slash commands
-too, but not the Settings page. Not built yet: the bench category (phase 0),
+too, but not the Settings page. An admin can choose the folder at run time (`skills_dir` in
+`PUT /v1/admin/settings`, kept and winning over `SKILLS_DIR`), which the desktop app's
+Settings → Skills does with a folder picker. Not built yet: the bench category (phase 0),
 carrying skills through compaction, splitting a long body in a
 small window, feedback, owners' skills, the registry and drafts (phases 2 to 5), and the hint.
 

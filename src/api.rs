@@ -104,6 +104,9 @@ pub struct AppState {
     pub actions: Actions,
     /// Tool calls outside a run (`POST /v1/tools/{name}/call`).
     pub polls: Arc<Polls>,
+    /// Where the server's skills are kept: `SKILLS_DIR`, or the folder an admin chose since
+    /// (`skills_dir`). Runs share it, so a new folder applies to the next run.
+    pub skills: crate::skills::Skills,
 }
 
 impl AppState {
@@ -160,6 +163,7 @@ impl AppState {
         let hub = Arc::new(EventHub::new());
         let cfg = Arc::new(cfg);
         let integrations = Arc::new(Integrations::new(cfg.clone(), store.clone())?);
+        let skills = crate::skills::Skills::new(cfg.skills_dir.clone());
         let memories = Memories::new(
             store.clone(),
             memory::Limits {
@@ -189,7 +193,7 @@ impl AppState {
             memory_consolidate_after: if cfg.memory_consolidate { cfg.memory_consolidate_after } else { 0 },
             records: cfg.records.then(|| records.clone()),
             actions: cfg.actions.then(|| actions.clone()),
-            skills: cfg.skills.then(|| crate::skills::Skills::new(cfg.skills_dir.clone())),
+            skills: cfg.skills.then(|| skills.clone()),
         };
         let manager = RunManager::new(
             store.clone(),
@@ -230,6 +234,7 @@ impl AppState {
             records,
             actions,
             polls,
+            skills,
         })
     }
 }
@@ -723,7 +728,7 @@ async fn create_run(
 
     let skills = match req.skills {
         None => parent.as_ref().map(|p| p.skills.clone()).unwrap_or_default(),
-        Some(names) => named_skills(cfg, names)?,
+        Some(names) => named_skills(cfg, &state.skills, names)?,
     };
 
     let max_turns = match req.max_turns {
@@ -1459,7 +1464,7 @@ async fn delete_action(
 }
 
 /// Check the skills a run names: installed ones, at most [`skills::MAX_NAMED`], each once.
-fn named_skills(cfg: &Config, names: Vec<String>) -> Result<Vec<String>, AppError> {
+fn named_skills(cfg: &Config, installed: &crate::skills::Skills, names: Vec<String>) -> Result<Vec<String>, AppError> {
     let mut out: Vec<String> = Vec::new();
     for name in names.iter().map(|n| n.trim()).filter(|n| !n.is_empty()) {
         if !out.iter().any(|o| o == name) {
@@ -1469,13 +1474,13 @@ fn named_skills(cfg: &Config, names: Vec<String>) -> Result<Vec<String>, AppErro
     if out.is_empty() {
         return Ok(out);
     }
-    if !cfg.skills || cfg.skills_dir.is_none() {
+    if !cfg.skills || installed.dir().is_none() {
         return Err(AppError::BadRequest("this server offers no skills (see SKILLS_DIR)".into()));
     }
     if out.len() > skills::MAX_NAMED {
         return Err(AppError::BadRequest(format!("a run may name at most {} skills", skills::MAX_NAMED)));
     }
-    let (installed, _) = skills::Skills::new(cfg.skills_dir.clone()).load();
+    let (installed, _) = installed.load();
     for name in &out {
         if !installed.iter().any(|s| &s.name == name) {
             return Err(AppError::BadRequest(format!("there is no skill named {name:?}")));
@@ -1492,15 +1497,20 @@ async fn list_skills(
     Extension(admin): Extension<Admin>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     let cfg = &state.cfg;
-    let (found, left_out) = skills::Skills::new(cfg.skills_dir.clone()).load();
+    let (found, left_out) = state.skills.load();
     let off = state.store.skills_off(&owner.0).await?;
+    let dir = state.skills.dir();
     let mut out = json!({
-        "enabled": cfg.skills && cfg.skills_dir.is_some(),
+        "enabled": cfg.skills && dir.is_some(),
+        // `SKILLS=off`: choosing a folder would change nothing.
+        "turned_off": !cfg.skills,
         "skills": found.iter().map(|s| skills::summary_for(s, !off.contains(&s.name))).collect::<Vec<_>>(),
         "limits": { "named_per_run": skills::MAX_NAMED },
     });
     if admin.0 {
         out["left_out"] = json!(left_out);
+        // Where they are read from, for an admin's Settings (the desktop app's folder picker).
+        out["dir"] = json!(dir.map(|d| d.to_string_lossy().into_owned()));
     }
     Ok(Json(out))
 }
@@ -1511,7 +1521,7 @@ async fn get_skill(
     Extension(owner): Extension<Owner>,
     Path(name): Path<String>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    let (found, _) = skills::Skills::new(state.cfg.skills_dir.clone()).load();
+    let (found, _) = state.skills.load();
     let skill = found.into_iter().find(|s| s.name == name).ok_or(AppError::NotFound("skill not found"))?;
     let off = state.store.skills_off(&owner.0).await?;
     let mut out = skills::summary_for(&skill, !off.contains(&skill.name));
@@ -1533,7 +1543,7 @@ async fn put_skill(
     Path(name): Path<String>,
     ApiJson(body): ApiJson<SkillSwitch>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    let (found, _) = skills::Skills::new(state.cfg.skills_dir.clone()).load();
+    let (found, _) = state.skills.load();
     let skill = found.into_iter().find(|s| s.name == name).ok_or(AppError::NotFound("skill not found"))?;
     state.store.set_skill_on(&owner.0, &skill.name, body.enabled).await?;
     Ok(Json(skills::summary_for(&skill, body.enabled)))
@@ -1678,6 +1688,10 @@ struct SettingsBody {
     /// among the registered models by their size (see [`crate::routing`]).
     #[serde(default, deserialize_with = "crate::integrations::present")]
     model_selection: Option<Option<bool>>,
+    /// The folder skills are read from: an absolute path to a folder on the computer cedar runs
+    /// on (the desktop app's folder picker sets it). `null` goes back to `SKILLS_DIR`.
+    #[serde(default, deserialize_with = "crate::integrations::present")]
+    skills_dir: Option<Option<String>>,
 }
 
 async fn settings_json(state: &AppState) -> Result<serde_json::Value, AppError> {
@@ -1692,6 +1706,8 @@ async fn settings_json(state: &AppState) -> Result<serde_json::Value, AppError> 
         "computer_enabled": state.computers.is_some(),
         "native_computer_supported": state.computers.as_ref().is_some_and(|c| c.native_supported()),
         "model_selection": routing::selection_on(&state.store).await?,
+        // The folder an admin chose for skills; null while `SKILLS_DIR` applies.
+        "skills_dir": crate::skills::saved_dir(&state.store).await?.map(|d| d.to_string_lossy().into_owned()),
         // Where OpenShell can't run (Windows), sandboxes always run on Docker.
         "openshell_supported": sandbox::OPENSHELL_SUPPORTED,
         // The OS cedar runs on (`linux`, `macos`, `windows`), for the steps that set OpenShell up.
@@ -1710,6 +1726,8 @@ async fn settings_json(state: &AppState) -> Result<serde_json::Value, AppError> 
             "min_run_timeout_secs": manager::MIN_RUN_TIMEOUT_SECS,
             "max_run_timeout_secs": manager::MAX_RUN_TIMEOUT_SECS,
             "model_selection": false,
+            // `SKILLS_DIR`, which applies while no admin has chosen a folder.
+            "skills_dir": state.cfg.skills_dir.as_ref().map(|d| d.to_string_lossy().into_owned()),
         },
     }))
 }
@@ -1738,6 +1756,16 @@ async fn put_settings(
     if let Some(Some(secs)) = body.run_timeout_secs {
         manager::check_run_timeout_secs(secs).map_err(AppError::BadRequest)?;
     }
+    let skills_dir = match &body.skills_dir {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(path)) => {
+            if !state.cfg.skills {
+                return Err(AppError::BadRequest("skills are turned off on the server (SKILLS=off)".into()));
+            }
+            Some(Some(crate::skills::check_dir(path).map_err(AppError::BadRequest)?))
+        }
+    };
     let runtime = match &body.sandbox_runtime {
         None => None,
         Some(None) => Some(None),
@@ -1800,6 +1828,12 @@ async fn put_settings(
     }
     if let Some(on) = body.model_selection {
         routing::set_selection(&state.store, on.unwrap_or(false)).await?;
+    }
+    if let Some(dir) = skills_dir {
+        crate::skills::save_dir(&state.store, dir.as_deref()).await?;
+        // At once, for the next run and the next list: no restart.
+        state.skills.set_dir(dir.or_else(|| state.cfg.skills_dir.clone()));
+        state.skills.check();
     }
     if let Some(runtime) = runtime {
         // Docker is the default, so it is saved as no setting at all.

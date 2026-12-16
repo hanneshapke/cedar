@@ -107,10 +107,6 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
         mcp = ?cfg.mcp_servers.iter().map(|s| s.prefix.as_str()).collect::<Vec<_>>(),
         "tools configured"
     );
-    if cfg.skills {
-        // Read again by every run; checked here so a broken folder is logged where admins look.
-        crate::skills::Skills::new(cfg.skills_dir.clone()).check();
-    }
     if cfg.browser.enabled {
         tracing::warn!(
             network = %cfg.browser.network,
@@ -160,6 +156,16 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     // Loads the model registry and adds the integrations saved through the admin API (keys) to
     // what the environment configures.
     state.integrations.reload().await?;
+    if state.cfg.skills {
+        // A folder an admin chose (the desktop app's folder picker) wins over SKILLS_DIR.
+        match crate::skills::saved_dir(&state.store).await {
+            Ok(Some(dir)) => state.skills.set_dir(Some(dir)),
+            Ok(None) => {}
+            Err(e) => tracing::warn!(error = %format!("{e:#}"), "could not read skills_dir; using SKILLS_DIR"),
+        }
+        // Read again by every run; checked here so a broken folder is logged where admins look.
+        state.skills.check();
+    }
     // Before runs are recovered or a request is served, so an extension's tables and tasks are
     // ready for both.
     for hook in on_start {

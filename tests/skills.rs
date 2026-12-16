@@ -256,3 +256,54 @@ async fn a_skill_switched_off_is_left_out_of_its_owners_runs_unless_one_names_it
     assert_eq!(list["skills"][0]["enabled"], true);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[tokio::test]
+async fn an_admin_chooses_the_skills_folder_and_it_applies_at_once() {
+    let dir = skills_dir();
+    // No SKILLS_DIR: no skills, and a run isn't shown the tool.
+    let app = TestApp::with_env(vec![Step::Reply(text("ok")), Step::Reply(text("ok"))], &[("CEDAR_ADMIN_KEYS", KEY_A)]).await;
+    let (_, list) = app.get("/v1/skills", KEY_A).await;
+    assert_eq!(list["enabled"], false);
+    assert_eq!(list["turned_off"], false);
+    assert_eq!(list["dir"], Value::Null);
+    let run = app.create_run(KEY_A, "hi").await;
+    app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
+    let tools = app.llm.requests()[0]["tools"].clone();
+    assert!(!tools.as_array().unwrap().iter().any(|t| t["name"] == "skill"), "no skills, no tool");
+
+    // Only an absolute path to a folder that exists.
+    let put = |body: Value| app.json(Method::PUT, "/v1/admin/settings", Some(KEY_A), Some(body));
+    let (status, err) = put(json!({ "skills_dir": "relative/skills" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    let missing = dir.join("nope");
+    let (status, _) = put(json!({ "skills_dir": missing.to_str().unwrap() })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let file = dir.join("monthly-report/SKILL.md");
+    let (status, _) = put(json!({ "skills_dir": file.to_str().unwrap() })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // A folder chosen applies to the next list and the next run, without a restart.
+    let (status, settings) = put(json!({ "skills_dir": dir.to_str().unwrap() })).await;
+    assert_eq!(status, StatusCode::OK, "{settings}");
+    assert_eq!(settings["skills_dir"], dir.to_str().unwrap());
+    assert_eq!(settings["defaults"]["skills_dir"], Value::Null);
+    let (_, list) = app.get("/v1/skills", KEY_A).await;
+    assert_eq!(list["enabled"], true);
+    assert_eq!(list["dir"], dir.to_str().unwrap());
+    assert_eq!(list["skills"].as_array().unwrap().len(), 2);
+    let run = app.create_run_with(KEY_A, json!({ "prompt": "the report", "skills": ["monthly-report"] })).await;
+    app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
+    assert!(system(&app, 1).contains("scripts/aggregate.py"), "the named skill's instructions are in the prompt");
+
+    // null goes back to SKILLS_DIR (here: none).
+    let (status, settings) = put(json!({ "skills_dir": null })).await;
+    assert_eq!(status, StatusCode::OK, "{settings}");
+    assert_eq!(settings["skills_dir"], Value::Null);
+    let (_, list) = app.get("/v1/skills", KEY_A).await;
+    assert_eq!(list["enabled"], false);
+
+    // Only admins choose it.
+    let (status, _) = app.json(Method::PUT, "/v1/admin/settings", Some(KEY_B), Some(json!({ "skills_dir": dir.to_str().unwrap() }))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    std::fs::remove_dir_all(dir).unwrap();
+}

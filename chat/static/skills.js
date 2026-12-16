@@ -10,11 +10,19 @@
 // names sends them along (`skills` of the message), so the run has their instructions from the
 // start. The typed text is sent as it is, slash commands included. A skill that is off can still
 // be invoked by name: switching it off only stops it being offered.
+//
+// In the desktop app, an admin picks the skills folder here: "Choose folder…" sends the window to
+// /__cedar-app/skills/choose, the app shows the system's folder picker and saves the folder with
+// cedar (the `skills_dir` admin setting), and answers through `cedarSkills.fromApp`. The app says
+// it can (`window.__CEDAR_APP_SKILLS__`) only while it runs the servers itself.
 
 const cedarSkills = (() => {
   let api = null;
   let toast = () => {};
-  /** `GET /api/skills`: `{ enabled, skills: [{ name, description, version, enabled, files, ... }], left_out? }`. */
+  /**
+   * `GET /api/skills`: `{ enabled, turned_off, skills: [{ name, description, version, enabled,
+   * files, ... }], left_out?, dir? }`; `dir` (the folder in use, or null) only for an admin.
+   */
   let data = null;
   let loading = null;
   let failed = false;
@@ -320,6 +328,59 @@ const cedarSkills = (() => {
     return wrap;
   }
 
+  // -- the folder, in the desktop app -----------------------------------------------------------
+
+  const CHOOSE_PATH = '/__cedar-app/skills/choose';
+  const SHOW_PATH = '/__cedar-app/skills/show';
+  let choosing = false;
+
+  /** Whether this page may pick the folder: in the app that runs the servers, for an admin. */
+  const canChoose = () => window.__CEDAR_APP_SKILLS__ === true && data && 'dir' in data && !data.turned_off;
+
+  function button(label, onClick, className = 'copy-btn') {
+    const b = el('button', className, label);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function folder() {
+    const box = el('div', 'cedar-skill-folder');
+    const main = el('div', 'cedar-skill-folder-main');
+    main.append(el('span', 'cedar-set-row-name', tr('skills.folder.label')));
+    main.append(data.dir
+      ? el('code', 'cedar-skill-folder-path', data.dir)
+      : el('span', 'cedar-set-note', tr('skills.folder.none')));
+    const actions = el('div', 'cedar-skill-folder-actions');
+    if (data.dir) actions.append(button(tr('skills.folder.show'), () => location.assign(SHOW_PATH)));
+    const choose = button(
+      tr(choosing ? 'skills.folder.choosing' : data.dir ? 'skills.folder.change' : 'skills.folder.choose'),
+      () => { choosing = true; refreshPage(); location.assign(CHOOSE_PATH); },
+      data.dir ? 'copy-btn' : 'primary');
+    choose.disabled = choosing;
+    actions.append(choose);
+    box.append(main, actions);
+    return box;
+  }
+
+  /** What came of "Choose folder…": `{ dir }` (saved), `{ error }`, or `{ cancelled }`. */
+  function fromApp(result) {
+    choosing = false;
+    if (result?.error) toast(tr('skills.folder.failed', { error: result.error }));
+    if (result?.dir) {
+      toast(tr('skills.folder.saved'));
+      load(true).then(refreshPage);
+    } else {
+      refreshPage();
+    }
+  }
+
+  function refreshPage() {
+    if (typeof cedarSettingsShell === 'undefined' || cedarSettingsShell.current() !== 'skills') return;
+    const section = document.getElementById('skills-section');
+    if (section) render(section);
+  }
+
   function render(section) {
     section.textContent = '';
     if (!data) {
@@ -327,7 +388,17 @@ const cedarSkills = (() => {
       return;
     }
     const list = installed();
-    if (!data.enabled && !list.length) {
+    if (data.turned_off) {
+      section.append(el('p', 'cedar-set-note', tr('skills.turnedOff')));
+      return;
+    }
+    if (canChoose()) {
+      section.append(folder());
+      if (!data.dir) {
+        section.append(el('p', 'cedar-set-note', tr('skills.folder.hint')));
+        return;
+      }
+    } else if (!data.enabled && !list.length) {
       section.append(el('p', 'cedar-set-note', tr('skills.none')));
       return;
     }
@@ -387,8 +458,10 @@ const cedarSkills = (() => {
     toast = opts.toast || toast;
     bindSettings();
     attach(opts.textarea);
+    // The app says it can pick the folder once the page has loaded.
+    window.addEventListener('cedar-app-skills', refreshPage);
     load();
   }
 
-  return { init, attach, invoked, commands, paint, load };
+  return { init, attach, invoked, commands, paint, load, fromApp };
 })();

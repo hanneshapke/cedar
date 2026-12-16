@@ -278,6 +278,10 @@ pub async fn run_agent(
         ctx.skills = Some(SkillsContext { skills: Arc::new(readable) });
     }
     let mut tool_defs = tools.definitions();
+    // With no skills to read (no folder yet, or an empty one), the tool would only say so.
+    if ctx.skills.as_ref().is_none_or(|c| c.skills.is_empty()) {
+        tool_defs.retain(|d| d["name"] != SKILL);
+    }
     // On the user's own computer the tool is described as what it is there.
     if own_computer {
         for def in tool_defs.iter_mut().filter(|d| d["name"] == "computer") {

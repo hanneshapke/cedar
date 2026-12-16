@@ -959,7 +959,10 @@ Until cedar has a model registered, the message box says so and sending is off.
 (`SKILLS_DIR`), each with its description, version and number of files, a switch, and its
 instructions to read. A skill that is on is offered to the agent by its description, and the agent
 reads it when a task calls for it; switching one off stops that for you (each user has their own
-switches, kept by cedar). With no `SKILLS_DIR` the page says how to add some.
+switches, kept by cedar). With no folder of skills the page says how to add some; in the desktop
+app (which runs cedar itself) an admin chooses the folder there instead, with the system's folder
+picker (*Choose folder…*, saved as cedar's `skills_dir` setting and used from the next message),
+and *Show folder* opens it in Finder or Explorer.
 
 Typing `/` at the start of the message box lists the skills that are on, filtered as you type;
 arrow keys move, Enter or Tab picks one (it becomes `/csv-report ` in the box) and Escape closes
