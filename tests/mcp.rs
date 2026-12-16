@@ -28,6 +28,10 @@ struct Mock {
     /// Reject the first access token issued with 401.
     reject_first_token: Mutex<bool>,
     sessions: Mutex<usize>,
+    /// What every `tools/call` returns, in place of the usual answers.
+    call_result: Option<Value>,
+    /// How long every `tools/call` waits before it answers.
+    call_delay: Option<std::time::Duration>,
 }
 
 async fn token(
@@ -107,6 +111,12 @@ async fn mcp(
                     return StatusCode::NOT_FOUND.into_response();
                 }
             }
+            if let Some(delay) = mock.call_delay {
+                tokio::time::sleep(delay).await;
+            }
+            if let Some(result) = &mock.call_result {
+                return Json(json!({ "jsonrpc": "2.0", "id": id, "result": result })).into_response();
+            }
             let args = &body["params"]["arguments"];
             let result = match body["params"]["name"].as_str().unwrap() {
                 "search_threads" => json!({ "content": [
@@ -133,21 +143,30 @@ async fn start(mock: Mock) -> (String, Arc<Mock>) {
 }
 
 async fn app_with_gmail(script: Vec<Step>, base: &str) -> TestApp {
-    TestApp::with_env(
-        script,
-        &[
-            ("GMAIL", "on"),
-            ("CALENDAR", "off"),
-            ("GOOGLE_BACKEND", "mcp"),
-            ("GMAIL_MCP_URL", &format!("{base}/mcp")),
-            ("GMAIL_TOOLS", "search_threads,get_thread,not_offered"),
-            ("GOOGLE_CLIENT_ID", "client"),
-            ("GOOGLE_CLIENT_SECRET", "secret"),
-            ("GOOGLE_REFRESH_TOKEN", "refresh"),
-            ("GOOGLE_TOKEN_URL", &format!("{base}/token")),
-        ],
-    )
-    .await
+    app_with_gmail_at(script, base, &format!("{base}/mcp"), &[]).await
+}
+
+/// Gmail's MCP server at `mcp_url`, with the token endpoint of the mock at `base`.
+async fn app_with_gmail_at(
+    script: Vec<Step>,
+    base: &str,
+    mcp_url: &str,
+    extra: &[(&str, &str)],
+) -> TestApp {
+    let token_url = format!("{base}/token");
+    let mut env = vec![
+        ("GMAIL", "on"),
+        ("CALENDAR", "off"),
+        ("GOOGLE_BACKEND", "mcp"),
+        ("GMAIL_MCP_URL", mcp_url),
+        ("GMAIL_TOOLS", "search_threads,get_thread,not_offered"),
+        ("GOOGLE_CLIENT_ID", "client"),
+        ("GOOGLE_CLIENT_SECRET", "secret"),
+        ("GOOGLE_REFRESH_TOKEN", "refresh"),
+        ("GOOGLE_TOKEN_URL", &token_url),
+    ];
+    env.extend_from_slice(extra);
+    TestApp::with_env(script, &env).await
 }
 
 async fn run_to_completion(app: &TestApp) {
@@ -228,6 +247,7 @@ async fn allowed_tools_are_offered_and_calls_reach_the_server() {
     assert_eq!(
         methods(&mock),
         [
+            "server/discover",
             "initialize",
             "notifications/initialized",
             "tools/list",
@@ -237,10 +257,12 @@ async fn allowed_tools_are_offered_and_calls_reach_the_server() {
     let seen = mock.seen.lock().unwrap();
     for (headers, _) in seen.iter() {
         assert_eq!(headers["authorization"], "Bearer tok-1");
-        assert_eq!(headers["mcp-protocol-version"], "2025-06-18");
+    }
+    for (headers, _) in &seen[2..] {
+        assert_eq!(headers["mcp-protocol-version"], "2025-11-25");
     }
     assert!(seen[0].0.get("mcp-session-id").is_none());
-    assert_eq!(seen[3].0["mcp-session-id"], "s1");
+    assert_eq!(seen[4].0["mcp-session-id"], "s1");
     let tokens = mock.token_requests.lock().unwrap();
     assert_eq!(tokens.len(), 1, "the access token is cached");
     assert_eq!(tokens[0]["grant_type"], "refresh_token");
@@ -336,4 +358,249 @@ async fn an_unreachable_server_is_left_out_and_retried_by_the_next_run() {
         methods(&mock).iter().filter(|m| *m == "tools/list").count(),
         1
     );
+}
+
+// ---- PR 2: rmcp, both eras, content and failures ------------------------------------------------
+
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData, InputRequiredResult,
+    ListToolsResult, PaginatedRequestParams, ProtocolVersion, ServerCapabilities, ServerConfig, Tool,
+};
+use rmcp::service::{MaybeSendFuture, RequestContext, RoleServer};
+use rmcp::transport::streamable_http_server::{
+    session::local::LocalSessionManager, StreamableHttpServerConfig, StreamableHttpService,
+};
+use rmcp::ServerHandler;
+use std::borrow::Cow;
+use std::future::Future;
+
+/// A Gmail stand-in that speaks only 2026-07-28: no `initialize`, no session.
+#[derive(Clone, Default)]
+struct Modern {
+    /// Every call answers `input_required`.
+    input_required: bool,
+}
+
+fn schema(v: Value) -> Arc<serde_json::Map<String, Value>> {
+    Arc::new(v.as_object().unwrap().clone())
+}
+
+impl ServerHandler for Modern {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+    }
+
+    fn supported_protocol_versions(&self) -> Cow<'static, [ProtocolVersion]> {
+        Cow::Borrowed(&[ProtocolVersion::V_2026_07_28])
+    }
+
+    fn list_tools(
+        &self,
+        _: Option<PaginatedRequestParams>,
+        _: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<ListToolsResult, ErrorData>> + MaybeSendFuture + '_ {
+        std::future::ready(Ok(ListToolsResult::with_all_items(vec![
+            Tool::new("search_threads", "Search the user's mail.", schema(json!({ "type": "object", "properties": { "query": { "type": "string" } } }))),
+            Tool::new("get_thread", "Read one thread.", schema(json!({ "type": "object" }))),
+        ])))
+    }
+
+    fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        _: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<CallToolResponse, ErrorData>> + MaybeSendFuture + '_ {
+        let query = request.arguments.as_ref().and_then(|a| a.get("query")).cloned().unwrap_or(Value::Null);
+        std::future::ready(Ok(if self.input_required {
+            CallToolResponse::InputRequired(InputRequiredResult::from_request_state("sign in first"))
+        } else {
+            CallToolResponse::Complete(CallToolResult::success(vec![ContentBlock::text(format!("2 threads match {query}"))]))
+        }))
+    }
+}
+
+/// The headers of every request to `/mcp`.
+#[derive(Clone, Default)]
+struct Headers(Arc<Mutex<Vec<HeaderMap>>>);
+
+async fn record(
+    State(seen): State<Headers>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    seen.0.lock().unwrap().push(req.headers().clone());
+    next.run(req).await
+}
+
+async fn start_modern(server: Modern) -> (String, Headers) {
+    let svc: StreamableHttpService<Modern, LocalSessionManager> = StreamableHttpService::new(
+        move || Ok(server.clone()),
+        Default::default(),
+        StreamableHttpServerConfig::default().with_legacy_session_mode(false).with_json_response(true),
+    );
+    let seen = Headers::default();
+    let app = Router::new()
+        .route_service("/mcp", svc)
+        .layer(axum::middleware::from_fn_with_state(seen.clone(), record));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/mcp", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (url, seen)
+}
+
+#[tokio::test]
+async fn a_modern_server_is_spoken_to_without_a_session() {
+    let (base, _mock) = start(Mock::default()).await;
+    let (url, seen) = start_modern(Modern::default()).await;
+    let app = app_with_gmail_at(
+        vec![
+            Step::Reply(tool_use("t1", "gmail_search_threads", json!({ "query": "is:unread" }))),
+            Step::Reply(text("done")),
+        ],
+        &base,
+        &url,
+        &[],
+    )
+    .await;
+    run_to_completion(&app).await;
+
+    assert_eq!(remote_tools(&app.llm.requests()[0]), ["gmail_search_threads", "gmail_get_thread"]);
+    assert_eq!(tool_result(&app, 1)["content"], r#"2 threads match "is:unread""#);
+    let seen = seen.0.lock().unwrap();
+    let methods: Vec<&str> = seen
+        .iter()
+        .filter_map(|h| h.get("mcp-method").map(|v| v.to_str().unwrap()))
+        .collect();
+    assert!(methods.contains(&"tools/list"), "{methods:?}");
+    assert!(methods.contains(&"tools/call"), "{methods:?}");
+    assert!(!methods.contains(&"initialize"), "{methods:?}");
+    assert!(seen.iter().all(|h| h.get("mcp-session-id").is_none()));
+    assert!(seen.iter().all(|h| h["authorization"] == "Bearer tok-1"));
+}
+
+#[tokio::test]
+async fn input_required_is_an_error_for_the_model() {
+    let (base, _mock) = start(Mock::default()).await;
+    let (url, _seen) = start_modern(Modern { input_required: true }).await;
+    let app = app_with_gmail_at(
+        vec![
+            Step::Reply(tool_use("t1", "gmail_search_threads", json!({ "query": "a" }))),
+            Step::Reply(text("done")),
+        ],
+        &base,
+        &url,
+        &[],
+    )
+    .await;
+    run_to_completion(&app).await;
+    let result = tool_result(&app, 1);
+    assert_eq!(result["is_error"], true);
+    assert_eq!(
+        result["content"],
+        "This MCP server asked for input cedar can't give it (a form or a sign-in), so the call was not completed. Tell the user."
+    );
+}
+
+fn png_2x2() -> String {
+    use base64::Engine;
+    let mut out = Vec::new();
+    image::DynamicImage::new_rgb8(2, 2)
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
+    base64::engine::general_purpose::STANDARD.encode(out)
+}
+
+#[tokio::test]
+async fn images_reach_a_model_that_reads_them() {
+    let (base, _mock) = start(Mock {
+        call_result: Some(json!({ "content": [
+            { "type": "text", "text": "the chart" },
+            { "type": "image", "data": png_2x2(), "mimeType": "image/png" } ] })),
+        ..Default::default()
+    })
+    .await;
+    let app = app_with_gmail(
+        vec![
+            Step::Reply(tool_use("t1", "gmail_get_thread", json!({ "thread_id": "1" }))),
+            Step::Reply(text("done")),
+        ],
+        &base,
+    )
+    .await;
+    run_to_completion(&app).await;
+    let last = app.llm.requests()[1]["messages"].as_array().unwrap().last().unwrap().clone();
+    let text = last.to_string();
+    assert!(text.contains("image/jpeg"), "{text}");
+    assert!(text.contains("[image 1]"), "{text}");
+}
+
+#[tokio::test]
+async fn structured_content_is_kept() {
+    let (base, _mock) = start(Mock {
+        call_result: Some(json!({ "content": [], "structuredContent": { "n": 1 } })),
+        ..Default::default()
+    })
+    .await;
+    let app = app_with_gmail(
+        vec![
+            Step::Reply(tool_use("t1", "gmail_get_thread", json!({ "thread_id": "1" }))),
+            Step::Reply(text("done")),
+        ],
+        &base,
+    )
+    .await;
+    run_to_completion(&app).await;
+    assert_eq!(tool_result(&app, 1)["content"], r#"{"n":1}"#);
+}
+
+#[tokio::test]
+async fn a_call_that_times_out_is_not_repeated() {
+    let (base, mock) = start(Mock {
+        call_delay: Some(std::time::Duration::from_secs(3)),
+        ..Default::default()
+    })
+    .await;
+    let app = app_with_gmail_at(
+        vec![
+            Step::Reply(tool_use("t1", "gmail_search_threads", json!({ "query": "a" }))),
+            Step::Reply(text("done")),
+        ],
+        &base,
+        &format!("{base}/mcp"),
+        &[("TOOL_TIMEOUT_SECS", "1")],
+    )
+    .await;
+    run_to_completion(&app).await;
+    let result = tool_result(&app, 1);
+    assert_eq!(result["is_error"], true);
+    assert!(
+        result["content"].as_str().unwrap().starts_with("The MCP server did not answer in time"),
+        "{result}"
+    );
+    assert_eq!(*mock.calls.lock().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn redirects_are_not_followed() {
+    use cedar::mcp::{McpTransport, NoAuth, RmcpTransport};
+    let (other, other_mock) = start(Mock::default()).await;
+    let target = format!("{other}/mcp");
+    let app = Router::new().route(
+        "/mcp",
+        post(move || {
+            let target = target.clone();
+            async move { (StatusCode::TEMPORARY_REDIRECT, [("location", target)]).into_response() }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/mcp", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let transport = RmcpTransport::new(
+        url.as_str(),
+        cedar::mcp::http::mcp_http_client(true).unwrap(),
+        Arc::new(NoAuth),
+    );
+    assert!(transport.list_tools(std::time::Duration::from_secs(5)).await.is_err());
+    assert!(other_mock.seen.lock().unwrap().is_empty(), "the redirect was followed");
 }

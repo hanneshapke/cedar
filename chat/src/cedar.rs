@@ -39,6 +39,9 @@ pub struct CedarClient {
 pub const USER_HEADER: &str = "x-cedar-user";
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Calls that reach an MCP server through cedar (probe, save, check again): cedar gives the server
+/// 20 seconds to connect and 20 more to list its tools.
+const MCP_SLOW_TIMEOUT: Duration = Duration::from_secs(60);
 /// A dictated recording: the wait for the one before it, and its own three minutes at most.
 const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(400);
 /// A tool called outside a run may start a container first, and may have to wait for a slot.
@@ -481,6 +484,36 @@ impl CedarClient {
     pub async fn remove_slack_token(&self) -> Result<(), AppError> {
         let req = self.http.delete(self.url("/admin/integrations/slack")).timeout(REQUEST_TIMEOUT);
         admin(self.send(req).await.map(drop))
+    }
+
+    /// An admin call about MCP servers: `/v1/admin/mcp` and `segments` after it, each encoded
+    /// (a server's tool may be named with `/`, `.` or spaces). Probing, saving and checking a
+    /// server again reach it, so they get longer. A reply without a body is `null`.
+    pub async fn mcp_admin(
+        &self,
+        method: reqwest::Method,
+        segments: &[&str],
+        body: Option<&Value>,
+    ) -> Result<Value, AppError> {
+        let mut url = reqwest::Url::parse(&self.url("/admin/mcp"))
+            .map_err(|e| AppError::BadGateway(format!("bad cedar URL: {e}")))?;
+        if !segments.is_empty() {
+            url.path_segments_mut()
+                .map_err(|_| AppError::BadGateway("bad cedar URL".into()))?
+                .extend(segments);
+        }
+        let slow = method == reqwest::Method::PUT
+            || segments.first() == Some(&"probe")
+            || segments.last() == Some(&"refresh");
+        let mut req = self.http.request(method, url).timeout(if slow { MCP_SLOW_TIMEOUT } else { REQUEST_TIMEOUT });
+        if let Some(body) = body {
+            req = req.json(body);
+        }
+        let resp = admin(self.send(req).await)?;
+        if resp.status() == StatusCode::NO_CONTENT {
+            return Ok(Value::Null);
+        }
+        resp.json().await.map_err(|e| AppError::BadGateway(format!("unreadable response from cedar: {e}")))
     }
 
     /// Save the Google OAuth client "Connect Google" goes through; cedar checks it with Google

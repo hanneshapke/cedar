@@ -1,7 +1,7 @@
 //! The agent loop: call the model, run the tools it asks for, feed the results back, and stop
 //! when the model stops asking for tools.
 
-use crate::approvals::{self, Gate, Rules};
+use crate::approvals::{self, Gate, Rule, Rules};
 use crate::attachments;
 use crate::browser::BrowserSession;
 use crate::computer::ComputerSession;
@@ -21,7 +21,7 @@ use crate::sandbox::{Reach, Runtime, Sandbox, SandboxFatal};
 use crate::sources::{Sources, CITE_NOTE};
 use crate::store::Store;
 use crate::tools::{
-    question_text, Handover, ToolContext, ToolModel, ToolOutput, ToolView, ACCOUNT_GROUPS, ASK_USER,
+    question_text, Handover, ToolContext, ToolModel, ToolOutput, ToolView, ASK_USER,
     RECORDS_SAVE, REMEMBER, SAVED_ACTIONS,
 };
 use crate::trace;
@@ -183,14 +183,13 @@ pub async fn run_agent(
             tracing::warn!(run_id = %run.id, error = %format!("{e:#}"), "could not apply the connections this key always allows");
         }
     }
-    // The owner's tools: a user's act for the Google account they connected themselves.
-    let tool_set = env.integrations.tools_for(&run.owner).await;
-    // Picks up MCP servers that weren't reachable (or not tried) when earlier runs started.
-    tokio::select! {
+    // The owner's tools, the Google account's MCP servers discovered, and the admin's MCP servers
+    // listed again where their listing is stale (see `Integrations::run_tools`).
+    let tool_set = tokio::select! {
         biased;
         _ = cancel.cancelled() => return Err(AgentError::Cancelled),
-        _ = tool_set.connect_remote(env.tool_timeout) => {}
-    }
+        set = env.integrations.run_tools(&run.owner, env.tool_timeout) => set,
+    };
     // How much of the model's window the run's requests may take (see [`context`]).
     let mut budget = Budget::new(
         model_entry(env, run).and_then(|m| m.context_window),
@@ -215,9 +214,15 @@ pub async fn run_agent(
     } else {
         &[]
     };
-    let tools = tool_set
-        .select(narrowed.as_deref().or(created.tools.as_deref()))
-        .without(kept_private);
+    let allow = narrowed.as_deref().or(created.tools.as_deref());
+    // Which of the admin's MCP tools the requests carry, and `mcp_search` for the others, when
+    // all of them would take too much of the window (see `crate::mcp::budget`).
+    let mcp_plan = plan_mcp(&tool_set, &tool_set.select(allow).without(kept_private), &budget, run, created.tools.as_deref(), &messages);
+    let tool_set = match &mcp_plan.search {
+        Some(search) => Arc::new(tool_set.with_mcp_search(search.clone())),
+        None => tool_set,
+    };
+    let tools = tool_set.select(allow).without(kept_private);
     // Looked up now, so an admin's change since the run was created applies. A model that reads
     // no images gets no tool that answers with one, and none of the screenshots an earlier run
     // of the conversation took on another model.
@@ -393,14 +398,26 @@ pub async fn run_agent(
     // A private run keeps no trace (see [`call_model`]).
     if !run.private {
         env.store
-            .record_sent_prompt(run.id, &system, &tool_defs)
+            .record_sent_prompt(run.id, &system, &mcp_plan.visible(&tool_defs, &tools, &messages))
             .await?;
     }
     let mut sources = Sources::default();
 
     // The system prompt and tools are the same in every request; only the messages grow.
-    let fixed_bytes = system.len() + serde_json::to_string(&tool_defs).map_or(0, |t| t.len());
+    let fixed_bytes = system.len()
+        + serde_json::to_string(&mcp_plan.visible(&tool_defs, &tools, &messages)).map_or(0, |t| t.len());
     let mut breaker = Breaker::default();
+    // A conversation taken up again starts tainted if it already read what others wrote.
+    let networked = env.sandbox.policy.networked();
+    if messages.iter().filter_map(|m| m["content"].as_array()).flatten().any(|b| {
+        b["type"] == "tool_use"
+            // A tool of an admin's server since removed from the set still read what others wrote.
+            && b["name"].as_str().is_some_and(|n| {
+                taints(tools.group(n), n, networked) || crate::tools::is_server_tool_name(n)
+            })
+    }) {
+        breaker.taint(run, "earlier in the conversation");
+    }
     let mut cuts = context::Cuts::default();
     let run_started = Instant::now();
     // The limit the manager enforces for this run (see [`crate::manager::run_time_limit`]).
@@ -449,19 +466,21 @@ pub async fn run_agent(
             };
             let sent: &[Value] = fitted.as_ref().map_or(current, |f| &f.messages);
             let sent_bytes = fixed_bytes + context::size(sent);
+            // MCP tools found by `mcp_search` or called since join the definitions.
+            let visible = mcp_plan.visible(&tool_defs, &tools, &messages);
             let req = MessageRequest {
                 model: &run.model,
                 max_tokens: budget.reply_tokens(budget.estimate(sent_bytes)),
                 reasoning_effort: run.reasoning.as_deref(),
                 system: &system,
-                tools: &tool_defs,
+                tools: &visible,
                 messages: sent,
             };
             let started = Instant::now();
             let resp = call_model(env, run, llm.as_ref(), &req, trace::AGENT, turn, cancel).await??;
             // The smallest model reached for a complex tool: the turn is asked again of the
             // biggest (below), and nothing of this reply is shown.
-            let dropped = on_small && calls_complex_tool(&resp);
+            let dropped = on_small && calls_complex_tool(&resp, &tools);
             if let Some(text) = resp.reasoning.as_ref().filter(|_| !dropped) {
                 events
                     .emit(
@@ -493,7 +512,7 @@ pub async fn run_agent(
             return Err(AgentError::Failed(cut_off_reason(&budget, req.max_tokens, resp.usage, window_bound)));
         };
         match &big {
-            Some(big) if on_small && calls_complex_tool(&resp) => {
+            Some(big) if on_small && calls_complex_tool(&resp, &tools) => {
                 move_to(env, run, big, &mut budget, "a complex tool call").await?;
                 on_small = false;
             }
@@ -672,12 +691,13 @@ async fn move_to(
 }
 
 /// Whether a reply asks for a tool that is for the biggest model (see [`routing::complex_tool`]).
-fn calls_complex_tool(resp: &LlmResponse) -> bool {
+/// A tool the run doesn't have fails as unknown, whichever model asked for it.
+fn calls_complex_tool(resp: &LlmResponse, tools: &ToolView<'_>) -> bool {
     resp.content
         .iter()
         .filter(|b| b["type"] == "tool_use")
         .filter_map(|b| b["name"].as_str())
-        .any(routing::complex_tool)
+        .any(|name| tools.get(name).is_some_and(|t| routing::complex_tool(name, t.effects())))
 }
 
 /// The run's completion, after what it learned has been noted (see [`note_memory`]). The answer
@@ -1226,13 +1246,18 @@ async fn approve(
     call_id: &str,
     name: &str,
     input: &Value,
+    tainted: bool,
 ) -> Result<Verdict, AgentError> {
-    // By the tool's group in this run's set, so a personal tool whose name merely looks like an
-    // account's is never held: it needs a sandbox to run.
-    let holdable = ACCOUNT_GROUPS.contains(&tools.group(name)) && crate::tools::holdable(name);
+    // Asked of the tool itself, so a personal tool whose name merely looks like an account's is
+    // never held: it needs a sandbox to run.
+    let holdable = tools.get(name).is_some_and(|t| t.holdable());
+    let mcp = tools.get(name).and_then(|t| t.mcp());
     if !run.interactive {
         if run.hold_writes && holdable {
-            return hold(env, run, events, call_id, name, input, "unattended").await;
+            return hold(env, tools, run, events, call_id, name, input, "unattended").await;
+        }
+        if mcp.is_some_and(|o| o.effects.is_write()) && tainted && env.approvals.has(Rule::Taint) {
+            return Ok(Verdict::Refused(crate::mcp::MSG_TAINT_UNATTENDED.into()));
         }
         return Ok(Verdict::Go);
     }
@@ -1284,12 +1309,18 @@ async fn approve(
         .get(name)
         .and_then(|t| t.personal())
         .and_then(|t| approvals::check_personal(&env.approvals, t));
-    let Some(gate) = approvals::check(&env.approvals, name, input, reach).or(personal) else {
+    let mcp_gate = mcp.and_then(|o| approvals::check_mcp(&env.approvals, o, tainted));
+    let Some(gate) = approvals::check(&env.approvals, name, input, reach).or(personal).or(mcp_gate) else {
         return Ok(Verdict::Go);
     };
     let rule = gate.rule.as_str();
-    if env.store.granted(&run.owner, rule, &gate.grants).await? {
+    // A tainted run's MCP call is asked about every time: an "always" given before doesn't count.
+    let remembered = !(gate.rule == Rule::Mcp && gate.scope.is_none());
+    if remembered && env.store.granted(&run.owner, rule, &gate.grants).await? {
         return Ok(Verdict::Go);
+    }
+    if !remembered && env.store.granted(&run.owner, rule, &gate.grants).await? {
+        tracing::info!(run_id = %run.id, rule = "taint", "MCP approval asked again");
     }
     match ask(env, run, events, cancel, call_id, name, input, &gate).await? {
         Decision::Allow => Ok(Verdict::Go),
@@ -1297,7 +1328,7 @@ async fn approve(
             env.store.grant(&run.owner, rule, &gate.grants).await?;
             Ok(Verdict::Go)
         }
-        Decision::Timeout if holdable => hold(env, run, events, call_id, name, input, "timeout").await,
+        Decision::Timeout if holdable => hold(env, tools, run, events, call_id, name, input, "timeout").await,
         Decision::Timeout => Ok(Verdict::Refused(NOT_APPROVED.into())),
         Decision::Deny => Ok(Verdict::Refused(DECLINED.into())),
     }
@@ -1306,8 +1337,10 @@ async fn approve(
 /// Keep a call in its owner's outbox instead of making it, and say so with a `call.held` event.
 /// The call is stored as the model wrote it; approving it later makes exactly that call (see
 /// `POST /v1/held/{id}`).
+#[allow(clippy::too_many_arguments)]
 async fn hold(
     env: &AgentEnv,
+    tools: &ToolView<'_>,
     run: &Run,
     events: &Emitter,
     call_id: &str,
@@ -1321,10 +1354,15 @@ async fn hold(
              one was not kept. Stop here and tell the user what is waiting."
         )));
     }
-    let reason = approvals::describe(name, input);
+    let origin = tools.get(name).and_then(|t| t.mcp());
+    // A held MCP tool always writes, so `check_mcp` has a reason for it.
+    let reason = origin
+        .and_then(|o| approvals::check_mcp(&approvals::Rules::default(), o, false))
+        .map(|g| g.reason)
+        .unwrap_or_else(|| approvals::describe(name, input));
     let held = env
         .store
-        .hold_call(run.id, &run.owner, call_id, name, input, &reason, why)
+        .hold_call(run.id, &run.owner, call_id, name, input, &reason, why, origin.map(|o| (o.server_id.as_str(), o.sha.as_str())))
         .await?;
     // The same call made twice is kept once; only the first is announced.
     if held.call_id == call_id {
@@ -1332,7 +1370,7 @@ async fn hold(
             .emit(
                 event::CALL_HELD,
                 json!({ "id": held.id, "call_id": call_id, "tool": name, "input": input,
-                        "reason": reason, "why": why }),
+                        "reason": reason, "why": why, "server": held.server }),
             )
             .await?;
     }
@@ -1380,6 +1418,10 @@ async fn ask(
     let offered = gate.scope.is_some() && allowed >= after;
     let mut data = json!({ "id": id, "call_id": call_id, "tool": name, "input": input, "rule": rule,
                            "reason": gate.reason, "scope": gate.scope.as_ref().filter(|_| offered) });
+    if gate.rule == approvals::Rule::Mcp {
+        // The grant is `<server>/<tool>@<sha>`.
+        data["server"] = json!(gate.grants.first().and_then(|g| g.split('/').next()));
+    }
     if gate.scope.is_some() && after > 0 {
         data["always"] = json!({ "scope": gate.scope, "allowed": allowed, "after": after, "offered": offered });
     }
@@ -1566,12 +1608,56 @@ const BREAKER_FAILURES: u32 = 2;
 
 /// Which tools of a run keep failing for reasons a retry in the same run won't fix (see
 /// [`BREAKER_FAILURES`]). A tool that answered resets its count.
+///
+/// It also keeps whether the run has read what other people wrote (see [`taints`]): then
+/// "always" answers for MCP tools stop counting (`Rule::Taint`). Set once and never cleared.
 #[derive(Default)]
 pub struct Breaker {
     failures: std::collections::HashMap<String, u32>,
+    tainted: bool,
+    /// Writes of MCP tools whose answer was lost in this run: name and canonical arguments. Made
+    /// again, one could be done twice.
+    lost: std::collections::HashSet<(String, String)>,
+    /// Calls of MCP tools made in this run: name and canonical arguments.
+    repeats: std::collections::HashMap<(String, String), u32>,
+}
+
+/// The groups whose results come from outside: other people's mail, events, files and messages,
+/// web pages, MCP servers, and community tools (their code and their network are not cedar's).
+const TAINTING_GROUPS: &[&str] = &[
+    "mcp", "gmail", "calendar", "drive", "sheets", "slides", "tasks", "slack", "web_search",
+    "web_fetch", "browser", "products", "custom",
+];
+
+/// Whether calling `name` (of `group`) taints the run. `bash` and `run_python` taint only when the
+/// sandbox can reach the network: then they can fetch anything. `mcp_search` is in the `mcp` group
+/// but reads only definitions an admin approved, so it doesn't.
+fn taints(group: &str, name: &str, sandbox_networked: bool) -> bool {
+    if name == crate::mcp::budget::SEARCH_TOOL {
+        return false;
+    }
+    TAINTING_GROUPS.contains(&group) || (sandbox_networked && matches!(name, "bash" | "run_python"))
 }
 
 impl Breaker {
+    pub fn tainted(&self) -> bool {
+        self.tainted
+    }
+
+    fn taint(&mut self, run: &Run, tool: &str) {
+        if !self.tainted {
+            self.tainted = true;
+            tracing::info!(run_id = %run.id, tool, "run tainted");
+        }
+    }
+
+    /// Why a call is not made again: the same write of an MCP tool was lost earlier in the run.
+    pub fn lost_again(&self, name: &str, input: &Value) -> Option<String> {
+        self.lost
+            .contains(&(name.to_string(), crate::mcp::review::canonical(input)))
+            .then(|| crate::mcp::MSG_LOST_AGAIN.to_string())
+    }
+
     /// Why a call to `name` is not made, when it has failed too often.
     pub fn refusal(&self, name: &str) -> Option<String> {
         let n = *self.failures.get(name)?;
@@ -1633,7 +1719,8 @@ fn runs_alone(tools: &ToolView<'_>, name: &str) -> bool {
     matches!(group, "core" | "browser" | "computer" | "ask_user" | "memory" | "records")
         || name == "download_file"
         || name == plan::TOOL
-        || crate::tools::writes(name)
+        // A tool the run doesn't have fails as unknown at once: nothing to keep apart.
+        || tools.get(name).is_some_and(|t| t.effects().is_write())
 }
 
 /// A tool call that was approved (or refused) and announced, ready to run.
@@ -1646,6 +1733,92 @@ struct Prepared<'b> {
     /// The call was held instead of made: what the model reads as its result.
     held: Option<String>,
     since: SystemTime,
+}
+
+/// Which of the admin's MCP tools a run's requests carry (see [`plan_mcp`]).
+#[derive(Default)]
+struct McpPlan {
+    /// `None`: all of them.
+    offered: Option<std::collections::HashSet<String>>,
+    search: Option<Arc<crate::mcp::budget::McpSearch>>,
+}
+
+impl McpPlan {
+    /// The definitions of a request: the tools that aren't MCP servers', and of those that are,
+    /// the ones offered, loaded by `mcp_search`, or already called in the conversation.
+    fn visible(&self, defs: &[Value], tools: &ToolView<'_>, messages: &[Value]) -> Vec<Value> {
+        let Some(offered) = &self.offered else {
+            return defs.to_vec();
+        };
+        let loaded = self.search.as_ref().map(|s| s.loaded.lock().unwrap().clone()).unwrap_or_default();
+        let called = called_tools(messages);
+        defs.iter()
+            .filter(|d| {
+                let name = d["name"].as_str().unwrap_or_default();
+                tools.server_of(name).is_none()
+                    || offered.contains(name)
+                    || loaded.iter().any(|l| l == name)
+                    || called.contains(name)
+            })
+            .cloned()
+            .collect()
+    }
+}
+
+/// The names of the tools called in `messages`.
+fn called_tools(messages: &[Value]) -> std::collections::HashSet<String> {
+    messages
+        .iter()
+        .filter_map(|m| m["content"].as_array())
+        .flatten()
+        .filter(|b| b["type"] == "tool_use")
+        .filter_map(|b| b["name"].as_str().map(str::to_string))
+        .collect()
+}
+
+/// Choose the MCP tools a run's requests carry: all of them when their definitions take at most
+/// `SCHEMA_FRACTION` of a known window, else those named in the run's selection or called before,
+/// then those the request needs most (BM25), with `mcp_search` for the rest.
+fn plan_mcp(
+    set: &crate::tools::ToolSet,
+    view: &ToolView<'_>,
+    budget: &Budget,
+    run: &Run,
+    selection: Option<&[String]>,
+    messages: &[Value],
+) -> McpPlan {
+    use crate::mcp::budget::{select, Bm25, McpSearch, HISTORY_TURNS, SCHEMA_FRACTION};
+    let Some(window) = budget.window() else {
+        return McpPlan::default();
+    };
+    let mcp: Vec<&dyn crate::tools::Tool> = view.listed().into_iter().filter(|t| t.mcp().is_some()).collect();
+    if mcp.is_empty() {
+        return McpPlan::default();
+    }
+    let max = (f64::from(window) * SCHEMA_FRACTION).floor() as u32;
+    let cost = |t: &dyn crate::tools::Tool| budget.estimate(serde_json::to_vec(&t.definition()).map_or(0, |v| v.len()));
+    let mut pinned: Vec<String> = selection.unwrap_or_default().iter().filter(|n| view.server_of(n).is_some()).cloned().collect();
+    pinned.extend(called_tools(messages).into_iter().filter(|n| view.server_of(n).is_some()));
+    let users: Vec<&Value> = messages.iter().filter(|m| m["role"] == "user").collect();
+    let recent: Vec<Value> = users.iter().rev().take(HISTORY_TURNS).map(|m| (*m).clone()).collect();
+    let query = format!("{}\n{}", run.prompt, history_text(&recent));
+    let search_cost = cost(&McpSearch::new(Vec::new(), std::collections::HashMap::new(), max));
+    let selection = select(&Bm25::new(mcp.iter().copied()), &mcp, &pinned, &query, max, cost, search_cost);
+    let search = selection.search_offered.then(|| {
+        let deferred = selection.deferred.iter().filter_map(|n| set.mcp_tool(n)).collect();
+        let costs = mcp.iter().map(|t| (t.name().to_string(), cost(*t))).collect();
+        tracing::info!(run_id = %run.id, offered = selection.offered.len(), deferred = selection.deferred.len(), "MCP tools beyond the window's share are left to mcp_search");
+        Arc::new(McpSearch::new(deferred, costs, max))
+    });
+    McpPlan { offered: Some(selection.offered.into_iter().collect()), search }
+}
+
+/// An event about a call, with `server` when the tool is of an admin's MCP server.
+fn with_server(mut data: Value, tools: &ToolView<'_>, name: &str) -> Value {
+    if let Some(server) = tools.server_of(name) {
+        data["server"] = json!(server);
+    }
+    data
 }
 
 /// Approve (in an interactive run) and announce a call.
@@ -1663,12 +1836,12 @@ async fn prepare_call<'b>(
     let id = block["id"].as_str().unwrap_or_default().to_string();
     let name = block["name"].as_str().unwrap_or_default().to_string();
     let input = &block["input"];
-    let mut refused = breaker.refusal(&name);
+    let mut refused = breaker.refusal(&name).or_else(|| breaker.lost_again(&name, input));
     let mut held = None;
     // A call to a tool the run doesn't have fails without running, so it needs no OK.
     if refused.is_none() && tools.get(&name).is_some() {
         let reach = Reach::of(ctx.sandbox.runtime(), &env.sandbox);
-        match approve(env, tools, &reach, ctx, run, events, cancel, &id, &name, input).await? {
+        match approve(env, tools, &reach, ctx, run, events, cancel, &id, &name, input, breaker.tainted()).await? {
             Verdict::Go => {}
             Verdict::Refused(why) => refused = Some(why),
             Verdict::Held(output) => held = Some(output),
@@ -1677,7 +1850,7 @@ async fn prepare_call<'b>(
     events
         .emit(
             event::TOOL_CALL,
-            json!({ "id": id, "name": name, "input": input }),
+            with_server(json!({ "id": id, "name": name, "input": input }), tools, &name),
         )
         .await?;
     Ok(Prepared { block, id, name, refused, held, since: SystemTime::now() })
@@ -1737,8 +1910,22 @@ async fn finish_call(
         // Errors go back to the model so it can recover.
         Err(e) => (format!("{e:#}"), Vec::new(), true),
     };
+    if call.refused.is_none() && call.held.is_none() && tools.server_of(name).is_some() {
+        let n = breaker.repeats.entry((name.to_string(), crate::mcp::review::canonical(input))).or_default();
+        *n += 1;
+        if *n >= crate::mcp::budget::REPEAT_LIMIT {
+            output = format!("{}\n\n{output}", crate::mcp::budget::repeated_note(*n));
+        }
+    }
     if call.refused.is_none() && call.held.is_none() {
+        let writes = tools.get(name).and_then(|t| t.mcp()).is_some_and(|o| o.effects.is_write());
+        if is_error && writes && output.starts_with(crate::mcp::MSG_LOST) {
+            breaker.lost.insert((name.to_string(), crate::mcp::review::canonical(input)));
+        }
         breaker.record(name, is_error, &output);
+        if taints(tools.group(name), name, env.sandbox.policy.networked()) {
+            breaker.taint(run, name);
+        }
     }
     if call.refused.is_none() && RUNS_CODE.contains(&name) && tools.get(name).is_some() {
         if let Some(note) =
@@ -1762,7 +1949,7 @@ async fn finish_call(
     if !images.is_empty() {
         data["image"] = Value::Bool(true);
     }
-    events.emit(event::TOOL_RESULT, data).await?;
+    events.emit(event::TOOL_RESULT, with_server(data, tools, name)).await?;
 
     // A result with images (the `computer`'s screenshot, a saved action's pictures) is the text
     // and the images as parts.
@@ -1838,6 +2025,12 @@ async fn push_message(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn searching_mcp_tools_does_not_taint_a_run() {
+        assert!(!taints("mcp", crate::mcp::budget::SEARCH_TOOL, true));
+        assert!(taints("mcp", "linear__search", false));
+    }
 
     #[test]
     fn a_tool_that_keeps_failing_for_temporary_reasons_is_left_out() {

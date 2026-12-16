@@ -5,6 +5,10 @@
 
 cedarI18n.add({
   en: {
+    'trust.what.mcp': "use a tool of an MCP server",
+    'trust.held.unknown': "This may already have been sent. Check before sending it again.",
+    'trust.held.force': "Send again anyway",
+    'trust.held.labelUnknown': "May have been sent",
     // map-view.js
     'map.libraryFailed': 'Could not load the map library.',
     'map.aria': { one: 'Map of {count} place', other: 'Map of {count} places' },
@@ -504,6 +508,10 @@ cedarI18n.add({
   },
 
   de: {
+    'trust.what.mcp': "ein Werkzeug eines MCP-Servers verwenden",
+    'trust.held.unknown': "Das wurde vielleicht schon gesendet. Prüfen Sie das, bevor Sie es erneut senden.",
+    'trust.held.force': "Trotzdem erneut senden",
+    'trust.held.labelUnknown': "Vielleicht schon gesendet",
     // map-view.js
     'map.libraryFailed': 'Die Kartenbibliothek konnte nicht geladen werden.',
     'map.aria': { one: 'Karte mit {count} Ort', other: 'Karte mit {count} Orten' },
@@ -1003,6 +1011,10 @@ cedarI18n.add({
   },
 
   fr: {
+    'trust.what.mcp': "utiliser un outil d'un serveur MCP",
+    'trust.held.unknown': "Ceci a peut-être déjà été envoyé. Vérifiez avant de l'envoyer à nouveau.",
+    'trust.held.force': "Renvoyer quand même",
+    'trust.held.labelUnknown': "Peut-être déjà envoyé",
     // map-view.js
     'map.libraryFailed': 'Impossible de charger la bibliothèque de cartes.',
     'map.aria': { one: 'Carte de {count} lieu', other: 'Carte de {count} lieux' },
@@ -1502,6 +1514,10 @@ cedarI18n.add({
   },
 
   es: {
+    'trust.what.mcp': "usar una herramienta de un servidor MCP",
+    'trust.held.unknown': "Puede que esto ya se haya enviado. Compruébalo antes de enviarlo otra vez.",
+    'trust.held.force': "Enviar de nuevo de todos modos",
+    'trust.held.labelUnknown': "Quizá ya se envió",
     // map-view.js
     'map.libraryFailed': 'No se pudo cargar la biblioteca de mapas.',
     'map.aria': { one: 'Mapa de {count} lugar', other: 'Mapa de {count} lugares' },
