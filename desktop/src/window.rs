@@ -16,7 +16,8 @@ pub const MAIN: &str = "main";
 /// Where the chat's pages send the window to ask the app for something: the update banner's
 /// Update and Dismiss (update.js), the Phone page's button that turns sharing with the phone
 /// apps on (pairing.js), Settings' "Connect Google", whose sign-in page opens in the default
-/// browser (settings.js), and the Actions page's screen recorder (actions.js, see recorder.rs).
+/// browser (settings.js), the Actions page's screen recorder (actions.js, see recorder.rs), and
+/// Settings → Skills' folder picker (skills.js, see skillsdir.rs).
 /// Never loaded, the window catches it (see [`create`]). The chat page has
 /// no other way to reach the app.
 const APP_PATH: &str = "/__cedar-app/";
@@ -90,6 +91,7 @@ pub fn create(app: &AppHandle, cfg: &Config) -> Result<WebviewWindow> {
                 let status = webview.app_handle().state::<AppState>().update();
                 push_update(webview.app_handle(), &status);
                 push_llama(webview.app_handle());
+                crate::skillsdir::push(webview.app_handle());
             }
         })
         .build()
@@ -179,6 +181,13 @@ enum PageAction {
     RecordStop,
     /// Stop recording, or forget the finished recording, without handing anything over.
     RecordCancel,
+    /// Settings → Skills' "Choose folder…": the folder picker, for the folder cedar reads skills from.
+    SkillsChoose,
+    /// Settings → Skills' "Open folder": the folder in use (else the suggested one), in Finder or
+    /// Explorer.
+    SkillsShow,
+    /// Settings → Skills' "Use suggested folder": make `~/.cedar/skills` and use it.
+    SkillsSuggested,
     /// A request caught but not acted on.
     Ignore,
 }
@@ -198,6 +207,11 @@ fn page_action(url: &Url, chat: &str, remote: bool) -> Option<PageAction> {
         "setup/model" => Some(PageAction::SetupModel),
         "share/on" if remote => Some(PageAction::Ignore),
         "share/on" => Some(PageAction::ShareOn),
+        // The folders of another computer can't be picked here.
+        "skills/choose" | "skills/show" | "skills/suggested" if remote => Some(PageAction::Ignore),
+        "skills/choose" => Some(PageAction::SkillsChoose),
+        "skills/show" => Some(PageAction::SkillsShow),
+        "skills/suggested" => Some(PageAction::SkillsSuggested),
         // This computer's screen, whichever computer the chat is on.
         "record/displays" => Some(PageAction::RecordDisplays),
         "record/start" => Some(PageAction::RecordStart(
@@ -236,6 +250,9 @@ fn run_page_action(app: &AppHandle, action: PageAction) {
         PageAction::ShareOn => {
             tauri::async_runtime::spawn(crate::app::share_from_chat(app.clone()));
         }
+        PageAction::SkillsChoose => crate::skillsdir::choose(app),
+        PageAction::SkillsShow => crate::skillsdir::show(app),
+        PageAction::SkillsSuggested => crate::skillsdir::use_suggested(app),
         PageAction::RecordDisplays => crate::recorder::displays(app),
         PageAction::RecordStart(max_secs, display) => crate::recorder::start(app, max_secs, display),
         PageAction::RecordStop => crate::recorder::stop(app),
@@ -295,7 +312,7 @@ pub fn push_update(app: &AppHandle, status: &crate::update::UpdateStatus) {
     ));
 }
 
-fn main_window(app: &AppHandle) -> Result<WebviewWindow> {
+pub(crate) fn main_window(app: &AppHandle) -> Result<WebviewWindow> {
     app.get_webview_window(MAIN)
         .ok_or_else(|| anyhow!("the main window is gone"))
 }
@@ -487,6 +504,11 @@ mod tests {
         assert_eq!(at("http://127.0.0.1:13000/__cedar-app/share/on"), Some(PageAction::ShareOn));
         assert_eq!(at("http://127.0.0.1:13000/__cedar-app/setup/model"), Some(PageAction::SetupModel));
         assert_eq!(at("http://127.0.0.1:13001/__cedar-app/setup/model"), None);
+        assert_eq!(at("http://127.0.0.1:13000/__cedar-app/skills/choose"), Some(PageAction::SkillsChoose));
+        assert_eq!(at("http://127.0.0.1:13000/__cedar-app/skills/show"), Some(PageAction::SkillsShow));
+        assert_eq!(at("http://127.0.0.1:13000/__cedar-app/skills/suggested"), Some(PageAction::SkillsSuggested));
+        assert_eq!(at("http://127.0.0.1:13000/__cedar-app/skills/other"), None);
+        assert_eq!(at("http://127.0.0.1:13001/__cedar-app/skills/choose"), None);
         assert_eq!(at("http://127.0.0.1:13000/__cedar-app/share/off"), None);
         assert_eq!(at("http://127.0.0.1:13000/__cedar-app/update/other"), None);
         assert_eq!(at("http://127.0.0.1:13000/"), None);
@@ -505,6 +527,9 @@ mod tests {
         assert_eq!(at("https://spark.t.ts.net/__cedar-app/update/install"), Some(PageAction::Install));
         assert_eq!(at("https://spark.t.ts.net/__cedar-app/share/on"), Some(PageAction::Ignore));
         assert_eq!(at("https://spark.t.ts.net/__cedar-app/setup/model"), Some(PageAction::Ignore));
+        assert_eq!(at("https://spark.t.ts.net/__cedar-app/skills/choose"), Some(PageAction::Ignore));
+        assert_eq!(at("https://spark.t.ts.net/__cedar-app/skills/show"), Some(PageAction::Ignore));
+        assert_eq!(at("https://spark.t.ts.net/__cedar-app/skills/suggested"), Some(PageAction::Ignore));
         assert_eq!(at("http://127.0.0.1:13000/__cedar-app/update/install"), None);
         // The screen that is recorded is this computer's, wherever the chat is.
         assert_eq!(at("https://spark.t.ts.net/__cedar-app/record/start?max=600"), Some(PageAction::RecordStart(Some(600), None)));

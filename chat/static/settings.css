@@ -405,6 +405,12 @@
 .cedar-mcp-tool .primary { min-height: 30px; padding: 5px 14px; border-radius: 7px; font-size: 12.5px; cursor: pointer; }
 .cedar-mcp-tool .cedar-set-inline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 0; }
 .cedar-mcp-tool .cedar-set-inline select { width: auto; min-height: 30px; padding: 5px 30px 5px 10px; border: 1px solid var(--line); border-radius: 7px; background-color: var(--sheet); color: var(--ink); font: inherit; font-size: 12.5px; }
+/* The read-only page, for users without the admin token (mcp.js, renderShared): each server a
+   card with its approved tools. */
+.cedar-mcp-shared .cedar-set-integration-main { gap: 8px; }
+.cedar-mcp-shared-tools { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line-soft, var(--line)); }
+.cedar-mcp-shared-desc { margin-top: 3px; }
+.cedar-mcp-shared-admin { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 18px; }
 .cedar-mcp-lint { margin: 0; padding-left: 18px; font-size: 12.5px; }
 .cedar-mcp-diff { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .cedar-mcp-diff small { color: var(--muted); font-size: 11.5px; }
