@@ -1684,7 +1684,9 @@ curl -X POST localhost:8080/v1/admin/mcp/tracker/callback -H "Authorization: Bea
   takes once, within 10 minutes (with `iss`, when the authorization server sends it); cedar then
   lists the server's tools. The tokens are stored encrypted with `CEDAR_SECRET_KEY` and never shown;
   the access token is renewed with the refresh token before it expires, or when the server refuses
-  it. A sign-in that can't be renewed shows as `"oauth": {"signed_in": false}`: an admin signs in
+  it. A renewal the authorization server puts off (a `429`, or any answer but `invalid_grant` or
+  `invalid_client`) is tried again at the next request; one it refuses ends the sign-in, which
+  then shows as `"oauth": {"signed_in": false}`, as does one that can't be renewed: an admin signs in
   again. Another URL or another client forgets the tokens; `"oauth": null` stops signing in.
 - **Reviewing.** `GET /v1/admin/mcp/{id}/tools` shows each tool as the server describes it, as the
   model will see it, what a lint found in it (hidden instructions, phrases that try to steer the

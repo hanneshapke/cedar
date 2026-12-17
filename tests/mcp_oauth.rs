@@ -118,6 +118,8 @@ struct Grants {
     /// Every token request, as sent.
     requests: Vec<HashMap<String, String>>,
     issued: usize,
+    /// The answer to the next token request, whatever it asks.
+    next: Option<(StatusCode, Value)>,
 }
 
 fn s256(verifier: &str) -> String {
@@ -188,11 +190,19 @@ impl Authority {
     fn requests(&self) -> Vec<HashMap<String, String>> {
         self.state.lock().unwrap().requests.clone()
     }
+
+    /// The next token request gets this answer.
+    fn answer_next(&self, status: StatusCode, body: Value) {
+        self.state.lock().unwrap().next = Some((status, body));
+    }
 }
 
 async fn token(State(authority): State<Authority>, Form(form): Form<HashMap<String, String>>) -> Response {
     let mut s = authority.state.lock().unwrap();
     s.requests.push(form.clone());
+    if let Some((status, body)) = s.next.take() {
+        return (status, Json(body)).into_response();
+    }
     let refuse = |why: &str| {
         (StatusCode::BAD_REQUEST, Json(json!({ "error": "invalid_grant", "error_description": why }))).into_response()
     };
@@ -539,6 +549,27 @@ async fn a_sign_in_whose_token_expired_and_cannot_be_renewed_shows_as_signed_out
     tokio::time::sleep(Duration::from_millis(1500)).await;
     let (_, list) = admin(&app, Method::GET, "", None).await;
     assert_eq!(list["servers"][0]["oauth"]["signed_in"], false, "an admin signs in again: {list}");
+}
+
+#[tokio::test]
+async fn a_renewal_put_off_for_too_many_requests_keeps_the_sign_in() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![
+        Step::Reply(tool_use("t1", "trk__search", json!({}))),
+        Step::Reply(text("not now")),
+        Step::Reply(tool_use("t2", "trk__search", json!({}))),
+        Step::Reply(text("done")),
+    ])
+    .await;
+    signed_in_server(&app, &authority, &url).await;
+    authority.revoke_access();
+    authority.answer_next(StatusCode::TOO_MANY_REQUESTS, json!({ "error": "slow_down" }));
+    run(&app, "search").await;
+    assert!(remote.calls().is_empty(), "the renewal was put off");
+    run(&app, "search again").await;
+    assert_eq!(remote.calls(), ["search"], "renewed once the authorization server took requests again");
 }
 
 #[tokio::test]
