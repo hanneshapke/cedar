@@ -120,6 +120,8 @@ struct Grants {
     issued: usize,
     /// The answer to the next token request, whatever it asks.
     next: Option<(StatusCode, Value)>,
+    /// The client secret a token request must carry, when the client has one.
+    secret: Option<String>,
 }
 
 fn s256(verifier: &str) -> String {
@@ -195,6 +197,11 @@ impl Authority {
     fn answer_next(&self, status: StatusCode, body: Value) {
         self.state.lock().unwrap().next = Some((status, body));
     }
+
+    /// The client has this secret from now on (an admin set it, or changed it).
+    fn require_secret(&self, secret: &str) {
+        self.state.lock().unwrap().secret = Some(secret.into());
+    }
 }
 
 async fn token(State(authority): State<Authority>, Form(form): Form<HashMap<String, String>>) -> Response {
@@ -202,6 +209,9 @@ async fn token(State(authority): State<Authority>, Form(form): Form<HashMap<Stri
     s.requests.push(form.clone());
     if let Some((status, body)) = s.next.take() {
         return (status, Json(body)).into_response();
+    }
+    if s.secret.is_some() && form.get("client_secret") != s.secret.as_ref() {
+        return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "invalid_client" }))).into_response();
     }
     let refuse = |why: &str| {
         (StatusCode::BAD_REQUEST, Json(json!({ "error": "invalid_grant", "error_description": why }))).into_response()
@@ -315,7 +325,12 @@ fn query(link: &Value) -> HashMap<String, String> {
 
 /// Add the server at `url` as `trk`, signed in to with OAuth, and approve its tools.
 async fn signed_in_server(app: &TestApp, authority: &Authority, url: &str) {
-    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test" } });
+    signed_in_server_as(app, authority, url, json!({ "client_id": "cedar-test" })).await;
+}
+
+/// [`signed_in_server`], as the OAuth client `client`.
+async fn signed_in_server_as(app: &TestApp, authority: &Authority, url: &str, client: Value) {
+    let body = json!({ "label": "Tracker", "url": url, "oauth": client });
     let (status, server) = admin(app, Method::PUT, "/trk", Some(body)).await;
     assert_eq!(status, StatusCode::OK, "{server}");
     let (status, link) = admin(app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
@@ -480,6 +495,23 @@ async fn a_server_changed_without_its_client_secret_keeps_it() {
     let body = json!({ "label": "Tickets", "url": url, "oauth": { "client_id": "cedar-test", "client_secret": null } });
     let (_, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
     assert_eq!(server["oauth"]["secret_saved"], false, "{server}");
+}
+
+#[tokio::test]
+async fn a_client_secret_given_when_saving_is_the_one_cedar_renews_with() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    authority.require_secret("old");
+    signed_in_server_as(&app, &authority, &url, json!({ "client_id": "cedar-test", "client_secret": "old" })).await;
+    // The admin changes the secret at the authorization server, then in cedar, once the access
+    // token has run out: saving the server renews it.
+    authority.require_secret("new");
+    authority.revoke_access();
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "client_secret": "new" } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    assert_eq!(server["oauth"]["signed_in"], true, "{server}");
 }
 
 #[tokio::test]
