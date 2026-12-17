@@ -761,8 +761,13 @@ jobs:
     secrets: inherit
 
   ipa:
-    needs: verify
-    if: needs.verify.outputs.ios == 'true'
+    # After the TestFlight upload, not beside it: the xcode-27 runners take one job at a time, and
+    # a job that waits more than about 15 minutes for one is cancelled ("not acquired by Runner"),
+    # which an ipa queued behind a TestFlight build often did. On a manual run ios is skipped.
+    needs: [verify, ios]
+    if: >-
+      always() && needs.verify.result == 'success' && needs.verify.outputs.ios == 'true' &&
+      needs.ios.result != 'failure' && needs.ios.result != 'cancelled'
     permissions:
       contents: read
     uses: ./.github/workflows/ipa.yml
