@@ -34,9 +34,9 @@ clip starts with its scene.
 
 ## 3. Adding a model (0:22.4 to 0:50.5)
 
-**On screen.** Use something else: the cards for a model service with a key and a model running somewhere else. Back; Use this model; "Cedar is ready" with three first tasks; the pointer passes over them, then Skip, I'll write my own opens the chat.
+**On screen.** Use something else: the cards for a model service with a key and a model running somewhere else. Back; Use this model; "Cedar is ready" with the morning briefing: where you are, a tick for every weekday at 7, Brief me now; the pointer passes over them, then Skip, I'll write my own opens the chat.
 
-**Narration.** Cedar isn't tied to one AI company. Choose Use something else, and you can paste a key from a hosted provider, or connect a model running on another computer. The Cedar app for Mac and Windows can also download a model and run it for you with llama.cpp. Here, vLLM is just right. One click, and Cedar is ready, with three first tasks to try.
+**Narration.** Cedar isn't tied to one AI company. Choose Use something else, and you can paste a key from a hosted provider, or connect a model running on another computer. The Cedar app for Mac and Windows can also download a model and run it for you with llama.cpp. Here, vLLM is just right. One click, and Cedar is ready, with a morning briefing to start on.
 
 ## 4. Giving it a task (0:50.5 to 1:06.9)
 

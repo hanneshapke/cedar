@@ -41,7 +41,10 @@ server already runs on its computer (Ollama, LM Studio and the other presets of
 `model-servers.json`) and offers what it finds with one click; otherwise it offers the desktop
 app's own download, a hosted provider (pick it, paste a key) or the address of a server elsewhere.
 Reasoning levels, image support and the reply limit are worked out as in Settings → Models. It
-ends on three first tasks that need nothing but the sandbox; one click sends one. Someone who may
+ends on one first task, the morning briefing (today's weather where you are, what to wear and the
+headlines): the place is guessed from the browser's time zone, one click runs it, and a tick also
+saves it as an agent for every weekday at 7:00. A setup that left the page for a model (the
+desktop app's download) goes on at the briefing when the page is back. Someone who may
 not add models (`CHAT_MODELS_ACCESS=admins` without the admin password) is told who can.
 
 Nobody is asked for a language: the page starts in the browser's, or in the one another device
