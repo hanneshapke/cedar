@@ -684,15 +684,15 @@ async fn only_an_admin_signs_cedar_in() {
 
 #[tokio::test]
 async fn a_sign_in_whose_token_expired_and_cannot_be_renewed_shows_as_signed_out() {
-    // As LemonLDAP::NG signs in: an access token for some hours, and no refresh token.
-    let authority = Authority::start(Options { expires_in: Some(1), ..Options::default() }).await;
+    // As LemonLDAP::NG signs in: an access token for some hours, and no refresh token. This one
+    // has expired by the time cedar asks, however long the sign-in takes.
+    let authority = Authority::start(Options { expires_in: Some(0), ..Options::default() }).await;
     let url = protected(Remote::default(), &authority).await;
     let app = app_with(vec![]).await;
     signed_in_server(&app, &authority, &url).await;
     let (_, list) = admin(&app, Method::GET, "", None).await;
-    assert_eq!(list["servers"][0]["oauth"]["signed_in"], true, "{list}");
-    tokio::time::sleep(Duration::from_millis(1500)).await;
-    let (_, list) = admin(&app, Method::GET, "", None).await;
+    // The sign-in itself worked: the tools were listed with its token.
+    assert_eq!(list["servers"][0]["status"], "ready", "{list}");
     assert_eq!(list["servers"][0]["oauth"]["signed_in"], false, "an admin signs in again: {list}");
 }
 
