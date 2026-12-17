@@ -386,12 +386,11 @@ impl Integrations {
         };
         let auth: Option<Arc<dyn McpAuth>> = match (&client, secrets) {
             (None, _) => Some(Arc::new(StaticHeaders::new(extra))),
-            (Some(_), Some(s)) if signed_in => Some(Arc::new(OAuthAuth::new(
-                id,
-                s.clone(),
-                crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?,
-                extra,
-            ))),
+            // Renewing as the client will be saved: its secret may be a new one.
+            (Some(c), Some(s)) if signed_in => Some(Arc::new(
+                OAuthAuth::new(id, s.clone(), crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?, extra)
+                    .as_client(c.clone()),
+            )),
             // Not signed in yet: it lists its tools once an admin has signed cedar in.
             (Some(_), _) => None,
         };

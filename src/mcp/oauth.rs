@@ -526,6 +526,8 @@ pub struct OAuthAuth {
     renewing: tokio::sync::Mutex<()>,
     /// The server refused the access token: renew it before the next request.
     refused: AtomicBool,
+    /// The client to renew as, when it is not the saved one (yet): see [`Self::as_client`].
+    client: Option<OAuthClient>,
 }
 
 impl OAuthAuth {
@@ -537,7 +539,15 @@ impl OAuthAuth {
             extra,
             renewing: tokio::sync::Mutex::new(()),
             refused: AtomicBool::new(false),
+            client: None,
         }
+    }
+
+    /// Renew as `client` rather than the saved client: for a server being saved, whose new
+    /// client secret is saved only once it answers.
+    pub fn as_client(mut self, client: OAuthClient) -> Self {
+        self.client = Some(client);
+        self
     }
 
     /// The access token to send: renewed first when it is due and can be.
@@ -549,7 +559,10 @@ impl OAuthAuth {
         if !(expired || refused) || tokens.refresh_token.is_none() {
             return Ok(Some(tokens.access_token));
         }
-        let secret = saved_client(&self.secrets, &self.server).await?.and_then(|c| c.secret);
+        let secret = match &self.client {
+            Some(client) => client.secret.clone(),
+            None => saved_client(&self.secrets, &self.server).await?.and_then(|c| c.secret),
+        };
         match renew(&self.http, &tokens, secret.as_deref()).await {
             Ok(fresh) => {
                 save_tokens(&self.secrets, &self.server, &fresh).await?;
