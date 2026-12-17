@@ -8399,6 +8399,35 @@
         }
       }
     },
+    "Every memory is a mark; a line joins two that came from the same conversation, share a topic, were used together, or replaced one another. Bigger marks weigh more when Cedar decides what to recall. Choose one to see it and what it is linked to." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Erinnerung ist eine Marke; eine Linie verbindet zwei, die aus derselben Unterhaltung stammen, ein Thema teilen, zusammen verwendet wurden oder einander ersetzt haben. Größere Marken wiegen mehr, wenn Cedar entscheidet, woran es sich erinnert. Wähle eine aus, um sie und ihre Verbindungen zu sehen."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Erinnerung ist eine Marke; eine Linie verbindet zwei, die aus derselben Unterhaltung stammen, ein Thema teilen, zusammen verwendet wurden oder einander ersetzt haben. Grössere Marken wiegen mehr, wenn Cedar entscheidet, woran es sich erinnert. Wähle eine aus, um sie und ihre Verbindungen zu sehen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada recuerdo es una marca; una línea une dos que vienen de la misma conversación, comparten un tema, se usaron juntos o se reemplazaron. Las marcas más grandes pesan más cuando Cedar decide qué recordar. Elige una para verla con sus vínculos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque souvenir est une marque ; une ligne en relie deux qui viennent de la même conversation, partagent un sujet, ont été utilisés ensemble ou se sont remplacés. Les marques plus grandes pèsent davantage quand Cedar décide de quoi se souvenir. Choisissez-en une pour la voir avec ses liens."
+          }
+        }
+      }
+    },
     "Every minute" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9687,6 +9716,29 @@
         }
       }
     },
+    "Graph" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graph"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grafo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graphe"
+          }
+        }
+      }
+    },
     "Gusts" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10408,6 +10460,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inclure les pages récupérées par défaut"
+          }
+        }
+      }
+    },
+    "Include the archive" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archiv einbeziehen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluir el archivo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inclure les archives"
           }
         }
       }
@@ -11274,6 +11349,29 @@
         }
       }
     },
+    "Linked to: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbunden mit: %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vinculado a: %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lié à : %lld"
+          }
+        }
+      }
+    },
     "Links your contributions to each other, and to nothing else; without a pseudonym, each stands alone. Turning contributing on only makes Send available in the review. Nothing is ever sent on its own." : {
       "localizations" : {
         "de" : {
@@ -11655,6 +11753,29 @@
         }
       }
     },
+    "Memories: %lld · Links: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erinnerungen: %lld · Verbindungen: %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recuerdos: %lld · Vínculos: %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Souvenirs : %lld · Liens : %lld"
+          }
+        }
+      }
+    },
     "Memory" : {
       "localizations" : {
         "de" : {
@@ -11695,6 +11816,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mémoire importée"
+          }
+        }
+      }
+    },
+    "Memory graph: %lld memories, %lld links" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gedächtnisgraph: %lld Erinnerungen, %lld Verbindungen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grafo de la memoria: %lld recuerdos, %lld vínculos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graphe de la mémoire : %lld souvenirs, %lld liens"
+          }
+        }
+      }
+    },
+    "Merged into" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zusammengeführt in"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fusionado en"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fusionné dans"
           }
         }
       }
@@ -13246,6 +13413,29 @@
         }
       }
     },
+    "Not linked to another memory yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch mit keiner anderen Erinnerung verbunden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no está vinculado a otro recuerdo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore lié à un autre souvenir."
+          }
+        }
+      }
+    },
     "Not rated" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13464,6 +13654,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rien d'envoyé pour l'instant."
+          }
+        }
+      }
+    },
+    "Nothing to draw yet. Once Cedar remembers a few things, they appear here with what links them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nichts zu zeichnen. Sobald Cedar sich ein paar Dinge merkt, erscheinen sie hier mit dem, was sie verbindet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no hay nada que dibujar. Cuando Cedar recuerde algunas cosas, aparecerán aquí con lo que las une."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien à dessiner pour l'instant. Dès que Cedar retient quelques éléments, ils apparaissent ici avec ce qui les relie."
           }
         }
       }
@@ -14057,6 +14270,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir Cedar sur le Web"
+          }
+        }
+      }
+    },
+    "Open Conversation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterhaltung öffnen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir la conversación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir la conversation"
           }
         }
       }
@@ -16380,6 +16616,29 @@
         }
       }
     },
+    "Replaced by" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ersetzt durch"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reemplazado por"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplacé par"
+          }
+        }
+      }
+    },
     "Replies stream in as Cedar thinks, searches the web, works with your files and reads your mail. Every step is there to open." : {
       "localizations" : {
         "de" : {
@@ -16982,6 +17241,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les mêmes que la conversation"
+          }
+        }
+      }
+    },
+    "Same conversation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieselbe Unterhaltung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Misma conversación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Même conversation"
           }
         }
       }
@@ -17906,6 +18188,29 @@
         }
       }
     },
+    "Shared topic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemeinsames Thema"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tema compartido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sujet commun"
+          }
+        }
+      }
+    },
     "Show" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -17973,6 +18278,29 @@
         }
       }
     },
+    "Show everything" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles zeigen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar todo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout afficher"
+          }
+        }
+      }
+    },
     "Show token" : {
       "localizations" : {
         "de" : {
@@ -17991,6 +18319,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher le jeton"
+          }
+        }
+      }
+    },
+    "Showing the %lld memories that weigh most, of %lld." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angezeigt werden die %lld gewichtigsten von %lld Erinnerungen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se muestran los %lld recuerdos que más pesan, de %lld."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affichage des %lld souvenirs qui pèsent le plus, sur %lld."
           }
         }
       }
@@ -19887,6 +20238,29 @@
         }
       }
     },
+    "This Cedar server can't draw memory as a graph yet. Update it to see one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Cedar-Server kann das Gedächtnis noch nicht als Graph zeichnen. Aktualisiere ihn, um einen zu sehen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este servidor de Cedar todavía no puede dibujar la memoria como grafo. Actualízalo para ver uno."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce serveur Cedar ne sait pas encore dessiner la mémoire en graphe. Mettez-le à jour pour en voir un."
+          }
+        }
+      }
+    },
     "This agent keeps the tools it has now. Choose the careful selection unless you are sure about them." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21380,6 +21754,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utilisez au moins %lld caractères."
+          }
+        }
+      }
+    },
+    "Used together" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zusammen verwendet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usados juntos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisés ensemble"
           }
         }
       }
@@ -24718,6 +25115,29 @@
         }
       }
     },
+    "merged into this" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hierin zusammengeführt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fusionado en este"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fusionné dans celui-ci"
+          }
+        }
+      }
+    },
     "minutes" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25040,6 +25460,75 @@
         }
       }
     },
+    "replaced by this" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hierdurch ersetzt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "reemplazado por este"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "remplacé par celui-ci"
+          }
+        }
+      }
+    },
+    "replaces this" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ersetzt dies"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "reemplaza a este"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "remplace celui-ci"
+          }
+        }
+      }
+    },
+    "same conversation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dieselbe Unterhaltung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "misma conversación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "même conversation"
+          }
+        }
+      }
+    },
     "same price" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25128,6 +25617,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "la valeur"
+          }
+        }
+      }
+    },
+    "took this in" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hat dies aufgenommen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "absorbió este"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a absorbé celui-ci"
+          }
+        }
+      }
+    },
+    "topic: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thema: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tema: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sujet : %@"
           }
         }
       }
@@ -25312,6 +25847,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "utilisé %lld fois"
+          }
+        }
+      }
+    },
+    "used together %lld time" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld-mal zusammen verwendet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "usados juntos %lld vez"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "utilisés ensemble %lld fois"
+          }
+        }
+      }
+    },
+    "used together %lld times" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld-mal zusammen verwendet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "usados juntos %lld veces"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "utilisés ensemble %lld fois"
           }
         }
       }

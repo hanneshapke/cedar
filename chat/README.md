@@ -1059,7 +1059,8 @@ or a pinch. A change applies from the next message on, in every conversation. Th
 reply are passed on to cedar, which counts them for or against what it learned in that run. The
 iOS and Android apps have the same page in Settings: the profile, the kinds and the archive, with
 pin, archive, restore and delete on each memory, and the same export and import (on an iPhone the
-passphrase can stay in the Keychain behind Face ID). The graph is on the web and in the desktop app only.
+passphrase can stay in the Keychain behind Face ID). **Graph** there opens the same picture on a
+screen of its own: a tap chooses a memory, a mark or the background is dragged, and two fingers zoom.
 
 Memory is the `memory` tool group, so **Settings → Tools** turns it off for new conversations and
 the conversation's **Tools** button for one conversation. If you ever unticked a group there,

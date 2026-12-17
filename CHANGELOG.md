@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The memory graph on the phone.** Settings → Memory in the iPhone and Android apps has a new **Graph** screen that draws what Cedar remembers as a network, as the web does: every memory a mark (a circle for what is about you, a square for a conversation, a diamond for a way of working; bigger the more it weighs in recall, ringed when pinned, hollow when archived), and a line between two that came from the same conversation, share a topic, were used together or replaced one another. Tap a mark to light up what it is linked to and see the memory under the picture with pin, archive, restore and delete and the list of what it is linked to and why; drag a mark and what it is linked to follows, drag the background to move the picture and pinch to zoom. The buttons above hide and show each kind of mark and line, and *Include the archive* adds what was replaced or archived. Both apps place the marks as the web's `memory-graph.js` does, so the picture is the same everywhere, and with Reduce Motion (or animations turned off on Android) it is drawn at rest.
+
 ## 0.17.1
 
 - **Setup ends on your morning briefing.** The chat's first-run setup used to end on a choice of three sample tasks. Once Cedar has a model it now offers the one thing an assistant is asked for first: a briefing for today, with the weather where you are, what to wear and the headlines. The place is filled in from the browser's time zone and can be changed, **Brief me now** runs it in a new conversation, and ticking **Also every weekday at 7:00** saves it as an agent as well, to change or stop under Agents. Setting up a model in the desktop app, which happens on a page of its own, now comes back to the briefing too instead of an empty chat. The news part needs web search (a Brave key) or a page Cedar can fetch; without either the briefing is the weather. In English, German, French and Spanish.

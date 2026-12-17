@@ -28,6 +28,7 @@ import dev.cedar.core.Contribution
 import dev.cedar.core.ContributionPreview
 import dev.cedar.core.ContributionSettings
 import dev.cedar.core.MemoryFilter
+import dev.cedar.core.MemoryGraph
 import dev.cedar.core.MemoryImported
 import dev.cedar.core.MemoryItem
 import dev.cedar.core.MemoryLimits
@@ -254,6 +255,9 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
         private set
     var showingMemory by mutableStateOf(false)
 
+    /** Settings → Memory → Graph is open, over the Memory screen. */
+    var showingMemoryGraph by mutableStateOf(false)
+
     /** The server has `/api/records` (its `/api/config` says so); Settings shows Records only then. */
     var serverHasRecords by mutableStateOf(false)
         private set
@@ -456,6 +460,7 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
             memorySupported = true
             memoryLimits = null
             showingMemory = false
+            showingMemoryGraph = false
             serverHasRecords = false
             recordSets = emptyList()
             recordsLoaded = false
@@ -836,6 +841,12 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
             memoryItems.map { if (it.id == item.id) updated else it }
         }
         if (archived != null) refreshMemoryTotal()
+    }
+
+    /** What Cedar remembers as a network, with the archive when asked (Settings → Memory → Graph). */
+    suspend fun memoryGraph(archived: Boolean): MemoryGraph {
+        val client = client ?: throw ChatException.NotConfigured
+        return client.memoryGraph(archived)
     }
 
     /** Everything Cedar remembers, encrypted to `passphrase`, as the bytes of the file to save. */

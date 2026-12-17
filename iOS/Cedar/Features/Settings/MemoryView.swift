@@ -8,7 +8,8 @@ import SwiftUI
 /// restore or delete it; Delete All forgets everything after asking. Changes apply at once, like
 /// the language, not on Save: the next message, in any conversation, sees them. The menu also
 /// exports everything as one file encrypted with a passphrase, and imports such a file; the
-/// passphrase can stay in the Keychain, behind Face ID (see `BackupPassphrase`).
+/// passphrase can stay in the Keychain, behind Face ID (see `BackupPassphrase`). Graph opens the
+/// same memories as a network (`MemoryGraphView`).
 struct MemoryView: View {
     @Environment(AppModel.self) private var app
     @State private var confirmingDeleteAll = false
@@ -45,6 +46,14 @@ struct MemoryView: View {
                                        description: Text("This Cedar doesn't remember anything between conversations yet. Update Cedar on your computer to use memory."))
             } else {
                 profileSection
+                Section {
+                    // The same memories as a network, on a screen of its own.
+                    NavigationLink {
+                        MemoryGraphView()
+                    } label: {
+                        Label("Graph", systemImage: "point.3.connected.trianglepath.dotted")
+                    }
+                }
                 Section {
                     Picker("Show", selection: $app.memoryFilter) {
                         Text("About You").tag(MemoryFilter.about)
@@ -236,7 +245,7 @@ struct MemoryView: View {
     private func row(_ item: MemoryItem) -> some View {
         let content = VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
-                Text(kindLabel(item.kind))
+                Text(verbatim: item.kindLabel)
                     .font(.caption2)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
@@ -252,7 +261,7 @@ struct MemoryView: View {
                     .foregroundStyle(Theme.muted)
                     .lineLimit(2)
             }
-            Text(verbatim: detail(item))
+            Text(verbatim: item.detailLine)
                 .font(.footnote)
                 .foregroundStyle(Theme.muted)
                 .lineLimit(1)
@@ -269,42 +278,6 @@ struct MemoryView: View {
         } else {
             content
         }
-    }
-
-    private func kindLabel(_ kind: String) -> String {
-        switch kind {
-        case "preference": return L10n.string("preference")
-        case "instruction": return L10n.string("instruction")
-        case "temporary": return L10n.string("until a date")
-        case "episode": return L10n.string("conversation")
-        case "procedure": return L10n.string("way of working")
-        default: return L10n.string("fact")
-        }
-    }
-
-    private func detail(_ item: MemoryItem) -> String {
-        var bits = [(item.validFrom ?? item.createdAt).formatted(.relative(presentation: .named).locale(L10n.locale))]
-        if let until = item.validUntil {
-            bits.append(L10n.format("until %@", until.formatted(date: .abbreviated, time: .omitted)))
-        }
-        if item.supersededBy != nil {
-            bits.append(L10n.string("replaced by a newer memory"))
-        } else if item.archivedAt != nil {
-            bits.append(L10n.string("archived"))
-        }
-        if item.recallCount > 0 {
-            bits.append(L10n.format(item.recallCount == 1 ? "used %lld time" : "used %lld times", item.recallCount))
-        }
-        bits.append(source(item))
-        return bits.joined(separator: " · ")
-    }
-
-    private func source(_ item: MemoryItem) -> String {
-        guard item.conversationId != nil else {
-            return L10n.string(item.source == "consolidation" ? "Written by Cedar from earlier memories" : "Not linked to a conversation")
-        }
-        let title = item.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return title.isEmpty ? L10n.string("New chat") : title
     }
 
     private var emptyText: String {
@@ -421,5 +394,45 @@ struct MemoryView: View {
                 await app.refreshMemory()
             }
         }
+    }
+}
+
+extension MemoryItem {
+    /// Its kind, in words.
+    var kindLabel: String {
+        switch kind {
+        case "preference": return L10n.string("preference")
+        case "instruction": return L10n.string("instruction")
+        case "temporary": return L10n.string("until a date")
+        case "episode": return L10n.string("conversation")
+        case "procedure": return L10n.string("way of working")
+        default: return L10n.string("fact")
+        }
+    }
+
+    /// When it was saved, until when it holds, how often it was used and where it came from, in a line.
+    var detailLine: String {
+        var bits = [(validFrom ?? createdAt).formatted(.relative(presentation: .named).locale(L10n.locale))]
+        if let until = validUntil {
+            bits.append(L10n.format("until %@", until.formatted(date: .abbreviated, time: .omitted)))
+        }
+        if supersededBy != nil {
+            bits.append(L10n.string("replaced by a newer memory"))
+        } else if archivedAt != nil {
+            bits.append(L10n.string("archived"))
+        }
+        if recallCount > 0 {
+            bits.append(L10n.format(recallCount == 1 ? "used %lld time" : "used %lld times", recallCount))
+        }
+        bits.append(sourceLine)
+        return bits.joined(separator: " · ")
+    }
+
+    private var sourceLine: String {
+        guard conversationId != nil else {
+            return L10n.string(source == "consolidation" ? "Written by Cedar from earlier memories" : "Not linked to a conversation")
+        }
+        let named = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return named.isEmpty ? L10n.string("New chat") : named
     }
 }
