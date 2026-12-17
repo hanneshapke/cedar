@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **MCP servers that ask to sign in.** An admin adds such a server with the OAuth client registered for cedar (`"oauth": {"client_id"}`), then signs in once in a browser (`POST /v1/admin/mcp/{id}/authorize`, then `/callback`). cedar finds the authorization server the MCP server names, including one that publishes only OpenID Connect discovery such as LemonLDAP::NG, refuses one without PKCE, asks for a token for that server alone, keeps the tokens encrypted and renews the access token as it expires. A sign-in that ends shows as such, and an admin signs in again.
+- **MCP servers that ask to sign in.** An admin adds such a server with the OAuth client registered for cedar and the authorization server it is registered with (`"oauth": {"client_id", "issuer"}`), then signs in once in a browser (`POST /v1/admin/mcp/{id}/authorize`, then `/callback`). cedar signs in only with that authorization server, when the MCP server names it, including one that publishes only OpenID Connect discovery such as LemonLDAP::NG, refuses one without PKCE, asks for a token for that server alone, keeps the tokens encrypted and renews the access token as it expires. A sign-in that ends shows as such, and an admin signs in again.
 
 ## Android 0.17.2, iOS 0.17.2
 

@@ -44,10 +44,12 @@ Status: implemented, December 2026 (issue #294). How to use it is in the README'
 8. A held call is sent only if the tool's definition is still the one it was held with.
 9. A server's tools are named `<id>__<name>`; ids can't take the prefix of one of cedar's groups.
 10. A tool keeps its name for as long as its server lists it.
-11. An OAuth token is asked for one server (`resource`) and sent to that server alone; another URL
-    or another client forgets it. A sign-in is finished once, by an admin, within 10 minutes, and
-    only with the PKCE verifier of the request that started it, for the server and client it
-    started with. A client secret goes to another host only when the admin gives it again.
+11. An OAuth token is asked for one server (`resource`) and sent to that server alone; another URL,
+    another client or another issuer forgets it. A sign-in is finished once, by an admin, within
+    10 minutes, and only with the PKCE verifier of the request that started it, for the server and
+    client it started with. A client's secret, codes and tokens go only to the authorization
+    server the admin named as its issuer; its secret follows the server to another host, or the
+    client to another issuer, only when the admin gives it again.
 
 Once a run has read what others wrote (rule `taint`), "always" no longer counts for MCP writes,
 and a run nobody watches doesn't make them unless it holds them.
@@ -66,4 +68,8 @@ and a run nobody watches doesn't make them unless it holds them.
   (LemonLDAP::NG, Keycloak) seldom open dynamic registration, and a client ID metadata document
   needs cedar at a public https address. Signing in to OAuth makes another identity at the server,
   as a header does: switching to it sends the tools back to review.
+- The admin names the client's authorization server (`issuer`), rather than cedar taking the one the
+  MCP server names: the client and its secret belong to that authorization server, and an MCP
+  server naming another one would otherwise collect them, with the code where the authorization
+  server doesn't send `iss` (a mix-up).
 - The run's taint lives in the agent loop's `Breaker`, with its other per-run state.

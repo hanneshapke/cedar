@@ -50,27 +50,37 @@ pub struct OAuthSetting {
     /// out, the saved secret is kept for the same client; `null`, there is none.
     #[serde(default, deserialize_with = "some")]
     pub client_secret: Option<Option<String>>,
+    /// The authorization server the client is registered with (its issuer): required.
+    pub issuer: Option<String>,
 }
 
 impl OAuthSetting {
     /// The client as it will be, and whether its secret is the saved one.
-    fn client(&self, saved: Option<&OAuthClient>) -> Result<(OAuthClient, bool), AppError> {
+    fn client(&self, saved: Option<&OAuthClient>, allow_private: bool) -> Result<(OAuthClient, bool), AppError> {
         let fine = |s: &str| !s.trim().is_empty() && s.len() <= 500 && !s.chars().any(char::is_control);
         if !fine(&self.client_id) {
             return Err(bad("oauth.client_id must be 1 to 500 characters, without control characters"));
         }
         let id = self.client_id.trim().to_string();
+        let issuer = match self.issuer.as_deref().filter(|i| fine(i)) {
+            Some(i) => oauth::issuer(i.trim(), allow_private).map_err(bad)?,
+            None => return Err(bad("oauth.issuer must be the address of the authorization server the client is registered with")),
+        };
         let (secret, kept) = match &self.client_secret {
             Some(Some(s)) if !fine(s) => {
                 return Err(bad("oauth.client_secret must be 1 to 500 characters, without control characters"))
             }
             Some(given) => (given.clone(), false),
-            None => match saved.filter(|c| c.id == id).and_then(|c| c.secret.clone()) {
-                Some(s) => (Some(s), true),
+            None => match saved.filter(|c| c.id == id && c.secret.is_some()) {
+                // A secret goes only to the authorization server it was given for.
+                Some(c) if !oauth::same_url(&c.issuer, &issuer) => {
+                    return Err(bad("the OAuth client's issuer changed; give the OAuth client secret again"))
+                }
+                Some(c) => (c.secret.clone(), true),
                 None => (None, false),
             },
         };
-        Ok((OAuthClient { id, secret }, kept))
+        Ok((OAuthClient { id, secret, issuer }, kept))
     }
 }
 
@@ -359,7 +369,7 @@ impl Integrations {
             None => (saved_client.clone(), saved_client.as_ref().is_some_and(|c| c.secret.is_some())),
             Some(None) => (None, false),
             Some(Some(setting)) => {
-                let (client, kept) = setting.client(saved_client.as_ref())?;
+                let (client, kept) = setting.client(saved_client.as_ref(), self.cfg.mcp_allow_private)?;
                 (Some(client), kept)
             }
         };
@@ -370,10 +380,14 @@ impl Integrations {
         if client.is_some() && headers.iter().any(|(k, _, _)| k == "authorization") {
             return Err(bad("a server cedar signs in to with OAuth gets its Authorization header from the sign-in; remove that header"));
         }
-        // Tokens are for one client and one server: another of either needs signing in again.
-        let keep_tokens = client.is_some()
-            && client.as_ref().map(|c| &c.id) == saved_client.as_ref().map(|c| &c.id)
-            && old.as_ref().is_some_and(|o| o.url == url);
+        // Tokens are for one client at one authorization server, and one server: another of any
+        // needs signing in again.
+        let keep_tokens = match (&client, &saved_client) {
+            (Some(c), Some(s)) => {
+                c.id == s.id && oauth::same_url(&c.issuer, &s.issuer) && old.as_ref().is_some_and(|o| o.url == url)
+            }
+            _ => false,
+        };
         let any_secret = !headers.is_empty() || !saved.is_empty() || client.is_some() || saved_client.is_some();
         let secrets = if any_secret { Some(self.writable(false)?) } else { self.secrets.as_ref() };
         let enabled = body.enabled.or(old.as_ref().map(|r| r.enabled)).unwrap_or(true);
@@ -534,8 +548,11 @@ impl Integrations {
         let unchanged = || async {
             let row = self.server_row(id).await?;
             let client = oauth::saved_client(secrets, id).await?.filter(|c| c.id == pending.client_id);
+            // The client moved to another authorization server: its secret is not for this one.
             match client {
-                Some(client) if row.url == pending.server_url => Ok(client),
+                Some(client) if row.url == pending.server_url && oauth::same_url(&client.issuer, &pending.issuer) => {
+                    Ok(client)
+                }
                 _ => Err(AppError::Conflict("the server changed since this sign-in started; start again".into())),
             }
         };

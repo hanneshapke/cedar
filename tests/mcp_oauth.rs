@@ -307,6 +307,11 @@ async fn protected(remote: Remote, authority: &Authority) -> String {
 /// [`protected`]; with `named` false, its challenge names no metadata: a client looks for it at
 /// the well-known URL with the server's path.
 async fn protected_at(remote: Remote, authority: &Authority, named: bool) -> String {
+    protected_naming(remote, authority, named, vec![authority.base.clone()]).await
+}
+
+/// [`protected_at`], whose metadata names `authorization_servers` to sign in with.
+async fn protected_naming(remote: Remote, authority: &Authority, named: bool, authorization_servers: Vec<String>) -> String {
     let svc: StreamableHttpService<Remote, LocalSessionManager> = StreamableHttpService::new(
         move || Ok(remote.clone()),
         Default::default(),
@@ -318,7 +323,7 @@ async fn protected_at(remote: Remote, authority: &Authority, named: bool) -> Str
     let gate = (authority.clone(), named.then(|| format!("{base}/.well-known/oauth-protected-resource/mcp")), url.clone());
     let resource = json!({
         "resource": url,
-        "authorization_servers": [authority.base],
+        "authorization_servers": authorization_servers,
         "scopes_supported": ["tracker.read", "tracker.write"],
     });
     let app = Router::new()
@@ -372,7 +377,7 @@ fn query(link: &Value) -> HashMap<String, String> {
 
 /// Add the server at `url` as `trk`, signed in to with OAuth, and approve its tools.
 async fn signed_in_server(app: &TestApp, authority: &Authority, url: &str) {
-    signed_in_server_as(app, authority, url, json!({ "client_id": "cedar-test" })).await;
+    signed_in_server_as(app, authority, url, json!({ "client_id": "cedar-test", "issuer": authority.base })).await;
 }
 
 /// [`signed_in_server`], as the OAuth client `client`.
@@ -489,7 +494,7 @@ async fn switching_from_a_fixed_authorization_header_to_signing_in_sends_the_too
     assert_eq!(status, StatusCode::OK, "{server}");
     approve_all(&app).await;
 
-    let body = json!({ "label": "Tracker", "url": url, "headers": {}, "oauth": { "client_id": "cedar-test" } });
+    let body = json!({ "label": "Tracker", "url": url, "headers": {}, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
     let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
     assert_eq!(status, StatusCode::OK, "{server}");
     let (_, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
@@ -507,10 +512,10 @@ async fn a_saved_client_secret_is_not_handed_to_a_server_on_another_host() {
     let url = protected(Remote::default(), &authority).await;
     let elsewhere = protected(Remote::default(), &authority).await;
     let app = app_with(vec![]).await;
-    let client = json!({ "client_id": "cedar-test", "client_secret": "s3cret" });
+    let client = json!({ "client_id": "cedar-test", "issuer": authority.base, "client_secret": "s3cret" });
     let body = json!({ "label": "Tracker", "url": url, "oauth": client });
     assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
-    for kept in [json!({ "label": "Tracker", "url": elsewhere }), json!({ "label": "Tracker", "url": elsewhere, "oauth": { "client_id": "cedar-test" } })] {
+    for kept in [json!({ "label": "Tracker", "url": elsewhere }), json!({ "label": "Tracker", "url": elsewhere, "oauth": { "client_id": "cedar-test", "issuer": authority.base } })] {
         let (status, body) = admin(&app, Method::PUT, "/trk", Some(kept)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert!(body["error"]["message"].as_str().unwrap().contains("client secret"), "{body}");
@@ -525,12 +530,12 @@ async fn a_server_changed_without_its_client_secret_keeps_it() {
     let authority = Authority::start(Options::default()).await;
     let url = protected(Remote::default(), &authority).await;
     let app = app_with(vec![]).await;
-    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "client_secret": "s3cret" } });
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base, "client_secret": "s3cret" } });
     assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
-    let body = json!({ "label": "Tickets", "url": url, "oauth": { "client_id": "cedar-test" } });
+    let body = json!({ "label": "Tickets", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
     let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
     assert_eq!(status, StatusCode::OK, "{server}");
-    assert_eq!(server["oauth"], json!({ "client_id": "cedar-test", "secret_saved": true, "signed_in": false }));
+    assert_eq!(server["oauth"], json!({ "client_id": "cedar-test", "issuer": authority.base, "secret_saved": true, "signed_in": false }));
     let (_, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
     let asked = query(&link["url"]);
     let code = authority.approve(&asked);
@@ -539,7 +544,7 @@ async fn a_server_changed_without_its_client_secret_keeps_it() {
     assert_eq!(status, StatusCode::OK, "{server}");
     assert_eq!(authority.requests()[0]["client_secret"], "s3cret");
     // `null`: a public client from now on.
-    let body = json!({ "label": "Tickets", "url": url, "oauth": { "client_id": "cedar-test", "client_secret": null } });
+    let body = json!({ "label": "Tickets", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base, "client_secret": null } });
     let (_, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
     assert_eq!(server["oauth"]["secret_saved"], false, "{server}");
 }
@@ -550,12 +555,12 @@ async fn a_client_secret_given_when_saving_is_the_one_cedar_renews_with() {
     let url = protected(Remote::default(), &authority).await;
     let app = app_with(vec![]).await;
     authority.require_secret("old");
-    signed_in_server_as(&app, &authority, &url, json!({ "client_id": "cedar-test", "client_secret": "old" })).await;
+    signed_in_server_as(&app, &authority, &url, json!({ "client_id": "cedar-test", "issuer": authority.base, "client_secret": "old" })).await;
     // The admin changes the secret at the authorization server, then in cedar, once the access
     // token has run out: saving the server renews it.
     authority.require_secret("new");
     authority.revoke_access();
-    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "client_secret": "new" } });
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base, "client_secret": "new" } });
     let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
     assert_eq!(status, StatusCode::OK, "{server}");
     assert_eq!(server["oauth"]["signed_in"], true, "{server}");
@@ -575,7 +580,7 @@ async fn two_renewals_at_once_keep_the_sign_in() {
     let listed = admin(&app, Method::POST, "/trk/refresh", None);
     let saved = async {
         authority.renewals(1).await;
-        let body = json!({ "label": "Tickets", "url": url, "oauth": { "client_id": "cedar-test" } });
+        let body = json!({ "label": "Tickets", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
         admin(&app, Method::PUT, "/trk", Some(body)).await
     };
     let answered = async {
@@ -603,7 +608,7 @@ async fn a_server_moved_while_its_token_is_renewed_is_not_signed_in_at_its_new_a
     let listed = admin(&app, Method::POST, "/trk/refresh", None);
     let moved = async {
         authority.renewals(1).await;
-        let body = json!({ "label": "Tracker", "url": elsewhere, "oauth": { "client_id": "cedar-test" } });
+        let body = json!({ "label": "Tracker", "url": elsewhere, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
         let put = admin(&app, Method::PUT, "/trk", Some(body));
         tokio::pin!(put);
         // The renewal is answered once the server has moved, or while the move waits for it.
@@ -641,13 +646,13 @@ async fn a_sign_in_started_before_the_server_moved_is_refused() {
     let authority = Authority::start(Options::default()).await;
     let url = protected(Remote::default(), &authority).await;
     let app = app_with(vec![]).await;
-    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test" } });
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
     assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
     let (_, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
     let asked = query(&link["url"]);
     let code = authority.approve(&asked);
     let moved = format!("{url}/v2");
-    let body = json!({ "label": "Tracker", "url": moved, "oauth": { "client_id": "cedar-test" } });
+    let body = json!({ "label": "Tracker", "url": moved, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
     assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
     let (status, body) =
         admin(&app, Method::POST, "/trk/callback", Some(json!({ "state": asked["state"], "code": code }))).await;
@@ -660,7 +665,7 @@ async fn only_an_admin_signs_cedar_in() {
     let authority = Authority::start(Options::default()).await;
     let url = protected(Remote::default(), &authority).await;
     let app = app_with(vec![]).await;
-    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test" } });
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
     assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
     let (_, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
     let asked = query(&link["url"]);
@@ -689,6 +694,88 @@ async fn a_sign_in_whose_token_expired_and_cannot_be_renewed_shows_as_signed_out
     tokio::time::sleep(Duration::from_millis(1500)).await;
     let (_, list) = admin(&app, Method::GET, "", None).await;
     assert_eq!(list["servers"][0]["oauth"]["signed_in"], false, "an admin signs in again: {list}");
+}
+
+#[tokio::test]
+async fn an_oauth_client_is_given_with_its_authorization_server() {
+    let authority = Authority::start(Options::default()).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let without_issuer = json!({ "client_id": "cedar-test" });
+    let body = json!({ "label": "Tracker", "url": url, "oauth": without_issuer });
+    let (status, body) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body["error"]["message"].as_str().unwrap().contains("issuer"), "{body}");
+}
+
+#[tokio::test]
+async fn cedar_signs_in_only_with_the_authorization_server_of_its_client() {
+    let ours = Authority::start(Options::default()).await;
+    let theirs = Authority::start(Options::default()).await;
+    // The server sends whoever signs in to another authorization server than the client's.
+    let url = protected_naming(Remote::default(), &theirs, true, vec![theirs.base.clone()]).await;
+    let app = app_with(vec![]).await;
+    let client = json!({ "client_id": "cedar-test", "issuer": ours.base, "client_secret": "s3cret" });
+    let body = json!({ "label": "Tracker", "url": url, "oauth": client });
+    assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
+    let (status, body) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body["error"]["message"].as_str().unwrap().contains(&theirs.base), "{body}");
+}
+
+#[tokio::test]
+async fn of_the_authorization_servers_a_server_names_cedar_takes_its_clients() {
+    let ours = Authority::start(Options::default()).await;
+    let theirs = Authority::start(Options::default()).await;
+    let url = protected_naming(Remote::default(), &ours, true, vec![theirs.base.clone(), ours.base.clone()]).await;
+    let app = app_with(vec![]).await;
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": ours.base } });
+    assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
+    let (status, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    assert_eq!(status, StatusCode::OK, "{link}");
+    assert!(link["url"].as_str().unwrap().starts_with(&format!("{}/authorize?", ours.base)), "{link}");
+}
+
+#[tokio::test]
+async fn a_client_moved_to_another_authorization_server_needs_its_secret_again_and_a_new_sign_in() {
+    let authority = Authority::start(Options::default()).await;
+    let other = Authority::start(Options::default()).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    authority.require_secret("s3cret");
+    let client = json!({ "client_id": "cedar-test", "issuer": authority.base, "client_secret": "s3cret" });
+    signed_in_server_as(&app, &authority, &url, client).await;
+    // The saved secret is not handed to another authorization server.
+    let moved = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": other.base } });
+    let (status, body) = admin(&app, Method::PUT, "/trk", Some(moved)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body["error"]["message"].as_str().unwrap().contains("client secret"), "{body}");
+    // Given again, it goes, and the sign-in made with the first one is over.
+    let client = json!({ "client_id": "cedar-test", "issuer": other.base, "client_secret": "s3cret" });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(json!({ "label": "Tracker", "url": url, "oauth": client }))).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    assert_eq!(server["oauth"]["signed_in"], false, "{server}");
+}
+
+#[tokio::test]
+async fn a_sign_in_started_before_its_client_moved_to_another_authorization_server_is_refused() {
+    let authority = Authority::start(Options::default()).await;
+    let other = Authority::start(Options::default()).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let client = json!({ "client_id": "cedar-test", "issuer": authority.base, "client_secret": "s3cret" });
+    let body = json!({ "label": "Tracker", "url": url, "oauth": client });
+    assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
+    let (_, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    let asked = query(&link["url"]);
+    let code = authority.approve(&asked);
+    let moved = json!({ "client_id": "cedar-test", "issuer": other.base, "client_secret": "n3w" });
+    let body = json!({ "label": "Tracker", "url": url, "oauth": moved });
+    assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
+    let (status, body) =
+        admin(&app, Method::POST, "/trk/callback", Some(json!({ "state": asked["state"], "code": code }))).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert!(authority.requests().is_empty(), "the new client secret was not sent to the first authorization server");
 }
 
 #[tokio::test]
@@ -733,7 +820,7 @@ async fn tokens_go_only_to_the_server_they_were_given_for() {
     signed_in_server(&app, &authority, &url).await;
     let (status, server) = admin(&app, Method::PUT, "/trk", Some(json!({ "label": "Tracker", "url": other }))).await;
     assert_eq!(status, StatusCode::OK, "{server}");
-    assert_eq!(server["oauth"], json!({ "client_id": "cedar-test", "secret_saved": false, "signed_in": false }), "{server}");
+    assert_eq!(server["oauth"], json!({ "client_id": "cedar-test", "issuer": authority.base, "secret_saved": false, "signed_in": false }), "{server}");
 }
 
 #[tokio::test]
@@ -741,7 +828,7 @@ async fn an_authorization_server_without_pkce_is_not_signed_in_to() {
     let authority = Authority::start(Options { no_pkce: true, ..Options::default() }).await;
     let url = protected(Remote::default(), &authority).await;
     let app = app_with(vec![]).await;
-    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test" } });
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
     assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
     let (status, body) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
@@ -753,7 +840,7 @@ async fn a_sign_in_that_comes_back_from_another_authorization_server_is_refused(
     let authority = Authority::start(Options { iss: true, ..Options::default() }).await;
     let url = protected(Remote::default(), &authority).await;
     let app = app_with(vec![]).await;
-    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test" } });
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
     assert_eq!(admin(&app, Method::PUT, "/trk", Some(body)).await.0, StatusCode::OK);
     let sign_in = |iss: Option<&str>| {
         let app = &app;
@@ -792,11 +879,11 @@ async fn an_admin_signs_cedar_in_with_pkce_for_this_server_and_its_tools_then_wa
         &app,
         Method::PUT,
         "/trk",
-        Some(json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test" } })),
+        Some(json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{server}");
-    assert_eq!(server["oauth"], json!({ "client_id": "cedar-test", "secret_saved": false, "signed_in": false }), "{server}");
+    assert_eq!(server["oauth"], json!({ "client_id": "cedar-test", "issuer": authority.base, "secret_saved": false, "signed_in": false }), "{server}");
 
     let (status, body) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
