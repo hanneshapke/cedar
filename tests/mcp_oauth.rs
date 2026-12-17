@@ -817,6 +817,28 @@ async fn a_renewal_put_off_for_too_many_requests_keeps_the_sign_in() {
 }
 
 #[tokio::test]
+async fn a_renewal_answered_with_a_token_cedar_cannot_send_keeps_the_sign_in() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![
+        Step::Reply(tool_use("t1", "trk__search", json!({}))),
+        Step::Reply(text("not now")),
+        Step::Reply(tool_use("t2", "trk__search", json!({}))),
+        Step::Reply(text("done")),
+    ])
+    .await;
+    signed_in_server(&app, &authority, &url).await;
+    authority.revoke_access();
+    // Neither the grant nor the client is refused: the answer is no good, and the next one may be.
+    authority.answer_next(StatusCode::OK, json!({ "access_token": "bound", "token_type": "DPoP" }));
+    run(&app, "search").await;
+    assert!(remote.calls().is_empty(), "no bearer token to send");
+    run(&app, "search again").await;
+    assert_eq!(remote.calls(), ["search"], "renewed with the refresh token still kept");
+}
+
+#[tokio::test]
 async fn a_token_said_to_last_longer_than_cedar_can_count_still_signs_in() {
     // Seconds whose milliseconds are past what an i64 holds.
     let authority = Authority::start(Options { expires_in: Some(9_223_372_036_854_776), ..Options::default() }).await;
