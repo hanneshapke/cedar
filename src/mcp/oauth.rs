@@ -424,7 +424,7 @@ async fn token_request(
     let body = bounded(resp).await.map_err(TokenError::Unreachable)?;
     if !status.is_success() {
         let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
-        let why = v["error_description"].as_str().or(v["error"].as_str()).map(str::to_string).unwrap_or_else(|| cut(&String::from_utf8_lossy(&body)));
+        let why = v["error_description"].as_str().or(v["error"].as_str()).map(cut).unwrap_or_else(|| cut(&String::from_utf8_lossy(&body)));
         let message = format!("the authorization server refused ({status}): {why}");
         // RFC 6749 §5.2: the grant or the client is no good, answered with 400, or 401 for a client.
         let refused = matches!(status, StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED)
