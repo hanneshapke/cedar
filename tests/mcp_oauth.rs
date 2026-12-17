@@ -892,6 +892,19 @@ async fn an_authorization_server_without_pkce_is_not_signed_in_to() {
 }
 
 #[tokio::test]
+async fn an_authorization_server_at_a_private_address_is_refused_where_private_addresses_are() {
+    let secret_key = "ab".repeat(32);
+    let app = TestApp::with_env(vec![], &[("CEDAR_ADMIN_KEYS", KEY_B), ("CEDAR_SECRET_KEY", secret_key.as_str())]).await;
+    let put = |issuer: &str| json!({ "label": "Tracker", "url": "https://1.1.1.1/mcp", "oauth": { "client_id": "c", "issuer": issuer } });
+    for issuer in ["https://10.0.0.5", "https://169.254.169.254", "https://[::1]:8443"] {
+        let (status, body) = admin(&app, Method::PUT, "/trk", Some(put(issuer))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{issuer}: {body}");
+    }
+    let (status, body) = admin(&app, Method::PUT, "/trk", Some(put("https://sso.example.com"))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
 async fn a_sign_in_that_comes_back_from_another_authorization_server_is_refused() {
     let authority = Authority::start(Options { iss: true, ..Options::default() }).await;
     let url = protected(Remote::default(), &authority).await;
