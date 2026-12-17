@@ -17246,7 +17246,6 @@
       }
     },
     "Same conversation" : {
-      "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
