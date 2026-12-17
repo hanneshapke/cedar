@@ -434,7 +434,8 @@ async fn token_request(
     let answer: TokenAnswer = serde_json::from_slice(&body)
         .map_err(|_| TokenError::Unreachable("the authorization server's answer has no access token".into()))?;
     if answer.token_type.as_deref().is_some_and(|t| !t.eq_ignore_ascii_case("bearer")) {
-        return Err(TokenError::Refused("the authorization server gave a token that is not a bearer token".into()));
+        // Neither the grant nor the client was refused: the refresh token is kept.
+        return Err(TokenError::Unreachable("the authorization server gave a token that is not a bearer token".into()));
     }
     Ok(Tokens {
         access_token: answer.access_token,
