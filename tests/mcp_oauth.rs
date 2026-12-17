@@ -542,6 +542,18 @@ async fn a_sign_in_whose_token_expired_and_cannot_be_renewed_shows_as_signed_out
 }
 
 #[tokio::test]
+async fn a_token_said_to_last_longer_than_cedar_can_count_still_signs_in() {
+    // Seconds whose milliseconds are past what an i64 holds.
+    let authority = Authority::start(Options { expires_in: Some(9_223_372_036_854_776), ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![Step::Reply(tool_use("t1", "trk__search", json!({}))), Step::Reply(text("done"))]).await;
+    signed_in_server(&app, &authority, &url).await;
+    run(&app, "search").await;
+    assert_eq!(remote.calls(), ["search"]);
+}
+
+#[tokio::test]
 async fn tokens_go_only_to_the_server_they_were_given_for() {
     let authority = Authority::start(Options::default()).await;
     let url = protected(Remote::default(), &authority).await;
