@@ -23,6 +23,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 /// Renew the access token this long before it expires.
 const EXPIRY_MARGIN_MS: i64 = 60_000;
@@ -522,8 +523,9 @@ pub struct OAuthAuth {
     http: reqwest::Client,
     /// Headers the admin gave besides.
     extra: Vec<(HeaderName, HeaderValue)>,
-    /// One renewal at a time: a refresh token may be good for one use only.
-    renewing: tokio::sync::Mutex<()>,
+    /// The server's lock ([`crate::mcp::McpRegistry::oauth_lock`]): one renewal at a time,
+    /// whichever `OAuthAuth` of the server makes it.
+    renewing: Arc<tokio::sync::Mutex<()>>,
     /// The server refused the access token: renew it before the next request.
     refused: AtomicBool,
     /// The client to renew as, when it is not the saved one (yet): see [`Self::as_client`].
@@ -531,13 +533,19 @@ pub struct OAuthAuth {
 }
 
 impl OAuthAuth {
-    pub fn new(server: &str, secrets: SecretStore, http: reqwest::Client, extra: Vec<(HeaderName, HeaderValue)>) -> Self {
+    pub fn new(
+        server: &str,
+        secrets: SecretStore,
+        http: reqwest::Client,
+        extra: Vec<(HeaderName, HeaderValue)>,
+        renewing: Arc<tokio::sync::Mutex<()>>,
+    ) -> Self {
         Self {
             server: server.into(),
             secrets,
             http,
             extra,
-            renewing: tokio::sync::Mutex::new(()),
+            renewing,
             refused: AtomicBool::new(false),
             client: None,
         }

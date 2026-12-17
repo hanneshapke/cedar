@@ -418,11 +418,19 @@ pub struct ServerCard {
 pub struct McpRegistry {
     cfg: Arc<Config>,
     servers: ArcSwap<HashMap<String, Arc<ServerRuntime>>>,
+    /// The lock of each server's OAuth tokens (see [`Self::oauth_lock`]).
+    oauth_locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl McpRegistry {
     pub fn new(cfg: Arc<Config>) -> Self {
-        Self { cfg, servers: ArcSwap::from_pointee(HashMap::new()) }
+        Self { cfg, servers: ArcSwap::from_pointee(HashMap::new()), oauth_locks: Mutex::default() }
+    }
+
+    /// The lock of a server's OAuth tokens. Every [`super::oauth::OAuthAuth`] of the server holds
+    /// it while it reads, renews and saves them, since a refresh token may be good for one use only.
+    pub fn oauth_lock(&self, server: &str) -> Arc<tokio::sync::Mutex<()>> {
+        self.oauth_locks.lock().unwrap().entry(server.to_string()).or_default().clone()
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<ServerRuntime>> {
@@ -487,7 +495,13 @@ impl McpRegistry {
             let made = super::validate::headers(&headers).map_err(anyhow::Error::msg).and_then(|pairs| {
                 let http = super::http::mcp_http_client(self.cfg.mcp_allow_private)?;
                 let auth: Arc<dyn McpAuth> = match &oauth {
-                    Some((_, secrets)) => Arc::new(super::oauth::OAuthAuth::new(&row.id, secrets.clone(), http.clone(), pairs)),
+                    Some((_, secrets)) => Arc::new(super::oauth::OAuthAuth::new(
+                        &row.id,
+                        secrets.clone(),
+                        http.clone(),
+                        pairs,
+                        self.oauth_lock(&row.id),
+                    )),
                     None => Arc::new(StaticHeaders::new(pairs)),
                 };
                 Ok(Arc::new(RmcpTransport::new(row.url.as_str(), http, auth)))

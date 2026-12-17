@@ -122,6 +122,10 @@ struct Grants {
     next: Option<(StatusCode, Value)>,
     /// The client secret a token request must carry, when the client has one.
     secret: Option<String>,
+    /// While set, token requests wait for [`Authority::release`] before they are answered.
+    held: Option<Arc<tokio::sync::Semaphore>>,
+    /// Each bearer token a protected server was sent, with that server's URL.
+    presented: Vec<(String, String)>,
 }
 
 fn s256(verifier: &str) -> String {
@@ -202,11 +206,47 @@ impl Authority {
     fn require_secret(&self, secret: &str) {
         self.state.lock().unwrap().secret = Some(secret.into());
     }
+
+    /// Token requests wait to be answered until [`Self::release`].
+    fn hold(&self) {
+        self.state.lock().unwrap().held = Some(Arc::new(tokio::sync::Semaphore::new(0)));
+    }
+
+    /// Answer the token requests waiting, and those to come.
+    fn release(&self) {
+        if let Some(held) = self.state.lock().unwrap().held.take() {
+            held.close();
+        }
+    }
+
+    /// The bearer tokens the protected server at `url` was sent.
+    fn presented_to(&self, url: &str) -> Vec<String> {
+        self.state.lock().unwrap().presented.iter().filter(|(at, _)| at == url).map(|(_, t)| t.clone()).collect()
+    }
+
+    /// Once `n` renewals (refresh token requests) have reached the server, answered or not.
+    async fn renewals(&self, n: usize) {
+        for _ in 0..500 {
+            if self.requests().iter().filter(|r| r["grant_type"] == "refresh_token").count() >= n {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("{n} renewals never reached the authorization server");
+    }
 }
 
 async fn token(State(authority): State<Authority>, Form(form): Form<HashMap<String, String>>) -> Response {
+    let held = {
+        let mut s = authority.state.lock().unwrap();
+        s.requests.push(form.clone());
+        s.held.clone()
+    };
+    if let Some(held) = held {
+        // Closed by `release`: the wait ends.
+        let _ = held.acquire().await;
+    }
     let mut s = authority.state.lock().unwrap();
-    s.requests.push(form.clone());
     if let Some((status, body)) = s.next.take() {
         return (status, Json(body)).into_response();
     }
@@ -275,7 +315,7 @@ async fn protected_at(remote: Remote, authority: &Authority, named: bool) -> Str
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let url = format!("{base}/mcp");
-    let gate = (authority.clone(), named.then(|| format!("{base}/.well-known/oauth-protected-resource/mcp")));
+    let gate = (authority.clone(), named.then(|| format!("{base}/.well-known/oauth-protected-resource/mcp")), url.clone());
     let resource = json!({
         "resource": url,
         "authorization_servers": [authority.base],
@@ -289,12 +329,19 @@ async fn protected_at(remote: Remote, authority: &Authority, named: bool) -> Str
     url
 }
 
-async fn signed_in(State((authority, metadata)): State<(Authority, Option<String>)>, request: Request, next: Next) -> Response {
+async fn signed_in(
+    State((authority, metadata, url)): State<(Authority, Option<String>, String)>,
+    request: Request,
+    next: Next,
+) -> Response {
     let token = request
         .headers()
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "));
+    if let Some(token) = token {
+        authority.state.lock().unwrap().presented.push((url, token.to_string()));
+    }
     if token.is_some_and(|t| authority.honours(t)) {
         return next.run(request).await;
     }
@@ -512,6 +559,67 @@ async fn a_client_secret_given_when_saving_is_the_one_cedar_renews_with() {
     let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
     assert_eq!(status, StatusCode::OK, "{server}");
     assert_eq!(server["oauth"]["signed_in"], true, "{server}");
+}
+
+#[tokio::test]
+async fn two_renewals_at_once_keep_the_sign_in() {
+    // Each refresh token is good once, as the authorization server gives a new one with each.
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    authority.revoke_access();
+    authority.hold();
+    // The tools are listed again while an admin saves the server: both are refused the access
+    // token, and both need it renewed.
+    let listed = admin(&app, Method::POST, "/trk/refresh", None);
+    let saved = async {
+        authority.renewals(1).await;
+        let body = json!({ "label": "Tickets", "url": url, "oauth": { "client_id": "cedar-test" } });
+        admin(&app, Method::PUT, "/trk", Some(body)).await
+    };
+    let answered = async {
+        authority.renewals(1).await;
+        // Both renewals reach the authorization server, or the second waits for the first.
+        let _ = tokio::time::timeout(Duration::from_secs(2), authority.renewals(2)).await;
+        authority.release();
+    };
+    let (_, (status, server), ()) = tokio::join!(listed, saved, answered);
+    assert_eq!(status, StatusCode::OK, "{server}");
+    let (_, list) = admin(&app, Method::GET, "", None).await;
+    assert_eq!(list["servers"][0]["oauth"]["signed_in"], true, "{list}");
+}
+
+#[tokio::test]
+async fn a_server_moved_while_its_token_is_renewed_is_not_signed_in_at_its_new_address() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let elsewhere = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    authority.revoke_access();
+    authority.hold();
+    // Listing the tools again renews the token, and an admin moves the server meanwhile.
+    let listed = admin(&app, Method::POST, "/trk/refresh", None);
+    let moved = async {
+        authority.renewals(1).await;
+        let body = json!({ "label": "Tracker", "url": elsewhere, "oauth": { "client_id": "cedar-test" } });
+        let put = admin(&app, Method::PUT, "/trk", Some(body));
+        tokio::pin!(put);
+        // The renewal is answered once the server has moved, or while the move waits for it.
+        let done = tokio::time::timeout(Duration::from_secs(2), &mut put).await;
+        authority.release();
+        match done {
+            Ok(answer) => answer,
+            Err(_) => put.await,
+        }
+    };
+    let (_, (status, server)) = tokio::join!(listed, moved);
+    assert_eq!(status, StatusCode::OK, "{server}");
+    let (_, list) = admin(&app, Method::GET, "", None).await;
+    assert_eq!(list["servers"][0]["oauth"]["signed_in"], false, "{list}");
+    admin(&app, Method::POST, "/trk/refresh", None).await;
+    assert!(authority.presented_to(&elsewhere).is_empty(), "a token reached the new address");
 }
 
 #[tokio::test]

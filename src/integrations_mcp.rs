@@ -388,8 +388,14 @@ impl Integrations {
             (None, _) => Some(Arc::new(StaticHeaders::new(extra))),
             // Renewing as the client will be saved: its secret may be a new one.
             (Some(c), Some(s)) if signed_in => Some(Arc::new(
-                OAuthAuth::new(id, s.clone(), crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?, extra)
-                    .as_client(c.clone()),
+                OAuthAuth::new(
+                    id,
+                    s.clone(),
+                    crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?,
+                    extra,
+                    self.mcp.oauth_lock(id),
+                )
+                .as_client(c.clone()),
             )),
             // Not signed in yet: it lists its tools once an admin has signed cedar in.
             (Some(_), _) => None,
@@ -411,6 +417,8 @@ impl Integrations {
             for name in saved.iter().filter(|n| !headers.iter().any(|(k, _, _)| k == *n)) {
                 secrets.delete(&secrets::mcp_header(id, name)).await?;
             }
+            // A renewal under way ends first, so the tokens it saves are kept or forgotten here.
+            let _tokens = self.mcp.oauth_lock(id).lock_owned().await;
             match &client {
                 Some(c) => oauth::save_client(secrets, id, c).await?,
                 None => {
@@ -468,6 +476,8 @@ impl Integrations {
         }
         let _guard = self.changing.lock().await;
         if let Some(secrets) = &self.secrets {
+            // A renewal under way ends first: the tokens it saves go with the rest.
+            let _tokens = self.mcp.oauth_lock(id).lock_owned().await;
             for name in secrets.names_with_prefix(&secrets::mcp_prefix(id)).await? {
                 secrets.delete(&name).await?;
             }
@@ -534,6 +544,8 @@ impl Integrations {
         let tokens = oauth::finish(&http, &pending, code, iss, &client).await.map_err(bad)?;
         {
             let _guard = self.changing.lock().await;
+            // After a renewal under way, which would otherwise save over the new tokens.
+            let _tokens = self.mcp.oauth_lock(id).lock_owned().await;
             unchanged().await?;
             oauth::save_tokens(secrets, id, &tokens).await?;
         }

@@ -21,7 +21,9 @@ Status: implemented, December 2026 (issue #294). How to use it is in the README'
 - `src/mcp/oauth.rs`: signing in to a server that asks for OAuth (discovery, PKCE, the code for
   tokens), and `OAuthAuth`, the `McpAuth` that sends the access token and renews it. The client and
   the tokens are secrets of the server (`mcp:{id}:oauth:client`, `mcp:{id}:oauth:tokens`), so no
-  table changes.
+  table changes. A renewal holds the server's lock (`McpRegistry::oauth_lock`) from reading the
+  tokens to saving the new ones, and a `PUT`, a `DELETE` or the end of a sign-in takes it before
+  changing them: a refresh token may be good for one use only.
 
 ## Invariants
 
