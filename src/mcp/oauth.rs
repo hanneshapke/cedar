@@ -601,6 +601,9 @@ impl OAuthAuth {
                 tracing::info!(server = %self.server, "MCP server's OAuth token renewed");
                 Ok(Some(fresh.access_token))
             }
+            // A client not saved yet may be the one at fault (a mistyped secret): the save it comes
+            // with is refused, and the sign-in stays as it was.
+            Err(TokenError::Refused(why)) if self.client.is_some() => Err(anyhow!("renewing the OAuth token: {why}")),
             Err(TokenError::Refused(why)) => {
                 // The refresh token is no good any more: only signing in again helps.
                 tracing::warn!(server = %self.server, error = %why, "an MCP server's OAuth sign-in has ended; an admin signs in again");
