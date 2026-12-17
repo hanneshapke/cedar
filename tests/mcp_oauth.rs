@@ -567,6 +567,23 @@ async fn a_client_secret_given_when_saving_is_the_one_cedar_renews_with() {
 }
 
 #[tokio::test]
+async fn a_client_secret_the_authorization_server_refuses_leaves_the_sign_in_as_it_was() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    authority.require_secret("old");
+    signed_in_server_as(&app, &authority, &url, json!({ "client_id": "cedar-test", "issuer": authority.base, "client_secret": "old" })).await;
+    // The admin mistypes the secret, once the access token has run out: the save is refused, and
+    // nothing else changes.
+    authority.revoke_access();
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base, "client_secret": "typo" } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{server}");
+    let (_, list) = admin(&app, Method::GET, "", None).await;
+    assert_eq!(list["servers"][0]["oauth"]["signed_in"], true, "{list}");
+}
+
+#[tokio::test]
 async fn two_renewals_at_once_keep_the_sign_in() {
     // Each refresh token is good once, as the authorization server gives a new one with each.
     let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
