@@ -94,6 +94,16 @@ class ChatClient(val baseURL: HttpUrl, val accessToken: String, private val http
         if (e.status == 404) MemoryList(supported = false) else throw e
     }
 
+    /**
+     * Memory as a network, with the archive when asked. A chat server without the route reads as
+     * not supported, as one whose cedar is from before the graph says itself.
+     */
+    suspend fun memoryGraph(archived: Boolean = false): MemoryGraph = try {
+        decode(request("api/memory/graph", query = if (archived) mapOf("archived" to "true") else emptyMap()), MemoryGraph.serializer())
+    } catch (e: ChatException.Api) {
+        if (e.status == 404) MemoryGraph(supported = false) else throw e
+    }
+
     /** How many active memories there are, of every kind; `null` on a cedar from before memory. */
     suspend fun memoryCount(): Int? = try {
         val list = decode(request("api/memory", query = mapOf("kind" to MemoryFilter.ALL_KINDS)), MemoryList.serializer())

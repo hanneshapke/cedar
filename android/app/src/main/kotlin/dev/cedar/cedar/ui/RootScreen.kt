@@ -52,6 +52,9 @@ fun RootScreen(app: AppModel, onAllowNotifications: () -> Unit) {
         } else if (app.locked && !app.showingSettings) {
             // The server's data is encrypted and locked: nothing else answers until it is opened.
             LockScreen(app)
+        } else if (app.showingMemory && app.showingMemoryGraph) {
+            BackHandler { app.showingMemoryGraph = false }
+            MemoryGraphScreen(app)
         } else if (app.showingMemory) {
             BackHandler { app.showingMemory = false }
             MemoryScreen(app)

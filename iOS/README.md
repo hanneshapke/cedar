@@ -123,7 +123,14 @@ iPhone  ──/api (Bearer CHAT_ACCESS_TOKEN)──▶  cedar-chat  ──/v1─
   (`cedar-memory-<date>.age`), through the Files sheet, and **Import…** brings such a file back.
   The passphrase can stay in the Keychain, readable only after Face ID, Touch ID or the passcode
   and never synced off the device, so the next export or import needs no typing; **Forget Saved
-  Passphrase** removes it.
+  Passphrase** removes it. **Graph** draws the same memories as a network, as the web does: a
+  mark for every memory (a circle for what is about you, a square for a conversation, a diamond
+  for a way of working; bigger the more it weighs in recall, ringed when pinned, hollow when
+  archived) and a line between two that came from the same conversation, share a topic, were used
+  together or replaced one another. Tap a mark to light up what it is linked to and see the
+  memory under the picture, with its actions and the list of what it is linked to and why; drag
+  a mark or the background, pinch to zoom, and hide a kind of mark or line with the buttons
+  above. **Include the archive** adds what was replaced or archived.
   Shown only when the server has memory (`memory` in `GET /api/config`)
 - Settings → Records: the data Cedar keeps for you across conversations (see
   [Records](../README.md#records)), one row per set with its description, size, key and columns,
@@ -323,7 +330,10 @@ simulator, which the layout code's unit tests (`FoldLayoutTests`) cover for the 
   `DELETE /api/memory`. It exports with `POST /api/memory/export` (`{passphrase}`; the answer is
   the encrypted file) and imports with `POST /api/memory/import` (`{encrypted, passphrase}`; a
   wrong passphrase is a 400). The server encrypts; the app keeps only the passphrase
-  (`Storage/BackupPassphrase.swift`: a Keychain item under `.userPresence`). A server whose `GET /api/config` has no `memory` flag, or that answers
+  (`Storage/BackupPassphrase.swift`: a Keychain item under `.userPresence`). Graph reads
+  `GET /api/memory/graph` (`?archived=true` with the archive) and lays it out as the web's
+  `memory-graph.js` does (`Models/MemoryGraph.swift`), so the picture is the same everywhere; a
+  404, or `supported: false`, is a server from before the graph. A server whose `GET /api/config` has no `memory` flag, or that answers
   `/api/memory` with 404, is older than memory, and the section is hidden or says so.
 - Settings → Records reads `GET /api/records`, a set's rows with `GET /api/records/{name}`, and
   deletes with `DELETE /api/records/{name}` and `DELETE /api/records`; the `records` flag in

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,10 +20,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PushPin
@@ -76,7 +79,8 @@ import kotlinx.coroutines.withContext
  * words it was taken from and the conversation it came from. A long press offers Pin, Archive or
  * Restore, and Delete; Delete all in the top bar's menu forgets everything after asking. Changes
  * apply at once, like the language: the next message, in any conversation, sees them. The menu
- * also exports everything as one file encrypted with a passphrase, and imports such a file.
+ * also exports everything as one file encrypted with a passphrase, and imports such a file. Graph
+ * opens the same memories as a network (MemoryGraphScreen.kt).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -242,6 +246,19 @@ fun MemoryScreen(app: AppModel) {
                                         },
                                     ) { Text(stringResource(R.string.memory_save_profile)) }
                                 }
+                            }
+                            HorizontalDivider()
+                        }
+                        item {
+                            // The same memories as a network, on a screen of its own.
+                            Row(
+                                Modifier.fillMaxWidth().clickable { app.showingMemoryGraph = true }.padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Icon(Icons.Outlined.Hub, null, tint = MaterialTheme.colorScheme.primary)
+                                Text(stringResource(R.string.memory_view_graph), Modifier.weight(1f))
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = CedarColors.secondaryText)
                             }
                             HorizontalDivider()
                         }
@@ -486,33 +503,39 @@ private fun MemoryRow(app: AppModel, item: MemoryItem, onPin: () -> Unit, onArch
     MenuRow(selected = false, onClick = open, menu = menu) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                AssistChip(onClick = {}, enabled = false, label = { Text(stringResource(kindLabel(item.kind))) })
+                AssistChip(onClick = {}, enabled = false, label = { Text(stringResource(memoryKindLabel(item.kind))) })
                 if (item.pinned) Icon(Icons.Outlined.PushPin, stringResource(R.string.memory_pinned), tint = CedarColors.secondaryText)
             }
             Text(item.text)
             item.support?.takeIf { it != item.text }?.let { quote ->
                 Text(stringResource(R.string.memory_said, quote), style = MaterialTheme.typography.bodySmall, color = CedarColors.secondaryText, maxLines = 2)
             }
-            val bits = buildList {
-                add(relative(item.validFrom ?: item.createdAt))
-                item.validUntil?.let { add(stringResource(R.string.memory_until, relative(it))) }
-                if (item.supersededBy != null) add(stringResource(R.string.memory_superseded))
-                else if (item.archivedAt != null) add(stringResource(R.string.memory_archived))
-                if (item.recallCount > 0) add(plural(R.plurals.memory_used, item.recallCount, item.recallCount))
-                add(
-                    when {
-                        item.conversationId != null -> item.title?.trim().orEmpty().ifEmpty { stringResource(R.string.new_chat) }
-                        item.source == "consolidation" -> stringResource(R.string.memory_from_consolidation)
-                        else -> stringResource(R.string.memory_no_source)
-                    },
-                )
-            }
-            Text(bits.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = CedarColors.secondaryText, maxLines = 1)
+            Text(memoryDetail(item), style = MaterialTheme.typography.bodySmall, color = CedarColors.secondaryText, maxLines = 1)
         }
     }
 }
 
-private fun kindLabel(kind: String): Int = when (kind) {
+/** When a memory was saved, until when it holds, how often it was used and where it came from, in a line. */
+@Composable
+internal fun memoryDetail(item: MemoryItem): String {
+    val bits = buildList {
+        add(relative(item.validFrom ?: item.createdAt))
+        item.validUntil?.let { add(stringResource(R.string.memory_until, relative(it))) }
+        if (item.supersededBy != null) add(stringResource(R.string.memory_superseded))
+        else if (item.archivedAt != null) add(stringResource(R.string.memory_archived))
+        if (item.recallCount > 0) add(plural(R.plurals.memory_used, item.recallCount, item.recallCount))
+        add(
+            when {
+                item.conversationId != null -> item.title?.trim().orEmpty().ifEmpty { stringResource(R.string.new_chat) }
+                item.source == "consolidation" -> stringResource(R.string.memory_from_consolidation)
+                else -> stringResource(R.string.memory_no_source)
+            },
+        )
+    }
+    return bits.joinToString(" · ")
+}
+
+internal fun memoryKindLabel(kind: String): Int = when (kind) {
     "preference" -> R.string.memory_kind_preference
     "instruction" -> R.string.memory_kind_instruction
     "temporary" -> R.string.memory_kind_temporary

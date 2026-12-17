@@ -120,7 +120,15 @@ The same as the iOS app:
   long-press to delete it, or **Delete all** in the menu. Deletions apply at once. The menu's
   **Export…** asks for a passphrase and saves everything as one encrypted file
   (`cedar-memory-<date>.age`) where you choose; **Import…** opens such a file and asks for its
-  passphrase. Shown only when the server has memory (`memory` in `GET /api/config`)
+  passphrase. **Graph** draws the same memories as a network, as the web does: a mark for every
+  memory (a circle for what is about you, a square for a conversation, a diamond for a way of
+  working; bigger the more it weighs in recall, ringed when pinned, hollow when archived) and a
+  line between two that came from the same conversation, share a topic, were used together or
+  replaced one another. Tap a mark to light up what it is linked to and see the memory under the
+  picture, with its actions and the list of what it is linked to and why; drag a mark or the
+  background, pinch to zoom, and hide a kind of mark or line with the chips above. **Include the
+  archive** adds what was replaced or archived. Shown only when the server has memory (`memory`
+  in `GET /api/config`)
 - **Settings → Records**: the data Cedar keeps for you across conversations (see
   [Records](../README.md#records)), one row per set with its description, size, key and columns,
   most recently saved first; tap a set to see its rows, newest first, each with when it was saved
@@ -334,7 +342,8 @@ apps), `POST /api/agents/{id}/hook/rotate`, `POST /api/agents/test`,
 (`PUT /api/turns/{id}/followups/{call_id}`, and `followups` of a conversation), plans and approvals, files, and the
 language (`PUT /api/settings/locale`, and `locale` with each message), Today (`GET /api/timeline`,
 `GET /api/turns/{id}/outcome`, `POST /api/asks`, `POST /api/asks/draft`; a 404 means an older server), and memory
-(`GET /api/memory`, `DELETE /api/memory/{id}`, `DELETE /api/memory`, `POST /api/memory/export`, `POST /api/memory/import`; a 404 means an older server).
+(`GET /api/memory`, `DELETE /api/memory/{id}`, `DELETE /api/memory`, `POST /api/memory/export`, `POST /api/memory/import`; a 404 means an older server; the graph is `GET /api/memory/graph`,
+laid out in `core`'s `MemoryGraph.kt` as the web's `memory-graph.js` does, and a 404 or `supported: false` there means a server from before it).
 Records come from `GET /api/records`, a set's rows from `GET /api/records/{name}`, and go with
 `DELETE /api/records/{name}` and `DELETE /api/records` (a 404 means an older server).
 The push token or endpoint goes to `POST /api/notifications/android/devices`. The lock as on
