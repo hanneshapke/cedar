@@ -4,8 +4,9 @@
 //! and the server named as the token's resource (RFC 8707); cedar trades the code for tokens,
 //! keeps them encrypted, and renews the access token as it expires ([`OAuthAuth`]).
 //!
-//! The client is one the admin registered with the authorization server (its id, and its secret
-//! when it has one); the browser comes back to a redirect URI the caller gives.
+//! The client is one the admin registered with the authorization server (its id, the server's
+//! issuer, and its secret when it has one): cedar signs in only with that authorization server,
+//! which the MCP server must name. The browser comes back to a redirect URI the caller gives.
 
 use super::{cut, McpAuth, AUTH_TIMEOUT};
 use crate::secrets::{self, SecretStore};
@@ -36,6 +37,19 @@ pub struct OAuthClient {
     pub id: String,
     /// None for a public client, which proves itself with PKCE alone.
     pub secret: Option<String>,
+    /// The authorization server the client is registered with: the only one cedar signs in to as
+    /// this client, so its secret goes nowhere else (see [`issuer`]).
+    pub issuer: String,
+}
+
+/// An authorization server's issuer as an admin gives it (RFC 8414 §2): https, or http where
+/// private addresses are allowed, with no user name, query or fragment.
+pub fn issuer(raw: &str, allow_private: bool) -> Result<String, String> {
+    let url = endpoint(Some(raw), "issuer", allow_private)?;
+    if url.query().is_some() || url.fragment().is_some() {
+        return Err("the authorization server's issuer has no query or fragment".into());
+    }
+    Ok(raw.to_string())
 }
 
 /// What cedar keeps of a sign-in, encrypted (see [`secrets::mcp_oauth_tokens`]).
@@ -59,7 +73,8 @@ pub struct Pending {
     pub redirect_uri: String,
     verifier: String,
     token_endpoint: String,
-    issuer: String,
+    /// The authorization server asked: the code goes back there only.
+    pub issuer: String,
     /// The authorization server says it names itself in its answer (RFC 9207): it must.
     iss_required: bool,
     pub resource: String,
@@ -178,7 +193,7 @@ fn server_metadata_urls(issuer: &Url) -> Vec<Url> {
 }
 
 /// Two URLs that name the same thing, give or take a trailing slash.
-fn same_url(a: &str, b: &str) -> bool {
+pub(crate) fn same_url(a: &str, b: &str) -> bool {
     a.trim_end_matches('/') == b.trim_end_matches('/')
 }
 
@@ -302,11 +317,20 @@ pub async fn begin(
         }
         None => server.to_string(),
     };
-    let issuer = metadata["authorization_servers"]
-        .as_array()
-        .and_then(|a| a.first())
-        .and_then(Value::as_str)
-        .ok_or("the server's metadata names no authorization server")?;
+    let named: Vec<&str> =
+        metadata["authorization_servers"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    if named.is_empty() {
+        return Err("the server's metadata names no authorization server".into());
+    }
+    // The client and its secret are the authorization server's the admin named: a server that
+    // names only others gets neither.
+    let issuer = named.iter().copied().find(|i| same_url(i, &client.issuer)).ok_or_else(|| {
+        format!(
+            "the server names {} to sign in with, not {}, where the OAuth client is registered",
+            named.join(", "),
+            client.issuer
+        )
+    })?;
     let issuer_url = endpoint(Some(issuer), "address", allow_private)?;
 
     let mut found = None;
@@ -492,14 +516,14 @@ pub async fn saved_client(secrets: &SecretStore, server: &str) -> Result<Option<
     let name = secrets::mcp_oauth_client(server);
     let Some(meta) = secrets.meta(&name).await? else { return Ok(None) };
     let id = meta["client_id"].as_str().ok_or_else(|| anyhow!("the OAuth client of {server} has no id"))?;
+    let issuer = meta["issuer"].as_str().ok_or_else(|| anyhow!("the OAuth client of {server} has no issuer"))?;
     let secret = secrets.get(&name).await?.filter(|s| !s.is_empty());
-    Ok(Some(OAuthClient { id: id.into(), secret }))
+    Ok(Some(OAuthClient { id: id.into(), secret, issuer: issuer.into() }))
 }
 
 pub async fn save_client(secrets: &SecretStore, server: &str, client: &OAuthClient) -> Result<()> {
-    secrets
-        .put(&secrets::mcp_oauth_client(server), client.secret.as_deref().unwrap_or(""), &json!({ "client_id": client.id }))
-        .await
+    let meta = json!({ "client_id": client.id, "issuer": client.issuer });
+    secrets.put(&secrets::mcp_oauth_client(server), client.secret.as_deref().unwrap_or(""), &meta).await
 }
 
 pub async fn saved_tokens(secrets: &SecretStore, server: &str) -> Result<Option<Tokens>> {
@@ -623,6 +647,7 @@ pub async fn status(secrets: Option<&SecretStore>, server: &str) -> Result<Value
     let Some(client) = saved_client(secrets, server).await? else { return Ok(Value::Null) };
     Ok(json!({
         "client_id": client.id,
+        "issuer": client.issuer,
         "secret_saved": client.secret.is_some(),
         "signed_in": signed_in(secrets, server).await?,
     }))
