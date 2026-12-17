@@ -150,6 +150,17 @@ struct ChatClient: Sendable {
         }
     }
 
+    /// Memory as a network, with the archive when asked. A chat server without the route reads
+    /// as not supported, as one whose cedar is from before the graph says itself.
+    func memoryGraph(archived: Bool = false) async throws -> MemoryGraph {
+        let query = archived ? [URLQueryItem(name: "archived", value: "true")] : []
+        do {
+            return try await decode(makeRequest("api/memory/graph", query: query))
+        } catch let error as ChatError where error.status == 404 {
+            return .unsupported
+        }
+    }
+
     /// How many active memories there are, of every kind; `nil` on a cedar from before memory.
     func memoryCount() async throws -> Int? {
         let query = [URLQueryItem(name: "kind", value: MemoryFilter.allKinds)]

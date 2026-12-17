@@ -362,6 +362,12 @@ final class AppModel {
         memoryProfile = try await client.setMemoryProfile(text)
     }
 
+    /// What Cedar remembers as a network, with the archive when asked (Settings → Memory → Graph).
+    func memoryGraph(archived: Bool) async throws -> MemoryGraph {
+        guard let client else { throw ChatError.notConfigured }
+        return try await client.memoryGraph(archived: archived)
+    }
+
     /// Everything Cedar remembers, encrypted to `passphrase`, as the bytes of the file to save.
     func exportMemory(passphrase: String) async throws -> Data {
         guard let client else { throw ChatError.notConfigured }

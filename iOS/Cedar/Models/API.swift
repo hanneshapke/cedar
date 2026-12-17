@@ -342,12 +342,16 @@ struct MemoryItem: Decodable, Identifiable, Hashable, Sendable {
     /// Out of cedar's prompt, kept until deleted; `supersededBy` names the newer version.
     let archivedAt: Date?
     let supersededBy: String?
+    /// The tags cedar filed it under.
+    let topics: [String]
+    /// How much it weighs in recall, now; only the graph (`GET /api/memory/graph`) says.
+    let rank: Double
 
     var isActive: Bool { archivedAt == nil && supersededBy == nil }
     var isAboutUser: Bool { kind != "episode" && kind != "procedure" }
 
     enum CodingKeys: String, CodingKey {
-        case id, text, kind, support, pinned, source, title
+        case id, text, kind, support, pinned, source, title, topics, rank
         case recallCount = "recall_count"
         case conversationId = "conversation_id"
         case createdAt = "created_at"
@@ -373,6 +377,8 @@ struct MemoryItem: Decodable, Identifiable, Hashable, Sendable {
         validUntil = try c.decodeIfPresent(Date.self, forKey: .validUntil)
         archivedAt = try c.decodeIfPresent(Date.self, forKey: .archivedAt)
         supersededBy = try c.decodeIfPresent(String.self, forKey: .supersededBy)
+        topics = try c.decodeIfPresent([String].self, forKey: .topics) ?? []
+        rank = try c.decodeIfPresent(Double.self, forKey: .rank) ?? 0
     }
 }
 

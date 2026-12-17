@@ -227,6 +227,34 @@ class ChatClientTest {
     }
 
     @Test
+    fun readsMemoryAsAGraph() = runBlocking {
+        server.enqueue(json("""{"supported":true,"total":5,"left_out":3,"nodes":[
+            {"id":"m1","kind":"preference","text":"Prefers metric units","pinned":true,"topics":["units"],"rank":0.82,"degree":1,
+             "conversation_id":"c1","title":"Units","created_at":"2026-10-29T08:00:00Z","updated_at":"2026-10-29T08:00:00Z"},
+            {"id":"m2","kind":"episode","text":"Talked about units","rank":0.4,"degree":1,
+             "created_at":"2026-10-29T09:00:00Z","updated_at":"2026-10-29T09:00:00Z"}],
+            "edges":[{"source":"m1","target":"m2","kind":"topic","weight":2,"topics":["units","cooking"]}]}"""))
+        // A cedar from before the graph, as cedar-chat reports it, and a cedar-chat from before it.
+        server.enqueue(json("""{"supported":false,"nodes":[],"edges":[],"total":0,"left_out":0}"""))
+        server.enqueue(json("""{"error":{"code":"not_found","message":"not found"}}""", 404))
+
+        val graph = client.memoryGraph()
+        assertEquals(true, graph.supported)
+        assertEquals(listOf("m1", "m2"), graph.nodes.map { it.id })
+        assertEquals(0.82, graph.nodes[0].rank)
+        assertEquals(listOf("units"), graph.nodes[0].topics)
+        assertEquals("Units", graph.nodes[0].title)
+        assertEquals(MemoryGraphEdge("m1", "m2", "topic", 2, listOf("units", "cooking")), graph.edges.single())
+        assertEquals(5, graph.total)
+        assertEquals(3, graph.leftOut)
+        assertEquals(false, client.memoryGraph(archived = true).supported)
+        assertEquals(MemoryGraph(supported = false), client.memoryGraph())
+
+        assertEquals("GET /api/memory/graph", server.takeRequest().let { "${it.method} ${it.path}" })
+        assertEquals("GET /api/memory/graph?archived=true", server.takeRequest().let { "${it.method} ${it.path}" })
+    }
+
+    @Test
     fun countsMemoriesOfEveryKind() = runBlocking {
         server.enqueue(json("""{"supported":true,"items":[
             {"id":"m1","text":"Prefers metric","kind":"preference","created_at":"2026-10-29T08:00:00Z","updated_at":"2026-10-29T08:00:00Z"},

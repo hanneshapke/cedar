@@ -221,6 +221,10 @@ data class MemoryItem(
     /** Out of cedar's prompt, kept until deleted; `supersededBy` names the newer version. */
     @SerialName("archived_at") val archivedAt: Instant? = null,
     @SerialName("superseded_by") val supersededBy: String? = null,
+    /** The tags cedar filed it under. */
+    val topics: List<String> = emptyList(),
+    /** How much it weighs in recall, now; only the graph (`GET /api/memory/graph`) says. */
+    val rank: Double = 0.0,
 ) {
     val isActive: Boolean get() = archivedAt == null && supersededBy == null
     val isAboutUser: Boolean get() = kind != "episode" && kind != "procedure"
