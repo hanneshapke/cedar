@@ -1673,7 +1673,8 @@ curl -X POST localhost:8080/v1/admin/mcp/tracker/callback -H "Authorization: Bea
   the URL now points to another host: then it must be given again. A credential goes in a header,
   never in the URL: a URL with a user name, a password or a parameter such as `api_key` or `token`
   is refused. At most 32 servers, 8 headers
-  each, 128 tools a server. `DELETE` removes a server, its saved headers and its tools.
+  each, 128 tools a server. `DELETE` removes a server, its saved headers, its OAuth client and
+  tokens, and its tools.
 - **Signing in with OAuth.** A server that asks to sign in, as the MCP authorization spec has it,
   is added with the client registered for cedar at its authorization server:
   `"oauth": {"client_id": "...", "issuer": "https://sso.example.com", "client_secret": "..."}`
@@ -1705,9 +1706,9 @@ curl -X POST localhost:8080/v1/admin/mcp/tracker/callback -H "Authorization: Bea
 - **Changes.** cedar lists a server's tools again before a run when the last listing is older
   than the server says (30 seconds to 5 minutes), or on `POST /v1/admin/mcp/{id}/refresh`. A tool
   whose definition changed goes back to review and is not offered meanwhile; a call made by a run
-  that started with the old one is refused. Another URL, other header names or another filter make
-  another server: every tool goes back to review. A server that fails three times in a row is left
-  alone for a minute.
+  that started with the old one is refused. Another URL, other header names, signing in with OAuth
+  or no longer, or another filter make another server: every tool goes back to review. A server
+  that fails three times in a row is left alone for a minute.
 - **From a file.** `MCP_SERVERS_FILE` reads the servers of an `mcpServers` file (`url`, `label`,
   `headers`, `tools`, `approvals`, `enabled`), with `${VAR}` replaced from the environment; a
   variable that isn't set stops cedar at startup. Such a server is changed in the file, not

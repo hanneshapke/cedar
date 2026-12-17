@@ -12,9 +12,10 @@ Status: implemented, December 2026 (issue #294). How to use it is in the README'
 - `src/mcp/acl.rs`: what a server says (names, schemas, descriptions, content) turned into what
   cedar's tools and models take.
 - `src/mcp/review.rs`: pure functions. A tool's definition is its canonical JSON; its `sha` covers
-  that and the server's fingerprint (URL, header names, tool filter), so another address is another
-  tool. `next` moves a tool between `pending`, `approved`, `blocked` and `gone`; `offered` is
-  `approved` with `approved_sha == sha`. The lint looks for what tool poisoning uses.
+  that and the server's fingerprint (URL, header names, whether cedar signs in with OAuth, tool
+  filter), so another address is another tool. `next` moves a tool between `pending`,
+  `approved`, `blocked` and `gone`; `offered` is `approved` with `approved_sha == sha`. The lint
+  looks for what tool poisoning uses.
 - `src/mcp/store.rs` (tables of `migrations/0027_mcp.sql`), `src/mcp/registry.rs` (one runtime per
   server: its transport, breaker, last listing and the tools it offers now) and
   `src/integrations_mcp.rs` (the admin routes and `MCP_SERVERS_FILE`).
@@ -47,9 +48,9 @@ Status: implemented, December 2026 (issue #294). How to use it is in the README'
 11. An OAuth token is asked for one server (`resource`) and sent to that server alone; another URL,
     another client or another issuer forgets it. A sign-in is finished once, by an admin, within
     10 minutes, and only with the PKCE verifier of the request that started it, for the server and
-    client it started with. A client's secret, codes and tokens go only to the authorization
-    server the admin named as its issuer; its secret follows the server to another host, or the
-    client to another issuer, only when the admin gives it again.
+    client it started with. A client's secret, its codes and its refresh token go only to the
+    authorization server the admin named as its issuer; its secret follows the server to another
+    host, or the client to another issuer, only when the admin gives it again.
 
 Once a run has read what others wrote (rule `taint`), "always" no longer counts for MCP writes,
 and a run nobody watches doesn't make them unless it holds them.
