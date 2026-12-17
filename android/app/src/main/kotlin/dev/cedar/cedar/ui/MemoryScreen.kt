@@ -1,5 +1,10 @@
 package dev.cedar.cedar.ui
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,11 +21,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -41,14 +51,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardOptions
 import dev.cedar.cedar.AppModel
 import dev.cedar.cedar.R
+import dev.cedar.core.MemoryExport
 import dev.cedar.core.MemoryFilter
+import dev.cedar.core.MemoryImported
 import dev.cedar.core.MemoryItem
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Settings → Memory: what Cedar remembers about the user across conversations, as the web chat's
@@ -56,8 +74,9 @@ import kotlinx.coroutines.launch
  * Cedar, or by the user: edit it and it stays as written). Below, chips for the memories about
  * the user, past conversations, ways of working, or the archive, newest first, each with the
  * words it was taken from and the conversation it came from. A long press offers Pin, Archive or
- * Restore, and Delete; Delete all in the top bar forgets everything after asking. Changes apply
- * at once, like the language: the next message, in any conversation, sees them.
+ * Restore, and Delete; Delete all in the top bar's menu forgets everything after asking. Changes
+ * apply at once, like the language: the next message, in any conversation, sees them. The menu
+ * also exports everything as one file encrypted with a passphrase, and imports such a file.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,6 +87,35 @@ fun MemoryScreen(app: AppModel) {
     var profileDraft by remember { mutableStateOf("") }
     var profileLoaded by remember { mutableStateOf<String?>(null) }
     var savingProfile by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    // The passphrase dialog, while an export or import waits for one.
+    var asking by remember { mutableStateOf<PassphraseAsk?>(null) }
+    // An encrypted export waiting for the place to save it.
+    var pendingExport by remember { mutableStateOf<ByteArray?>(null) }
+    var imported by remember { mutableStateOf<MemoryImported?>(null) }
+    val context = LocalContext.current
+
+    val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val bytes = pendingExport
+        pendingExport = null
+        if (uri != null && bytes != null) {
+            scope.launch {
+                val written = withContext(Dispatchers.IO) {
+                    runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } != null }.getOrDefault(false)
+                }
+                if (!written) actionError = context.getString(R.string.memory_export_not_saved)
+            }
+        }
+    }
+    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val file = withContext(Dispatchers.IO) { readExport(context, uri) }
+                if (file == null) actionError = context.getString(R.string.memory_import_not_export)
+                else asking = PassphraseAsk.Import(file, displayName(context, uri))
+            }
+        }
+    }
 
     fun act(block: suspend () -> Unit) {
         scope.launch {
@@ -102,8 +150,41 @@ fun MemoryScreen(app: AppModel) {
                     }
                 },
                 actions = {
-                    if (app.memoryItems.isNotEmpty() || app.memoryProfile != null) {
-                        TextButton(onClick = { confirmAll = true }) { Text(stringResource(R.string.memory_delete_all), color = CedarColors.error) }
+                    if (app.memoryLoaded && app.memorySupported) {
+                        // The archive counts too, and the list shown may be another one.
+                        val empty = app.memoryItems.isEmpty() && app.memoryProfile == null && (app.memoryTotal ?: 0) == 0 &&
+                            app.memoryFilter != MemoryFilter.ARCHIVE
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.more)) }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.memory_export)) },
+                                    leadingIcon = { Icon(Icons.Outlined.FileUpload, null) },
+                                    enabled = !empty,
+                                    onClick = {
+                                        menuOpen = false
+                                        asking = PassphraseAsk.Export
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.memory_import)) },
+                                    leadingIcon = { Icon(Icons.Outlined.FileDownload, null) },
+                                    onClick = {
+                                        menuOpen = false
+                                        openFile.launch(arrayOf("*/*"))
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.memory_delete_all), color = CedarColors.error) },
+                                    leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = CedarColors.error) },
+                                    enabled = !empty,
+                                    onClick = {
+                                        menuOpen = false
+                                        confirmAll = true
+                                    },
+                                )
+                            }
+                        }
                     }
                 },
             )
@@ -248,7 +329,134 @@ fun MemoryScreen(app: AppModel) {
             dismissButton = { TextButton(onClick = { confirmAll = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+    asking?.let { ask ->
+        PassphraseDialog(ask, describe = app::describe, onDismiss = { asking = null }) { passphrase ->
+            when (ask) {
+                PassphraseAsk.Export -> {
+                    pendingExport = app.exportMemory(passphrase)
+                    saveFile.launch(MemoryExport.filename(java.time.LocalDate.now().toString()))
+                }
+                is PassphraseAsk.Import -> {
+                    imported = app.importMemory(ask.file, passphrase)
+                }
+            }
+        }
+    }
+    imported?.let { result ->
+        AlertDialog(
+            onDismissRequest = { imported = null },
+            confirmButton = { TextButton(onClick = { imported = null }) { Text(stringResource(R.string.ok)) } },
+            title = { Text(stringResource(R.string.memory_imported_title)) },
+            text = { Text(stringResource(R.string.memory_imported_text, result.added, result.archived)) },
+        )
+    }
     ErrorDialog(stringResource(R.string.could_not_do_that), actionError) { actionError = null }
+}
+
+/** What the passphrase dialog is asking for. */
+private sealed interface PassphraseAsk {
+    /** A new passphrase, typed twice, to encrypt an export with. */
+    data object Export : PassphraseAsk
+
+    /** The passphrase of the export file `name`, whose text is `file`. */
+    data class Import(val file: String, val name: String) : PassphraseAsk
+}
+
+/** The picked file's text when it is a memory export, else null. */
+private fun readExport(context: Context, uri: Uri): String? = runCatching {
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        val bytes = input.readBytes()
+        bytes.takeIf { it.size <= MemoryExport.MAX_BYTES }?.toString(Charsets.UTF_8)?.takeIf(MemoryExport::looksLikeOne)
+    }
+}.getOrNull()
+
+/** The picked file's name as the file picker showed it. */
+private fun displayName(context: Context, uri: Uri): String = runCatching {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+    }
+}.getOrNull() ?: uri.lastPathSegment ?: "cedar-memory.age"
+
+/**
+ * Asks for the passphrase (twice for an export, so a typo doesn't lock the file for good) and
+ * runs `work` with it, staying up with the error when that fails, a wrong passphrase included.
+ */
+@Composable
+private fun PassphraseDialog(ask: PassphraseAsk, describe: (Throwable) -> String, onDismiss: () -> Unit, work: suspend (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val export = ask is PassphraseAsk.Export
+    var passphrase by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    var working by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val secret = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
+
+    AlertDialog(
+        onDismissRequest = { if (!working) onDismiss() },
+        title = { Text(stringResource(if (export) R.string.memory_export_title else R.string.memory_import_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    when (ask) {
+                        PassphraseAsk.Export -> stringResource(R.string.memory_export_intro)
+                        is PassphraseAsk.Import -> stringResource(R.string.memory_import_intro, ask.name)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    value = passphrase,
+                    onValueChange = { passphrase = it },
+                    label = { Text(stringResource(R.string.memory_passphrase)) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = secret,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (export) {
+                    OutlinedTextField(
+                        value = again,
+                        onValueChange = { again = it },
+                        label = { Text(stringResource(R.string.memory_passphrase_again)) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = secret,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                problem?.let { Text(it, color = CedarColors.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !working && passphrase.isNotEmpty(),
+                onClick = {
+                    problem = when {
+                        export && passphrase.length < MemoryExport.MIN_PASSPHRASE ->
+                            context.getString(R.string.memory_passphrase_short, MemoryExport.MIN_PASSPHRASE)
+                        export && passphrase != again -> context.getString(R.string.memory_passphrase_mismatch)
+                        else -> null
+                    }
+                    if (problem == null) {
+                        working = true
+                        scope.launch {
+                            try {
+                                work(passphrase)
+                                onDismiss()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                problem = describe(e)
+                            } finally {
+                                working = false
+                            }
+                        }
+                    }
+                },
+            ) { Text(stringResource(if (export) R.string.memory_export_action else R.string.memory_import_action)) }
+        },
+        dismissButton = { TextButton(enabled = !working, onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 /**

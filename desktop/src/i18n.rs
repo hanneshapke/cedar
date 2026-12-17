@@ -104,6 +104,16 @@ pub fn known(english: &str) -> String {
 /// Spanish is neutral Latin American (*computadora*, *celular*, *esta Mac*); a Windows PC is
 /// *este equipo* in both, as Windows says.
 const STRINGS: &[(&str, [&str; 4])] = &[
+    // What macOS's Touch ID prompt says Cedar is trying to do (keychain.rs).
+    (
+        "keychain.reason",
+        [
+            "unlock the passphrase for exporting and importing Cedar’s memory",
+            "die Passphrase für den Export und Import von Cedars Gedächtnis entsperren",
+            "déverrouiller la phrase secrète pour exporter et importer la mémoire de Cedar",
+            "desbloquear la frase de contraseña para exportar e importar la memoria de Cedar",
+        ],
+    ),
     // The tray menu.
     ("tray.open", ["Open Cedar", "Cedar öffnen", "Ouvrir Cedar", "Abrir Cedar"]),
     ("tray.browser", ["Open in Browser", "Im Browser öffnen", "Ouvrir dans le navigateur", "Abrir en el navegador"]),

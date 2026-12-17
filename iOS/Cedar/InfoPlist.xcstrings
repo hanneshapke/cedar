@@ -77,25 +77,25 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "cedar verwendet Face ID, um dein Cedar zu entsperren, wenn seine Daten verschlüsselt sind, statt nach dem Passwort zu fragen."
+            "value" : "cedar verwendet Face ID, um dein Cedar zu entsperren, wenn seine Daten verschlüsselt sind, statt nach dem Passwort zu fragen, und um die Passphrase zu entsperren, mit der deine Gedächtnis-Exporte verschlüsselt sind."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "cedar uses Face ID to unlock your Cedar when its data is encrypted, instead of asking for its password."
+            "value" : "cedar uses Face ID to unlock your Cedar when its data is encrypted, instead of asking for its password, and to unlock the passphrase your memory exports are encrypted with."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "cedar usa Face ID para desbloquear tu Cedar cuando sus datos están cifrados, en lugar de pedir su contraseña."
+            "value" : "cedar usa Face ID para desbloquear tu Cedar cuando sus datos están cifrados, en lugar de pedir su contraseña, y para desbloquear la frase de contraseña con la que se cifran las exportaciones de tu memoria."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "cedar utilise Face ID pour déverrouiller votre Cedar quand ses données sont chiffrées, au lieu de demander son mot de passe."
+            "value" : "cedar utilise Face ID pour déverrouiller votre Cedar quand ses données sont chiffrées, au lieu de demander son mot de passe, et pour déverrouiller la phrase secrète qui chiffre les exports de votre mémoire."
           }
         }
       }

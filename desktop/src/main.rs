@@ -12,6 +12,7 @@ mod config;
 mod docker;
 mod i18n;
 mod installer;
+mod keychain;
 mod llamaserver;
 mod llamasetup;
 mod macsetup;

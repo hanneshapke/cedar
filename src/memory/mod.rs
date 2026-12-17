@@ -21,6 +21,7 @@ pub mod consolidate;
 pub mod extract;
 pub mod graph;
 pub mod recall;
+pub mod sealed;
 
 use crate::store::{now_ms, to_dt, Store};
 use anyhow::{anyhow, Result};
@@ -1327,22 +1328,40 @@ impl Memories {
         }))
     }
 
-    /// Add what an export holds (its active rows; superseded and archived ones are left out), as
-    /// if by hand. Returns how many were added.
-    pub async fn import(&self, owner: &str, data: &Value) -> Result<usize> {
-        let mut added = 0;
+    /// Bring back what an export holds. Its active rows are remembered as if said again (so
+    /// what is already remembered is not doubled, and a keyed fact supersedes the current one),
+    /// keeping their pins, sources, counters and dates. Its archived and superseded rows go
+    /// back into the archive, still linked to the rows that replaced them; one the archive
+    /// already holds is left out. The profile is written when there is none.
+    pub async fn import(&self, owner: &str, data: &Value) -> Result<Imported> {
+        let mut imported = Imported::default();
         if let Some(text) = data["profile"]["text"]
             .as_str()
             .filter(|t| !t.trim().is_empty())
         {
             if self.profile(owner).await?.is_none() {
-                let _ = self.set_profile(owner, text, Actor::User).await?;
+                // One cedar wrote stays cedar's to rewrite.
+                let actor = if data["profile"]["user_edited"] == false {
+                    Actor::Other("import")
+                } else {
+                    Actor::User
+                };
+                let _ = self.set_profile(owner, text, actor).await?;
             }
         }
-        for item in data["items"].as_array().into_iter().flatten() {
-            if item["archived_at"].is_string() || item["superseded_by"].is_string() {
-                continue;
-            }
+        let time = |v: &Value| v.as_str().and_then(|s| s.parse::<DateTime<Utc>>().ok());
+        let inactive =
+            |item: &Value| item["archived_at"].is_string() || item["superseded_by"].is_string();
+        // Where the row came from, as the export says; a file that doesn't say was written by hand.
+        let source = |item: &Value| match item["source"].as_str() {
+            Some(s @ ("user" | "agent" | "consolidation")) => Source::parse(s),
+            _ => Source::Api,
+        };
+        let items: Vec<&Value> = data["items"].as_array().into_iter().flatten().collect();
+        // The id a row had in the export, to the id it has here.
+        let mut ids: HashMap<String, String> = HashMap::new();
+
+        for item in items.iter().filter(|i| !inactive(i)) {
             let Some(text) = item["text"].as_str() else {
                 continue;
             };
@@ -1359,25 +1378,138 @@ impl Memories {
                             .collect()
                     })
                     .unwrap_or_default(),
-                source: Some(Source::Api),
+                source: Some(source(item)),
                 support: item["support"].as_str().map(String::from),
                 hedged: item["hedged"] == true,
                 sensitive: item["sensitive"] == true,
                 pinned: item["pinned"].as_bool(),
                 meta: item.get("meta").filter(|m| m.is_object()).cloned(),
                 run_id: None,
-                valid_from: item["valid_from"].as_str().and_then(|s| s.parse().ok()),
-                valid_until: item["valid_until"].as_str().and_then(|s| s.parse().ok()),
+                valid_from: time(&item["valid_from"]),
+                valid_until: time(&item["valid_until"]),
                 supersedes: None,
                 replaces: None,
             };
-            if let Ok((_, Saved::Added | Saved::Superseded)) =
-                self.remember(owner, new, Actor::User).await?
-            {
-                added += 1;
+            let Ok((m, saved)) = self.remember(owner, new, Actor::User).await? else {
+                continue;
+            };
+            if let Some(old) = item["id"].as_str() {
+                ids.insert(old.to_string(), m.id.to_string());
+            }
+            if matches!(saved, Saved::Added | Saved::Superseded) {
+                imported.added += 1;
+                sqlx::query(
+                    "UPDATE memories SET mentions = MAX(1, ?), recall_count = MAX(0, ?), last_recalled_at = ?, \
+                     created_at = COALESCE(?, created_at) WHERE id = ?",
+                )
+                .bind(item["mentions"].as_i64().unwrap_or(1))
+                .bind(item["recall_count"].as_i64().unwrap_or(0))
+                .bind(time(&item["last_recalled_at"]).map(|d| d.timestamp_millis()))
+                .bind(time(&item["created_at"]).map(|d| d.timestamp_millis()))
+                .bind(m.id.to_string())
+                .execute(self.store.pool())
+                .await?;
             }
         }
-        Ok(added)
+
+        // The archive: rows as they were, never shown to a run, so they skip the checks a new
+        // memory passes except the ones on what may be stored at all.
+        let now = now_ms();
+        let mut tx = self.store.pool().begin_with("BEGIN IMMEDIATE").await?;
+        let rows = sqlx::query(
+            "SELECT id, kind, text FROM memories WHERE owner = ? AND (archived_at IS NOT NULL OR superseded_by IS NOT NULL)",
+        )
+        .bind(owner)
+        .fetch_all(&mut *tx)
+        .await?;
+        let mut kept: HashMap<(String, String), String> = HashMap::new();
+        for r in &rows {
+            kept.insert((r.try_get("kind")?, r.try_get("text")?), r.try_get("id")?);
+        }
+        let mut seq: i64 =
+            sqlx::query_scalar("SELECT COALESCE(MAX(seq), 0) + 1 FROM memories WHERE owner = ?")
+                .bind(owner)
+                .fetch_one(&mut *tx)
+                .await?;
+        // (the new row, the export's id of what replaced it, when it was archived)
+        let mut links: Vec<(String, Option<String>, Option<i64>)> = Vec::new();
+        for item in items.iter().filter(|i| inactive(i)) {
+            let text = tidy(item["text"].as_str().unwrap_or_default());
+            if text.is_empty() || text.chars().count() > MAX_CHARS || excluded(&text).is_some() {
+                continue;
+            }
+            let kind = item["kind"]
+                .as_str()
+                .and_then(Kind::parse)
+                .unwrap_or(Kind::Fact);
+            let old_id = item["id"].as_str().map(String::from);
+            if let Some(there) = kept.get(&(kind.as_str().to_string(), text.clone())) {
+                if let Some(old) = old_id {
+                    ids.insert(old, there.clone());
+                }
+                continue;
+            }
+            let id = Uuid::now_v7().to_string();
+            let archived_at = time(&item["archived_at"]).map(|d| d.timestamp_millis());
+            let created_at = time(&item["created_at"]).map_or(now, |d| d.timestamp_millis());
+            let topics: Vec<&str> = item["topics"]
+                .as_array()
+                .map(|t| t.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            sqlx::query(
+                "INSERT INTO memories (id, owner, seq, kind, text, subject, relation, topics, source, support, \
+                 hedged, sensitive, pinned, mentions, meta, valid_from, valid_until, created_at, updated_at, \
+                 archived_at, recall_count, last_recalled_at) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(&id)
+            .bind(owner)
+            .bind(seq)
+            .bind(kind.as_str())
+            .bind(&text)
+            .bind(item["subject"].as_str().map(str::trim))
+            .bind(item["relation"].as_str().map(str::trim))
+            .bind(serde_json::to_string(&topics)?)
+            .bind(source(item).as_str())
+            .bind(item["support"].as_str().map(tidy))
+            .bind((item["hedged"] == true) as i64)
+            .bind((item["sensitive"] == true) as i64)
+            .bind((item["pinned"] == true) as i64)
+            .bind(item["mentions"].as_i64().unwrap_or(1).max(1))
+            .bind(item.get("meta").filter(|m| m.is_object()).map_or_else(|| "{}".to_string(), Value::to_string))
+            .bind(time(&item["valid_from"]).map(|d| d.timestamp_millis()))
+            .bind(time(&item["valid_until"]).map(|d| d.timestamp_millis()))
+            .bind(created_at)
+            .bind(now)
+            // Out of the active set from the start; the link below may lift this again.
+            .bind(archived_at.unwrap_or(now))
+            .bind(item["recall_count"].as_i64().unwrap_or(0).max(0))
+            .bind(time(&item["last_recalled_at"]).map(|d| d.timestamp_millis()))
+            .execute(&mut *tx)
+            .await?;
+            log(&mut tx, owner, &id, "add", Actor::User, None, Some(&text)).await?;
+            seq += 1;
+            imported.archived += 1;
+            kept.insert((kind.as_str().to_string(), text), id.clone());
+            if let Some(old) = old_id {
+                ids.insert(old, id.clone());
+            }
+            links.push((id, item["superseded_by"].as_str().map(String::from), archived_at));
+        }
+        // A superseded row points at what replaced it again, when that came along too.
+        for (id, replaced_by, archived_at) in links {
+            let Some(by) = replaced_by.and_then(|old| ids.get(&old)).filter(|by| **by != id) else {
+                continue;
+            };
+            sqlx::query("UPDATE memories SET superseded_by = ?, archived_at = ? WHERE id = ?")
+                .bind(by)
+                .bind(archived_at)
+                .bind(&id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(imported)
     }
 
     /// How many active rows there are per kind.
@@ -1388,6 +1520,13 @@ impl Memories {
         }
         Ok(counts)
     }
+}
+
+/// What [`Memories::import`] brought in: rows added to the active set, and to the archive.
+#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
+pub struct Imported {
+    pub added: usize,
+    pub archived: usize,
 }
 
 /// A change to one memory by hand.
@@ -1860,13 +1999,15 @@ mod tests {
             .unwrap();
         let data = m.export("o").await.unwrap();
         assert_eq!(data["items"].as_array().unwrap().len(), 2);
-        assert_eq!(m.import("p", &data).await.unwrap(), 2);
+        assert_eq!(m.import("p", &data).await.unwrap().added, 2);
         let items = m.active("p").await.unwrap();
         assert!(items
             .iter()
             .any(|x| x.kind == Kind::Instruction && x.pinned));
-        assert_eq!(m.profile("p").await.unwrap().unwrap().text, "Ana.");
-        assert_eq!(m.import("p", &data).await.unwrap(), 0);
+        // A profile cedar wrote stays cedar's to rewrite.
+        let profile = m.profile("p").await.unwrap().unwrap();
+        assert_eq!((profile.text.as_str(), profile.user_edited), ("Ana.", false));
+        assert_eq!(m.import("p", &data).await.unwrap(), Imported::default());
     }
 
     #[test]

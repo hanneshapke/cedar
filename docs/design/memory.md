@@ -294,8 +294,10 @@ Rank, not deletion, with a floor:
 - `POST /v1/memory` takes `kind`, `pinned`, `valid_until`; `PATCH /v1/memory/{id}` edits text,
   pins and unpins, archives and restores; `GET /v1/memory/{id}/history` returns its versions and
   audit rows; `DELETE` stays.
-- `GET /v1/memory/export` and `POST /v1/memory/import` (JSON), so a user can move between
-  servers and back up.
+- `POST /v1/memory/export` and `POST /v1/memory/import`, so a user can move between servers and
+  back up. An export is one file encrypted to a passphrase (age, armored; `memory::sealed`) and
+  nothing else; an import restores the active rows with their pins and the archive with its
+  supersession links.
 - `POST /v1/runs/{id}/feedback` with `{rating: up|down}` for the outcome gate.
 - Events: `memory.updated` keeps its shape and gains `kind` and `op`; a new `memory.recalled`
   event at run start lists what was shown (ids and why), so the chat can show a small "using
