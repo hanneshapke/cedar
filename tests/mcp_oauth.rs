@@ -839,6 +839,23 @@ async fn a_renewal_answered_with_a_token_cedar_cannot_send_keeps_the_sign_in() {
 }
 
 #[tokio::test]
+async fn what_an_authorization_server_says_when_it_puts_a_renewal_off_reaches_the_model_cut() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![Step::Reply(tool_use("t1", "trk__search", json!({}))), Step::Reply(text("not now"))]).await;
+    signed_in_server(&app, &authority, &url).await;
+    authority.revoke_access();
+    let long = "x".repeat(5000);
+    authority.answer_next(StatusCode::SERVICE_UNAVAILABLE, json!({ "error": "temporarily_unavailable", "error_description": long }));
+    run(&app, "search").await;
+    // What the call answered is in the model's next request, as the tool's result.
+    let requests = app.llm.requests();
+    let result = requests.last().unwrap()["messages"].to_string();
+    assert!(result.contains("xxxxx"), "the description is there: {result}");
+    assert!(!result.contains(&"x".repeat(600)), "cut to a few hundred characters");
+}
+
+#[tokio::test]
 async fn a_token_said_to_last_longer_than_cedar_can_count_still_signs_in() {
     // Seconds whose milliseconds are past what an i64 holds.
     let authority = Authority::start(Options { expires_in: Some(9_223_372_036_854_776), ..Options::default() }).await;
