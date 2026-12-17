@@ -42,6 +42,9 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Encrypting or opening a memory export derives its key slowly on purpose, and an import then
 /// writes every row.
 const MEMORY_FILE_TIMEOUT: Duration = Duration::from_secs(120);
+/// Calls that reach an MCP server through cedar (probe, save, check again): cedar gives the server
+/// 20 seconds to connect and 20 more to list its tools.
+const MCP_SLOW_TIMEOUT: Duration = Duration::from_secs(60);
 /// A dictated recording: the wait for the one before it, and its own three minutes at most.
 const TRANSCRIBE_TIMEOUT: Duration = Duration::from_secs(400);
 /// A tool called outside a run may start a container first, and may have to wait for a slot.
@@ -147,12 +150,49 @@ impl CedarClient {
         if let Some(z) = opts.timezone {
             body["timezone"] = json!(z);
         }
+        if let Some(s) = opts.skills.filter(|s| !s.is_empty()) {
+            body["skills"] = json!(s);
+        }
         let mut timeout = REQUEST_TIMEOUT;
         if let Some(a) = opts.attachments.filter(|a| !a.is_empty()) {
             body["attachments"] = json!(a);
             timeout = UPLOAD_TIMEOUT;
         }
         self.json_within(self.http.post(self.url("/runs")).json(&body), timeout).await
+    }
+
+    /// The skills cedar has, each with whether this user has it on (`GET /v1/skills`). A cedar
+    /// from before skills has none: `{enabled: false, skills: []}`.
+    pub async fn skills(&self) -> Result<Value, AppError> {
+        match self.json(self.http.get(self.url("/skills"))).await {
+            Err(AppError::Upstream { status: StatusCode::NOT_FOUND, .. }) => Ok(json!({ "enabled": false, "skills": [] })),
+            other => other,
+        }
+    }
+
+    /// One skill with its instructions (`GET /v1/skills/{name}`).
+    pub async fn skill(&self, name: &str) -> Result<Value, AppError> {
+        self.json(self.http.get(self.url(&format!("/skills/{name}")))).await
+    }
+
+    /// Switch a skill on or off for this user (`PUT /v1/skills/{name}`).
+    pub async fn set_skill(&self, name: &str, enabled: bool) -> Result<Value, AppError> {
+        self.json(self.http.put(self.url(&format!("/skills/{name}"))).json(&json!({ "enabled": enabled }))).await
+    }
+
+    /// Write a new skill into cedar's skills folder (`POST /v1/admin/skills`, an admin key's).
+    pub async fn create_skill(&self, body: &Value) -> Result<Value, AppError> {
+        admin(self.json(self.http.post(self.url("/admin/skills")).json(body)).await)
+    }
+
+    /// Change a skill's description and instructions (`PUT /v1/admin/skills/{name}`).
+    pub async fn edit_skill(&self, name: &str, body: &Value) -> Result<Value, AppError> {
+        admin(self.json(self.http.put(self.url(&format!("/admin/skills/{name}"))).json(body)).await)
+    }
+
+    /// Delete a skill (`DELETE /v1/admin/skills/{name}`): cedar moves its folder to `.deleted/`.
+    pub async fn delete_skill(&self, name: &str) -> Result<Value, AppError> {
+        admin(self.json(self.http.delete(self.url(&format!("/admin/skills/{name}")))).await)
     }
 
     /// The tool groups cedar offers: `{groups: [{id, label, available, reason?, tools}]}`.
@@ -497,6 +537,36 @@ impl CedarClient {
         admin(self.send(req).await.map(drop))
     }
 
+    /// An admin call about MCP servers: `/v1/admin/mcp` and `segments` after it, each encoded
+    /// (a server's tool may be named with `/`, `.` or spaces). Probing, saving and checking a
+    /// server again reach it, so they get longer. A reply without a body is `null`.
+    pub async fn mcp_admin(
+        &self,
+        method: reqwest::Method,
+        segments: &[&str],
+        body: Option<&Value>,
+    ) -> Result<Value, AppError> {
+        let mut url = reqwest::Url::parse(&self.url("/admin/mcp"))
+            .map_err(|e| AppError::BadGateway(format!("bad cedar URL: {e}")))?;
+        if !segments.is_empty() {
+            url.path_segments_mut()
+                .map_err(|_| AppError::BadGateway("bad cedar URL".into()))?
+                .extend(segments);
+        }
+        let slow = method == reqwest::Method::PUT
+            || segments.first() == Some(&"probe")
+            || segments.last() == Some(&"refresh");
+        let mut req = self.http.request(method, url).timeout(if slow { MCP_SLOW_TIMEOUT } else { REQUEST_TIMEOUT });
+        if let Some(body) = body {
+            req = req.json(body);
+        }
+        let resp = admin(self.send(req).await)?;
+        if resp.status() == StatusCode::NO_CONTENT {
+            return Ok(Value::Null);
+        }
+        resp.json().await.map_err(|e| AppError::BadGateway(format!("unreadable response from cedar: {e}")))
+    }
+
     /// Save the Google OAuth client "Connect Google" goes through; cedar checks it with Google
     /// first and answers with the integrations status.
     pub async fn set_google_client(&self, client_id: &str, client_secret: &str) -> Result<Value, AppError> {
@@ -693,6 +763,38 @@ impl CedarClient {
         self.send(req).await
     }
 
+    // -- encryption at rest (cedar's /v1/vault, see crate::vault) -----------------------------
+    // All as this service's own key: the key file is the server's, not a user's.
+
+    /// Whether cedar's database is encrypted and whether it is locked. `None` from a cedar that
+    /// has no such routes yet.
+    pub async fn vault_status(&self) -> Result<Option<Value>, AppError> {
+        let own = self.as_user(None);
+        match own.json(own.http.get(own.url("/vault"))).await {
+            Ok(v) => Ok(Some(v)),
+            Err(AppError::Upstream { status: StatusCode::NOT_FOUND, .. }) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// `POST`, `PUT` or `DELETE` on one of the vault routes, with cedar's answer.
+    pub async fn vault_call(&self, method: reqwest::Method, path: &str, body: Option<&Value>) -> Result<Value, AppError> {
+        let own = self.as_user(None);
+        let mut req = own.http.request(method, own.url(&format!("/vault{path}"))).timeout(REQUEST_TIMEOUT);
+        if let Some(body) = body {
+            req = req.json(body);
+        }
+        let resp = own.send(req).await?;
+        Ok(resp.json().await.unwrap_or(Value::Null))
+    }
+
+    /// The key of this chat's own database, which only an unlocked cedar gives out.
+    pub async fn vault_chat_key(&self) -> Result<cedar_vault::DbKey, AppError> {
+        let own = self.as_user(None);
+        let body: Value = own.json(own.http.get(own.url("/vault/keys/chat"))).await?;
+        cedar_vault::DbKey::from_hex(body["key"].as_str().unwrap_or_default()).map_err(|e| AppError::BadGateway(format!("unreadable key from cedar: {e}")))
+    }
+
     /// Whether cedar lets this client act for its user: one small request as them. `Forbidden`
     /// when this service's key is not in cedar's `CEDAR_SERVICE_KEYS`.
     pub async fn check_user(&self) -> Result<(), AppError> {
@@ -766,6 +868,9 @@ pub struct RunOptions<'a> {
     /// The user's time zone (an IANA name), so the run's "today" is theirs; `None` leaves
     /// cedar's default (or the parent's).
     pub timezone: Option<&'a str>,
+    /// Skills whose instructions the run is given from the start (cedar's `skills`); `None`
+    /// leaves the parent's. Only sent when a message names some, so an older cedar is not asked.
+    pub skills: Option<&'a [String]>,
 }
 
 /// cedar refuses the admin routes to a key that isn't an admin key: say which setting to fix.

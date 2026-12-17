@@ -66,7 +66,9 @@
   overflow: hidden;
 }
 .cedar-mgraph-svg { display: block; width: 100%; height: min(420px, 56vh); cursor: grab; touch-action: none; user-select: none; }
-.cedar-mgraph-svg:active { cursor: grabbing; }
+.cedar-mgraph-svg:active,
+.cedar-mgraph-svg.dragging,
+.cedar-mgraph-svg.dragging .mg-node { cursor: grabbing; }
 
 .cedar-mgraph .mg-edge { stroke: var(--mg-edge); stroke-width: 1; stroke-linecap: round; fill: none; vector-effect: non-scaling-stroke; }
 .cedar-mgraph .mg-edge.k-topic { stroke-opacity: .6; }
@@ -83,6 +85,30 @@
 .cedar-mgraph .mg-node.inactive .mg-shape { fill: var(--mg-surface); stroke: var(--mg-k); stroke-width: 1.5; }
 .cedar-mgraph .mg-node:focus-visible .mg-hit { stroke: var(--accent, #2438c8); stroke-width: 2; }
 .cedar-mgraph .mg-node.sel .mg-hit { fill: color-mix(in srgb, var(--mg-k) 22%, transparent); stroke: var(--mg-k); stroke-width: 1.5; }
+
+/* The mark under the pointer grows a little; marks and lines fade rather than snap when one is lit. */
+.cedar-mgraph .mg-body { transition: transform .18s ease-out; }
+.cedar-mgraph .mg-node.main .mg-body { transform: scale(1.3); }
+.cedar-mgraph .mg-node { transition: opacity .2s ease; }
+.cedar-mgraph .mg-edge, .cedar-mgraph .mg-arrow { transition: stroke-opacity .2s ease, fill-opacity .2s ease; }
+
+/* A new picture: the marks grow into place as they spread out, the biggest first. */
+.cedar-mgraph-svg.arriving .mg-body { animation: mg-arrive .45s cubic-bezier(.2, .9, .3, 1.3) backwards; animation-delay: var(--mg-delay, 0ms); }
+@keyframes mg-arrive { from { transform: scale(0); opacity: 0; } }
+.cedar-mgraph-svg.arriving .mg-edge,
+.cedar-mgraph-svg.arriving .mg-arrow { animation: mg-fade .8s ease-in .3s backwards; }
+@keyframes mg-fade { from { opacity: 0; } }
+
+/* A replacement or merge that is lit runs toward where it leads. */
+.cedar-mgraph-svg.lit .mg-edge.hot.k-superseded,
+.cedar-mgraph-svg.lit .mg-edge.hot.k-merged { animation: mg-flow .6s linear infinite; }
+@keyframes mg-flow { to { stroke-dashoffset: -5; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cedar-mgraph .mg-body, .cedar-mgraph .mg-node, .cedar-mgraph .mg-edge, .cedar-mgraph .mg-arrow { transition: none; }
+  .cedar-mgraph-svg.arriving .mg-body, .cedar-mgraph-svg.arriving .mg-edge, .cedar-mgraph-svg.arriving .mg-arrow,
+  .cedar-mgraph-svg.lit .mg-edge.hot { animation: none; }
+}
 
 /* One memory lit: the rest steps back. */
 .cedar-mgraph-svg.lit .mg-node:not(.hot) { opacity: .22; }

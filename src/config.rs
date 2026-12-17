@@ -319,6 +319,135 @@ pub struct McpServerConfig {
     pub tools: Vec<String>,
 }
 
+/// A server from `MCP_SERVERS_FILE`, with `${VAR}` already replaced. Held in memory only.
+#[derive(Clone, PartialEq)]
+pub struct FileServer {
+    pub id: String,
+    pub label: String,
+    pub url: String,
+    /// Lowercase names, resolved values.
+    pub headers: Vec<(String, String)>,
+    /// `["*"]` unless the file says.
+    pub tools: Vec<String>,
+    /// `writes` or `always`.
+    pub approvals: String,
+    pub enabled: bool,
+}
+
+impl std::fmt::Debug for FileServer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Header values are secrets (tokens): never printed.
+        let headers: Vec<(&str, &str)> = self.headers.iter().map(|(k, _)| (k.as_str(), "…")).collect();
+        f.debug_struct("FileServer")
+            .field("id", &self.id)
+            .field("label", &self.label)
+            .field("url", &self.url)
+            .field("headers", &headers)
+            .field("tools", &self.tools)
+            .field("approvals", &self.approvals)
+            .field("enabled", &self.enabled)
+            .finish()
+    }
+}
+
+/// `${NAME}` in `raw` replaced by `lookup(NAME)`; `$${` is a literal `${`.
+fn interpolate(raw: &str, lookup: &dyn Fn(&str) -> Option<String>) -> Result<String> {
+    let mut out = String::new();
+    let mut rest = raw;
+    while let Some(at) = rest.find('$') {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        if let Some(after) = tail.strip_prefix("$${") {
+            out.push_str("${");
+            rest = after;
+        } else if let Some(after) = tail.strip_prefix("${") {
+            let end = after.find('}').ok_or_else(|| anyhow!("an unclosed ${{"))?;
+            let name = &after[..end];
+            let value = lookup(name).ok_or_else(|| anyhow!("${{{name}}} is not set"))?;
+            out.push_str(&value);
+            rest = &after[end + 1..];
+        } else {
+            out.push('$');
+            rest = &tail[1..];
+        }
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+/// The servers of an `mcpServers` file (the JSON format most MCP clients read,
+/// restricted to HTTP servers), checked like the API checks them, without resolving hosts.
+pub fn parse_mcp_servers_file(
+    text: &str,
+    allow_private: bool,
+    lookup: &dyn Fn(&str) -> Option<String>,
+) -> Result<Vec<FileServer>> {
+    use crate::mcp::validate;
+    let doc: serde_json::Value = serde_json::from_str(text).context("not JSON")?;
+    let servers = doc
+        .get("mcpServers")
+        .and_then(|s| s.as_object())
+        .ok_or_else(|| anyhow!("no \"mcpServers\" object"))?;
+    if servers.len() > crate::mcp::MAX_SERVERS {
+        bail!("{}", crate::mcp::MSG_TOO_MANY_SERVERS);
+    }
+    let mut out = Vec::new();
+    for (id, entry) in servers {
+        let fail = |cause: String| anyhow!("{id}: {cause}");
+        validate::server_id(id).map_err(fail)?;
+        let entry = entry.as_object().ok_or_else(|| fail("not an object".into()))?;
+        for key in entry.keys() {
+            match key.as_str() {
+                "url" | "label" | "headers" | "tools" | "approvals" | "enabled" => {}
+                "type" if matches!(entry["type"].as_str(), Some("http" | "streamable-http")) => {}
+                "command" | "args" | "env" => return Err(fail("stdio servers are not supported yet".into())),
+                other => return Err(fail(format!("unknown key \"{other}\""))),
+            }
+        }
+        let string = |key: &str| -> Result<Option<String>> {
+            match entry.get(key) {
+                None => Ok(None),
+                Some(serde_json::Value::String(s)) => Ok(Some(interpolate(s, lookup).map_err(|e| fail(e.to_string()))?)),
+                Some(_) => Err(fail(format!("{key} must be a string"))),
+            }
+        };
+        let url = string("url")?.ok_or_else(|| fail("url is missing".into()))?;
+        validate::url_syntax(&url, allow_private).map_err(fail)?;
+        let label = string("label")?.unwrap_or_else(|| id.clone());
+        validate::label(&label).map_err(fail)?;
+        let mut headers = Vec::new();
+        if let Some(h) = entry.get("headers") {
+            let h = h.as_object().ok_or_else(|| fail("headers must be an object".into()))?;
+            validate::header_count(h.len()).map_err(fail)?;
+            for (name, value) in h {
+                let name = validate::header_name(name).map_err(fail)?;
+                if headers.iter().any(|(n, _)| *n == name) {
+                    return Err(fail(format!("the header {name} is given twice")));
+                }
+                let value = value.as_str().ok_or_else(|| fail(format!("the value of {name} must be a string")))?;
+                let value = interpolate(value, lookup).map_err(|e| fail(e.to_string()))?;
+                validate::header_value(&name, &value).map_err(fail)?;
+                headers.push((name, value));
+            }
+        }
+        let tools = match entry.get("tools") {
+            None => vec!["*".to_string()],
+            Some(t) => serde_json::from_value::<Vec<String>>(t.clone())
+                .map_err(|_| fail("tools must be a list of names".into()))?,
+        };
+        validate::tool_filter(&tools).map_err(fail)?;
+        let approvals = string("approvals")?.unwrap_or_else(|| "writes".into());
+        validate::approvals(&approvals).map_err(fail)?;
+        let enabled = match entry.get("enabled") {
+            None => true,
+            Some(serde_json::Value::Bool(b)) => *b,
+            Some(_) => return Err(fail("enabled must be true or false".into())),
+        };
+        out.push(FileServer { id: id.clone(), label, url, headers, tools, approvals, enabled });
+    }
+    Ok(out)
+}
+
 /// Gmail or Calendar through Google's REST API, with tools named like the MCP server's.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GoogleApiConfig {
@@ -439,6 +568,12 @@ pub struct Config {
     /// browser type the secrets kept with them (`ACTIONS`, on by default; see
     /// [`crate::actions`]).
     pub actions: bool,
+    /// Tell runs which skills the server has and offer the `skill` tool (`SKILLS`, on by
+    /// default; see [`crate::skills`]). Nothing is offered without `SKILLS_DIR`.
+    pub skills: bool,
+    /// A directory of skills, one folder per skill with a `SKILL.md` (`SKILLS_DIR`). A relative
+    /// path is resolved against the directory cedar starts in.
+    pub skills_dir: Option<PathBuf>,
     /// How many record sets one API key's owner may keep (`RECORDS_MAX_SETS`, 50 by default).
     pub records_max_sets: usize,
     /// How many records one set may hold (`RECORDS_MAX_ITEMS`, 10,000 by default).
@@ -460,6 +595,14 @@ pub struct Config {
     /// Remote MCP servers (Gmail and Calendar with `GOOGLE_BACKEND=mcp`), in the order their
     /// tools are offered.
     pub mcp_servers: Vec<McpServerConfig>,
+    /// MCP servers an admin adds (`MCP`, on by default): through the API, Settings, or
+    /// `MCP_SERVERS_FILE`. Off, none is loaded and the admin routes refuse changes.
+    pub mcp: bool,
+    /// Let those servers be reached over http and at private addresses (`MCP_ALLOW_PRIVATE`,
+    /// for development).
+    pub mcp_allow_private: bool,
+    /// The servers of `MCP_SERVERS_FILE`, read and checked at startup.
+    pub mcp_file_servers: Vec<FileServer>,
     /// Bearer tokens accepted by the API.
     pub api_keys: Vec<String>,
     /// The subset of `api_keys` that may use the admin routes (integrations).
@@ -469,6 +612,13 @@ pub struct Config {
     pub service_keys: Vec<String>,
     /// Encrypts integration secrets saved through the admin API. Without it they can't be saved.
     pub secret_key: Option<[u8; 32]>,
+    /// A file holding the password or the recovery key, read at start to unlock an encrypted
+    /// database without anyone typing it (see `crate::vault`). For servers that must come back
+    /// by themselves; whoever can read the file can read the database.
+    pub unlock_file: Option<std::path::PathBuf>,
+    /// With encryption on, the most one workspace may hold, in memory (tmpfs's `size`, such as
+    /// `2g`): its files are kept there between turns and sealed on disk (see `sandbox::seal`).
+    pub encrypted_workspace_size: String,
     pub database_url: String,
     pub bind_addr: SocketAddr,
 
@@ -580,6 +730,22 @@ impl Config {
                     "0" | "false" | "off" | "no" => Ok(false),
                     _ => bail!("invalid {k}={v:?}: use on or off"),
                 },
+            }
+        };
+
+        let mcp = flag("MCP", true)?;
+        let mcp_allow_private = flag("MCP_ALLOW_PRIVATE", false)?;
+        let mcp_file_servers = match get("MCP_SERVERS_FILE") {
+            None => Vec::new(),
+            Some(_) if !mcp => {
+                tracing::warn!("MCP=off: MCP_SERVERS_FILE is ignored");
+                Vec::new()
+            }
+            Some(path) => {
+                let text = std::fs::read_to_string(path.trim())
+                    .map_err(|e| anyhow!("MCP_SERVERS_FILE: {e}"))?;
+                parse_mcp_servers_file(&text, mcp_allow_private, &get)
+                    .map_err(|e| anyhow!("MCP_SERVERS_FILE: {e:#}"))?
             }
         };
 
@@ -799,6 +965,9 @@ impl Config {
             flights_api_url: get("FLIGHTS_API_URL")
                 .unwrap_or_else(|| DEFAULT_FLIGHTS_API_URL.into()),
             slack: flag("SLACK", true)?,
+            mcp,
+            mcp_allow_private,
+            mcp_file_servers,
             slack_bot_token: get("SLACK_BOT_TOKEN")
                 .map(|k| k.trim().to_string())
                 .filter(|k| !k.is_empty()),
@@ -830,6 +999,8 @@ impl Config {
             memory_recall_tokens: parse("MEMORY_RECALL_TOKENS", get("MEMORY_RECALL_TOKENS"), 600usize)?,
             records: flag("RECORDS", true)?,
             actions: flag("ACTIONS", true)?,
+            skills: flag("SKILLS", true)?,
+            skills_dir: get("SKILLS_DIR").filter(|d| !d.trim().is_empty()).map(|d| absolute(PathBuf::from(d))),
             records_import_attachments: flag("RECORDS_IMPORT_ATTACHMENTS", true)?,
             records_max_sets: parse(
                 "RECORDS_MAX_SETS",
@@ -849,6 +1020,16 @@ impl Config {
             admin_keys,
             service_keys,
             secret_key,
+            unlock_file: get("CEDAR_UNLOCK_FILE").map(|v| v.trim().into()),
+            encrypted_workspace_size: {
+                let size = get("ENCRYPTED_WORKSPACE_SIZE").unwrap_or_else(|| "2g".into());
+                let size = size.trim().to_ascii_lowercase();
+                let digits = size.trim_end_matches(['k', 'm', 'g']);
+                if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) || size.len() - digits.len() > 1 {
+                    anyhow::bail!("ENCRYPTED_WORKSPACE_SIZE must be a size such as 2g or 512m, not {size:?}");
+                }
+                size
+            },
             database_url: get("DATABASE_URL").unwrap_or_else(|| "sqlite://cedar.db".into()),
             bind_addr: parse(
                 "BIND_ADDR",
@@ -1701,5 +1882,19 @@ mod tests {
         let err = Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a"), ("MAX_TURNS_CAP", "lots")]))
             .unwrap_err();
         assert!(err.to_string().contains("MAX_TURNS_CAP"));
+    }
+
+    #[test]
+    fn an_mcp_servers_file_is_checked_like_the_api() {
+        let none = |_: &str| None;
+        let file = |url: &str, headers: serde_json::Value| {
+            serde_json::json!({ "mcpServers": { "trk": { "url": url, "headers": headers } } }).to_string()
+        };
+        let private = file("https://10.0.0.5/mcp", serde_json::json!({}));
+        assert!(parse_mcp_servers_file(&private, false, &none).is_err(), "a private IP literal");
+        assert!(parse_mcp_servers_file(&private, true, &none).is_ok());
+        let twice = file("https://mcp.example.com/mcp", serde_json::json!({ "Authorization": "a", "authorization": "b" }));
+        let err = parse_mcp_servers_file(&twice, false, &none).unwrap_err();
+        assert!(format!("{err:#}").contains("given twice"), "{err:#}");
     }
 }

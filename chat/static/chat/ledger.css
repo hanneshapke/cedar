@@ -175,6 +175,11 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
 .note.user { align-self: flex-end; max-width: 88%; font-size: 15px; line-height: 1.45; padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--accent); border: 0; color: var(--on-accent); font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note.user .who { font-weight: 400; color: inherit; opacity: .85; }
 .note.user a { color: inherit; }
+/* The Trace and "Show Cedar how" pills sit on the accent here, so they take the bubble's own ink
+   rather than the page's muted grey. */
+:root .note.user .trace-btn, :root .note.user .cedar-act-how { border-color: color-mix(in srgb, currentColor 55%, transparent); color: var(--on-accent); opacity: .9; }
+:root .note.user .trace-btn:hover, :root .note.user .trace-btn:focus-visible,
+:root .note.user .cedar-act-how:hover, :root .note.user .cedar-act-how:focus-visible { border-color: var(--on-accent); background: color-mix(in srgb, var(--on-accent) 16%, transparent); color: var(--on-accent); opacity: 1; }
 .note.cedar { color: var(--ink); }
 .note.cedar .md { max-width: 38em; }
 .note.error { padding: 8px 12px; border-radius: 8px; background: var(--error-wash); color: var(--error); }
@@ -318,3 +323,11 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
   .turn-sources { position: static; }
   .cost { display: none; }
 }
+
+/* Whether the conversation is kept encrypted, after its last turn (ledger.js placeEncryption). */
+.enc-note { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; font-size: 12px; color: var(--faint, var(--muted)); }
+.enc-note .enc-icon { display: inline-flex; }
+.enc-note svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.enc-note[data-kind="on"] { color: var(--ok, var(--muted)); }
+.enc-note .enc-turn-on { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.enc-note .enc-turn-on:hover { color: var(--ink); }

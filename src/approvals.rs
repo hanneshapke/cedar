@@ -11,7 +11,8 @@
 
 use crate::policy::Endpoint;
 use crate::sandbox::Reach;
-use crate::tools::{group_of, writes, PythonTool};
+use crate::mcp::Approvals;
+use crate::tools::{group_of, writes, PythonTool, ServerOrigin};
 use anyhow::{bail, Result};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -39,10 +40,16 @@ pub enum Rule {
     /// A `computer` call on the user's own computer. "Always" lasts for the rest of that run and
     /// is not remembered.
     Computer,
+    /// A tool of an MCP server an admin added that writes, or any of its tools when the server
+    /// says `approvals: always`. "Always" covers that tool's current definition only.
+    Mcp,
+    /// Once a run read what others wrote (mail, web pages, an MCP server's results), "always"
+    /// answers for MCP tools stop counting and are not offered.
+    Taint,
 }
 
 impl Rule {
-    pub const ALL: [Rule; 8] = [
+    pub const ALL: [Rule; 10] = [
         Rule::Email,
         Rule::Slack,
         Rule::Downloads,
@@ -51,6 +58,8 @@ impl Rule {
         Rule::Network,
         Rule::Community,
         Rule::Computer,
+        Rule::Mcp,
+        Rule::Taint,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -63,6 +72,8 @@ impl Rule {
             Rule::Network => "network",
             Rule::Community => "community",
             Rule::Computer => "computer",
+            Rule::Mcp => "mcp",
+            Rule::Taint => "taint",
         }
     }
 
@@ -113,7 +124,7 @@ impl Rules {
         self.0.is_empty()
     }
 
-    fn has(&self, rule: Rule) -> bool {
+    pub fn has(&self, rule: Rule) -> bool {
         self.0.contains(&rule)
     }
 }
@@ -129,6 +140,25 @@ pub struct Gate {
     pub scope: Option<String>,
     /// The scope, split into what is remembered: one entry per host or package.
     pub grants: Vec<String>,
+}
+
+/// Whether a call of an admin-added MCP tool needs the user's OK under `rules`. `tainted`: the
+/// run has read what other people wrote, so "always" isn't offered.
+pub fn check_mcp(rules: &Rules, o: &ServerOrigin, tainted: bool) -> Option<Gate> {
+    if !rules.has(Rule::Mcp) {
+        return None;
+    }
+    if !o.effects.is_write() && o.approvals != Approvals::Always {
+        return None;
+    }
+    let remembered = !(tainted && rules.has(Rule::Taint));
+    Some(Gate {
+        rule: Rule::Mcp,
+        reason: format!("{} on {} (MCP server).", one_line(&o.title), one_line(&o.label)),
+        scope: remembered.then(|| format!("{} on {}, this version", o.title, o.label)),
+        // The whole sha: a prefix could be matched by a definition made to collide with it.
+        grants: vec![format!("{}/{}@{}", o.server_id, o.remote_name, o.sha)],
+    })
 }
 
 /// Whether calling `name` with `input` needs the user's OK under `rules`, given what the run's

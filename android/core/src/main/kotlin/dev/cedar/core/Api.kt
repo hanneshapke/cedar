@@ -30,7 +30,46 @@ data class ServerConfig(
     val contributions: Boolean = false,
     /** The server has private chats; an older one leaves it out, so the app doesn't offer them. */
     @SerialName("private_chats") val privateChats: Boolean = false,
+    /** The server has `/api/vault` (encryption at rest and the lock); an older one leaves it out. */
+    val vault: Boolean = false,
+    /** The server is locked: only `/api/config` and `/api/unlock` answer until it is unlocked. */
+    val locked: Boolean = false,
 )
+
+// -- encryption at rest and the lock (chat/README.md, "Lock and encryption") ------------------
+
+/** `GET /api/vault`. */
+@Serializable
+data class VaultStatus(
+    /** False where the server keeps its database in memory: there is nothing to encrypt. */
+    val available: Boolean = false,
+    val enabled: Boolean = false,
+    val locked: Boolean = false,
+    /** A change is still restarting the servers. */
+    val changing: Boolean = false,
+    /** Whether whoever asks may change it (turn it on or off, lock now). */
+    val manage: Boolean = false,
+    val devices: List<VaultDevice> = emptyList(),
+)
+
+/** A device enrolled to unlock with its own secret (the apps keep it behind biometrics). */
+@Serializable
+data class VaultDevice(
+    val id: String,
+    val name: String = "",
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+/** `POST /api/vault/devices`: the secret is shown this once. */
+@Serializable
+data class DeviceEnrollment(
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("device_secret") val deviceSecret: String,
+)
+
+/** `POST /api/vault`: encryption is on; the recovery key is shown this once. */
+@Serializable
+data class EncryptionTurnedOn(@SerialName("recovery_key") val recoveryKey: String)
 
 // -- contributing a conversation (chat/README.md, "Contributing a conversation") --------------
 

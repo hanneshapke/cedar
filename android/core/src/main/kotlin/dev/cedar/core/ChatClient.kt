@@ -55,6 +55,12 @@ sealed class ChatException(message: String) : Exception(message) {
     data class BadResponse(val detail: String) : ChatException("Unexpected response from cedar-chat: $detail")
 
     val httpStatus: Int? get() = (this as? Api)?.status
+
+    /** The server is locked (`423`): show the lock screen. */
+    val isLocked: Boolean get() = this is Api && status == 423
+
+    /** The password, recovery key or device secret was wrong. */
+    val isWrongCredential: Boolean get() = this is Api && code == "wrong_credential"
 }
 
 /**
@@ -309,6 +315,13 @@ class ChatClient(val baseURL: HttpUrl, val accessToken: String, private val http
     /** Cedar's tools by group: which ones a condition can watch, and what an agent's runs may use. */
     suspend fun tools(): ToolCatalog = decode(request("api/tools"), ToolCatalog.serializer())
 
+    /** The skills on the cedar server, for the message box's slash commands; none on a server from before skills. */
+    suspend fun skills(): SkillCatalog = try {
+        decode(request("api/skills"), SkillCatalog.serializer())
+    } catch (e: ChatException.Api) {
+        if (e.status == 404) SkillCatalog.EMPTY else throw e
+    }
+
     /** The notification methods that are set up, and the default one. */
     suspend fun notifications(): NotificationStatus = decode(request("api/notifications"), NotificationStatus.serializer())
 
@@ -334,6 +347,8 @@ class ChatClient(val baseURL: HttpUrl, val accessToken: String, private val http
         val locale: String? = null,
         /** The device's time zone (`America/Los_Angeles`), so "today" and "tomorrow" are the user's. */
         val timezone: String? = null,
+        /** Skills the message invokes with slash commands (`/csv-report`); absent keeps the conversation's. */
+        val skills: List<String>? = null,
     ) {
         @Serializable
         data class Upload(
@@ -447,6 +462,48 @@ class ChatClient(val baseURL: HttpUrl, val accessToken: String, private val http
     fun turnEvents(turnId: String, after: Int = 0): Flow<RunEvent> =
         stream(request("api/turns/$turnId/events", query = mapOf("after" to after.toString())), RunEvent.serializer()) { it.isTerminal }
 
+    // Encryption at rest and the lock
+
+    /** Whether the server is encrypted and locked, and whether this user may change it. */
+    suspend fun vault(): VaultStatus = decode(request("api/vault"), VaultStatus.serializer())
+
+    /**
+     * Unlocks with the password. On a locked server it answers `202` and the servers start, which
+     * takes a moment: wait for `config().locked` to be false. On an unlocked one it only checks it.
+     */
+    suspend fun unlock(password: String) {
+        send(request("api/unlock", "POST", buildJsonObject { put("password", password) }))
+    }
+
+    /** Unlocks with an enrolled device's secret (see [enrollDevice]). */
+    suspend fun unlock(deviceId: String, deviceSecret: String) {
+        send(request("api/unlock", "POST", buildJsonObject {
+            put("device_id", deviceId)
+            put("device_secret", deviceSecret)
+        }))
+    }
+
+    /** Enrolls this phone to unlock with a secret of its own, given the password. */
+    suspend fun enrollDevice(name: String, password: String): DeviceEnrollment =
+        decode(request("api/vault/devices", "POST", buildJsonObject {
+            put("name", name)
+            put("password", password)
+        }), DeviceEnrollment.serializer())
+
+    /** Removes this phone's enrollment, proven with its own secret. */
+    suspend fun removeDevice(deviceId: String, deviceSecret: String) {
+        send(request("api/vault/devices/$deviceId", "DELETE", buildJsonObject { put("device_secret", deviceSecret) }))
+    }
+
+    /** Locks the server now (the owner only). The servers restart locked. */
+    suspend fun lock() {
+        send(request("api/lock", "POST", buildJsonObject {}))
+    }
+
+    /** Turns encryption on with a password (the owner only). The servers restart locked. */
+    suspend fun turnOnEncryption(password: String): EncryptionTurnedOn =
+        decode(request("api/vault", "POST", buildJsonObject { put("password", password) }), EncryptionTurnedOn.serializer())
+
     // Settings
 
     /**
@@ -521,7 +578,7 @@ class ChatClient(val baseURL: HttpUrl, val accessToken: String, private val http
         val response = transport { http.newCall(request).await() }
         response.use {
             val body = it.body?.bytes() ?: ByteArray(0)
-            if (!it.isSuccessful) throw error(it.code, body)
+            if (!it.isSuccessful) throw failure(it.code, body)
             return body
         }
     }
@@ -544,7 +601,7 @@ class ChatClient(val baseURL: HttpUrl, val accessToken: String, private val http
         currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
         val response = transport { call.execute() }
         response.use {
-            if (!it.isSuccessful) throw error(it.code, it.body?.bytes() ?: ByteArray(0))
+            if (!it.isSuccessful) throw failure(it.code, it.body?.bytes() ?: ByteArray(0))
             val source = it.body?.source() ?: return@flow
             val splitter = SSELineSplitter()
             val parser = SSEParser()
@@ -622,6 +679,17 @@ class ChatClient(val baseURL: HttpUrl, val accessToken: String, private val http
                 ChatException.Unreachable.Hint.PlainHttpPort(baseURL.port, detail),
             )
         }
+
+        /**
+         * Told whenever a request finds the server locked, wherever it was made, so the app can
+         * show its lock screen. Set once by the app.
+         */
+        @Volatile
+        var onLocked: (() -> Unit)? = null
+
+        /** [error], and [onLocked] when it is the lock. */
+        internal fun failure(status: Int, body: ByteArray): ChatException =
+            error(status, body).also { if (it.isLocked) onLocked?.invoke() }
 
         fun error(status: Int, body: ByteArray): ChatException {
             if (status == 401) return ChatException.Unauthorized

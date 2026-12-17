@@ -23,6 +23,9 @@ pub enum AppError {
     /// A request body over the route's limit (attachments, mostly).
     #[error("{0}")]
     PayloadTooLarge(String),
+    /// The database is encrypted and nobody has unlocked it since the server started.
+    #[error("Cedar is locked: unlock it with the password first")]
+    Locked,
     /// cedar answered with an error; relay it.
     #[error("{message}")]
     Upstream { status: StatusCode, code: String, message: String },
@@ -67,6 +70,7 @@ impl IntoResponse for AppError {
             AppError::NotFound(m) => (StatusCode::NOT_FOUND, "not_found".into(), m.to_string()),
             AppError::Conflict(m) => (StatusCode::CONFLICT, "conflict".into(), m),
             AppError::PayloadTooLarge(m) => (StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large".into(), m),
+            AppError::Locked => (StatusCode::LOCKED, "locked".into(), self.to_string()),
             AppError::Unavailable(m) => (StatusCode::SERVICE_UNAVAILABLE, "unavailable".into(), m),
             AppError::Upstream { status, code, message } => (status, code, message),
             AppError::BadGateway(m) => {

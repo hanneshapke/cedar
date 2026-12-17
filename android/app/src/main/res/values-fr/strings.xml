@@ -468,7 +468,9 @@
     <string name="photos">Photos</string>
     <string name="choose_files">Choisir des fichiers</string>
     <string name="choose_pdfs">Choisir des PDF</string>
+    <string name="skill_needs_task">Ajoutez ce que vous voulez faire avec %1$s.</string>
     <string name="message_placeholder">Message à Cedar</string>
+    <string name="skills">Skills</string>
     <string name="answer_placeholder">Ou répondez avec vos propres mots</string>
     <string name="stop">Arrêter</string>
     <string name="send">Envoyer</string>
@@ -1180,4 +1182,59 @@
         <item quantity="many">%d en échec</item>
         <item quantity="other">%d en échec</item>
     </plurals>
+
+    <!-- The lock and encryption at rest (LockScreen.kt, EncryptionSettings.kt) -->
+    <string name="lock_title">Cedar est verrouillé</string>
+    <string name="lock_text">Cedar garde ses données chiffrées. Saisissez son mot de passe pour l\'ouvrir.</string>
+    <string name="lock_password">Mot de passe</string>
+    <string name="lock_unlock">Déverrouiller</string>
+    <string name="lock_unlocking">Déverrouillage…</string>
+    <string name="lock_unlock_biometrics">Déverrouiller par empreinte ou visage</string>
+    <string name="lock_footnote">Le mot de passe est celui choisi en activant le chiffrement. Cedar reste verrouillé dès son démarrage jusqu\'à ce que quelqu\'un le saisisse, ici ou dans un navigateur.</string>
+    <string name="lock_server_settings">Réglages du serveur</string>
+    <string name="lock_offer_title">Déverrouiller par empreinte ou visage ?</string>
+    <string name="lock_offer_text">La prochaine fois que Cedar sera verrouillé, cet appareil pourra l\'ouvrir sans le mot de passe. Vous pouvez désactiver cela dans les Réglages.</string>
+    <string name="lock_offer_yes">Activer</string>
+    <string name="lock_not_now">Plus tard</string>
+    <string name="lock_continue">Continuer</string>
+    <string name="lock_biometrics_changed">Les empreintes ou visages de cet appareil ont changé : le mot de passe est nécessaire une fois de plus.</string>
+    <string name="lock_biometric_title">Déverrouiller Cedar</string>
+    <string name="lock_biometric_subtitle">Ouvre les données chiffrées de votre Cedar</string>
+    <string name="lock_use_password">Utiliser le mot de passe</string>
+    <string name="lock_device_removed">Cedar ne connaît plus cet appareil. Saisissez le mot de passe.</string>
+    <string name="lock_slow_start">Cedar a accepté le mot de passe mais n\'a pas encore démarré. Réessayez dans un instant.</string>
+    <string name="lock_wrong_password">Ce n\'est pas le mot de passe.</string>
+    <string name="lock_enroll_title">Utiliser votre empreinte ou votre visage</string>
+    <string name="lock_enroll_subtitle">Pour déverrouiller Cedar sur cet appareil</string>
+    <string name="lock_forget_title">Ne plus déverrouiller par empreinte ou visage</string>
+    <string name="lock_forget_subtitle">Cedar oublie cet appareil</string>
+    <string name="lock_forget_server_failed">Cet appareil n\'est plus utilisé, mais Cedar n\'a pas pu être prévenu. Retirez-le dans Réglages → Chiffrement depuis un navigateur.</string>
+    <string name="lock_locked_error">Cedar est verrouillé. Saisissez son mot de passe pour l\'ouvrir.</string>
+    <string name="encryption">Chiffrement</string>
+    <string name="encryption_loading">Vérification…</string>
+    <string name="encryption_unavailable">Ce Cedar ne garde ses données qu\'en mémoire : il n\'y a rien à chiffrer.</string>
+    <string name="encryption_on">Stocké chiffré</string>
+    <string name="encryption_on_footnote">Les conversations, les agents et les fichiers sur lesquels l\'agent travaille sont chiffrés là où Cedar tourne, et il démarre verrouillé jusqu\'à ce que quelqu\'un saisisse le mot de passe.</string>
+    <string name="encryption_biometrics">Déverrouiller par empreinte ou visage</string>
+    <string name="encryption_biometrics_footnote">Cet appareil garde une clé à lui, que seuls votre empreinte ou votre visage ouvrent. Ajouter une empreinte ou un visage redemande le mot de passe.</string>
+    <string name="encryption_lock_now">Verrouiller maintenant</string>
+    <string name="encryption_off">Non chiffré</string>
+    <string name="encryption_off_footnote">Avec un mot de passe, Cedar chiffre ce qu\'il garde et démarre verrouillé jusqu\'à ce que quelqu\'un le saisisse.</string>
+    <string name="encryption_turn_on">Activer le chiffrement</string>
+    <string name="encryption_not_yours">Seule la personne qui gère ce Cedar peut l\'activer.</string>
+    <string name="encryption_enroll_text">Saisissez une fois le mot de passe de Cedar ; ensuite, votre empreinte ou votre visage l\'ouvre sur cet appareil.</string>
+    <string name="encryption_turn_on_text">Cedar redémarrera verrouillé et demandera ce mot de passe à chaque démarrage. Sans le mot de passe ni la clé de récupération, personne ne peut récupérer les données.</string>
+    <string name="encryption_new_password">Nouveau mot de passe</string>
+    <string name="encryption_password_again">Confirmer le mot de passe</string>
+    <plurals name="encryption_password_short">
+        <item quantity="one">Au moins %1$d caractère</item>
+        <item quantity="many">Au moins %1$d caractères</item>
+        <item quantity="other">Au moins %1$d caractères</item>
+    </plurals>
+    <string name="encryption_password_mismatch">Les mots de passe ne correspondent pas.</string>
+    <string name="encryption_turn_on_confirm">Chiffrer</string>
+    <string name="encryption_recovery_title">Votre clé de récupération</string>
+    <string name="encryption_recovery_text">Conservez-la en lieu sûr, loin de Cedar. Elle ouvre Cedar si le mot de passe est oublié, et ne s\'affiche que cette fois.</string>
+    <string name="encryption_recovery_copy">Copier</string>
+    <string name="encryption_recovery_saved">C\'est noté</string>
 </resources>

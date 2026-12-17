@@ -7,7 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.cedar.cedar.push.PushManager
 import dev.cedar.cedar.push.Notifier
+import dev.cedar.cedar.storage.BiometricResult
+import dev.cedar.cedar.storage.DeviceUnlock
 import dev.cedar.cedar.storage.SettingsStore
+import dev.cedar.cedar.storage.biometricCheck
+import androidx.fragment.app.FragmentActivity
+import dev.cedar.core.VaultStatus
 import dev.cedar.cedar.ui.describe
 import dev.cedar.core.Agent
 import dev.cedar.core.AgentBody
@@ -275,6 +280,10 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
     /** The server has private chats (`/api/config` says so); a new chat offers one only then. */
     var serverHasPrivateChats by mutableStateOf(false)
         private set
+
+    /** The server has encryption at rest and the lock (`/api/vault`); Settings offers it. */
+    var serverHasVault by mutableStateOf(false)
+        private set
     var showingContribute by mutableStateOf(false)
     var contributionSettings by mutableStateOf<ContributionSettings?>(null)
         private set
@@ -430,6 +439,10 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
             serverHasMemory = false
             serverHasContributions = false
             serverHasPrivateChats = false
+            serverHasVault = false
+            vault = null
+            locked = false
+            lockWatch?.cancel()
             contributionSettings = null
             contributions = emptyList()
             contributionsError = null
@@ -458,6 +471,293 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
             if (language != null && new.isConfigured) store.localePending = true
         }
         start()
+    }
+
+    // The lock
+
+    /** This phone's enrollment to unlock with a fingerprint or a face (see [DeviceUnlock]). */
+    val deviceUnlock = DeviceUnlock(context)
+
+    /**
+     * The server is locked (its data is encrypted at rest, and nobody has entered the password since
+     * it started): the lock screen covers the app until it is unlocked, here or anywhere else.
+     */
+    var locked by mutableStateOf(false)
+        private set
+
+    /** An unlock is on its way (the servers restart, which takes a few seconds). */
+    var unlocking by mutableStateOf(false)
+        private set
+    var unlockError by mutableStateOf<String?>(null)
+
+    /** Encryption as the server has it, for Settings; null until read. */
+    var vault by mutableStateOf<VaultStatus?>(null)
+        private set
+    var vaultError by mutableStateOf<String?>(null)
+
+    /**
+     * Just unlocked with the password, on a phone that could use its fingerprint or face instead:
+     * the password, held until the offer to enroll is answered.
+     */
+    var biometricOffer by mutableStateOf<String?>(null)
+        private set
+
+    private var lockWatch: Job? = null
+
+    /** Whether this phone unlocks this server with a fingerprint or a face. */
+    val unlocksWithBiometrics: Boolean get() = deviceUnlock.enrollment(settings.serverURL.trim()) != null
+
+    init {
+        // Any request that finds the server locked brings up the lock screen.
+        ChatClient.onLocked = { scope.launch { becameLocked() } }
+    }
+
+    private fun becameLocked() {
+        if (locked) return
+        locked = true
+        unlockError = null
+        noticesJob?.cancel()
+        noticesJob = null
+        chats.values.forEach { it.stopStreaming() }
+        // Copies of workspace files opened on this phone go with the lock.
+        java.io.File(context.cacheDir, "shared/viewer").deleteRecursively()
+        watchLock()
+    }
+
+    /** While locked, follow the server: unlocked elsewhere (a browser, another phone) opens here too. */
+    private fun watchLock() {
+        lockWatch?.cancel()
+        lockWatch = scope.launch {
+            while (isActive && locked) {
+                delay(3_000)
+                if (unlocking) continue
+                val config = runCatching { client?.config() }.getOrNull() ?: continue
+                if (!config.locked) opened()
+            }
+        }
+    }
+
+    /** The server answers again: back to what the app was showing. */
+    private fun opened() {
+        locked = false
+        unlocking = false
+        unlockError = null
+        lockWatch?.cancel()
+        lockWatch = null
+        modelsLoaded = false
+        start()
+    }
+
+    /** Unlocks with the password; on a phone that could, then offers the fingerprint or face. */
+    fun unlock(password: String) {
+        val client = client ?: return
+        if (unlocking) return
+        unlocking = true
+        unlockError = null
+        scope.launch {
+            try {
+                client.unlock(password)
+                if (waitUntilOpen(client)) {
+                    if (deviceUnlock.available() && !unlocksWithBiometrics) biometricOffer = password
+                    opened()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                unlockError = describeUnlock(e)
+            } finally {
+                unlocking = false
+            }
+        }
+    }
+
+    /** Unlocks with this phone's fingerprint or face, if it is enrolled. */
+    fun unlockWithBiometrics(activity: FragmentActivity) {
+        val client = client ?: return
+        val enrollment = deviceUnlock.enrollment(settings.serverURL.trim()) ?: return
+        if (unlocking) return
+        val cipher = deviceUnlock.openingCipher(enrollment) ?: run {
+            unlockError = text().getString(R.string.lock_biometrics_changed)
+            return
+        }
+        unlocking = true
+        unlockError = null
+        scope.launch {
+            try {
+                val words = text()
+                val check = activity.biometricCheck(
+                    words.getString(R.string.lock_biometric_title),
+                    words.getString(R.string.lock_biometric_subtitle),
+                    words.getString(R.string.lock_use_password),
+                    cipher,
+                )
+                if (check !is BiometricResult.Passed) {
+                    if (check is BiometricResult.Failed && check.message.isNotEmpty()) unlockError = check.message
+                    return@launch
+                }
+                client.unlock(enrollment.deviceId, deviceUnlock.open(enrollment, check.cipher))
+                if (waitUntilOpen(client)) opened()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The server no longer knows this phone (removed in the browser): the password it is.
+                if (e is ChatException && e.isWrongCredential) {
+                    deviceUnlock.forget()
+                    unlockError = text().getString(R.string.lock_device_removed)
+                } else {
+                    unlockError = describeUnlock(e)
+                }
+            } finally {
+                unlocking = false
+            }
+        }
+    }
+
+    /**
+     * The servers restart after an unlock, so they are away for a moment: waits for the config to
+     * say it is open (up to two minutes), and says so if it never does.
+     */
+    private suspend fun waitUntilOpen(client: ChatClient): Boolean {
+        repeat(120) {
+            val config = runCatching { client.config() }.getOrNull()
+            if (config != null && !config.locked) return true
+            delay(1_000)
+        }
+        unlockError = text().getString(R.string.lock_slow_start)
+        return false
+    }
+
+    private fun describeUnlock(e: Exception): String =
+        if (e is ChatException && e.isWrongCredential) text().getString(R.string.lock_wrong_password) else describe(e)
+
+    /** The offer after a password unlock was answered: enroll this phone, or not. */
+    fun answerBiometricOffer(activity: FragmentActivity?, accept: Boolean) {
+        val password = biometricOffer ?: return
+        biometricOffer = null
+        if (accept && activity != null) enrollThisPhone(activity, password)
+    }
+
+    /**
+     * Enrolls this phone to unlock with its fingerprint or face: the server gives it a secret (for
+     * the password), which is sealed behind the biometric check. `done` is told whether it worked.
+     */
+    fun enrollThisPhone(activity: FragmentActivity, password: String, done: (Boolean) -> Unit = {}) {
+        val client = client ?: return done(false)
+        val server = settings.serverURL.trim()
+        scope.launch {
+            vaultError = null
+            val ok = try {
+                val words = text()
+                val cipher = deviceUnlock.sealingCipher()
+                val check = activity.biometricCheck(
+                    words.getString(R.string.lock_enroll_title),
+                    words.getString(R.string.lock_enroll_subtitle),
+                    words.getString(R.string.cancel),
+                    cipher,
+                )
+                if (check is BiometricResult.Passed) {
+                    val device = client.enrollDevice(android.os.Build.MODEL.ifBlank { "Android" }, password)
+                    deviceUnlock.save(server, device.deviceId, device.deviceSecret, check.cipher)
+                    true
+                } else {
+                    if (check is BiometricResult.Failed && check.message.isNotEmpty()) vaultError = check.message
+                    false
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                vaultError = describeUnlock(e)
+                false
+            }
+            if (ok) refreshVault()
+            done(ok)
+        }
+    }
+
+    /**
+     * Stops unlocking with the fingerprint or face: the server forgets this phone (it proves it with
+     * its own secret, after a check), and so does the phone. Forgotten here even when the server
+     * can't be told; it can be removed in the browser then.
+     */
+    fun forgetThisPhone(activity: FragmentActivity) {
+        val client = client
+        val enrollment = deviceUnlock.enrollment(settings.serverURL.trim()) ?: return
+        scope.launch {
+            vaultError = null
+            val cipher = deviceUnlock.openingCipher(enrollment)
+            if (cipher != null && client != null) {
+                val words = text()
+                val check = activity.biometricCheck(
+                    words.getString(R.string.lock_forget_title),
+                    words.getString(R.string.lock_forget_subtitle),
+                    words.getString(R.string.cancel),
+                    cipher,
+                )
+                // Backed out: nothing changes (the switch reads the enrollment again).
+                if (check is BiometricResult.Cancelled) {
+                    refreshVault()
+                    return@launch
+                }
+                if (check is BiometricResult.Passed) {
+                    runCatching { client.removeDevice(enrollment.deviceId, deviceUnlock.open(enrollment, check.cipher)) }
+                        .onFailure { vaultError = text().getString(R.string.lock_forget_server_failed) }
+                }
+            }
+            deviceUnlock.forget()
+            refreshVault()
+        }
+    }
+
+    /** Reads encryption as the server has it, for Settings. */
+    suspend fun refreshVault() {
+        val client = client ?: return
+        try {
+            vault = client.vault()
+            vaultError = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            vaultError = describe(e)
+        }
+    }
+
+    /** Locks the server now (the owner only): it restarts locked, and the lock screen comes up. */
+    fun lockNow() {
+        val client = client ?: return
+        scope.launch {
+            try {
+                client.lock()
+                showingSettings = false
+                becameLocked()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                vaultError = describe(e)
+            }
+        }
+    }
+
+    /**
+     * Turns encryption on with `password` (the owner only). Answers the recovery key, shown this
+     * once; the server restarts locked once it has been shown (see [encryptionShown]).
+     */
+    suspend fun turnOnEncryption(password: String): String? {
+        val client = client ?: return null
+        return try {
+            vaultError = null
+            client.turnOnEncryption(password).recoveryKey
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            vaultError = describe(e)
+            null
+        }
+    }
+
+    /** The recovery key was seen: the server is locked by now, so show the lock screen. */
+    fun encryptionShown() {
+        showingSettings = false
+        becameLocked()
     }
 
     /** Begins following the server: the list, the inbox, and the live notices. */
@@ -677,6 +977,7 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
                 serverHasRecords = config?.records ?: false
                 serverHasContributions = config?.contributions ?: false
                 serverHasPrivateChats = config?.privateChats ?: false
+                serverHasVault = config?.vault ?: false
             }
         } catch (e: CancellationException) {
             throw e
@@ -1199,7 +1500,7 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
     /** Follows `GET /api/events` while the app is in front, reconnecting with a growing wait. */
     private fun startNotices() {
         noticesJob?.cancel()
-        if (client == null) return
+        if (client == null || locked) return
         noticesJob = scope.launch {
             var failures = 0
             while (coroutineContext.isActive) {
@@ -1214,6 +1515,8 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
                 } catch (_: Exception) {
                     failures += 1
                 }
+                // Locked: the lock screen follows the server until it opens, and starts this again.
+                if (locked) return@launch
                 delay((min(60.0, 2.0.pow(min(failures, 6))) * 1000).toLong())
                 // Whatever was missed while disconnected is in the list and the inbox.
                 refresh()

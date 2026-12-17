@@ -50,7 +50,7 @@ saved on the server, and Settings → Language changes it.
 ### Settings
 
 The dialog's pages are grouped by where a person would look, not by subsystem: **What Cedar can
-do** (Tools, Slack, Feedback), **What Cedar knows** (Memory, Records, Contribute; also linked
+do** (Tools, Skills, MCP servers, Slack, Feedback), **What Cedar knows** (Memory, Records, Contribute; also linked
 beside Agents and Actions), **Your setup** (Models, Voice, Pictures, Phone, Notifications, Language) and, for
 whoever runs the server, **Running Cedar** (Advanced settings, Server). A tool that isn't set up
 says so plainly and has a **Connect** button that opens the key's form in place (after the admin
@@ -953,6 +953,76 @@ sent with every message (as the entry's id and the level), cedar checks them aga
 and the conversation remembers them, so opening it again shows the choice its last message used.
 Until cedar has a model registered, the message box says so and sending is off.
 
+### Skills
+
+**Settings → Skills** lists the [skills](../README.md#skills) installed on the cedar server
+(`SKILLS_DIR`), each with its description, version and number of files, a switch, and its
+instructions to read. A skill that is on is offered to the agent by its description, and the agent
+reads it when a task calls for it; switching one off stops that for you (each user has their own
+switches, kept by cedar). With no folder of skills the page says how to add some; in the desktop
+app (which runs cedar itself) an admin chooses the folder there instead, with the system's folder
+picker (*Choose folder…*, saved as cedar's `skills_dir` setting and used from the next message) or
+the folder the app suggests, `~/.cedar/skills` (*Use suggested folder*, which makes it),
+and *Open folder* opens it in Finder or Explorer (before one is chosen, the suggested folder, to put skills in).
+
+With the admin token (Settings → Server; the desktop app hands it over), the page also writes
+skills: *New skill* opens a form for a name, the description the agent decides by and the
+instructions in Markdown, and *Edit* on a skill changes its description and instructions, keeping
+the rest of its `SKILL.md` and its files. *Delete skill* in that form asks first, then has cedar
+move the skill's folder to `.deleted/` in the skills folder, where it can be got back. Saving goes
+through cedar's `/v1/admin/skills` (`POST /api/skills`, `PUT /api/skills/{name}/text`,
+`DELETE /api/skills/{name}`), and the `/` menu follows at once.
+
+Typing `/` at the start of a word in the message box lists the skills that are on, filtered as you type;
+arrow keys move, Enter or Tab picks one (it becomes `/csv-report ` in the box) and Escape closes
+the list. A message with `/name` words naming installed skills, switched off or not, sends them as
+`skills`, wherever they are in it: at the start, or further on, as in `Summarise this, use
+/brief-messages`. A command starts a word (at the start or after a space or line break), and its
+name ends at a space, a line break, the end of the message or one of `.,;:!?)`, so `a/b`,
+`/usr/bin` and `/csv-reports` are not commands. Cedar reads the skills' instructions before the run
+starts, so the answer follows them from its first step, and the conversation's later messages keep them. The text
+goes to the model as typed. At most five skills per message, the first ones. A message of skill
+commands alone (`/brief-messages` and nothing else) isn't sent: the box keeps it and says to add
+what is to be done, here and on Today and in the phone apps (where Send waits, with the same note
+under the box). The commands that will be sent are
+drawn in the accent colour, on a tint of it, in the message box itself; a `/word` that names no
+skill stays plain text. The Mac and Windows apps show this same page, so they work the same way.
+**Today** (`/today/`) has the same commands in its ask box: the `/` list, the colour, and the
+skills sent with an ask that runs now (`POST /api/asks` takes `skills` as a message does), and with
+an answer or a follow-up typed in the river. An ask that runs later, every so often or on a change
+becomes an agent, and an agent's prompt is read for `/name` words at each of its runs, against the
+skills cedar has then: a skill added after the agent was made counts, and one deleted since is left
+out. That holds for agents made on the Agents page too. *Work out the When from what I wrote* keeps
+the `/name` words in the sentence it gives back.
+
+The iPhone and Android apps have the same commands: a `/` starting a word in the message box lists
+the skills above it, and the commands are coloured in the box (on the iPhone, as tokens before the
+text that a tap removes: those the message starts with move into their token, one further on stays
+in the text and gets a token too).
+
+### MCP servers
+
+**Settings → MCP servers** (with the admin token, like Settings → Server) adds the MCP servers
+cedar may use, through cedar's [`/v1/admin/mcp`](../README.md#mcp-servers): a server's URL, its
+headers (a saved value shows as its last four characters and is kept unless retyped), which of its
+tools to keep, and whether to ask before calls that change something or before every call.
+**Test** connects without saving. Under each server, its tools wait for review: each shows how
+Cedar will see it, what the lint found, and, for a tool that changed since it was approved, the two
+definitions side by side. **Approve** approves the definition shown, and cedar refuses it if the
+server changed the tool meanwhile; **Approve all waiting** lists the names and warnings first.
+Servers from cedar's `MCP_SERVERS_FILE` show here too, to review their tools, but are changed in
+the file.
+
+Without the admin token the page is read-only: each server's name and status, and the tools of
+its that are approved, with their descriptions and whether they read or change things. It comes
+from cedar's tool catalog (`GET /v1/tools`, which any key may read), so it shows no addresses,
+headers or tools waiting for review.
+
+An approval card for an MCP tool names its server and shows every argument the server will
+receive. In the outbox, a call cut off while it was being sent may already have gone through: it
+can be sent again only with **Send again anyway**. In the tool picker, each server is a group of
+its own under *MCP servers*.
+
 ### Memory
 
 cedar remembers you across conversations (see [Memory](../README.md#memory)): the facts,
@@ -1120,6 +1190,43 @@ it from its intake and leaves it out of every later release. *Refresh status* as
 became of each: received, accepted by its screening, held for a reviewer, rejected, or released
 (with the release's version). Deleting the conversation keeps the receipt. The withdraw token is
 kept in the chat's database like its other credentials.
+
+### Lock and encryption
+
+Settings → Encryption encrypts what Cedar keeps on its computer and puts a password in front of it
+(cedar's [encryption at rest](../README.md#encryption-at-rest), which this page drives). Setting
+a password encrypts cedar's database, the files the agent works on (its workspaces), and this server's own (`CHAT_DATABASE_URL`: conversations,
+schedules, notification credentials, users' tokens), and shows a recovery key once. From then on
+Cedar starts locked: the pages load, show a lock screen, and nothing else answers until the
+password or the recovery key is entered. Lock now, a new password, and turning it all off again are on the same page. The first-run setup
+offers it too, as its own step once a model is connected ("Cedar wants to keep your tasks
+safe"), to whoever may turn it on; "Skip" goes on without it. Both password forms show how
+hard the password would be to guess, worked out in the page. Under the last turn of a
+conversation a line says whether it is stored encrypted. The iOS and Android apps show the same
+lock screen, unlock with the password or, once enrolled, Face ID, Touch ID or a fingerprint, and
+have the same Settings → Encryption, without turning it off or changing the password (those are
+here).
+
+This server keeps no key of its own. It asks cedar for its database's key at start, which cedar
+only gives while unlocked, and only to a `CEDAR_API_KEY` that is in cedar's `CEDAR_ADMIN_KEYS` or
+`CEDAR_SERVICE_KEYS`. While cedar is locked this server is too: `/api/config` says
+`"locked": true`, `POST /api/unlock` passes the password on, and the rest of `/api` answers
+`423`. It follows cedar from then on, so locking or unlocking cedar directly reaches the chat
+within a few seconds. Both servers restart themselves in place when the state changes.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/vault` | cedar's `GET /v1/vault`, plus `manage` (whether you may change it) and `changing` (a change is still restarting the servers; wait for `false`). |
+| `POST /api/vault` | Turn encryption on with `{"password"}`. `202` with `{recovery_key}`. |
+| `POST /api/unlock` | `{"password"}`, `{"recovery_key"}` or `{"device_id", "device_secret"}`. On a locked server it needs no access token (users' tokens are in the locked database): the password is what counts, and cedar slows guessing. |
+| `POST /api/lock` | Lock now. |
+| `PUT /api/vault/password` | `{"new_password"}` with `password` or `recovery_key`. |
+| `POST /api/vault/devices`, `DELETE /api/vault/devices/{id}` | Enroll a device with `{"name", "password"}` (answers `{device_id, device_secret}`, once); remove one: the owner any, a device itself with `{"device_secret"}`. |
+| `DELETE /api/vault` | Turn encryption off with the password: this database is decrypted first, then cedar's. |
+
+Changing anything needs the admin token where one is set (`CHAT_ADMIN_TOKEN`), and otherwise the
+primary user. Enrolling a device needs only the password. While Cedar is locked, scheduled
+agents, Slack and notifications do not run.
 
 ### Pairing the iOS and Android apps
 
@@ -1370,7 +1477,7 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/conversations/{id}` | `{conversation, turns, agent?, followups, limitations}`. Unfinished turns are refreshed from cedar; each turn carries `stop_reason`, `finished_at` and `seen`. `agent` is `{id, title, trigger_kind}` when the conversation is an [agent](#agents)'s run; `followups` lists what was decided about the [follow-ups suggested](#follow-ups-the-agent-suggests) in its turns (one not listed is still open) |
 | `PATCH /api/conversations/{id}` | Rename: `{"title": "..."}` |
 | `DELETE /api/conversations/{id}` | Delete. Returns 409 while a response is running, except for a private chat, whose response is stopped |
-| `POST /api/conversations/{id}/messages` | Send `{"content": "...", "model"?: "<registry id>", "reasoning"?: "<level>", "plan"?: "off"\|"on"\|"auto"\|"tool", "locale"?: "de-CH", "attachments"?: [{"name", "media_type", "data"}]}` (`data` is base64; see [Attachments](#attachments) for the types and limits, and the body may be up to 48 MiB). Starts a cedar run with the [settings](#tools-and-settings) (`plan`, the phone apps' Plans setting, overrides the Settings one for this message; `locale`, the language the page or app is shown in, overrides the saved one) and returns the turn, whose `attachments` lists `{name, media_type, size}` for each file. `model` and `reasoning` go to cedar as they are and its verdict is relayed (400 for an unregistered model or a level it doesn't offer); the conversation then reports them as `model` and `reasoning`. Images to a model registered without "accepts images" are a 400 from cedar, relayed. Returns 409 if a response is still running |
+| `POST /api/conversations/{id}/messages` | Send `{"content": "...", "model"?: "<registry id>", "reasoning"?: "<level>", "plan"?: "off"\|"on"\|"auto"\|"tool", "locale"?: "de-CH", "attachments"?: [{"name", "media_type", "data"}], "skills"?: ["csv-report"]}` (`data` is base64; see [Attachments](#attachments) for the types and limits, and the body may be up to 48 MiB). Starts a cedar run with the [settings](#tools-and-settings) (`plan`, the phone apps' Plans setting, overrides the Settings one for this message; `locale`, the language the page or app is shown in, overrides the saved one) and returns the turn, whose `attachments` lists `{name, media_type, size}` for each file. `model` and `reasoning` go to cedar as they are and its verdict is relayed (400 for an unregistered model or a level it doesn't offer); the conversation then reports them as `model` and `reasoning`. Images to a model registered without "accepts images" are a 400 from cedar, relayed. `skills` (at most 5 [skill](#skills) names, as the `/name` slash commands send them) names skills for the run; absent or empty, the conversation keeps those it had. Returns 409 if a response is still running |
 | `PUT /api/conversations/{id}/tools` | `{"tools": [...]}` gives the conversation its own tools; `{"tools": null}` returns it to the defaults |
 | `GET /api/conversations/{id}/files` | The workspace files of the latest turn's run, as cedar reports them (`{workspace_id, files, truncated}`); empty for a conversation without turns |
 | `GET /api/conversations/{id}/files/{path}` | Download one file, relayed from cedar with its type, length, and file name |
@@ -1417,7 +1524,7 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/actions` | cedar's `GET /v1/actions` for whoever is signed in, with `supported` (`false` on a cedar from before actions) |
 | `POST /api/actions/draft` | The steps cedar's model reads from a recording (cedar's body, up to 40 MB, passed on as it is). Saves nothing |
 | `POST /api/actions`, `GET`/`PUT`/`DELETE /api/actions/{id}` | Save, read, change and delete an action, as cedar's routes do |
-| `GET /api/outbox` | `{items}`: what waits for your approval in [the outbox](#the-outbox), newest first: cedar's held calls (`{id, run_id, tool, input, reason, why, status, edited, output, created_at, decided_at}`), each with `turn_id`, `conversation_id`, `title` and `agent: {id, title}` where the run is one of this chat's. `?status=` asks for `sent`, `failed`, `discarded` or `all` instead |
+| `GET /api/outbox` | `{items}`: what waits for your approval in [the outbox](#the-outbox), newest first: cedar's held calls (`{id, run_id, tool, input, reason, why, status, edited, output, created_at, decided_at}`), each with `turn_id`, `conversation_id`, `title` and `agent: {id, title}` where the run is one of this chat's. Unset, that is the `pending` calls and the `unknown` ones (an MCP call cut off while it was sent, which goes again only with **Send again anyway**); `?status=` asks for `pending`, `sent`, `failed`, `unknown`, `discarded`, `sending` or `all` instead |
 | `GET /api/outbox/{id}` | One held call, whatever became of it |
 | `POST /api/outbox/{id}` | `{"decision": "approve" \| "discard", "input"?}`: approve a held call, which makes it now (with `input` in place of what the model wrote, if given), or discard it. Returns the call as it is afterwards; the open tabs get an `outbox.changed` notice |
 | `PUT /api/turns/{id}/followups/{call_id}` | Decide about [a follow-up the model suggested](#follow-ups-the-agent-suggests) in that turn (`call_id` is the `suggest_follow_up` call's id in the run's events): `{"decision": "accept", "title", "prompt", "at", "timezone"}` makes a one-off agent, `{"decision": "dismiss"}` records that. Returns `{followup: {turn_id, call_id, status, agent_id, decided_at}, agent}`. The first decision stands; deciding again returns it. `400` if the time has passed |
@@ -1430,6 +1537,9 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `PUT /api/settings` | Replace them (all but `locale`, which has its own route). Tool names are checked against cedar's `/v1/tools` and `model` against its `/v1/models`. A default model cedar no longer has is dropped when a message is sent, so cedar's own default applies |
 | `GET /api/pairing` | What the iOS and Android apps connect with (Settings → Phone): `{platform, server, on_tailnet, access_token, link, qr_svg, tailscale: {state, name, detail}}`. `server` (and `link`, `qr_svg`) is `null` unless `CHAT_PUBLIC_URL` is `https://`; `tailscale.state` is `missing`, `unavailable`, `logged_out`, `stopped`, `connecting`, `no_magic_dns`, `no_https` or `ready` |
 | `GET /api/tools` | cedar's tool groups (`GET /v1/tools`), relayed |
+| `GET /api/skills` | cedar's skills (`GET /v1/skills`) with this user's `enabled` for each; `{"enabled": false, "skills": []}` from a cedar without skills |
+| `GET /api/skills/{name}` | One skill with its `instructions` |
+| `PUT /api/skills/{name}` | `{"enabled": bool}`: switch a skill on or off for this user ([Skills](#skills)) |
 | `GET /api/models` | cedar's registered models (`GET /v1/models`), relayed, for the pickers: `{models, selection}`. `selection` is cedar's `model_selection` setting: `false` (the default) means cedar chooses the model of every message, the pickers are hidden, and a `model` or `reasoning` sent with a message, saved in Settings or on an agent is not passed on |
 | `PUT /api/integrations/model-selection` | Turn choosing models on or off (`{"enabled": true \| false}`, cedar's `model_selection`); open to whoever may manage the models (`CHAT_MODELS_ACCESS`). Returns `{selection}`. The Advanced settings page's "Choose the model yourself" |
 | `GET /api/voice` | [Voice input](#voice-input): cedar's `GET /v1/speech`: `{mode, state, enabled, remote, local, storage, leaves_computer, private_runs, max_seconds, ...}`. `mode` is `off`, `local` or `remote`; `state` is that of the choice: `unsupported` (off, and no build for this computer), `off`, `installing`, `ready` or `failed` (`error` says why). `remote` is `{base_url, model, host, key_saved, leaves_computer}`, never the key; `local` is the model for this computer (`installed`, `custom`, `model`, `runtime`, `download_bytes`, and while it downloads `step` with `got` of `total` bytes), its fields also at the top as older apps read them. `/api/config` has `voice: true` on a chat server with these routes |

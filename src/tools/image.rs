@@ -95,7 +95,7 @@ impl Tool for GenerateImage {
             }
             None => text.push_str(". It is shown to the user with your reply; you can't view it yourself."),
         }
-        Ok(ToolOutput { text, images })
+        Ok(ToolOutput { text, images, reference: false })
     }
 }
 

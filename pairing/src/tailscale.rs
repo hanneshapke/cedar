@@ -281,12 +281,17 @@ mod tests {
     fn the_cli_is_run_from_where_a_symlink_points() {
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("cedar-ts-link-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let real = dir.join("Tailscale");
+        // The binary and the link live in separate folders, as in the app bundle and
+        // /usr/local/bin: on a case-insensitive file system (macOS by default) "Tailscale" and
+        // "tailscale" in one folder are the same file, and the link would point at itself.
+        let _ = std::fs::remove_dir_all(&dir);
+        let (app, bin) = (dir.join("app"), dir.join("bin"));
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        let real = app.join("Tailscale");
         std::fs::write(&real, "#!/bin/sh\n").unwrap();
         std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let link = dir.join("tailscale");
-        let _ = std::fs::remove_file(&link);
+        let link = bin.join("tailscale");
         std::os::unix::fs::symlink(&real, &link).unwrap();
         let found = first_executable(vec![dir.join("missing"), link]);
         assert_eq!(found, Some(std::fs::canonicalize(&real).unwrap()));

@@ -79,6 +79,8 @@ const cedarSettings = (() => {
       else sessionStorage.removeItem(ADMIN_KEY);
     } catch { /* then it lasts until the page is reloaded */ }
     memoryAdmin = token;
+    // Pages of other files (MCP servers) draw themselves again once the token changes.
+    document.dispatchEvent(new CustomEvent('cedar-admin-changed'));
   }
 
   async function adminApi(method, path, body) {
@@ -105,27 +107,68 @@ const cedarSettings = (() => {
   // A selection is what cedar takes: group ids ("weather"), single tool names ("gmail_get_thread"),
   // or null for every tool. In the UI each group is fully on, partly on (some of its tools), or off.
 
+  /** The catalog's groups, each one's children (an MCP server's group) right after it: cedar lists
+   * them last. */
   function groups() {
-    return catalog?.groups || [];
+    const all = catalog?.groups || [];
+    const top = all.filter((g) => !g.parent || !all.some((p) => p.id === g.parent));
+    return top.flatMap((g) => [g, ...all.filter((c) => c.parent === g.id)]);
+  }
+
+  /** The groups under `id` in the catalog (an MCP server's group is under `mcp`). */
+  function childrenOf(id) {
+    return groups().filter((g) => g.parent === id);
+  }
+
+  /** A parent group from its children: 'all' or 'none' when they all are, else their tools that are on. */
+  function fromChildren(state, id) {
+    const values = childrenOf(id).map((c) => [c, state.get(c.id)]);
+    if (values.every(([, v]) => v === 'all')) return 'all';
+    if (values.every(([, v]) => v === 'none')) return 'none';
+    const on = new Set();
+    for (const [c, v] of values) {
+      if (v === 'all') for (const t of c.tools || []) on.add(t.name);
+      else if (v instanceof Set) for (const t of v) on.add(t);
+    }
+    return on;
   }
 
   /** Per group: 'all', 'none', or a Set of the tool names that are on. */
   function decode(tools) {
     const state = new Map();
+    const every = !tools || tools.includes(ALL);
     for (const g of groups()) {
-      if (!tools || tools.includes(ALL) || tools.includes(g.id)) { state.set(g.id, 'all'); continue; }
+      if (g.parent) {
+        if (every || tools.includes(g.id) || tools.includes(g.parent)) { state.set(g.id, 'all'); continue; }
+        const some = new Set(tools.filter((t) => (g.tools || []).some((x) => x.name === t)));
+        state.set(g.id, some.size ? some : 'none');
+        continue;
+      }
+      if (every || tools.includes(g.id)) { state.set(g.id, 'all'); continue; }
       const some = new Set(tools.filter((t) => t.startsWith(`${g.id}_`) || (g.tools || []).some((x) => x.name === t)));
       state.set(g.id, some.size ? some : 'none');
     }
+    for (const g of groups()) if (childrenOf(g.id).length) state.set(g.id, fromChildren(state, g.id));
     return state;
   }
 
-  /** Back to a selection; null when every group is fully on, so later groups are on too. */
+  /**
+   * Back to a selection; null when every group is fully on, so later groups are on too. A parent
+   * that is fully on is named alone; otherwise its children speak for themselves.
+   */
   function encode(state) {
     if ([...state.values()].every((v) => v === 'all')) return null;
+    const byId = new Map(groups().map((g) => [g.id, g]));
     const out = [];
     for (const [id, v] of state) {
-      if (v === 'all') out.push(id);
+      const g = byId.get(id);
+      if (g?.parent) {
+        if (state.get(g.parent) === 'all') continue;
+        if (v === 'all') out.push(id);
+        else if (v instanceof Set) out.push(...v);
+      } else if (childrenOf(id).length) {
+        if (v === 'all') out.push(id);
+      } else if (v === 'all') out.push(id);
       else if (v instanceof Set) out.push(...v);
     }
     return out;
@@ -149,8 +192,17 @@ const cedarSettings = (() => {
   /** Checkboxes for every group (and the single tools of Gmail and Calendar); calls onChange(state). */
   function toolPicker(state, onChange, { detailed }) {
     const list = el('div', 'cedar-set-tools');
+    const boxes = new Map();
+    // A parent's box and its children's follow one another.
+    const sync = () => {
+      for (const [id, b] of boxes) {
+        const v = state.get(id);
+        b.checked = v !== 'none';
+        b.indeterminate = v instanceof Set;
+      }
+    };
     for (const g of groups()) {
-      const row = el('div', `cedar-set-tool${g.available ? '' : ' unavailable'}`);
+      const row = el('div', `cedar-set-tool${g.available ? '' : ' unavailable'}${g.parent ? ' child' : ''}`);
       const label = el('label', 'cedar-set-check');
       const box = el('input');
       box.type = 'checkbox';
@@ -165,9 +217,15 @@ const cedarSettings = (() => {
       text.append(el('small', '', sub));
       label.append(box, text);
       row.append(label);
+      boxes.set(g.id, box);
       box.addEventListener('change', async () => {
-        if (box.checked && !(await confirmWrites(writesIn(g)))) { box.checked = false; return; }
+        const kids = childrenOf(g.id);
+        const writes = kids.length ? kids.flatMap(writesIn) : writesIn(g);
+        if (box.checked && !(await confirmWrites(writes))) { box.checked = false; return; }
         state.set(g.id, box.checked ? 'all' : 'none');
+        for (const c of kids) state.set(c.id, box.checked ? 'all' : 'none');
+        if (g.parent) state.set(g.parent, fromChildren(state, g.parent));
+        sync();
         onChange(state);
       });
 
@@ -910,8 +968,10 @@ const cedarSettings = (() => {
 
   /** The switch between Docker (off, the default) and OpenShell (on) for conversations' sandboxes. */
   function openShellRow(settings) {
-    const supported = settings.openshell_supported !== false;
-    const on = settings.sandbox_runtime === 'openshell';
+    // With encryption on, sandboxes run on Docker: only there are workspaces kept encrypted.
+    const encrypted = settings.openshell_blocked_by_encryption === true;
+    const supported = settings.openshell_supported !== false && !encrypted;
+    const on = settings.sandbox_runtime === 'openshell' && !encrypted;
     const { row, main, side } = integrationRow(tr('settings.advanced.openshell.title'), tr('settings.advanced.openshell.desc'));
     const sw = el('button', 'cedar-set-switch');
     sw.type = 'button';
@@ -922,13 +982,21 @@ const cedarSettings = (() => {
     const state = badge(on ? 'OpenShell' : 'Docker', 'ok');
     const problem = el('small', 'cedar-set-error');
     problem.hidden = true;
-    if (!supported) {
+    if (encrypted) {
+      // Greyed out, with the reason in view and a way to the setting that causes it.
+      row.classList.add('unavailable');
+      sw.title = tr('settings.advanced.openshell.encrypted');
+      const open = el('div');
+      open.append(button(tr('settings.advanced.openshell.encryptionOpen'), () => shell()?.go('security'), 'settings-ghost'));
+      main.append(el('small', 'cedar-set-hint', tr('settings.advanced.openshell.encrypted')), open);
+    } else if (!supported) {
       // Greyed out: OpenShell has no Windows release, so there is nothing to switch to.
       row.classList.add('unavailable');
       sw.title = tr('settings.advanced.openshell.unsupported');
     }
     main.append(problem);
-    row.append(installSteps(settings.server_os || '', supported && !on));
+    // Nothing to install while encryption keeps sandboxes on Docker.
+    if (!encrypted) row.append(installSteps(settings.server_os || '', supported && !on));
     const show = (now) => {
       sw.setAttribute('aria-checked', String(now));
       state.textContent = now ? 'OpenShell' : 'Docker';
@@ -2410,6 +2478,9 @@ const cedarSettings = (() => {
     browserSignIn = stop;
   }
 
+  // Another page changed what cedar offers (MCP servers): the next picker shows the new list.
+  document.addEventListener('cedar-tools-changed', () => { refreshTools(); });
+
   async function refreshTools() {
     try { await loadCatalog(true); } catch { /* the next render retries */ }
     if (!document.getElementById('settings-dialog')?.open) return;
@@ -2629,5 +2700,6 @@ const cedarSettings = (() => {
 
   const setup = { canAddModels, servers: modelServers, modelsAt, suggestedAmong, addFirstModel, appModel };
 
-  return { init, start, beforeSend, conversationChanged, setup };
+  // The admin token for the other Settings pages (MCP servers, Slack), memoryAdmin included.
+  return { init, start, beforeSend, conversationChanged, setup, adminToken: () => adminToken() || memoryAdmin };
 })();

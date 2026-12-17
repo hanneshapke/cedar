@@ -88,12 +88,57 @@ impl Extensions {
 /// Open the database, wire up the services, apply `ext`, and serve the API on `cfg.bind_addr`
 /// until SIGINT/SIGTERM (or stdin closing, with `CEDAR_EXIT_ON_STDIN_EOF=1`). Active runs are
 /// cancelled and given [`SHUTDOWN_GRACE`] to finish. Logging is the caller's to set up.
+///
+/// When the database is encrypted (see [`crate::vault`]) the server first serves locked, and
+/// none of the above (extensions included) happens until it is unlocked. Locking it again, or
+/// turning encryption on or off, shuts down the same way and then replaces this process with a
+/// fresh run of the same program, so in those cases this function does not return.
 pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
-    let store = Store::connect(&cfg.database_url).await?;
+    let keys_path = cedar_vault::db::keys_path(&cfg.database_url)?;
+    let opened = match keys_path.as_deref().map(cedar_vault::Vault::load).transpose()?.flatten() {
+        None => None,
+        Some(key_file) => {
+            let master = match crate::vault::unlock_from_file(&cfg, &key_file) {
+                Some(master) => master,
+                None => match crate::vault::serve_locked(&cfg, key_file.clone(), shutdown_signal()).await? {
+                    Some(master) => master,
+                    // Stopped while locked.
+                    None => return Ok(()),
+                },
+            };
+            Some((key_file, master))
+        }
+    };
+    let db_key = opened.as_ref().map(|(_, master)| master.db_key(cedar_vault::CEDAR_DB));
+    let store = Store::connect_keyed(&cfg.database_url, db_key.as_ref())
+        .await
+        .context(if db_key.is_some() { "opening the encrypted database (do the key file and the database belong together?)" } else { "opening the database" })?;
+    drop(db_key);
+    if opened.is_some() {
+        tracing::info!("the database is encrypted at rest, and unlocked");
+    }
+    // With encryption on, workspaces are kept in memory and sealed between runs.
+    let seal = match (&opened, &keys_path) {
+        (Some((_, master)), Some(keys_path)) => Some(Arc::new(crate::sandbox::Seal::new(
+            master.db_key(cedar_vault::WORKSPACES),
+            crate::sandbox::Seal::dir_beside(keys_path),
+            cfg.encrypted_workspace_size.clone(),
+        )?)),
+        _ => None,
+    };
+    let vault = Arc::new(crate::vault::VaultCtl::new(keys_path, opened));
+    let database_url = cfg.database_url.clone();
+    let store_at_exit = store.clone();
     // One client per registered model; Integrations fills it from the registry and keeps it
     // current as admins change it.
     let llm = Arc::new(LlmRouter::new());
-    let sandboxes = Arc::new(Sandboxes::new(cfg.sandbox.clone(), store.clone()));
+    let sandboxes = Sandboxes::new(cfg.sandbox.clone(), store.clone());
+    let sandboxes = Arc::new(match seal {
+        Some(seal) => sandboxes.with_seal(seal),
+        None => sandboxes,
+    });
+    crate::sandbox::openshell_off_for_encryption(&store, sandboxes.docker_sealing()).await?;
+    let sandboxes_at_exit = sandboxes.clone();
     let bind_addr = cfg.bind_addr;
     let workspace_ttl = cfg.workspace_ttl;
 
@@ -151,11 +196,22 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
         layers,
     } = ext;
 
-    let state = AppState::new(cfg, store, llm.clone(), sandboxes)?;
+    let mut state = AppState::new(cfg, store, llm.clone(), sandboxes)?;
+    state.vault = vault.clone();
     state.integrations.attach_router(llm);
     // Loads the model registry and adds the integrations saved through the admin API (keys) to
     // what the environment configures.
     state.integrations.reload().await?;
+    if state.cfg.skills {
+        // A folder an admin chose (the desktop app's folder picker) wins over SKILLS_DIR.
+        match crate::skills::saved_dir(&state.store).await {
+            Ok(Some(dir)) => state.skills.set_dir(Some(dir)),
+            Ok(None) => {}
+            Err(e) => tracing::warn!(error = %format!("{e:#}"), "could not read skills_dir; using SKILLS_DIR"),
+        }
+        // Read again by every run; checked here so a broken folder is logged where admins look.
+        state.skills.check();
+    }
     // Before runs are recovered or a request is served, so an extension's tables and tasks are
     // ready for both.
     for hook in on_start {
@@ -185,18 +241,32 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     let manager = state.manager.clone();
     let on_signal = manager.clone();
     let state_for_shutdown = state.webhooks.clone();
+    let restart = vault.clone();
     let mut app = api::router_with(state, v1_routes, public_routes);
     for layer in layers {
         app = layer(app);
     }
-    axum::serve(listener, app)
+    let (stopping, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = axum::serve(listener, app)
         .with_graceful_shutdown(async move {
-            shutdown_signal().await;
+            tokio::select! {
+                _ = shutdown_signal() => {}
+                _ = restart.restart_requested() => {}
+            }
             tracing::info!("shutting down; cancelling active runs");
             // Cancel runs first: open event streams only close once their run reaches a terminal event.
             on_signal.begin_shutdown();
-        })
-        .await?;
+            let _ = stopping.send(());
+        });
+    // The shutdown waits for every connection to finish. One that never does (a client holding a
+    // request open) must not keep the server from stopping, or from locking.
+    tokio::select! {
+        served = server => served?,
+        _ = async {
+            let _ = stopped.await;
+            tokio::time::sleep(SHUTDOWN_GRACE).await;
+        } => tracing::warn!("some connections were still open; closing them"),
+    }
 
     media_stop.cancel();
     let _ = tokio::time::timeout(std::time::Duration::from_secs(2), speech).await;
@@ -204,6 +274,27 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     manager.drain(SHUTDOWN_GRACE).await;
     // The runs just cancelled have webhooks to send; give them a moment.
     state_webhooks_stop(&state_for_shutdown, webhooks).await;
+    if vault.restarting() {
+        // Turning encryption off: the sealed workspaces go back on disk first, while the key is
+        // still here. If that fails, everything stays encrypted, the key file with it.
+        if vault.disabling() {
+            match sandboxes_at_exit.unseal_all().await {
+                Ok(0) => {}
+                Ok(n) => tracing::info!(count = n, "wrote the sealed workspaces back to disk"),
+                Err(e) => {
+                    tracing::error!(error = %format!("{e:#}"), "could not write the sealed workspaces back (is Docker running?); encryption stays on");
+                    vault.keep_encrypted();
+                }
+            }
+        }
+        // Lock, or encryption turned on or off: forget the key by becoming a new process.
+        store_at_exit.close().await;
+        if let Err(e) = vault.before_restart(&database_url).await {
+            tracing::error!(error = %format!("{e:#}"), "turning encryption off failed; the database is still encrypted");
+        }
+        tracing::info!("restarting");
+        cedar_vault::restart()?;
+    }
     tracing::info!("stopped");
     Ok(())
 }

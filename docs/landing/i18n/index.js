@@ -1106,11 +1106,10 @@ cedarSite.add({
 });
 
 // The hero's film: 21 silent seconds of the tour (docs/screencast/loop/hero.*), one per language;
-// and the hero's New pill and the Today section.
+// and the Today section.
 cedarSite.add({
   en: {
     "index.hero.new": "New",
-    "index.hero.newToday": "Today: your whole day with Cedar, on one page →",
     "index.today.eyebrow": "New · Today",
     "index.today.title": "Your whole day with Cedar, on one page.",
     "index.today.body": "Today is where Cedar opens: what it did earlier, what it is doing now and what comes next, on one timeline. Whatever waits on you (a plan to agree to, a step to allow, a mail an agent held back) is answered right there. On the web, on your desk and on your phone.",
@@ -1153,7 +1152,6 @@ cedarSite.add({
   },
   de: {
     "index.hero.new": "Neu",
-    "index.hero.newToday": "Heute: dein ganzer Tag mit Cedar auf einer Seite →",
     "index.today.eyebrow": "Neu · Heute",
     "index.today.title": "Dein ganzer Tag mit Cedar auf einer Seite.",
     "index.today.body": "Cedar öffnet mit „Heute“: was es vorhin erledigt hat, woran es gerade arbeitet und was als Nächstes kommt, auf einer Zeitleiste. Was auf dich wartet (ein Plan zum Zustimmen, ein Schritt zum Erlauben, eine Mail, die ein Agent zurückgehalten hat), beantwortest du direkt dort. Im Web, auf deinem Computer und auf deinem Handy.",
@@ -1196,7 +1194,6 @@ cedarSite.add({
   },
   fr: {
     "index.hero.new": "Nouveau",
-    "index.hero.newToday": "Aujourd’hui : toute votre journée avec Cedar, sur une seule page →",
     "index.today.eyebrow": "Nouveau · Aujourd’hui",
     "index.today.title": "Toute votre journée avec Cedar, sur une seule page.",
     "index.today.body": "Cedar s’ouvre sur Aujourd’hui : ce qu’il a fait plus tôt, ce qu’il fait maintenant et ce qui vient ensuite, sur une seule frise. Ce qui vous attend (un plan à valider, une étape à autoriser, un e-mail qu’un agent a retenu) se règle sur place. Sur le web, sur votre ordinateur et sur votre téléphone.",
@@ -1239,7 +1236,6 @@ cedarSite.add({
   },
   es: {
     "index.hero.new": "Nuevo",
-    "index.hero.newToday": "Hoy: todo tu día con Cedar, en una sola página →",
     "index.today.eyebrow": "Nuevo · Hoy",
     "index.today.title": "Todo tu día con Cedar, en una sola página.",
     "index.today.body": "Cedar abre en Hoy: lo que hizo antes, lo que está haciendo ahora y lo que viene, en una sola línea de tiempo. Lo que espera por ti (un plan que aprobar, un paso que permitir, un correo que un agente retuvo) se resuelve ahí mismo. En la web, en tu computadora y en tu celular.",
@@ -1279,5 +1275,57 @@ cedarSite.add({
     "index.hero.loop.webm": "shots/hero-es.webm",
     "index.hero.loop.mp4": "shots/hero-es.mp4",
     "index.hero.loop.poster": "shots/hero-es.jpg",
+  },
+});
+
+// Encryption at rest (0.17): the hero's New pill and the band in Private by design.
+cedarSite.add({
+  en: {
+    "index.hero.newLocked": "Encryption at rest: your data, locked behind your password →",
+    "index.locked.eyebrow": "New · Encryption at rest",
+    "index.locked.title": "Locked behind your password.<br>Even if someone takes the disk.",
+    "index.locked.body": "Set a password and Cedar encrypts what it keeps: your conversations, its memory, your saved accounts and the files it works on. From then on it starts locked, and nothing runs until you open it. A stolen laptop or a copied disk gives away nothing.",
+    "index.locked.disk.title": "Encrypted on disk.",
+    "index.locked.disk.body": "The database with AES-256, and each task's files sealed between runs.",
+    "index.locked.phone.title": "Face ID and fingerprint.",
+    "index.locked.phone.body": "Unlock from your iPhone or Android phone, once you've entered the password there.",
+    "index.locked.key.title": "Only you hold the key.",
+    "index.locked.key.body": "A recovery key is shown once. Without it or the password, no one can open your data. Keep it somewhere safe.",
+  },
+  de: {
+    "index.hero.newLocked": "Verschlüsselung: deine Daten, gesperrt hinter deinem Passwort →",
+    "index.locked.eyebrow": "Neu · Verschlüsselung",
+    "index.locked.title": "Gesperrt hinter deinem Passwort.<br>Auch wenn jemand die Festplatte mitnimmt.",
+    "index.locked.body": "Leg ein Passwort fest, und Cedar verschlüsselt, was es aufbewahrt: deine Unterhaltungen, sein Gedächtnis, deine gespeicherten Konten und die Dateien, an denen es arbeitet. Ab dann startet es gesperrt, und nichts läuft, bis du es öffnest. Ein gestohlener Laptop oder eine kopierte Festplatte verraten nichts.",
+    "index.locked.disk.title": "Verschlüsselt auf der Festplatte.",
+    "index.locked.disk.body": "Die Datenbank mit AES-256, und die Dateien jeder Aufgabe versiegelt zwischen den Durchläufen.",
+    "index.locked.phone.title": "Face ID und Fingerabdruck.",
+    "index.locked.phone.body": "Entsperre mit deinem iPhone oder Android-Handy, sobald du dort einmal das Passwort eingegeben hast.",
+    "index.locked.key.title": "Nur du hast den Schlüssel.",
+    "index.locked.key.body": "Ein Wiederherstellungsschlüssel wird einmal angezeigt. Ohne ihn oder das Passwort kann niemand deine Daten öffnen. Bewahre ihn sicher auf.",
+  },
+  fr: {
+    "index.hero.newLocked": "Chiffrement au repos : vos données, verrouillées derrière votre mot de passe →",
+    "index.locked.eyebrow": "Nouveau · Chiffrement au repos",
+    "index.locked.title": "Verrouillé derrière votre mot de passe.<br>Même si quelqu’un emporte le disque.",
+    "index.locked.body": "Choisissez un mot de passe et Cedar chiffre ce qu’il conserve : vos conversations, sa mémoire, vos comptes enregistrés et les fichiers sur lesquels il travaille. Dès lors, il démarre verrouillé, et rien ne tourne tant que vous ne l’ouvrez pas. Un portable volé ou un disque copié ne livrent rien.",
+    "index.locked.disk.title": "Chiffré sur le disque.",
+    "index.locked.disk.body": "La base de données en AES-256, et les fichiers de chaque tâche scellés entre deux exécutions.",
+    "index.locked.phone.title": "Face ID et empreinte digitale.",
+    "index.locked.phone.body": "Déverrouillez depuis votre iPhone ou votre téléphone Android, une fois le mot de passe saisi dessus.",
+    "index.locked.key.title": "Vous seul avez la clé.",
+    "index.locked.key.body": "Une clé de récupération s’affiche une seule fois. Sans elle ni le mot de passe, personne ne peut ouvrir vos données. Gardez-la en lieu sûr.",
+  },
+  es: {
+    "index.hero.newLocked": "Cifrado en reposo: tus datos, bloqueados tras tu contraseña →",
+    "index.locked.eyebrow": "Nuevo · Cifrado en reposo",
+    "index.locked.title": "Bloqueado tras tu contraseña.<br>Aunque alguien se lleve el disco.",
+    "index.locked.body": "Elige una contraseña y Cedar cifra lo que guarda: tus conversaciones, su memoria, tus cuentas guardadas y los archivos con los que trabaja. Desde entonces arranca bloqueado y nada se ejecuta hasta que lo abras. Un portátil robado o un disco copiado no revelan nada.",
+    "index.locked.disk.title": "Cifrado en el disco.",
+    "index.locked.disk.body": "La base de datos con AES-256, y los archivos de cada tarea sellados entre ejecuciones.",
+    "index.locked.phone.title": "Face ID y huella digital.",
+    "index.locked.phone.body": "Desbloquea desde tu iPhone o tu teléfono Android, una vez que hayas introducido allí la contraseña.",
+    "index.locked.key.title": "Solo tú tienes la llave.",
+    "index.locked.key.body": "Se muestra una clave de recuperación una sola vez. Sin ella o la contraseña, nadie puede abrir tus datos. Guárdala en un lugar seguro.",
   },
 });

@@ -866,6 +866,8 @@ impl OpenShellSandboxFactory {
         Workspaces {
             docker: &self.ctx.docker,
             cfg: &self.ctx.cfg,
+            // Never sealed: with encryption on, sandboxes run on Docker (see `Sandboxes`).
+            seal: None,
         }
     }
 }

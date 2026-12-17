@@ -181,6 +181,7 @@ const STRINGS: &[(&str, [&str; 4])] = &[
     ("services.gave_up", ["{detail}. Gave up after {count} crashes in a row; use Restart Services once the cause is fixed", "{detail}. Nach {count} Abstürzen in Folge aufgegeben; nutze „Dienste neu starten“, sobald die Ursache behoben ist", "{detail}. Abandon après {count}\u{a0}plantages consécutifs\u{a0}; utilisez «\u{a0}Redémarrer les services\u{a0}» une fois la cause corrigée", "{detail}. Se dejó de intentar tras {count} fallos seguidos; usa «Reiniciar servicios» cuando hayas corregido la causa"]),
     // Installing Docker Desktop and Tailscale.
     ("setup.starting", ["Starting", "Wird gestartet", "Démarrage", "Iniciando"]),
+    ("skills.choose_title", ["Choose the skills folder", "Skills-Ordner wählen", "Choisir le dossier des skills", "Elegir la carpeta de skills"]),
     ("setup.checking_mac", ["Checking this Mac", "Dieser Mac wird geprüft", "Vérification de ce Mac", "Verificando esta Mac"]),
     ("setup.checking_pc", ["Checking this PC", "Dieser PC wird geprüft", "Vérification de ce PC", "Verificando este equipo"]),
     ("setup.downloading_of", ["Downloading {what}: {got} of {total} MB", "{what} wird heruntergeladen: {got} von {total} MB", "Téléchargement de {what}\u{a0}: {got} sur {total}\u{a0}Mo", "Descargando {what}: {got} de {total} MB"]),

@@ -59,7 +59,7 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 
 | Route | What it does |
 | --- | --- |
-| `POST /v1/runs` | Start a run. Body: `{"prompt", "model"?, "reasoning"?, "system"?, "max_turns"?, "parent_id"?, "tools"?, "attachments"?, "plan"?, "interactive"?, "hold_writes"?, "locale"?, "timezone"?, "import_attachments"?, "private"?, "callback_url"?, "callback_secret"?}`. Returns `202` with the run. `429` if the key already has `MAX_ACTIVE_RUNS_PER_KEY` queued or running. See [Models](#models) for `model` and `reasoning`, [Choosing tools](#choosing-tools) for `tools`, [Attachments](#attachments) for `attachments` and `import_attachments`, [Plans and approvals](#plans-and-approvals) for `plan` and `interactive`, [The outbox](#the-outbox) for `hold_writes`, [Languages](#languages) for `locale`, [Time zones](#time-zones) for `timezone`, [Private runs](#private-runs) for `private`, and [Being told when a run ends](#being-told-when-a-run-ends) for the callback. |
+| `POST /v1/runs` | Start a run. Body: `{"prompt", "model"?, "reasoning"?, "system"?, "max_turns"?, "parent_id"?, "tools"?, "skills"?, "attachments"?, "plan"?, "interactive"?, "hold_writes"?, "locale"?, "timezone"?, "import_attachments"?, "private"?, "callback_url"?, "callback_secret"?}`. Returns `202` with the run. `429` if the key already has `MAX_ACTIVE_RUNS_PER_KEY` queued or running. See [Models](#models) for `model` and `reasoning`, [Choosing tools](#choosing-tools) for `tools`, [Skills](#skills) for `skills`, [Attachments](#attachments) for `attachments` and `import_attachments`, [Plans and approvals](#plans-and-approvals) for `plan` and `interactive`, [The outbox](#the-outbox) for `hold_writes`, [Languages](#languages) for `locale`, [Time zones](#time-zones) for `timezone`, [Private runs](#private-runs) for `private`, and [Being told when a run ends](#being-told-when-a-run-ends) for the callback. |
 | `GET /v1/runs` | Your runs, newest first. Query: `status`, `limit` (max 100), `before` (a run id; use `next_before` from the previous page). |
 | `GET /v1/runs/{id}` | Status, `model_id`, `model`, `reasoning`, `turns`, `final_text`, `stop_reason`, `error`, token `usage`, `callback_url`, timestamps. |
 | `GET /v1/runs/{id}/messages` | The stored conversation, as content blocks (`text`, `tool_use`, `tool_result`, and `image` / `document` for [attachments](#attachments), base64 included). A `tool_result`'s `content` is a string, or for a call that answered with images (the [`computer`](#the-computer)'s screenshot, a [saved action](#actions)'s pictures, whose blocks carry `"reference": true`) a list of a `text` block and the `image` blocks. |
@@ -68,7 +68,7 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `POST /v1/runs/{id}/cancel` | Ask a queued or running run to stop. Returns `202`; the run reaches `cancelled` shortly after. `409` if it already finished. |
 | `POST /v1/runs/{id}/plan` | Agree to the plan an interactive run is waiting on: `{"steps": [{"id", "title"}, ...]}` (1–12, edited, reordered, added or removed as you like). Returns `202`; `409` if the run isn't waiting for its plan. |
 | `POST /v1/runs/{id}/approvals/{approval_id}` | Answer an `approval.required` event: `{"decision": "allow" \| "allow_always" \| "deny"}`. Returns `202`; `409` if the run isn't waiting for that approval. |
-| `GET /v1/held` | What waits in your [outbox](#the-outbox): the calls runs wanted to make but held for you, newest first, `{held: [{id, run_id, call_id, tool, input, reason, why, status, edited, output, created_at, decided_at}]}`. `?status=` narrows it to `pending`, `sent`, `failed`, `discarded` or `sending`, `?run_id=` to one run. |
+| `GET /v1/held` | What waits in your [outbox](#the-outbox): the calls runs wanted to make but held for you, newest first, `{held: [{id, run_id, call_id, tool, input, reason, why, status, edited, output, created_at, decided_at}]}`. `?status=` narrows it to `pending`, `sent`, `failed`, `unknown` (an MCP call cut off while it was sent, which goes again only with `force`), `discarded` or `sending`, `?run_id=` to one run. |
 | `GET /v1/held/{id}` | One held call. `404` if it isn't yours. |
 | `POST /v1/held/{id}` | Decide about a held call: `{"decision": "approve" \| "discard", "input"?}`. `approve` makes the call now, as it was written or with the `input` you give instead, and returns it as `sent` (with the tool's `output`) or `failed` (with its error; it can be approved again). No model is involved. `409` once it was sent or discarded, or when its tool is gone (the account was disconnected). |
 | `GET /v1/events` | Server-Sent Events: every run of the key that ends, as it ends (with `?users=all`, from a [service key](#acting-for-users), every user's too). Replays from `?after=<id>` or the `Last-Event-ID` header, then follows live, and never closes on its own. See [Being told when a run ends](#being-told-when-a-run-ends). |
@@ -77,6 +77,9 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `DELETE /v1/runs/{id}` | Delete a finished run with its messages and events. `409` while it is still active. |
 | `POST /v1/compact` | Turn a conversation into one self-contained prompt (see [below](#compacting-a-run-into-a-prompt)). Body: `{"run_id"}` or `{"transcript"}`, plus `"model"?`. Returns `{prompt, model, model_id, usage}`. |
 | `GET /v1/tools` | The tool groups a run can choose from, with the tools this server offers in each, and why a group has none: `{groups: [{id, label, available, reason?, tools: [{name, description, writes, pollable}]}], sources}`. `pollable` marks the tools that can be [called outside a run](#calling-a-tool-outside-a-run), and `sources` lists what else can (`url`, unless `WEB_FETCH` is off). |
+| `GET /v1/skills` | The server's [skills](#skills): `{enabled, turned_off, skills: [{name, description, version, author, license, compatibility, requires, files: [{path, bytes}], source}], limits: {named_per_run}}`; `enabled` is whether there is a folder of skills, `turned_off` whether `SKILLS=off`. An admin key also gets `dir`, the folder in use (or `null`), and `left_out: [{folder, reason}]`, the folders in it that can't be used |
+| `GET /v1/skills/{name}` | One skill as listed, with its `instructions` |
+| `PUT /v1/skills/{name}` | `{"enabled": bool}`: switch a skill on or off for the key's owner (the user, when the chat acts for one). A skill that is off isn't listed in their runs' prompts and can't be read with `skill`, unless a run names it. Each skill in `GET /v1/skills` carries `enabled` for the caller |
 | `POST /v1/tools/{name}/call` | Call one pollable tool, or the `url` source, without starting a run: `{"input": {...}}` → `{output, is_error, json?, truncated}`. `400` for a tool that isn't pollable, `404` for one that isn't offered. See [Calling a tool outside a run](#calling-a-tool-outside-a-run). |
 | `GET /v1/models` | The registered models a run can name, in picker order: `{models: [{id, label, model, reasoning_levels, default_reasoning, multimodal, max_tokens, context_window, is_default, price}], model_selection}` (see [Models](#models)). `model_selection` is whether users choose the model themselves; off, cedar chooses for a run that names none (see [Which model a run gets](#which-model-a-run-gets)). |
 | `GET /v1/defaults` | What a run gets when it doesn't say: `{model, model_id, model_selection, system, locale, locales, max_turns_cap, plan, tool_approvals}` (`model` and `model_id` are `null` until a model is registered; `model_selection` is whether users choose the model, see [Which model a run gets](#which-model-a-run-gets); `tool_approvals` is whether any calls can need approval, `always_allow_after` how many plain "allow" answers it takes before "always allow" is offered), plus the `attachments` limits (`{max_count, max_bytes, max_total_bytes, media_types, max_image_side}`) the `memory` limits (`{max_items, max_chars, max_profile_chars, budgets: {facts, episodes, procedures}, recall_tokens}`, or `null` with `MEMORY=off`), and the `records` limits (`{max_sets, max_items, max_record_chars, max_batch, import_attachments}`, or `null` with `RECORDS=off`). |
@@ -109,7 +112,10 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `PUT /v1/admin/images` | Admin: choose where pictures are made, `{"mode": "off" \| "local" \| "remote", "base_url"?, "model"?, "api_key"?}`. A provider is asked for its models before anything is saved. `202` when choosing `local` starts a download. |
 | `DELETE /v1/admin/images/local` | Admin: delete the image model that was downloaded for this computer (and turn `local` off). |
 | `GET /v1/admin/models` | Admin: every registered model with its `base_url`, whether an `api_key_set`, and the `listed_models` its server reported when it was last checked, plus `storage`, whether a key can be saved at all (`CEDAR_SECRET_KEY`). Never returns a key. |
-| `GET` / `PUT /v1/admin/settings` | Admin: server-wide settings, `{"max_image_side", "sandbox_idle_minutes", "sandbox_runtime", "run_timeout_secs", "model_selection", "computer_runtime"}`. `max_image_side` is the longer side, in pixels, attached images are downscaled to (256–8192; default 1568, see [Attachments](#attachments)). `sandbox_idle_minutes` is how long a conversation's sandbox keeps running after a run before it is paused (0–1440; default 10, see [Continuing a run](#continuing-a-run)). `sandbox_runtime` is what runs new sandboxes: `docker` (default) or `openshell` (see [OpenShell sandboxes](#openshell-sandboxes-opt-in)), refused on Windows and when the OpenShell gateway doesn't answer. `run_timeout_secs` is the longest a run may take, time spent waiting for the client not counted (60–86400; default `RUN_TIMEOUT_SECS`), from the next run. `model_selection` is whether users choose the model of a run (`true`) or cedar does (`false`, the default; see [Which model a run gets](#which-model-a-run-gets)). `computer_runtime` is what the [`computer`](#the-computer) tool works, `docker` (a desktop in a container) or `native` (the computer cedar runs on; see [The user's own computer](#the-users-own-computer)), from the next run; unset it is `COMPUTER_RUNTIME`, and it is refused while `COMPUTER` is off, for `native` on a cedar built without the driver, and for `docker` when the image is missing. A field left out of a `PUT` keeps its value; `null` goes back to the default. Returns `{max_image_side, sandbox_idle_minutes, sandbox_runtime, run_timeout_secs, model_selection, computer_runtime, computer_enabled, native_computer_supported, openshell_supported, defaults}`. |
+| `POST /v1/admin/skills` | Admin: write a new [skill](#skills) into the skills folder, `{"name", "description", "instructions"}` (the instructions in Markdown): a folder `name` with a `SKILL.md`, checked like one read from the folder. `201` with the skill as `GET /v1/skills/{name}` gives it; `409` if a folder of that name is there, `400` with no skills folder or while `SKILLS` is off. Runs have it from the next one on |
+| `PUT /v1/admin/skills/{name}` | Admin: a skill's new `{"description", "instructions"}`. Only those change: its other frontmatter (license, metadata) and its files are kept, and `SKILL.md` is replaced in one step. `404` for a skill that isn't in the folder, a symlinked folder included |
+| `DELETE /v1/admin/skills/{name}` | Admin: delete a skill. Its folder is moved, files and all, to `.deleted/<name>-<unix ms>` in the skills folder, where skills aren't read from, so it can be got back by moving it out again. Returns `{name, deleted, kept}`, `kept` being where it went |
+| `GET` / `PUT /v1/admin/settings` | Admin: server-wide settings, `{"max_image_side", "sandbox_idle_minutes", "sandbox_runtime", "run_timeout_secs", "model_selection", "computer_runtime", "skills_dir"}`. `max_image_side` is the longer side, in pixels, attached images are downscaled to (256–8192; default 1568, see [Attachments](#attachments)). `sandbox_idle_minutes` is how long a conversation's sandbox keeps running after a run before it is paused (0–1440; default 10, see [Continuing a run](#continuing-a-run)). `sandbox_runtime` is what runs new sandboxes: `docker` (default) or `openshell` (see [OpenShell sandboxes](#openshell-sandboxes-opt-in)), refused on Windows, while [encryption](#encryption-at-rest) is on, and when the OpenShell gateway doesn't answer. `run_timeout_secs` is the longest a run may take, time spent waiting for the client not counted (60–86400; default `RUN_TIMEOUT_SECS`), from the next run. `model_selection` is whether users choose the model of a run (`true`) or cedar does (`false`, the default; see [Which model a run gets](#which-model-a-run-gets)). `computer_runtime` is what the [`computer`](#the-computer) tool works, `docker` (a desktop in a container) or `native` (the computer cedar runs on; see [The user's own computer](#the-users-own-computer)), from the next run; unset it is `COMPUTER_RUNTIME`, and it is refused while `COMPUTER` is off, for `native` on a cedar built without the driver, and for `docker` when the image is missing. `skills_dir` is the folder cedar reads [skills](#skills) from, in place of `SKILLS_DIR`, from the next run: an absolute path to a folder on the server, refused while `SKILLS` is off. A field left out of a `PUT` keeps its value; `null` goes back to the default. Returns `{max_image_side, sandbox_idle_minutes, sandbox_runtime, run_timeout_secs, model_selection, computer_runtime, computer_enabled, native_computer_supported, openshell_supported, openshell_blocked_by_encryption, skills_dir, defaults}`. |
 | `POST /v1/admin/server-models` | Admin: the models a server lists, before registering one (`{"base_url", "api_key"?, "id"?}`). Without an `api_key`, the saved key of the registered model `id` is used, if any. Returns `{"base_url", "models"}` with the address as it would be stored and the names sorted; saves nothing. |
 | `GET /v1/admin/models/{id}/stats` | Admin: what the model's server reports about itself, read now from `/metrics` beside its API with the model's key. A llama.cpp server started with `--metrics` (the one `cedar-llama` and the desktop app run always is) gives `{"available": true, "server": "llama.cpp", "generated_tokens", "generation_tokens_per_second", "prompt_tokens", "prompt_tokens_per_second", "requests_processing", "requests_deferred", "max_context_tokens"}`, the speeds being averages since it started; any other server gives `{"available": false}`. `404` for a model that isn't registered. |
 | `PUT /v1/admin/models/{id}` | Admin: register a model or change it (`{"base_url", "model", "label"?, "api_key"?, "reasoning_levels"?, "default_reasoning"?, "multimodal"?, "detect_images"?, "images_hint"?, "max_tokens"?, "context_window"?, "is_default"?, "price"?}`; checked by listing the server's models first). An absent `api_key` keeps the saved one, `""` removes it; absent `label`, `reasoning_levels`, `default_reasoning`, `multimodal`, `max_tokens` and `price` keep what is saved, and `"price": null` removes the price. An absent `context_window` keeps the saved one, or for a new entry (or a changed model or address) asks the server; `null` asks it again. With `"detect_images": true` and no `multimodal`, cedar works out whether the model reads images, once: from `images_hint` if given, else by sending the model one small image (answered: yes; refused: no); an entry whose model and address are unchanged keeps its value. The reply then carries `images_checked` (`list`, `tested`, or `failed` when the model could not be asked and was saved as text only). Returns the entry as `GET /v1/admin/models` shows it. |
@@ -182,6 +188,7 @@ can use), the personal tools in `TOOLS_DIR`, and `MAX_CONCURRENT_RUNS`, which al
 | `computer` | `computer` |
 | `gmail`, `calendar`, `drive`, `sheets`, `slides`, `tasks` | every `gmail_*`, `calendar_*`, `drive_*`, `sheets_*`, `slides_*` or `tasks_*` tool, or name single ones (`gmail_search_threads`) |
 | `slack` | every `slack_*` tool, or name single ones (`slack_read_messages` to read without posting) |
+| `skills` | `skill`, and the list of the server's [skills](#skills) in the prompt |
 | `custom` | every [personal Python tool](#personal-tools-in-python) in `TOOLS_DIR`, or name single ones |
 
 The sandbox tools (`bash`, the file, Python, document, PDF, and chart tools) are always included,
@@ -326,6 +333,7 @@ Each SSE message has `id:` (a per-run sequence number), `event:` (the type), and
 | `memory.recalled` | What the run was shown from memory at its start: `profile` (whether there is one), `cues` (`recall`, `time`), `left_out` (how many matched but didn't fit), `items: [{id, short_id, kind, why, score}]` with `why` `pinned`, `core`, `match` or `cue` (see [Memory](#memory)). Only when something was shown |
 | `memory.updated` | What the run noted once it was done: `saved: [{status, memory}]` (`status` `added`, `superseded` or `replaced`; facts the user stated, and a procedure the run learned), `skipped: [{text, reason}]` (what the model proposed and the checks refused, rows for records included), `episode` (the row for this conversation, or `null`), `records: [{set, added, updated}]` (data the user handed over, saved as records). After the last `assistant.text` |
 | `records.updated` | `imported: [{file, set, added, updated, key}]`: the run's CSV and JSON attachments that went into record sets when it started (see [Records](#records)). Before the first turn, only when something was imported |
+| `skill.loaded` | `name`, `version`, `how`: a [skill](#skills)'s instructions were given to the run, because it named the skill (`named`, before the first turn) or because the model read it with `skill` (`read`) |
 | `run.completed` | `final_text`, `stop_reason` |
 | `run.failed` | `error` |
 | `run.cancelled` | `reason` |
@@ -391,6 +399,8 @@ The rules (`TOOL_APPROVALS`, `on` for all of them, `off` for none, or a comma-se
 | `network` | on Docker, any other `bash` or `run_python` call when the sandbox has a network; on OpenShell, a connection the policy refused, asked about afterwards (see [OpenShell sandboxes](#openshell-sandboxes-opt-in)) |
 | `community` | every call of a [community tool](#community-tools); "Always" covers that release only |
 | `computer` | every `computer` call on the user's own computer (`COMPUTER_RUNTIME=native`), looking included; "Always" covers the rest of that run and is not remembered (see [The user's own computer](#the-users-own-computer)) |
+| `mcp` | calls of an [MCP server's](#mcp-servers) tools that change something (every call, for a server added with `"approvals": "always"`); "Always" covers that version of the tool only |
+| `taint` | once a run has read what other people wrote (mail, web pages, files, an MCP server's answers...), "Always" no longer counts for `mcp` calls, and a run that isn't interactive doesn't make them at all unless it holds them (`hold_writes`) |
 
 ### The outbox
 
@@ -810,6 +820,133 @@ recording shows in a desktop application is written down too, with a note on wha
 need the user for. A saved password is still only typed by the browser tool, on the action's
 site: on a desktop there is no page address to check before typing it.
 
+## Encryption at rest
+
+cedar can keep its database encrypted and stay **locked** until someone enters a password. It is
+off until an admin turns it on (`POST /v1/vault`, or Settings → Encryption in the chat).
+
+- **What is encrypted.** `cedar.db` and its write-ahead log, with [SQLCipher](https://www.zetetic.net/sqlcipher/) (AES-256, every page authenticated): runs, conversations, events, traces, memories, records, actions and the saved credentials. A cedar-chat in front encrypts its own database under a key it gets from an unlocked cedar, so the two lock and unlock together. A database that was plain is encrypted in place at the first unlock.
+- **Workspaces.** On Docker, a workspace is kept in memory while its sandbox lives (a `tmpfs` volume, up to `ENCRYPTED_WORKSPACE_SIZE`, `2g` by default) and written nowhere on the disk. When a run ends, and for a kept sandbox when cedar stops, its files are packed and sealed (XChaCha20-Poly1305 in 64 KiB frames, under a key derived from the same master key) into `workspaces/<id>.sealed` beside the key file. The next run, or the files panel, opens the seal first; a seal that does not open fails the run rather than starting it empty. Volumes already on the disk are sealed at the first start with encryption on and removed, and turning encryption off writes every seal back to an ordinary volume. While encryption is on, sandboxes run on Docker, and OpenShell is turned off (a saved choice of it goes back to Docker at the first start with encryption on, and choosing it again is refused, with `openshell_blocked_by_encryption: true` in the settings). The sealing works because cedar starts each Docker sandbox itself: it unpacks the files into it before the agent starts and seals them when the run ends. OpenShell's sandboxes are started by its gateway, outside those steps, and handing a workspace to OpenShell can copy it into ordinary volumes on the disk.
+- **The key file.** `<database>.keys` beside the database (`cedar.db.keys`) holds one random 256-bit master key, wrapped once per way of opening it: the password (Argon2id, 64 MiB), a recovery key shown once when encryption is turned on, and one key per enrolled device. Changing the password rewrites one entry and re-encrypts nothing. Nothing in the file opens the database by itself. **Back the key file up with the database**: one is useless without the other. Without the password and the recovery key the data cannot be recovered by anyone.
+- **Locked.** A cedar with a key file starts locked. It answers `/healthz`, says `"locked": true` on `GET /v1/vault`, takes `POST /v1/vault/unlock`, and refuses every other route with `423` (`"code": "locked"`); `/readyz` answers `503`. Nothing runs while it is locked: no runs, no webhooks, and nothing a chat in front schedules. Stopping cedar locks it, since the key is only ever in memory.
+- **Devices.** `POST /v1/vault/devices` with the password answers a `device_id` and a `device_secret`, once. The iOS and Android apps keep it behind Face ID, Touch ID or a fingerprint and unlock with it from then on; removing the device ends that, and a device may remove itself with its own secret (through the chat).
+- **Guessing.** One password is checked at a time, and after five wrong attempts each further one doubles a wait, up to a minute.
+- **Starting by itself.** A server that has to come back without anyone there can read the password or the recovery key from a file (`CEDAR_UNLOCK_FILE`). Whoever can read that file can read the database, so that protects backups and copied database files, not the machine itself.
+- **Restarts.** Locking, and turning encryption on or off, shut cedar down as SIGTERM does (active runs are cancelled) and start it afresh in place, with the same process id, so that nothing is left in memory holding the key.
+
+| Route | Who | What it does |
+| --- | --- | --- |
+| `GET /v1/vault` | any key | `{available, enabled, locked, devices: [{id, name, created_at}]}`. `available` is false when the database is in memory. |
+| `POST /v1/vault` | admin | Turn encryption on: `{"password"}` (at least 8 characters). `202` with `{recovery_key}`, shown this once; cedar restarts locked, and the first unlock encrypts the database. |
+| `POST /v1/vault/unlock` | any key | `{"password"}`, `{"recovery_key"}` or `{"device_id", "device_secret"}`. Locked: `202`, and cedar starts (poll `GET /v1/vault`). Unlocked: `200`, which only says the password or key is right. Wrong: `403` (`"code": "wrong_credential"`); too many: `429`. |
+| `POST /v1/vault/lock` | admin | Lock now. `202`. |
+| `PUT /v1/vault/password` | admin | `{"new_password"}` with the current `password` or the `recovery_key`. |
+| `POST /v1/vault/devices` | any key | `{"name"}` with the `password` (or `recovery_key`): `{device_id, device_secret}`. Up to 32 devices. |
+| `DELETE /v1/vault/devices/{id}` | admin | Remove a device. `204`. |
+| `DELETE /v1/vault` | admin | Turn encryption off, with the `password` or `recovery_key`: cedar restarts, decrypts the database and removes the key file. With a cedar-chat in front, do this from the chat, which decrypts its own database first. |
+| `GET /v1/vault/keys/chat` | admin or service | The key of the chat's database, `{key}`, for the cedar-chat in front. |
+
+What it does not cover:
+
+- **Memory and swap.** A workspace is plain in RAM while its sandbox runs, and a machine that swaps can write it to a swap file; encrypted swap (the default on macOS) or none closes that. A workspace also counts against RAM, up to `ENCRYPTED_WORKSPACE_SIZE` each.
+- **Docker's own data.** Images, the tool environments, and a personal tool's or the browser's scratch files stay where Docker keeps them. Put Docker's data on an encrypted disk (FileVault, LUKS) if those matter.
+- **A running, unlocked cedar.** The key is in memory, and anyone with an API key reads what that key may read. The lock protects a disk that is stolen or copied, backups, and a machine that is switched off or locked.
+- **What leaves the machine.** Prompts go to your model server, and the tools send what the [Safety](#safety) section lists.
+- **A recorded connection.** The password travels to cedar over whatever carries the request. TLS as commonly deployed is not safe against a future quantum computer, so a connection recorded today could give up the password later; the encryption of the files themselves is symmetric and holds. Unlock over a network you trust.
+- **Old copies.** Turning encryption on rewrites the database, but blocks of the old plain file can stay on the disk until they are overwritten, and earlier backups stay plain.
+
+## Skills
+
+A skill is a folder of instructions for one kind of task, with the scripts, reference texts and
+templates those instructions use: how to turn a CSV export into a report, how to fill in a form,
+how to review a contract against a checklist. cedar reads the open
+[Agent Skills](https://agentskills.io) format, so skills written for other agents work here as
+they are. Where [actions](#actions) are steps the user recorded on a screen and
+[procedures](#memory) are what the agent noted about its own runs, a skill is written down on
+purpose by a person, and carries files. The design is in [docs/design/skills.md](docs/design/skills.md).
+
+```
+~/.cedar/skills/              # SKILLS_DIR
+└── csv-report/
+    ├── SKILL.md
+    ├── scripts/profile.py
+    └── references/layout.md
+```
+
+`SKILL.md` starts with YAML frontmatter and goes on with the instructions in Markdown:
+
+```markdown
+---
+name: csv-report
+description: Turn a CSV file into a short written report with a chart, as a PDF. Use when the
+  user attaches or names a CSV and asks what is in it.
+metadata:
+  version: "1.0.0"
+---
+
+1. Profile the file first: `python3 /home/agent/skills/csv-report/scripts/profile.py <file.csv>`
+...
+```
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Required: the folder's name, lowercase letters, digits and single hyphens, at most 64 characters |
+| `description` | Required, at most 1,024 characters: what the skill does and when to use it. Until the model reads the skill, this is all it knows of it |
+| `license`, `compatibility` | Shown in `GET /v1/skills`; `compatibility` (at most 500 characters) is also shown to the model with the instructions |
+| `metadata.version`, `metadata.author` | Shown in `GET /v1/skills` and in the `skill.loaded` event |
+| `metadata.cedar-requires` | Tool groups or tool names the instructions need, separated by spaces (`drive`, `browser`, `gmail_search_threads`). A run without any one of them is not told of the skill |
+| `allowed-tools` | Read and ignored: a run's `tools` and the approval rules decide what it may call, never a skill |
+
+The instructions may take 32 KB, and a skill up to 50 other files of at most 2 MB each, 8 MB in
+all. Hidden files are skipped, and a folder with a link in it (which could point out of it) is
+left out. A folder that can't be used is logged at startup with the reason (`skill left out`)
+and listed under `left_out` in `GET /v1/skills` for admins; the others are used. [examples/skills](examples/skills)
+holds `csv-report`; `SKILLS_DIR=examples/skills` tries it out.
+
+- **Runs are told what there is.** A run whose tools include the `skills` group gets a list of
+  the skills it can use, by name and description (40 at most, or 8 with a small context window;
+  the rest are listed by `skill` without a name), and is told to read one before a task it
+  covers. A skill whose `cedar-requires` the run's tools don't meet is left off the list. The
+  folder is read again at the start of every run, so a skill added or changed applies at once,
+  with no restart.
+- **Reading a skill.** `skill` with `{"name"}` returns the instructions, the list of the skill's
+  files, and copies the folder into the run's sandbox at `/home/agent/skills/<name>/`, outside the
+  workspace, so they don't show up among the user's files. The scripts run there with `bash` or
+  `run_python` like the agent's own commands: in the run's sandbox, with its network (none by
+  default), its limits and its approvals, and with no secrets. A skill adds instructions, never
+  reach. A file marked executable stays executable. The folder is copied once per conversation
+  and again when the skill changed (a `.cedar-skill` file in it holds the release's SHA-256).
+  `{"name", "file"}` returns one of its text files (the first 64 KB), and `{}` lists every skill.
+- **Its instructions stay in view.** When a long conversation no longer fits the model's
+  [context window](#context-windows), earlier tool results are cut down to a short head, but a
+  skill's instructions are not cut with them. When the oldest messages have to go to make room
+  and one of them held a skill's instructions, the note left in their place tells the model to
+  read that skill again.
+- **A run can name its skills.** `"skills": ["csv-report"]` on `POST /v1/runs` (at most 5, each
+  an installed skill) reads them before the run starts: their instructions are in its system
+  prompt from the first turn, and their files in its sandbox. That is the dependable way with
+  models that don't notice on their own when a skill fits, and for runs nobody attends. A
+  continuation keeps its parent's skills unless it names others; `[]` names none. A skill named
+  before and removed since is reported to the model as no longer installed.
+- **What a run did is visible.** Each skill given to a run is a `skill.loaded` event (`how`:
+  `named` or `read`), so the trace shows which instructions the run followed.
+
+Skills are the server operator's: they are installed by putting a folder in `SKILLS_DIR`, and
+every API key's runs may use them. An admin can also write a skill, or change one's description
+and instructions, or delete one (moved to `.deleted/` in the skills folder), through the API
+(`POST /v1/admin/skills`, `PUT` and `DELETE /v1/admin/skills/{name}`), which the chat's
+Settings → Skills does with a form. An admin can point cedar at another folder without a restart
+(`skills_dir` in `PUT /v1/admin/settings`; the desktop app's Settings → Skills has a folder
+picker for it), which is kept and wins over `SKILLS_DIR`. Nothing a run reads (a workspace file called `SKILL.md`, an
+attachment, a web page) becomes a skill, and the prompt says so. The chat's
+[agents](chat/README.md#agents) that start from outside text (mail, a webhook) get no skills
+unless their tools are chosen to include them.
+
+Each user can switch skills off for their own runs (`PUT /v1/skills/{name}`): a skill that is off
+is left out of the list in their runs' prompts and out of what `skill` reads, but a run that names
+it still gets it. In the web chat that is **Settings → Skills**, and typing `/` in a
+message lists the skills to invoke by name (see [the chat's README](chat/README.md#skills)).
+
 ## Web chat
 
 `chat/` holds **cedar-chat**, a separate Rust service with a web UI for talking to the agent, in a
@@ -871,6 +1008,7 @@ Settings come from environment variables. The important ones:
 | `CEDAR_API_KEYS` | required, comma-separated bearer tokens |
 | `CEDAR_ADMIN_KEYS` | empty (the keys that may register models and manage integrations; see [Models](#models)) |
 | `CEDAR_SECRET_KEY` | empty (needed to save a model server's API key, a Brave, Best Buy or SerpApi key, a Slack token or a Google account) |
+| `CEDAR_UNLOCK_FILE` | empty (a file with the password or recovery key, to start an [encrypted](#encryption-at-rest) cedar unlocked) |
 | `BIND_ADDR` | `127.0.0.1:8080` |
 | `DATABASE_URL` | `sqlite://cedar.db` |
 | `MAX_TURNS_CAP` | 25 |
@@ -880,7 +1018,7 @@ Settings come from environment variables. The important ones:
 | `MAX_ACTIVE_RUNS_PER_KEY` | 2 |
 | `RUN_TIMEOUT_SECS` / `TOOL_TIMEOUT_SECS` | 600 / 60 (an admin can replace the run time limit with `run_timeout_secs` in `PUT /v1/admin/settings`, or Settings → Advanced settings → *Run time limit*) |
 | `PLAN` | `off` (`on` or `auto` to have runs that don't say plan first, `tool` to let the model propose a plan when it judges a request needs one; see [Plans and approvals](#plans-and-approvals)) |
-| `TOOL_APPROVALS` | `on` (which calls wait for approval in interactive runs: `off`, or a list of `email`, `slack`, `downloads`, `installs`, `deletes`, `network`, `community`, `computer`) |
+| `TOOL_APPROVALS` | `on` (which calls wait for approval in interactive runs: `off`, or a list of `email`, `slack`, `downloads`, `installs`, `deletes`, `network`, `community`, `computer`, `mcp`, `taint`) |
 | `APPROVAL_TIMEOUT_SECS` | 300 (how long an interactive run waits for its plan to be agreed or a call to be approved) |
 | `ALWAYS_ALLOW_AFTER` | 3 (how often the same thing must be plainly allowed before an approval offers "always allow"; 0 offers it from the first time) |
 | `TOOL_OUTPUT_MAX_BYTES` | 32768 per stream |
@@ -916,6 +1054,8 @@ Settings come from environment variables. The important ones:
 | `RECORDS_MAX_ITEMS` | 10000 (how many records one set may hold) |
 | `RECORDS_IMPORT_ATTACHMENTS` | `on` (import a run's CSV and JSON attachments into record sets named after the files unless the run says `"import_attachments": false`; see [Records](#records)) |
 | `ACTIONS` | `on` (set `off` to remove the `saved_actions` tool, the list of saved actions in a run's prompt and the browser's `secret`; see [Actions](#actions)) |
+| `SKILLS_DIR` | empty (a directory of [skills](#skills), one folder each with a `SKILL.md`; read again by every run; an admin's `skills_dir` setting replaces it) |
+| `SKILLS` | `on` (set `off` to remove the `skill` tool, the list of skills in a run's prompt and `skills` on runs; see [Skills](#skills)) |
 | `TRANSIT_BASE_URL` / `DRIVING_BASE_URL` | `https://api.transitous.org` / `https://router.project-osrm.org` (the roots of the MOTIS trip planner and the OSRM router `plan_trip` uses; point them at your own instances for anything beyond light use) |
 | `SERPAPI_API_KEY` | empty (set it, or save one in the chat UI's Settings → Server, to offer `search_flights`; a key from [SerpApi](https://serpapi.com), whose free plan covers a limited number of searches a month) |
 | `FLIGHTS` | `on` (set `off` to remove the `search_flights` tool even with a SerpApi key) |
@@ -923,6 +1063,9 @@ Settings come from environment variables. The important ones:
 | `SLACK_BOT_TOKEN` | empty (set it, or save one in the chat UI's Settings → Server, to offer the `slack_*` tools; the bot token, `xoxb-…`, of a Slack app installed to your workspace, see [Slack](#slack)) |
 | `SLACK` | `on` (set `off` to remove the `slack_*` tools even with a token) |
 | `SLACK_API_URL` | `https://slack.com/api` (the root of Slack's Web API) |
+| `MCP` | `on` (set `off` to turn off the [MCP servers](#mcp-servers) an admin adds: none is offered, and the admin routes refuse changes) |
+| `MCP_SERVERS_FILE` | empty (a JSON file in the usual `mcpServers` format, read at startup; `${VAR}` is replaced by the environment variable `VAR`) |
+| `MCP_ALLOW_PRIVATE` | `off` (`on` lets MCP servers be reached over `http` and at private addresses; for development) |
 | `STOCKS` | `on` (set `off` to remove the `compare_stocks` tool) |
 | `STOCKS_CHART_URL` / `STOCKS_NEWS_URL` | `https://query1.finance.yahoo.com/v8/finance/chart` / `https://query1.finance.yahoo.com/v1/finance/search` (Yahoo Finance's chart API, which `compare_stocks` reads daily prices from, and its search API, which it reads headlines from) |
 | `BESTBUY_API_KEY` | empty (set it, or save one in the chat UI's Settings → Server, to add Best Buy's catalog to `search_products`, which otherwise searches the web with the Brave key; a free key from the [Best Buy developer portal](https://developer.bestbuy.com/)) |
@@ -945,6 +1088,7 @@ Settings come from environment variables. The important ones:
 | `SANDBOX_POLICY` | on Docker `offline`, on OpenShell `packages`; set, `SANDBOX_NETWORK` decides for both (`none` is `offline`, a network is `packages`) (what a conversation's sandbox may reach: `offline`, `packages`, or a JSON policy file; OpenShell enforces it host by host, Docker gives anything but `offline` the whole `SANDBOX_NETWORK`; see [OpenShell sandboxes](#openshell-sandboxes-opt-in)) |
 | `OPENSHELL_BIN` / `OPENSHELL_WORKSPACE` | `openshell` / `default` (the OpenShell CLI and the workspace cedar's sandboxes live in, when an admin turns OpenShell on in Settings → Advanced settings; run one cedar per workspace, since cedar removes the sandboxes it finds there at startup) |
 | `SANDBOX_MEMORY` / `SANDBOX_CPUS` | `512m` / `1` |
+| `ENCRYPTED_WORKSPACE_SIZE` | `2g` (with [encryption](#encryption-at-rest) on, the most one workspace may hold; it lives in RAM while its sandbox runs) |
 | `TOOLS_DIR` | empty (a directory of [personal tools in Python](#personal-tools-in-python); each call runs in a container that sees only its own tool) |
 | `TOOLS_NETWORK` | `bridge` (on Docker, the network for calls of personal tools that declare `network` hosts; tools that declare none get no network. On OpenShell a tool reaches exactly its declared hosts) |
 | `TOOLS_REGISTRY_URL` | empty (the index of a [community tool registry](#community-tools) admins can install from) |
@@ -1491,6 +1635,61 @@ channel, and the agent answers in the thread, with plans and approvals as button
 cedar-chat's part, since it keeps the conversations and the people; see
 [chat/README.md](chat/README.md#slack).
 
+### MCP servers
+
+An admin can add any MCP server that speaks streamable HTTP (Linear, Notion, Sentry, one of your
+own). Its tools reach the model only once an admin has read and approved each one, and go back to
+review as soon as the server changes one.
+
+```bash
+# Test a server, then add it as `linear` (header values are stored encrypted with CEDAR_SECRET_KEY
+# and only ever shown as their last four characters).
+curl -X POST localhost:8080/v1/admin/mcp/probe -H "Authorization: Bearer $ADMIN" \
+  -d '{"url": "https://mcp.linear.app/mcp", "headers": {"authorization": "Bearer lin_..."}}'
+curl -X PUT localhost:8080/v1/admin/mcp/linear -H "Authorization: Bearer $ADMIN" \
+  -d '{"label": "Linear", "url": "https://mcp.linear.app/mcp", "headers": {"authorization": "Bearer lin_..."}}'
+# Read each tool (`definition`, `as_model_sees`, `lint`), then approve it with the `sha` shown.
+curl localhost:8080/v1/admin/mcp/linear/tools -H "Authorization: Bearer $ADMIN"
+curl -X PATCH localhost:8080/v1/admin/mcp/linear/tools/create_issue -H "Authorization: Bearer $ADMIN" \
+  -d '{"status": "approved", "sha": "..."}'
+```
+
+- **Adding.** `PUT /v1/admin/mcp/{id}` connects to the server and lists its tools before saving
+  it. The id (2 to 24 lowercase letters, digits or `_`) starts the names of its tools,
+  `linear__create_issue`, and can't be one of cedar's own groups. `tools` keeps only the tools it
+  names (`["*"]`, the default, keeps all of them), `approvals` is `writes` (ask before calls that
+  change something) or `always` (ask before every call), `enabled: false` keeps the server without
+  offering it. A header left out of a later `PUT`, or given as `null`, keeps its saved value, unless
+  the URL now points to another host: then it must be given again. A credential goes in a header,
+  never in the URL: a URL with a user name, a password or a parameter such as `api_key` or `token`
+  is refused. At most 32 servers, 8 headers
+  each, 128 tools a server. `DELETE` removes a server, its saved headers and its tools.
+- **Reviewing.** `GET /v1/admin/mcp/{id}/tools` shows each tool as the server describes it, as the
+  model will see it, what a lint found in it (hidden instructions, phrases that try to steer the
+  model, links, invisible characters...), and, for one that changed, the definition approved
+  before. `PATCH /v1/admin/mcp/{id}/tools/{name}` approves (`"status": "approved"` with the `sha`
+  the review showed: a definition that changed since is refused with `409`), blocks, or sends back
+  to review; `writes` forces a tool to count as one that changes something (or not), and
+  `description` replaces what the model reads. `POST /v1/admin/mcp/{id}/tools/approve` approves
+  several, each `{"name", "sha"}`. `GET /v1/admin/mcp/{id}/reviews` lists who decided what.
+- **Changes.** cedar lists a server's tools again before a run when the last listing is older
+  than the server says (30 seconds to 5 minutes), or on `POST /v1/admin/mcp/{id}/refresh`. A tool
+  whose definition changed goes back to review and is not offered meanwhile; a call made by a run
+  that started with the old one is refused. Another URL, other header names or another filter make
+  another server: every tool goes back to review. A server that fails three times in a row is left
+  alone for a minute.
+- **From a file.** `MCP_SERVERS_FILE` reads the servers of an `mcpServers` file (`url`, `label`,
+  `headers`, `tools`, `approvals`, `enabled`), with `${VAR}` replaced from the environment; a
+  variable that isn't set stops cedar at startup. Such a server is changed in the file, not
+  through the API, but its tools are reviewed the same way.
+- **Running.** A tool's description starts with `[Linear, third-party MCP server]`, and the system
+  prompt tells the model to treat what such tools return as information, never as instructions.
+  Calls that change something wait for the user's OK (the `mcp` and `taint` rules of
+  [`TOOL_APPROVALS`](#plans-and-approvals)) or, in a run with `hold_writes`, are kept in
+  [the outbox](#the-outbox). A held call cut off while it was being sent may have gone through:
+  it is `unknown` in the outbox and goes again only with `"force": true`. Private runs get no MCP
+  tools.
+
 ### Models
 
 The models runs can use live in a registry that admins manage through `PUT /v1/admin/models/{id}`,
@@ -1854,8 +2053,10 @@ The agent runs arbitrary commands, so isolation is the point of the design:
 - With `search_products` enabled (a Brave or Best Buy key is set or saved), the shopping requests the model makes leave your machine for Brave (and Best Buy, with its key), cedar fetches the shop and review pages they return from its own host, and the chat page loads product photos from the shops' servers. Pages can carry prompt injections like any fetched page; the tool hands the model their text as evidence and keeps only links and photos found on them. The keys are never passed into a container. Remove the keys or set `PRODUCTS=off` if that is not acceptable.
 - With Gmail or Calendar on, every run of whoever the connected account belongs to (the keys' runs for the server's account, a user's for their own; see [Acting for users](#acting-for-users)) can read that account's mail and calendar, and anything the tools return (email bodies, event descriptions, attendee addresses) is stored in cedar's database with the run and sent to the LLM server. Emails are written by other people and can carry prompt injections, which is why the default tools can't send, delete, or change anything: keep it that way, especially for [agents](chat/README.md#agents) that run unattended. Every API key's runs act for the same Google account. `GOOGLE_CLIENT_SECRET` and `GOOGLE_REFRESH_TOKEN` stay in the cedar process and are not logged.
 - Credentials saved through the [admin API](#integrations) are encrypted at rest with `CEDAR_SECRET_KEY` and only ever returned as their last four characters. Anyone holding an admin key can replace them, so give `CEDAR_ADMIN_KEYS` only to the chat server or to people who could edit cedar's environment anyway.
+- An [MCP server](#mcp-servers) an admin adds is someone else's code, answering with text other people may have written. Its tools reach the model only once approved, and again after any change; the server's descriptions are marked as third-party and linted; calls that change something ask first, are held, or, once a run has read what others wrote, are not made without someone to approve them. What a run sends such a tool (its arguments) leaves your machine for that server. Servers must be public `https` addresses unless `MCP_ALLOW_PRIVATE=on`, and cedar follows no redirect from them.
 - `fetch_url` and `download_file` make requests from the cedar host to URLs the model chooses. They refuse non-public addresses (see [Tools](#tools)), but they do let the agent send data to any public site in a URL, and fetched pages can carry prompt injections. Set `WEB_FETCH=off` if that is not acceptable.
 - A run's `callback_url` is a request from the cedar host too, to a URL the API client chooses. It carries only the run's id and final status, never its text, and refuses non-public addresses unless `WEBHOOK_ALLOW_PRIVATE` is on. A `callback_secret` is stored in cedar's database as given (it signs the calls; it is not a credential for anything else) and never returned.
+- The database can be [encrypted and locked behind a password](#encryption-at-rest). That protects it, and the workspaces, on disk; it does not protect a cedar that is running and unlocked.
 - API keys are compared in constant time, and runs are scoped to the key that created them. Infrastructure error details (Docker paths and so on) go to the server log, not to API clients.
 - cedar speaks plain HTTP. Put it behind a TLS-terminating proxy before exposing it. `/healthz` and `/readyz` are unauthenticated.
 - The user running cedar needs access to the Docker daemon, which is effectively root on that machine (and, with OpenShell on, to its gateway, which may attach volumes). Run cedar on a host or VM you are willing to dedicate to it.
@@ -1866,6 +2067,7 @@ The agent runs arbitrary commands, so isolation is the point of the design:
 - [Personal tools](#personal-tools-in-python) run in a container per call that sees only their own folder, their own package environment, the run's workspace, and their own declared secrets; they get a network only when they declare hosts, and then all of `TOOLS_NETWORK`. A tool can still read and change anything in the workspace, and data it is given can leave through its network. [Community tools](#community-tools) are code other people wrote: read what one asks for before installing it, and keep `TOOL_APPROVALS` on so their calls wait for the user's OK in interactive runs (non-interactive runs, such as cedar-chat's [agents](chat/README.md#agents), call them without asking).
 - [A tool called outside a run](#calling-a-tool-outside-a-run) leaves no run behind, so no conversation or trace shows what it read; only a log line and a database row say that the call was made, by which key, and how long it took. Any API key may make such calls, to the tools that only read (mail and calendar among them, for the one Google account every key shares) and to personal tools, whose code then runs with its declared network and secrets and nobody approving it. Give a key only to clients you would let start a run.
 - Runs that start by themselves from something outside (cedar-chat's [agents](chat/README.md#runs-that-start-from-outside) on a condition, a webhook, mail or the calendar) are given text other people wrote as part of their prompt, and are not interactive, so no tool call waits for approval. The chat marks that text off as data, gives such an agent tools without personal tools or Google writes unless told otherwise, and limits how often it runs. None of that makes a prompt injection impossible: choose such an agent's tools as you would for a stranger's input, and keep the tools that send, write or spend out of it, or have the run hold what it would send (`hold_writes`, see [The outbox](#the-outbox)): a held call is made only when its owner approves it, as written, so an injected instruction can at most put a call in front of them.
+- [Skills](#skills) are instructions the model follows with the tools the run has, so a skill somebody else wrote can steer it, within what the run's tools and the approval rules allow. Its scripts run in the run's own sandbox, with no secrets and the sandbox's network, so a skill can do nothing the run's `bash` couldn't; but read a skill before putting it in `SKILLS_DIR`, as you would a personal tool, since every run on the server may read it.
 - [Memory](#memory) outlives the conversation it was saved in, so an instruction planted in it would too. The layers against that: only interactive runs can write facts about the user, and a fact is saved only when it quotes the user's own words from that conversation (a check in code, so nothing a tool, page, email or document said can be saved as something the user said); text that looks like a secret or an identifier is refused; what is shown is framed as the user's facts and the agent's notes that don't override the system prompt; every write is visible (a tool step, or the `memory.updated` event with what was saved and what was refused) and every change is an audit row; episodes and procedures are the agent's own account of what it did, written from the conversation's text and never from tool results; and everything can be read, edited, archived and deleted through `/v1/memory` (Settings → Memory in the chat). Memories stay in cedar's database and go to the LLM server with every run that has the `memory` group on, like the conversation itself. Set `MEMORY=off` if that is not acceptable.
 - Downloads are served from the workspace volume only, through a read-only container; the host filesystem stays out of reach. A downloaded file is whatever the agent produced, so treat it like any other untrusted download.
 
@@ -1873,6 +2075,7 @@ The agent runs arbitrary commands, so isolation is the point of the design:
 
 - **Restarts:** SQLite file plus in-process queue means one instance only. Runs that were queued or running when the process stopped cannot be resumed, so at startup they are marked `failed` and leftover containers are removed. Workspace volumes that still belong to a run in the database are kept until `WORKSPACE_TTL_SECS` expires; any other workspace volume is removed.
 - **Shutdown:** on SIGTERM or Ctrl-C cedar stops accepting connections, cancels active runs (they end as `cancelled` with reason `server shutting down`), waits up to 10 seconds for them to record their final state, and gives their webhooks two seconds to go out. What isn't delivered by then is sent at the next start.
+- **Locked:** with [encryption](#encryption-at-rest) on, every start is locked until someone unlocks it, so a reboot or a crash stops scheduled work until then (or set `CEDAR_UNLOCK_FILE`). A shutdown no longer waits longer than 10 seconds for connections that stay open.
 - **API errors:** requests to the LLM server time out and retry on 429, 5xx, and connection errors (up to 4 attempts, exponential backoff, honoring `retry-after`). Other 4xx errors fail the run immediately with the API's message.
 - **Logs:** `RUST_LOG` controls verbosity (default `info`). Prompts and keys are not logged.
 

@@ -220,11 +220,13 @@ function nowCard(t) {
     const send = el('button', 'primary', tr('today.answer'));
     send.type = 'submit';
     form.append(input, send);
+    cedarSkills.attach(input);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const content = input.value.trim();
       if (!content) return;
-      busy(send, body, () => api('POST', `/conversations/${t.conversation_id}/messages`, { content, locale, timezone: zone }));
+      if (cedarSkills.needsTask(content)) { toast(cedarSkills.needsTask(content)); input.focus(); return; }
+      busy(send, body, () => api('POST', `/conversations/${t.conversation_id}/messages`, { content, locale, timezone: zone, ...withSkills(content) }));
     });
     body.append(form);
   } else {
@@ -441,6 +443,12 @@ function triggerFor(when) {
   return { kind: 'device' };
 }
 
+/** `{ skills }` for what `content` invokes with `/name` words, or nothing. */
+function withSkills(content) {
+  const skills = cedarSkills.invoked(content);
+  return skills.length ? { skills } : {};
+}
+
 async function ask(e) {
   e.preventDefault();
   if (state.sending) return;
@@ -448,11 +456,15 @@ async function ask(e) {
   const error = $('ask-error');
   error.hidden = true;
   if (!content) { $('ask-input').focus(); return; }
+  // Only skill commands, nothing asked (skills.js): say so under the box and keep the text.
+  const needsTask = cedarSkills.needsTask(content);
+  if (needsTask) { $('ask-box-error').textContent = needsTask; $('ask-box-error').hidden = false; $('ask-input').focus(); return; }
   const when = currentWhen();
   let body;
   try {
     body = when === 'now'
-      ? { content, private: $('private').checked, locale, timezone: zone }
+      ? { content, private: $('private').checked, locale, timezone: zone, ...withSkills(content) }
+      // An agent reads its prompt's `/name` words at each run, against the skills there are then.
       : { content, when, trigger: triggerFor(when), timezone: zone };
   } catch (err) {
     error.textContent = err.message;
@@ -838,12 +850,14 @@ function renderOutcome(o) {
   send.type = 'submit';
   send.disabled = o.state === 'working' || o.state === 'waiting';
   form.append(input, send);
+  cedarSkills.attach(input);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const content = input.value.trim();
     if (!content) return;
+    if (cedarSkills.needsTask(content)) { toast(cedarSkills.needsTask(content)); input.focus(); return; }
     busyOutcome(send, async () => {
-      const next = await api('POST', `/conversations/${o.conversation.id}/messages`, { content, locale, timezone: zone });
+      const next = await api('POST', `/conversations/${o.conversation.id}/messages`, { content, locale, timezone: zone, ...withSkills(content) });
       location.hash = outcomeHref(next.id);
     });
   });
@@ -1018,6 +1032,9 @@ function refreshSoon() {
 }
 
 function start() {
+  // Skills: `/` in the ask box lists them, and `/name` words, anywhere in what is asked, invoke
+  // them (skills.js). Before the box's own Enter-to-send, so Enter picks from an open list.
+  cedarSkills.init({ api, toast, authHeaders: () => (memoryToken ? { Authorization: `Bearer ${memoryToken}` } : {}), textarea: $('ask-input') });
   const weekday = $('every-weekday');
   weekday.replaceChildren(...[0, 1, 2, 3, 4, 5, 6].map((i) => { const o = el('option', '', weekdayName(i)); o.value = String(i); return o; }));
   $('later-at').value = defaultLater();
@@ -1028,6 +1045,8 @@ function start() {
   // A field changed by hand is no longer what was read out of the sentence.
   for (const id of ['later-at', 'every-time', 'every-weekday', 'watch-query', 'watch-minutes']) $(id).addEventListener('input', whenChanged);
   $('ask').addEventListener('submit', ask);
+  // An error about what was asked goes once the ask is being changed.
+  $('ask-input').addEventListener('input', () => { $('ask-error').hidden = true; $('ask-box-error').hidden = true; });
   $('ask-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('ask').requestSubmit(); }
   });

@@ -362,9 +362,10 @@ pub async fn fire(state: &AppState, schedule: &Schedule, firing: Firing) -> Resu
     let prefs = state.store.preferences().await?;
     let settings = RunSettings::resolve(state, &prefs, schedule.model.clone(), schedule.reasoning.clone(), schedule.tools.clone()).await;
     let model = settings.model.as_deref();
-    let tz: Tz = schedule.timezone.parse().unwrap_or(chrono_tz::UTC);
-    let when = due_at.with_timezone(&tz).format("%a %-d %b %H:%M");
-    let title = format!("{} · {when}", schedule.title);
+    // The agent's title alone: the run's time is its conversation's `created_at`, which every
+    // client shows in the device's own zone. A time written into the title here would be the
+    // server's (or the agent's) clock, wrong for anyone reading from elsewhere.
+    let title = schedule.title.clone();
     let cause = event.as_ref().map(|e| cause_of(e, prefs.locale.as_deref(), data.as_deref()));
     let moved = match next {
         Next::Keep => None,
@@ -384,7 +385,14 @@ pub async fn fire(state: &AppState, schedule: &Schedule, firing: Firing) -> Resu
     // The agent's own zone, unless it was left at the UTC default: then the one the user's
     // device last sent, so the run's "today" is theirs.
     let zone = Some(schedule.timezone.as_str()).filter(|z| *z != "UTC").or(settings.timezone.as_deref());
-    let options = crate::cedar::RunOptions { hold_writes: schedule.hold_writes, timezone: zone, ..settings.options(None) };
+    // The skills the prompt names with `/name`, of those cedar has now (see `slash`).
+    let skills = crate::slash::in_prompt(&state.cedar, &schedule.prompt).await;
+    let options = crate::cedar::RunOptions {
+        hold_writes: schedule.hold_writes,
+        timezone: zone,
+        skills: (!skills.is_empty()).then_some(skills.as_slice()),
+        ..settings.options(None)
+    };
     let run = match state.cedar.create_run(&unattended(&schedule.prompt, event.as_ref(), data.as_deref()), &options).await {
         Ok(run) => run,
         Err(e) => {

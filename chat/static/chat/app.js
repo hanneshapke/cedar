@@ -22,7 +22,7 @@
 const $ = (id) => document.getElementById(id);
 const els = {
   app: $('app'), title: $('title'), titleInput: $('title-input'), when: $('when'), status: $('status'), statusText: $('status-text'),
-  stop: $('stop'), newChat: $('new-chat'), deleteChat: $('delete-chat'),
+  stop: $('stop'), newChat: $('new-chat'), newChatDivider: $('new-chat-divider'), deleteChat: $('delete-chat'),
   filesBtn: $('files-btn'), filesDialog: $('files-dialog'), filesList: $('files-list'),
   agentBtn: $('agent-btn'), agentBadge: $('agent-badge'), inboxBtn: $('inbox-btn'),
   chatsBtn: $('chats-btn'), drawer: $('drawer'), drawerClose: $('drawer-close'), backdrop: $('backdrop'), recents: $('recents'),
@@ -60,6 +60,7 @@ const scrollers = layout.scrollers();
 const state = {
   config: { auth_required: false },
   noModels: false,     // cedar has no model registered: messages can't be sent yet
+  onPage: false,       // the Agents, Actions or What Cedar knows page is open over the chat
   conversations: [],
   current: null,
   views: new Map(),   // turn id -> view
@@ -820,7 +821,7 @@ async function approvePlan(view, steps) {
 
 /** A risky call waits on the reader: the card with Allow once / Always / Skip. */
 function showApproval(view, d, at) {
-  const spec = { id: d.id, tool: d.tool, input: d.input || {}, reason: d.reason, scope: d.scope, rule: d.rule };
+  const spec = { id: d.id, tool: d.tool, input: d.input || {}, reason: d.reason, scope: d.scope, rule: d.rule, always: d.always, server: d.server };
   const el = cedarTrust.approval.element(spec, {
     onDecide: async (decision) => {
       try { await api('POST', `/turns/${view.turn.id}/approvals/${encodeURIComponent(spec.id)}`, { decision }); }
@@ -1060,6 +1061,12 @@ function hasCompletedTurn() {
   return false;
 }
 
+/** New leads to the start page, so on the start page itself it has nothing to do: shown only
+ *  with a conversation open, or over the Agents, Actions or What Cedar knows page. */
+function syncNewChat() {
+  els.newChat.hidden = els.newChatDivider.hidden = !state.current && !state.onPage;
+}
+
 function updateChrome() {
   const c = state.current;
   const busy = Boolean(state.activeTurn);
@@ -1069,6 +1076,7 @@ function updateChrome() {
   els.deleteChat.hidden = !c;
   els.renameItem.hidden = !c;
   els.filesBtn.hidden = !c;
+  syncNewChat();
   cedarAgents.badge(els.agentBadge, c, c?.agent);
   cedarStar.setCurrent(c);
   cedarPrivate.setCurrent(c);
@@ -1225,7 +1233,9 @@ function route() {
   // The Agents page has the hash to itself (agents.js); everything else is a conversation.
   // (So have the Actions page, actions.js, and What Cedar knows, knows.js; all are asked, so each
   // can close when it isn't its turn.)
-  if ([cedarAgents.route(), cedarActions.route(), cedarKnows.route()].some(Boolean)) return;
+  state.onPage = [cedarAgents.route(), cedarActions.route(), cedarKnows.route()].some(Boolean);
+  syncNewChat();
+  if (state.onPage) return;
   const m = location.hash.match(/^#\/c\/([0-9a-f-]{36})$/i);
   if (m) { if (state.current?.id !== m[1]) openConversation(m[1]); } else showNewChat();
 }
@@ -1390,6 +1400,9 @@ const typewriter = (() => {
 function autosize() {
   els.input.style.height = 'auto';
   els.input.style.height = `${Math.min(els.input.scrollHeight, window.innerHeight * 0.4)}px`;
+  // The box's text changed without an input event (sent, an example, a first task): colour its
+  // skill commands again.
+  if (typeof cedarSkills !== 'undefined') cedarSkills.paint(els.input);
 }
 
 /** Send the answers from a question form; throws if they could not be sent, so the form stays open. */
@@ -1409,6 +1422,9 @@ async function sendMessage(answer) {
   const typed = typeof answer !== 'string';
   const content = (typed ? els.input.value : answer).trim();
   if (!content || state.sending || state.activeTurn) return false;
+  // Only skill commands, nothing asked: say so and keep the text (skills.js).
+  const needsTask = typed ? cedarSkills.needsTask(content) : '';
+  if (needsTask) { toast(needsTask); els.input.focus(); return false; }
   state.sending = true;
   updateChrome();
   const token = state.loadToken;
@@ -1427,6 +1443,9 @@ async function sendMessage(answer) {
     if (els.reasoning.value) body.reasoning = els.reasoning.value;
     const attachments = typed ? cedarAttach.payload() : [];
     if (attachments.length) body.attachments = attachments;
+    // `/name` words anywhere in the text invoke skills (skills.js); the text is sent as typed.
+    const skills = typed ? cedarSkills.invoked(content) : [];
+    if (skills.length) body.skills = skills;
     const turn = await api('POST', `/conversations/${conversation.id}/messages`, body);
     if (typed) {
       els.input.value = '';
@@ -1576,6 +1595,8 @@ async function init() {
   // The microphone sits beside the send button, once voice input is on (Settings -> Voice).
   cedarVoice.init({ api, toast, authHeaders, textarea: els.input, before: els.send });
   cedarPictures.init({ toast, authHeaders });
+  // Settings -> Skills, and the slash menu of the message box (typing / lists the skills).
+  cedarSkills.init({ api, toast, authHeaders, textarea: els.input });
   // The Private button goes after the paperclip; its note sits above the message box.
   cedarPrivate.init({ api, toast, form: els.composer, anchor: els.reasoning, before: els.input });
   bindLayout();
@@ -1583,7 +1604,9 @@ async function init() {
   sendMenu = cedarModels.sendMenu({ send: els.send, modelSelect: els.model, levelSelect: els.reasoning });
   cedarNotify.init({ api, authHeaders, toast, button: els.inboxBtn, current: () => state.current, onChange: () => { loadConversations(); cedarAgents.refresh(); } });
   cedarPairing.init({ api, toast });
+  cedarLock.init({ toast });
   cedarSlack.init({ api, toast, authHeaders });
+  cedarMcp.init({ api, toast, authHeaders });
   if (state.config.auth_required && !memoryToken) await askToken(false);
   // A browser with no language of its own takes the one another device saved on the server
   // (and reloads in it); nobody is asked.

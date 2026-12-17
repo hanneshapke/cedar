@@ -15,12 +15,17 @@ struct ServerConfig: Decodable, Sendable {
     let contributions: Bool
     /// The server has private chats; an older one leaves it out, so the app doesn't offer them.
     let privateChats: Bool
+    /// The server has `/api/vault` (encryption at rest and the lock); an older one leaves it out.
+    let vault: Bool
+    /// The server is locked: only `/api/config` and `/api/unlock` answer until it is unlocked.
+    let locked: Bool
 
     enum CodingKeys: String, CodingKey {
         case authRequired = "auth_required"
         case adminEnabled = "admin_enabled"
         case memory, records, contributions
         case privateChats = "private_chats"
+        case vault, locked
     }
 
     init(from decoder: Decoder) throws {
@@ -31,6 +36,63 @@ struct ServerConfig: Decodable, Sendable {
         records = try c.decodeIfPresent(Bool.self, forKey: .records) ?? false
         contributions = try c.decodeIfPresent(Bool.self, forKey: .contributions) ?? false
         privateChats = try c.decodeIfPresent(Bool.self, forKey: .privateChats) ?? false
+        vault = try c.decodeIfPresent(Bool.self, forKey: .vault) ?? false
+        locked = try c.decodeIfPresent(Bool.self, forKey: .locked) ?? false
+    }
+}
+
+// MARK: Encryption at rest and the lock (chat/README.md, "Lock and encryption")
+
+/// `GET /api/vault`.
+struct VaultStatus: Decodable, Sendable, Equatable {
+    /// False where the server keeps its database in memory: there is nothing to encrypt.
+    let available: Bool
+    let enabled: Bool
+    let locked: Bool
+    /// A change is still restarting the servers.
+    let changing: Bool
+    /// Whether whoever asks may change it (turn it on, lock now).
+    let manage: Bool
+    let devices: [VaultDevice]
+
+    enum CodingKeys: String, CodingKey {
+        case available, enabled, locked, changing, manage, devices
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        available = try c.decodeIfPresent(Bool.self, forKey: .available) ?? false
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        locked = try c.decodeIfPresent(Bool.self, forKey: .locked) ?? false
+        changing = try c.decodeIfPresent(Bool.self, forKey: .changing) ?? false
+        manage = try c.decodeIfPresent(Bool.self, forKey: .manage) ?? false
+        devices = try c.decodeIfPresent([VaultDevice].self, forKey: .devices) ?? []
+    }
+}
+
+/// A device enrolled to unlock with its own secret (the apps keep it behind Face ID).
+struct VaultDevice: Decodable, Sendable, Equatable, Identifiable {
+    let id: String
+    let name: String
+}
+
+/// `POST /api/vault/devices`: the secret is shown this once.
+struct DeviceEnrollment: Decodable, Sendable, Equatable {
+    let deviceId: String
+    let deviceSecret: String
+
+    enum CodingKeys: String, CodingKey {
+        case deviceId = "device_id"
+        case deviceSecret = "device_secret"
+    }
+}
+
+/// `POST /api/vault`: encryption is on; the recovery key is shown this once.
+struct EncryptionTurnedOn: Decodable, Sendable {
+    let recoveryKey: String
+
+    enum CodingKeys: String, CodingKey {
+        case recoveryKey = "recovery_key"
     }
 }
 

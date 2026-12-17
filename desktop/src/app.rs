@@ -975,7 +975,7 @@ mod tests {
 
     fn state(cfg: Config) -> AppState {
         let dir = PathBuf::from("/tmp/cedar-app-test");
-        let paths = Paths { data: dir.clone(), logs: dir.clone(), tools: dir.clone() };
+        let paths = Paths { data: dir.clone(), logs: dir.clone(), tools: dir.clone(), skills: dir.clone() };
         AppState::new(paths, cfg, dir)
     }
 

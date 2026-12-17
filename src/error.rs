@@ -23,6 +23,12 @@ pub enum AppError {
     TooManyRequests(String),
     #[error("{0}")]
     PayloadTooLarge(String),
+    /// The database is encrypted and nobody has unlocked it since the server started.
+    #[error("Cedar is locked: unlock it with the password first (POST /v1/vault/unlock)")]
+    Locked,
+    /// The password, recovery key or device key presented does not unlock.
+    #[error("that password or key does not unlock Cedar")]
+    WrongCredential,
     /// The LLM server failed or answered with something unusable.
     #[error("{0}")]
     BadGateway(String),
@@ -70,6 +76,8 @@ impl IntoResponse for AppError {
                 "payload_too_large",
                 m.clone(),
             ),
+            AppError::Locked => (StatusCode::LOCKED, "locked", self.to_string()),
+            AppError::WrongCredential => (StatusCode::FORBIDDEN, "wrong_credential", self.to_string()),
             AppError::BadGateway(m) => {
                 tracing::warn!(error = %m, "LLM request failed");
                 (StatusCode::BAD_GATEWAY, "bad_gateway", m.clone())

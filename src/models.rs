@@ -89,6 +89,9 @@ pub struct Run {
     pub workspace_reused: bool,
     /// The tool groups and tools the run may use besides the sandbox tools; `None` means all.
     pub tools: Option<Vec<String>>,
+    /// Skills whose instructions are in the run's system prompt from the start (see
+    /// [`crate::skills`]).
+    pub skills: Vec<String>,
     /// Where a notification is POSTed when the run ends (see [`crate::webhooks`]). The secret
     /// its deliveries are signed with is never returned.
     pub callback_url: Option<String>,
@@ -134,6 +137,8 @@ pub struct NewRun {
     /// Continue this run: its conversation, and its workspace if that hasn't expired.
     pub parent_id: Option<Uuid>,
     pub tools: Option<Vec<String>>,
+    /// Skills to read before the run starts.
+    pub skills: Vec<String>,
     /// Files sent with the prompt (images only for a multimodal model).
     pub attachments: Vec<Attachment>,
     /// A webhook to call when the run ends, and the secret to sign the call with.
@@ -365,6 +370,10 @@ pub mod event {
     /// Records the run saved outside a tool call: attachments imported at its start
     /// (`{imported: [{file, set, added, updated}]}`).
     pub const RECORDS_UPDATED: &str = "records.updated";
+    /// A skill's instructions were given to the run: `{name, version, how}`, with `how` either
+    /// `named` (the run named it, so it was read before the run started) or `read` (the model
+    /// read it with the `skill` tool).
+    pub const SKILL_LOADED: &str = "skill.loaded";
     pub const RUN_COMPLETED: &str = "run.completed";
     pub const RUN_FAILED: &str = "run.failed";
     pub const RUN_CANCELLED: &str = "run.cancelled";
@@ -438,8 +447,9 @@ pub struct HeldCall {
     pub reason: String,
     /// `unattended` or `timeout`.
     pub why: String,
-    /// `pending`, `sending`, `sent`, `failed` (the tool refused; it can be approved again) or
-    /// `discarded`.
+    /// `pending`, `sending`, `sent`, `failed` (the tool refused; it can be approved again),
+    /// `unknown` (the call may or may not have reached the server; approving it again needs
+    /// `force`) or `discarded`.
     pub status: String,
     /// Whether the owner changed the input before sending.
     pub edited: bool,
@@ -447,6 +457,11 @@ pub struct HeldCall {
     pub output: Option<String>,
     pub created_at: DateTime<Utc>,
     pub decided_at: Option<DateTime<Utc>>,
+    /// The MCP server an admin added that the tool belongs to.
+    pub server: Option<String>,
+    /// The definition of that tool the call was made for.
+    #[serde(skip_serializing)]
+    pub definition_sha: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -473,6 +488,10 @@ pub struct CreateRunRequest {
     /// Tool groups (`web_search`, `gmail`, ...) and tool names the run may use, on top of the
     /// sandbox tools; `*` means all. Absent: the parent's selection for a continuation, else all.
     pub tools: Option<Vec<String>>,
+    /// Skills (see "Skills" in the README) whose instructions the run is given from the start,
+    /// rather than leaving it to the model to read them. Absent: the parent's for a
+    /// continuation, else none.
+    pub skills: Option<Vec<String>>,
     /// Images and PDFs to show the model with the prompt (see [`Attachment`]).
     pub attachments: Option<Vec<Attachment>>,
     /// An http(s) URL that is POSTed a notification when the run ends (see

@@ -287,6 +287,9 @@ async fn llm_errors_fail_the_run_with_the_message() {
     let run = app.wait_status(KEY_A, &id, "failed").await;
     assert_eq!(run["error"], "LLM API error 400: bad model");
     assert!(app.factory.all_destroyed());
+    // The workspace is sealed before its sandbox goes (a no-op unless encryption is on).
+    let workspace: Uuid = run["workspace_id"].as_str().unwrap().parse().unwrap();
+    assert_eq!(*app.factory.sealed.lock().unwrap(), vec![workspace]);
 }
 
 #[tokio::test]
@@ -1815,6 +1818,7 @@ async fn runs_left_over_from_a_previous_process_are_failed_on_startup() {
         max_turns: 3,
         parent_id: None,
         tools: None,
+        skills: vec![],
         attachments: vec![],
         callback_url: None,
         callback_secret: None,

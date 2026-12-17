@@ -13,10 +13,14 @@ struct RootView: View {
             } else if !app.tourSeen {
                 // Once, in the language just picked; Settings follows on a new install.
                 OnboardingTourView { app.finishTour() }
+            } else if app.locked && !app.showingRecoveryKey {
+                // The server's data is encrypted and locked: nothing else answers until it opens.
+                LockView()
             } else {
                 main
             }
         }
+        .modifier(BiometricOfferModifier())
         // Text looks itself up, and formats, in the picked language; a change shows at once.
         .environment(\.locale, language.locale)
     }

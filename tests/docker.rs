@@ -539,6 +539,7 @@ async fn generate_pdf_renders_markdown_in_the_sandbox() {
         memory: None,
         records: None,
         actions: None,
+        skills: None,
     };
     let input = json!({
         "path": "out/it's a report.pdf",
@@ -596,6 +597,7 @@ fn tool_ctx(sb: &Arc<dyn Sandbox>) -> cedar::tools::ToolContext {
         memory: None,
         records: None,
         actions: None,
+        skills: None,
     }
 }
 
@@ -1149,4 +1151,38 @@ impl SandboxFactory for Recording {
     async fn remove_tool_env(&self, name: &str) -> anyhow::Result<()> {
         self.inner.remove_tool_env(name).await
     }
+}
+
+#[tokio::test]
+#[ignore = "needs Docker and the cedar-sandbox image"]
+async fn a_skill_is_copied_into_the_sandbox_and_its_script_runs_there() {
+    use cedar::tools::{SkillTool, SkillsContext, Tool};
+    use serde_json::json;
+
+    let (f, id, sb) = sandbox().await;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/skills");
+    let (skills, _) = cedar::skills::load_dir(&dir);
+    let mut ctx = tool_ctx(&sb);
+    ctx.skills = Some(SkillsContext { skills: Arc::new(skills) });
+
+    let read = SkillTool.call_output(&ctx, &json!({ "name": "csv-report" })).await.unwrap();
+    assert!(read.reference);
+    assert!(read.text.contains("/home/agent/skills/csv-report/"), "{}", read.text);
+    // Read again: the same release is there, so nothing is copied.
+    SkillTool.call_output(&ctx, &json!({ "name": "csv-report" })).await.unwrap();
+
+    sb.write_file("sales.csv", b"date,amount\n2026-01-03,3.50\n2026-01-04,24\n").await.unwrap();
+    let out = sb
+        .exec("python3 /home/agent/skills/csv-report/scripts/profile.py sales.csv", 30 * SECOND, 32_768)
+        .await
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.exit_code, Some(0), "{stdout} {}", String::from_utf8_lossy(&out.stderr));
+    assert!(stdout.contains("\"total\": 27.5"), "{stdout}");
+    // Executable on disk, executable in the sandbox; and not among the workspace's files.
+    let out = sb.exec("test -x /home/agent/skills/csv-report/scripts/profile.py && ls -A /workspace", 10 * SECOND, 4096).await.unwrap();
+    assert_eq!(out.exit_code, Some(0));
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "sales.csv");
+
+    teardown(&f, id, &sb).await;
 }

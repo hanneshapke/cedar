@@ -20,6 +20,10 @@ The same as the iOS app:
 - The conversation list as cedar-chat keeps it, with a dot and a bold title on an unread
   response and a **Needs answer** chip when the agent asked a question; pull to refresh, and
   star, rename, open on the web or delete from a long press
+- Skills by slash command: a `/` starting a word in the message box lists the server's
+  [skills](../chat/README.md#skills) that are on, above it; pick one or type its name. The
+  `/csv-report` commands in a message, at its start or further on, are coloured in the accent colour in the box, and
+  the message is sent with those skills, so the answer follows their instructions from its first step
 - Private chats: the crossed-out eye in a new chat's top bar makes it a
   [private chat](../chat/README.md#private-chats), which is in no list, is not remembered, sends
   no notifications and is deleted when you leave it
@@ -123,6 +127,17 @@ The same as the iOS app:
   and a tap to open the conversation it came from; long-press a set to delete it, or **Delete
   all**. Deletions apply at once. Shown only when the server has records (`records` in
   `GET /api/config`)
+- **The lock**: on a Cedar whose data is encrypted at rest (see
+  [Lock and encryption](../chat/README.md#lock-and-encryption)), a lock screen covers the app
+  until the password is entered, here or anywhere else. After a password unlock the app offers
+  the **fingerprint or face** (strong biometrics only): the server enrolls this phone as a device,
+  and its secret is sealed with an Android Keystore key that needs a biometric check for every use
+  and ends when a fingerprint or face is added (`storage/DeviceUnlock.kt`). **Settings →
+  Encryption** shows whether the data is stored encrypted, turns biometric unlock on and off (the
+  server forgets the phone too), locks now and turns encryption on, with the recovery key shown
+  once (the owner only; turning it off and a new password are in the browser). Shown only when
+  the server has it (`vault` in `GET /api/config`). Workspace files opened on the phone are
+  removed when Cedar locks
 - English, German, French and Spanish (see [Languages](#languages))
 
 ## Requirements
@@ -322,7 +337,10 @@ language (`PUT /api/settings/locale`, and `locale` with each message), Today (`G
 (`GET /api/memory`, `DELETE /api/memory/{id}`, `DELETE /api/memory`, `POST /api/memory/export`, `POST /api/memory/import`; a 404 means an older server).
 Records come from `GET /api/records`, a set's rows from `GET /api/records/{name}`, and go with
 `DELETE /api/records/{name}` and `DELETE /api/records` (a 404 means an older server).
-The push token or endpoint goes to `POST /api/notifications/android/devices`.
+The push token or endpoint goes to `POST /api/notifications/android/devices`. The lock as on
+iOS: a `423` or `"locked": true` in `GET /api/config` shows the lock screen, `POST /api/unlock`
+opens it, `POST`/`DELETE /api/vault/devices` enroll and remove the phone, and Settings uses
+`GET`/`POST /api/vault` and `POST /api/lock`.
 
 ## Continuous integration
 
