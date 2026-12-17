@@ -197,7 +197,8 @@ pub(crate) fn same_url(a: &str, b: &str) -> bool {
     a.trim_end_matches('/') == b.trim_end_matches('/')
 }
 
-/// An endpoint the metadata names: https, or http where private addresses are allowed.
+/// An endpoint the metadata names: https, or http where private addresses are allowed, and no
+/// private address given as an IP where they aren't.
 fn endpoint(raw: Option<&str>, what: &str, allow_private: bool) -> Result<Url, String> {
     let raw = raw.ok_or_else(|| format!("the authorization server's metadata has no {what}"))?;
     let url = Url::parse(raw).map_err(|_| format!("the authorization server's {what} is not a URL"))?;
@@ -209,6 +210,8 @@ fn endpoint(raw: Option<&str>, what: &str, allow_private: bool) -> Result<Url, S
     if !url.username().is_empty() || url.password().is_some() {
         return Err(format!("the authorization server's {what} carries a user name"));
     }
+    let host = url.host_str().ok_or_else(|| format!("the authorization server's {what} has no host"))?;
+    super::validate::ip_literal(host, allow_private).map_err(|e| format!("the authorization server's {what}: {e}"))?;
     Ok(url)
 }
 
