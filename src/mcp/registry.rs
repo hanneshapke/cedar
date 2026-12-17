@@ -204,9 +204,14 @@ impl ServerRuntime {
     }
 
     /// The server signs in with OAuth and cedar isn't signed in: it never was (the server was
-    /// never listed), or the server has refused the sign-in since.
+    /// never listed), or the server has refused the sign-in since. Whether its breaker rests it
+    /// after the calls refused doesn't change that.
     pub fn waits_for_sign_in(&self) -> bool {
-        self.signs_in && matches!(self.status(), "unchecked" | "unauthorized")
+        if !self.signs_in || !self.enabled {
+            return false;
+        }
+        let s = self.status.lock().unwrap();
+        matches!((s.last_error_kind, s.last_checked_at), (Some("unauthorized"), _) | (None, None))
     }
 
     pub fn transport(&self) -> Arc<dyn McpTransport> {
@@ -225,6 +230,12 @@ impl ServerRuntime {
     /// Forget the listing, so the next run or refresh lists again.
     pub fn invalidate(&self) {
         *self.listed.lock().unwrap() = None;
+    }
+
+    /// The server refused cedar's credentials on a call, renewed or not: it shows as after a
+    /// listing it refused (waiting for a sign-in, when cedar signs in to it) until the next one.
+    pub fn refused(&self) {
+        *self.status.lock().unwrap() = ServerStatus { last_error_kind: Some("unauthorized"), last_checked_at: Some(now_ms()) };
     }
 
     fn fresh(&self) -> bool {

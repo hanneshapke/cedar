@@ -648,6 +648,44 @@ async fn the_tools_page_asks_to_sign_in_again_once_the_client_or_its_issuer_chan
     }
 }
 
+#[tokio::test]
+async fn a_sign_in_that_ends_on_a_call_shows_on_the_tools_page() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![Step::Reply(tool_use("t1", "trk__search", json!({}))), Step::Reply(text("done"))]).await;
+    signed_in_server(&app, &authority, &url).await;
+
+    // The authorization server ends the sign-in, and a run's call finds out before any listing.
+    authority.revoke_all();
+    run(&app, "search").await;
+    assert!(remote.calls().is_empty());
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], &g["sign_in"]), (&json!(false), &json!(true)), "{g}");
+}
+
+#[tokio::test]
+async fn a_sign_in_that_ends_on_calls_shows_on_the_tools_page_while_the_server_rests() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![
+        Step::Reply(tool_use("t1", "trk__search", json!({}))),
+        Step::Reply(tool_use("t2", "trk__search", json!({}))),
+        Step::Reply(tool_use("t3", "trk__search", json!({}))),
+        Step::Reply(text("done")),
+    ])
+    .await;
+    signed_in_server(&app, &authority, &url).await;
+
+    // The sign-in has ended, and three calls refused in a row rest the server (its breaker).
+    authority.revoke_all();
+    run(&app, "search").await;
+    let (_, list) = admin(&app, Method::GET, "", None).await;
+    assert_eq!(list["servers"][0]["status"], "open_breaker", "{list}");
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], &g["sign_in"]), (&json!(false), &json!(true)), "{g}");
+}
+
 /// Approve every tool `trk` lists now.
 async fn approve_all(app: &TestApp) {
     let (_, tools) = admin(app, Method::GET, "/trk/tools", None).await;
