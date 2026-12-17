@@ -414,7 +414,7 @@ async fn token_request(
         expires_at: answer
             .expires_in
             .and_then(|v| v.as_i64().or_else(|| v.as_str()?.trim().parse().ok()))
-            .map(|s: i64| now_ms() + s.max(0) * 1000),
+            .map(|s: i64| now_ms().saturating_add(s.max(0).saturating_mul(1000))),
         token_endpoint: endpoint.into(),
         resource: resource.into(),
         client_id: client_id.into(),
