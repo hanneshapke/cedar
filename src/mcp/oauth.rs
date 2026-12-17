@@ -376,8 +376,9 @@ struct TokenAnswer {
     refresh_token: Option<String>,
 }
 
-/// One request to the token endpoint, its answer as [`Tokens`]. A refusal is `Refused`, so a
-/// refresh token the server no longer takes can be forgotten.
+/// One request to the token endpoint, its answer as [`Tokens`]. Only a refusal of the grant or
+/// of the client is `Refused`, so a refresh token the server no longer takes can be forgotten;
+/// any other error, such as a request put off (429), is worth trying again.
 async fn token_request(
     http: &reqwest::Client,
     endpoint: &str,
@@ -400,7 +401,10 @@ async fn token_request(
         let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
         let why = v["error_description"].as_str().or(v["error"].as_str()).map(str::to_string).unwrap_or_else(|| cut(&String::from_utf8_lossy(&body)));
         let message = format!("the authorization server refused ({status}): {why}");
-        return Err(if status.is_client_error() { TokenError::Refused(message) } else { TokenError::Unreachable(message) });
+        // RFC 6749 §5.2: the grant or the client is no good, answered with 400, or 401 for a client.
+        let refused = matches!(status, StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED)
+            && matches!(v["error"].as_str(), Some("invalid_grant" | "invalid_client"));
+        return Err(if refused { TokenError::Refused(message) } else { TokenError::Unreachable(message) });
     }
     let answer: TokenAnswer = serde_json::from_slice(&body)
         .map_err(|_| TokenError::Unreachable("the authorization server's answer has no access token".into()))?;
@@ -423,10 +427,11 @@ async fn token_request(
 
 #[derive(Debug, thiserror::Error)]
 pub enum TokenError {
-    /// The authorization server said no: signing in again is the only way on.
+    /// The authorization server refused the grant or the client: signing in again is the only
+    /// way on.
     #[error("{0}")]
     Refused(String),
-    /// It could not be asked, or did not answer properly: worth trying later.
+    /// It could not be asked, put the request off, or did not answer properly: worth trying later.
     #[error("{0}")]
     Unreachable(String),
 }
