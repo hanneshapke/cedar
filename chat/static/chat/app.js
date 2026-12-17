@@ -1613,7 +1613,8 @@ async function init() {
   try { if (cedarI18n.adopt((await api('GET', '/settings'))?.locale)) return; } catch { /* the browser's own language stays */ }
   await loadModels();
   // Cedar can't answer without a model: before anything else, the page helps find or add one
-  // and ends on a first task (setup.js). It is skipped when cedar could not be asked.
+  // and ends on a first task, the morning briefing (setup.js). It is skipped when cedar could
+  // not be asked.
   cedarSetup.init({
     toast,
     config: () => state.config,
@@ -1625,8 +1626,16 @@ async function init() {
       updateChrome();
       await sendMessage();
     },
+    schedule: async (agent) => {
+      const saved = await api('POST', '/agents', agent);
+      cedarAgents.refresh();
+      return saved;
+    },
   });
   if (state.noModels && cedarModels.loaded()) cedarSetup.open();
+  // Setup that left for a model (the desktop app downloads one on a page of its own) goes on
+  // at the briefing, unless a conversation was asked for.
+  else if (!state.noModels && !location.hash) cedarSetup.resume();
   cedarSettings.start();
   cedarAgents.start();
   cedarActions.start();

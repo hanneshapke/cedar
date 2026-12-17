@@ -210,10 +210,9 @@ const CURSOR = () => {
   await sleep(600);
   await until(0.62);
   await click('.cedar-setup-btn.primary');                 // Use this model
-  await page.locator('.cedar-setup-card').first().waitFor({ timeout: 20000 });   // Cedar is ready: three first tasks
+  await page.locator('.cedar-setup-check').waitFor({ timeout: 20000 });   // Cedar is ready: the morning briefing
   await sleep(800);
-  const firsts = page.locator('.cedar-setup-card');
-  for (let i = 0; i < 3; i++) { await point(firsts.nth(i), { at: [0.3, 0.4] }); await sleep(700); }
+  for (const part of ['.cedar-setup-field input', '.cedar-setup-check', '.cedar-setup-btn.primary']) { await point(page.locator(part), { at: [0.3, 0.4] }); await sleep(700); }
   acted();
   await until(0.95);
   await click('.cedar-setup-actions .cedar-setup-link');   // Skip, I'll write my own

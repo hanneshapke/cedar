@@ -2,7 +2,8 @@
 
 // Setting Cedar up, the first time it is opened. Cedar can't answer until it has a model to
 // think with, so instead of a message box that can't send and a pointer to Settings, the page
-// starts here and ends on a first task that runs:
+// starts here and ends on a first task that runs: the morning briefing, the thing an assistant
+// is asked for first.
 //
 //   1. look    cedar is asked whether a model server already runs on its computer (Ollama, LM
 //              Studio and the others in /model-servers.json). Nobody types an address.
@@ -12,13 +13,19 @@
 //   3. protect a password, so that what Cedar keeps is stored encrypted (lock.js); "Not now"
 //              goes on. Shown only where this person may turn it on and it is off. Then the
 //              recovery key, once, while Cedar restarts.
-//   4. ready   three first tasks that need nothing but the sandbox. One click sends one.
+//   4. ready   the morning briefing, for the place the browser's time zone suggests: one click
+//              runs it, and a tick has it come every weekday as an agent as well.
 //
 // The work is settings.js's (`cedarSettings.setup`): this file only walks through it. Someone who
 // may not add models here (CHAT_MODELS_ACCESS=admins, without the admin password) is told who can.
 //
-//   cedarSetup.init({ toast, config, run })   run(prompt) sends a first task in a new conversation
-//   cedarSetup.open()                         show it (the page does when no model is registered)
+// Some ways to a model leave this page (the desktop app's download), so that setup is under way
+// is kept in the browser: the page that comes back with a model goes on at the briefing.
+//
+//   cedarSetup.init({ toast, config, run, schedule })   run(prompt) sends the first task in a new
+//                                                       conversation; schedule(agent) saves an agent
+//   cedarSetup.open()                                   show it (the page does when no model is registered)
+//   cedarSetup.resume()                                 go on at the briefing, if setup was left for a model
 
 const cedarSetup = (() => {
   let deps = null;
@@ -29,8 +36,30 @@ const cedarSetup = (() => {
   let found = [];
   /** How long one server may take to answer before it counts as not there. */
   const LOOK_MS = 6000;
-  /** The first tasks: each needs only the sandbox (no key, no file, no account). */
-  const TASKS = ['savings', 'dinners', 'split'];
+  /** Set in the browser while setup is under way (also read by the Today page). */
+  const PENDING = 'cedar-setup-pending';
+  /** When the briefing comes, for someone who wants it every weekday. */
+  const BRIEFING_TIME = '07:00';
+
+  function pending(on) {
+    try {
+      if (on === undefined) return localStorage.getItem(PENDING) === '1';
+      if (on) localStorage.setItem(PENDING, '1');
+      else localStorage.removeItem(PENDING);
+    } catch { /* no storage: setup then can't be picked up on another page */ }
+    return false;
+  }
+
+  function timeZone() {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; }
+  }
+
+  /** A first guess at where this person is: the city their time zone is named after. */
+  function placeGuess() {
+    const zone = timeZone();
+    if (!zone.includes('/') || zone.startsWith('Etc/')) return '';
+    return zone.split('/').pop().replace(/_/g, ' ');
+  }
 
   const api = () => cedarSettings.setup;
 
@@ -286,16 +315,54 @@ const cedarSetup = (() => {
 
   // -- 4. ready: a first task ----------------------------------------------------------------------
 
+  /** The morning briefing: where, whether it should come every weekday too, and go. */
   function ready(model) {
-    const cards = el('div', 'cedar-setup-cards');
-    for (const task of TASKS) {
-      const b = button('', () => { close(); deps.run(tr(`setup.task.${task}.prompt`)); }, 'cedar-setup-card');
-      b.append(el('strong', '', tr(`setup.task.${task}.title`)), el('span', '', tr(`setup.task.${task}.text`)));
-      cards.append(b);
-    }
+    const place = input('text', tr('setup.brief.placePlaceholder'));
+    place.autocomplete = 'address-level2';
+    place.maxLength = 80;
+    place.value = placeGuess();
+    const [hours, minutes] = BRIEFING_TIME.split(':').map(Number);
+    const time = new Date(2024, 0, 1, hours, minutes).toLocaleTimeString(cedarI18n.locale, { hour: 'numeric', minute: '2-digit' });
+    const repeat = el('input');
+    repeat.type = 'checkbox';
+    const check = el('label', 'cedar-setup-check');
+    check.append(repeat, el('span', '', tr('setup.brief.repeat', { time })));
+    const form = el('form', 'cedar-setup-form');
+    const go = button(tr('setup.brief.go'), () => form.requestSubmit(), 'cedar-setup-btn primary');
     const row = el('div', 'cedar-setup-actions');
-    row.append(button(tr('setup.ready.skip'), close, 'cedar-setup-link'));
-    show(tr('setup.ready.title'), tr('setup.ready.lead', { model }), cards, row);
+    row.append(go, button(tr('setup.ready.skip'), close, 'cedar-setup-link'));
+    form.append(field(tr('setup.brief.place'), place), check, el('p', 'cedar-setup-note', tr('setup.brief.repeatNote')), row);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      // A place name is one line of plain text: nothing else goes into the prompt.
+      const where = place.value.replace(/\s+/g, ' ').trim();
+      if (!where) { place.focus(); return; }
+      if (go.disabled) return;
+      go.disabled = true;
+      const prompt = tr('setup.brief.prompt', { place: where });
+      if (repeat.checked) {
+        const zone = timeZone();
+        try {
+          await deps.schedule({
+            title: tr('setup.brief.title'),
+            prompt,
+            timezone: zone,
+            notify: null,
+            trigger: { kind: 'time', frequency: 'weekdays', time: BRIEFING_TIME, timezone: zone },
+          });
+          deps.toast(tr('setup.brief.scheduled', { time }));
+        } catch (err) {
+          // Today's briefing is still worth having.
+          deps.toast(tr('setup.brief.scheduleFailed', { error: err.message }));
+        }
+      }
+      close();
+      deps.run(prompt);
+    });
+    const lead = [model && tr('setup.ready.model', { model }), tr('setup.ready.lead')].filter(Boolean).join(' ');
+    show(tr('setup.ready.title'), lead, form);
+    place.focus();
+    place.select();
   }
 
   // -- someone else sets it up ---------------------------------------------------------------------
@@ -316,8 +383,9 @@ const cedarSetup = (() => {
 
   // -- the page ------------------------------------------------------------------------------------
 
-  function open() {
+  function open({ step = look } = {}) {
     if (root) return;
+    pending(true);
     root = el('div', 'cedar-setup');
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-modal', 'true');
@@ -334,10 +402,16 @@ const cedarSetup = (() => {
     root.append(head, body);
     document.body.append(root);
     document.documentElement.setAttribute('data-setup', '');
-    look();
+    step();
+  }
+
+  /** Setup left this page for a model and the page is back with one: on to the briefing. */
+  function resume() {
+    if (pending()) open({ step: () => ready('') });
   }
 
   function close() {
+    pending(false);
     root?.remove();
     root = null;
     body = null;
@@ -348,5 +422,5 @@ const cedarSetup = (() => {
     deps = helpers;
   }
 
-  return { init, open, close };
+  return { init, open, resume, close };
 })();

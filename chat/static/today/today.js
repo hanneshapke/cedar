@@ -1074,8 +1074,11 @@ function start() {
   // The microphone sits beside the button that sends, once voice input is on (Settings -> Voice).
   cedarVoice.init({ api, toast, authHeaders: () => (memoryToken ? { Authorization: `Bearer ${memoryToken}` } : {}), textarea: $('ask-input'), before: $('ask-send') });
   listen();
-  // A Cedar with no model yet is set up on the main page, which opens its setup by itself.
-  api('GET', '/models').then((m) => { if (Array.isArray(m?.models) && !m.models.length) location.replace('/chat/'); }).catch(() => {});
+  // A Cedar with no model yet is set up on the main page, which opens its setup by itself; so is
+  // one whose setup left for a model and isn't finished (setup.js keeps that in the browser).
+  let settingUp = false;
+  try { settingUp = localStorage.getItem('cedar-setup-pending') === '1'; } catch { /* no storage */ }
+  api('GET', '/models').then((m) => { if (Array.isArray(m?.models) && (!m.models.length || settingUp)) location.replace('/chat/'); }).catch(() => {});
   $('see-earlier').addEventListener('click', () => $('earlier-h').scrollIntoView({ behavior: 'smooth', block: 'start' }));
   if (!route()) go(null);
 }

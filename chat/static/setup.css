@@ -22,6 +22,9 @@
 .cedar-setup-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 .cedar-setup-field input, .cedar-setup-field select { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); font-size: 15px; color: var(--ink); }
 .cedar-setup-field input:focus-visible, .cedar-setup-field select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cedar-setup-check { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--ink); cursor: pointer; }
+.cedar-setup-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.cedar-setup-check + .cedar-setup-note { margin-top: -8px; }
 .cedar-setup-docs { font-size: 13px; }
 .cedar-setup-error { margin: 0; padding: 10px 12px; border: 1px solid var(--error-line); border-radius: 10px; background: var(--error-wash); font-size: 13.5px; color: var(--error); overflow-wrap: anywhere; }
 
