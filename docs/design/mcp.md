@@ -45,8 +45,9 @@ Status: implemented, December 2026 (issue #294). How to use it is in the README'
 8. A held call is sent only if the tool's definition is still the one it was held with.
 9. A server's tools are named `<id>__<name>`; ids can't take the prefix of one of cedar's groups.
 10. A tool keeps its name for as long as its server lists it.
-11. An OAuth token is asked for one server (`resource`) and sent to that server alone; another URL,
-    another client or another issuer forgets it. A sign-in is finished once, by an admin, within
+11. An OAuth token is asked for one server (`resource`) and sent to that server alone, even by a
+    call still under way at the URL it had before; another URL, another client or another issuer
+    forgets it. A sign-in is finished once, by an admin, within
     10 minutes, and only with the PKCE verifier of the request that started it, for the server and
     client it started with. A client's secret, its codes and its refresh token go only to the
     authorization server the admin named as its issuer; its secret follows the server to another
