@@ -512,10 +512,16 @@ impl Integrations {
         let client = oauth::saved_client(secrets, id)
             .await?
             .ok_or_else(|| AppError::Conflict("this server does not sign in with OAuth: give it an OAuth client first".into()))?;
+        // MCP authorization: the way back is an https URL, or one on this computer.
+        let on_this_computer = |u: &reqwest::Url| {
+            let host = u.host_str().unwrap_or_default();
+            host.eq_ignore_ascii_case("localhost")
+                || host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+        };
         let redirect = reqwest::Url::parse(redirect_uri)
             .ok()
-            .filter(|u| matches!(u.scheme(), "http" | "https") && redirect_uri.len() <= 500)
-            .ok_or_else(|| bad("redirect_uri must be an http(s) URL"))?;
+            .filter(|u| (u.scheme() == "https" || (u.scheme() == "http" && on_this_computer(u))) && redirect_uri.len() <= 500)
+            .ok_or_else(|| bad("redirect_uri must be an https URL, or an http one on this computer (localhost)"))?;
         let state = oauth::new_state(id);
         let http = crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?;
         let sign_in = oauth::begin(&http, &row.url, &client, redirect.as_str(), &state, self.cfg.mcp_allow_private)
