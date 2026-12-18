@@ -896,6 +896,30 @@ async fn another_client_needs_a_new_sign_in() {
 }
 
 #[tokio::test]
+async fn the_way_back_from_signing_in_is_https_or_on_this_computer() {
+    let authority = Authority::start(Options::default()).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    // MCP authorization (2025-11-25): a redirect URI is a localhost URL or an https one.
+    for refused in ["http://cedar.lan:13100/api/oauth/mcp/callback", "http://192.168.1.20:13100/api/oauth/mcp/callback"] {
+        let (status, body) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": refused }))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}: {body}");
+    }
+    for taken in [
+        "https://cedar.example.com/api/oauth/mcp/callback",
+        "http://localhost:13100/api/oauth/mcp/callback",
+        "http://127.0.0.1:13100/api/oauth/mcp/callback",
+        "http://[::1]:13100/api/oauth/mcp/callback",
+    ] {
+        let (status, body) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": taken }))).await;
+        assert_eq!(status, StatusCode::OK, "{taken}: {body}");
+    }
+}
+
+#[tokio::test]
 async fn what_an_authorization_server_says_when_it_puts_a_renewal_off_reaches_the_model_cut() {
     let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
     let url = protected(Remote::default(), &authority).await;
