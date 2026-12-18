@@ -8,13 +8,17 @@
 //! Positions are in the units the mouse is moved in (points on a Mac, where a Retina screen has
 //! twice as many pixels), from the top left corner of the main display; the screenshot is the
 //! main display scaled to that size, or to the request's `width` and `height`, as a JPEG. There
-//! is no `open` (the workspace is not on this computer) and the reply names no window.
+//! is no `open` (the workspace is not on this computer) and the reply names no window. A request
+//! with `"elements": true` is also answered with what is on the screen to press or type into
+//! (see [`elements`]), in the same units.
 //!
 //! Every call is a process of its own, started by the server (see
 //! [`crate::computer::NativeComputerFactory`]), so one that hangs can be stopped. On a Mac the
 //! screen needs two permissions for the application cedar belongs to: Screen Recording, to see
 //! it, and Accessibility, to use the mouse and keyboard. A failure prints its reason to stderr
 //! and exits 1.
+
+mod elements;
 
 use anyhow::{anyhow, bail, Context, Result};
 use base64::Engine;
@@ -132,7 +136,14 @@ fn call(request: &Value) -> Result<Value> {
     let pointer = enigo
         .location()
         .map_err(|e| anyhow!("the pointer's position is unknown: {e}"))?;
+    // What is on the screen to press or type into, when asked for (see `elements`).
+    let elements = if request["elements"] == true {
+        elements::on_screen(screen, crate::computer::MAX_ELEMENTS)
+    } else {
+        Vec::new()
+    };
     Ok(json!({
+        "elements": elements,
         "image": base64::engine::general_purpose::STANDARD.encode(jpeg),
         "media_type": "image/jpeg",
         "width": width,
