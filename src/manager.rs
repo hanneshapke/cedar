@@ -494,6 +494,7 @@ impl Inner {
                     "interactive": run.interactive,
                     "hold_writes": run.hold_writes,
                     "private": run.private,
+                    "guide": run.guide,
                 }),
             )
             .await?;

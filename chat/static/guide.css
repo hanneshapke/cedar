@@ -1,0 +1,18 @@
+/* "Show me how" (guide.js): the switch in the composer, and a step in the conversation. */
+.cedar-guide-offer { position: relative; display: inline-flex; align-items: center; gap: 8px; align-self: center; margin-right: 10px; padding: 6px 10px; border: 0; border-radius: 10px; background: none; color: var(--muted, inherit); font: inherit; font-size: 13px; cursor: pointer; }
+.cedar-guide-offer[hidden] { display: none; }
+.cedar-guide-offer:hover { background: var(--wash); }
+.cedar-guide-switch { position: relative; flex: none; width: 30px; height: 18px; border-radius: 9px; background: var(--line); transition: background .15s; }
+.cedar-guide-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--sheet); box-shadow: 0 1px 2px rgba(0, 0, 0, .2); transition: left .15s; }
+.cedar-guide-offer[aria-pressed="true"] { color: var(--accent); }
+.cedar-guide-offer[aria-pressed="true"] .cedar-guide-switch { background: var(--accent); }
+.cedar-guide-offer[aria-pressed="true"] .cedar-guide-switch::after { left: 14px; }
+.cedar-guide-tip { position: absolute; bottom: calc(100% + 10px); right: 0; z-index: 20; width: max-content; max-width: 280px; padding: 8px 11px; border-radius: 10px; background: var(--ink); color: var(--sheet); font-size: 12.5px; line-height: 1.4; text-align: left; opacity: 0; visibility: hidden; transition: opacity .15s; pointer-events: none; }
+.cedar-guide-offer:hover .cedar-guide-tip, .cedar-guide-offer:focus-visible .cedar-guide-tip { opacity: 1; visibility: visible; transition-delay: .25s; }
+
+.cedar-guide-step { border-left: 3px solid var(--accent); padding-left: 12px; }
+.cedar-guide-step[data-state="done"], .cedar-guide-step[data-state="read"] { border-left-color: var(--line); }
+.cedar-guide-text { white-space: pre-wrap; }
+.cedar-guide-buttons { display: flex; gap: 8px; margin-top: 8px; }
+.cedar-guide-answer { margin-top: 4px; font-size: 12.5px; opacity: .7; }
+.cedar-guide-save { display: flex; }
