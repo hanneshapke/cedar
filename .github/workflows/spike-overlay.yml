@@ -7,6 +7,10 @@ on:
     branches: ["claude/zen-brahmagupta-wfa5h6"]
     paths: ["desktop/spike-overlay/**", ".github/workflows/spike-overlay.yml"]
 
+concurrency:
+  group: spike-overlay
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -15,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15, macos-26]
+        os: [macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
