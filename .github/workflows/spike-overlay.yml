@@ -1,0 +1,52 @@
+# Temporary: runs the overlay spike (desktop/spike-overlay) on real Macs and reports what it
+# found. Delete it with the spike.
+name: spike-overlay
+
+on:
+  push:
+    branches: ["claude/zen-brahmagupta-wfa5h6"]
+    paths: ["desktop/spike-overlay/**", ".github/workflows/spike-overlay.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop/spike-overlay
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/spike-overlay -> target
+      - run: cargo build
+      - name: Run the self-test at two window levels
+        run: |
+          echo "::notice title=system::$(sw_vers -productVersion) $(uname -m)"
+          for level in 1000 3; do
+            ./target/debug/cedar-overlay-spike --self-test --level $level --out out/level-$level > run-$level.log 2>&1 &
+            pid=$!
+            for i in $(seq 1 90); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+            kill -9 $pid 2>/dev/null && echo "::warning title=level $level::the spike had to be stopped"
+            tail -5 run-$level.log || true
+            if [ -f out/level-$level/report.json ]; then
+              echo "::notice title=report level $level::$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])), separators=(",",":")))' out/level-$level/report.json)"
+            else
+              echo "::warning title=level $level::no report: $(tail -c 600 run-$level.log | tr '\n' ' ')"
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: overlay-spike-${{ matrix.os }}
+          path: |
+            desktop/spike-overlay/out
+            desktop/spike-overlay/run-*.log

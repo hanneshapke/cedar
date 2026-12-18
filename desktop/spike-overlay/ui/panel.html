@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cedar</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2b22; color: #fff; cursor: default;
+               font: 13px -apple-system, system-ui, sans-serif; user-select: none; }
+  body { padding: 10px; box-sizing: border-box; }
+  button { font: inherit; margin: 6px 6px 0 0; padding: 4px 10px; }
+  #done { position: absolute; left: 10px; top: 60px; width: 100px; height: 30px; margin: 0; }
+  #more { position: absolute; left: 10px; top: 100px; right: 10px; }
+  #out { white-space: pre-wrap; opacity: .8; margin-top: 6px; }
+</style>
+<body>
+<div>Step 1: click the marked area. <span id="n"></span></div>
+<button id="done">Done</button>
+<div id="more">
+  <button data-do="next_mark">Next mark</button>
+  <button data-do="toggle_exclusion">Hide from capture</button>
+  <button data-do="capture">Capture</button>
+  <button data-do="quit">Quit</button>
+  <div id="out"></div>
+</div>
+<script>
+  const { invoke } = window.__TAURI__.core;
+  let n = 0;
+  document.getElementById('done').addEventListener('mousedown', () => {
+    document.getElementById('n').textContent = '(Done ×' + (++n) + ')';
+    invoke('clicked', { label: 'panel' });
+  });
+  for (const b of document.querySelectorAll('[data-do]')) {
+    b.addEventListener('click', async () => {
+      const said = await invoke(b.dataset.do).catch((e) => 'failed: ' + e);
+      if (said) document.getElementById('out').textContent = said;
+    });
+  }
+  invoke('ready', { label: 'panel', geometry: null });
+</script>
+</body>

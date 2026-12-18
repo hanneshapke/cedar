@@ -1,0 +1,7 @@
+{
+  "$schema": "https://schema.tauri.app/config/2/capabilities",
+  "identifier": "default",
+  "description": "The spike's three pages listen for events and call its commands.",
+  "windows": ["*"],
+  "permissions": ["core:default"]
+}

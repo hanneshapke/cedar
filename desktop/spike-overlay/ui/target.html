@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Target</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; background: #00c800; cursor: default;
+               font: 14px -apple-system, system-ui, sans-serif; user-select: none; }
+  p { position: absolute; left: 8px; bottom: 4px; margin: 0; }
+</style>
+<body>
+<p>Stands in for your application. Clicks: <b id="n">0</b></p>
+<script>
+  const { invoke } = window.__TAURI__.core;
+  let n = 0;
+  document.addEventListener('mousedown', () => {
+    document.getElementById('n').textContent = ++n;
+    invoke('clicked', { label: 'target' });
+  });
+  invoke('ready', { label: 'target', geometry: null });
+</script>
+</body>
