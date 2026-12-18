@@ -118,7 +118,9 @@ mod mac {
         }
     }
 
-    /// A Core Foundation object this code owns one reference to.
+    /// A Core Foundation object this code owns one reference to. Never made of a null
+    /// reference (so `then`, not `then_some`, which would make and drop one): releasing null
+    /// stops the process.
     struct Cf(Ref);
 
     impl Drop for Cf {
@@ -134,7 +136,7 @@ mod mac {
         fn string(text: &str) -> Option<Cf> {
             // SAFETY: the bytes are valid for `len`, and a null allocator is the default one.
             let made = unsafe { CFStringCreateWithBytes(std::ptr::null(), text.as_ptr(), text.len() as isize, UTF8, 0) };
-            (!made.is_null()).then_some(Cf(made))
+            (!made.is_null()).then(|| Cf(made))
         }
 
         /// The value of the attribute `name`, if the element has one.
@@ -146,7 +148,7 @@ mod mac {
             // a reference this code owns.
             let error = unsafe { AXUIElementCopyAttributeValue(self.0, name.0, &mut value) };
             trace(&format!("-> {error} {}", value.is_null()));
-            (error == 0 && !value.is_null()).then_some(Cf(value))
+            (error == 0 && !value.is_null()).then(|| Cf(value))
         }
 
         fn is(&self, type_id: usize) -> bool {
@@ -278,7 +280,7 @@ mod mac {
         // SAFETY: any pid may be asked about; the reference is this code's.
         let app = unsafe { AXUIElementCreateApplication(pid) };
         trace("created");
-        (!app.is_null()).then_some(Cf(app))
+        (!app.is_null()).then(|| Cf(app))
     }
 
     pub fn on_screen(screen: (u32, u32), max: usize) -> Vec<Value> {
