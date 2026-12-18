@@ -446,6 +446,13 @@ fn as_panel(win: &WebviewWindow) -> Result<(), String> {
         // NSWindowStyleMaskNonactivatingPanel
         let _: () = msg_send![&*ns_window, setStyleMask: mask | (1 << 7)];
         let _: () = msg_send![&*ns_window, setBecomesKeyOnlyIfNeeded: true];
+        // The style alone does nothing once the window exists: the window server was told what
+        // kind of window this is when it was made. This (private) setter tells it again.
+        let responds: bool = msg_send![&*ns_window, respondsToSelector: objc2::sel!(_setPreventsActivation:)];
+        eprintln!("_setPreventsActivation: {}", if responds { "called" } else { "not there" });
+        if responds {
+            let _: () = msg_send![&*ns_window, _setPreventsActivation: true];
+        }
     }
     Ok(())
 }

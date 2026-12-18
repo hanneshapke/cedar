@@ -35,7 +35,7 @@ jobs:
       - name: Run the self-test several times each way
         run: |
           echo "::notice title=system::$(sw_vers -productVersion) $(uname -m)"
-          for level in 1-plain 2-plain 3-plain 4-nothrottle 5-nothrottle 6-nothrottle 7-nspanel 8-nspanel; do
+          for level in 1-nothrottle 2-nspanel 3-nspanel; do
             flag=
             case $level in *nothrottle) flag=--no-throttle;; *nspanel) flag="--no-throttle --nspanel";; esac
             ./target/debug/cedar-overlay-spike --self-test $flag --out out/level-$level > run-$level.log 2>&1 &
@@ -43,6 +43,7 @@ jobs:
             for i in $(seq 1 90); do kill -0 $pid 2>/dev/null || break; sleep 1; done
             kill -9 $pid 2>/dev/null && echo "::warning title=$level::the spike had to be stopped"
             tail -5 run-$level.log || true
+            grep -h _setPreventsActivation run-$level.log | head -1 | sed "s/^/::notice title=$level::/" || true
             if [ -f out/level-$level/report.json ]; then
               echo "::notice title=report $level::$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])), separators=(",",":")))' out/level-$level/report.json)"
             else
