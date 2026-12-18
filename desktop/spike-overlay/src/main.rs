@@ -6,6 +6,7 @@
 //!     cargo run                          the three windows, to look at and try by hand
 //!     cargo run -- --self-test           tries it all itself, writes out/report.json, and quits
 //!     cargo run -- --level 25            the overlay's window level on a Mac (default 1000)
+//!     cargo run -- --no-throttle         the pages keep drawing at full speed in the background
 //!     cargo run -- --nspanel             the panel as a non-activating NSPanel (a Mac only)
 //!     cargo run -- --out DIR             where the report and the captures go (default ./out)
 
@@ -16,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Mutex};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
+use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// Everything below is in screen points from the main display's top left corner: the units the
@@ -36,6 +38,7 @@ const MENU_BAR_MIDDLE: (i32, i32) = (350, 11);
 struct Seen {
     ready: HashSet<String>,
     drawn: u32,
+    got: u32,
     target_clicks: u32,
     panel_clicks: u32,
     overlay_geometry: Value,
@@ -55,6 +58,11 @@ fn ready(state: State<'_, Spike>, label: String, geometry: Value) {
         seen.overlay_geometry = geometry;
     }
     seen.ready.insert(label);
+}
+
+#[tauri::command]
+fn got(state: State<'_, Spike>) {
+    state.seen.lock().unwrap().got += 1;
 }
 
 #[tauri::command]
@@ -255,14 +263,20 @@ fn wait_for(what: impl Fn() -> bool, secs: u64) -> bool {
     what()
 }
 
-/// Draw `marks` and wait until the page says they are on the screen.
-fn show(app: &AppHandle, marks: Value) -> bool {
+/// Draw `marks` and wait until the page says they are on the screen: how long the page took to
+/// hear of them and to draw them, in milliseconds (`null` for not within 20 seconds).
+fn show(app: &AppHandle, marks: Value) -> Value {
     let state = app.state::<Spike>();
-    let before = state.seen.lock().unwrap().drawn;
+    let (got, drawn) = {
+        let seen = state.seen.lock().unwrap();
+        (seen.got, seen.drawn)
+    };
+    let start = Instant::now();
     let _ = app.emit_to("overlay", "marks", marks);
-    let drawn = wait_for(|| state.seen.lock().unwrap().drawn > before, 5);
+    let heard = wait_for(|| state.seen.lock().unwrap().got > got, 20).then(|| start.elapsed().as_millis() as u64);
+    let painted = wait_for(|| state.seen.lock().unwrap().drawn > drawn, 20).then(|| start.elapsed().as_millis() as u64);
     sleep(Duration::from_millis(500));
-    drawn
+    json!({ "heard_ms": heard, "drawn_ms": painted })
 }
 
 fn seen(shot: &Result<Shot, String>, at: (i32, i32)) -> Value {
@@ -296,7 +310,9 @@ fn self_test(app: &AppHandle, level: Option<isize>) -> Value {
     };
 
     // 1. A box on the target: its edge shows, and the target shows through the middle of it.
-    let drawn = show(app, marks(0));
+    let front_at_start = frontmost();
+    let first = show(app, marks(0));
+    let drawn = !first["drawn_ms"].is_null();
     let shot = Shot::take();
     if let Ok(shot) = &shot {
         let _ = shot.save(&out.join("1-box.png"));
@@ -320,7 +336,7 @@ fn self_test(app: &AppHandle, level: Option<isize>) -> Value {
     sleep(Duration::from_millis(500));
 
     // 3. A mark in the menu bar's strip: does the overlay draw above the menu bar?
-    show(app, marks(1));
+    let second = show(app, marks(1));
     let shot = Shot::take();
     if let Ok(shot) = &shot {
         let _ = shot.save(&out.join("3-menu-bar.png"));
@@ -374,6 +390,8 @@ fn self_test(app: &AppHandle, level: Option<isize>) -> Value {
             "overlay_blocks_clicks_when_told_to": tried(&blocked_click, blocked == 0),
         },
         "details": {
+            "frontmost_at_start": front_at_start,
+            "drawing": [first, second],
             "on_the_box_edge": edge,
             "inside_the_box": inside,
             "on_the_box_edge_when_excluded": edge_excluded,
@@ -419,10 +437,11 @@ fn as_panel(win: &WebviewWindow) -> Result<(), String> {
     use objc2::runtime::{AnyClass, AnyObject};
     let ns_window = win.ns_window().map_err(|e| e.to_string())? as *mut AnyObject;
     let panel = AnyClass::get(c"NSPanel").ok_or("no NSPanel class")?;
-    // SAFETY: on the main thread, with the window Tauri just made. NSPanel is a subclass of
-    // NSWindow that adds no stored fields of its own that the window lacks room for.
+    // SAFETY: on the main thread, with the window Tauri just made, which has room for an NSPanel.
     unsafe {
-        let _ = AnyObject::set_class(&*ns_window, panel);
+        // Not `AnyObject::set_class`, which refuses: Tauri's window class is 8 bytes larger than
+        // NSPanel (a field of its own, which nothing reads once the class is another).
+        objc2::ffi::object_setClass(ns_window, panel);
         let mask: usize = msg_send![&*ns_window, styleMask];
         // NSWindowStyleMaskNonactivatingPanel
         let _: () = msg_send![&*ns_window, setStyleMask: mask | (1 << 7)];
@@ -441,7 +460,7 @@ fn raise(_: &WebviewWindow, _: isize) -> Result<(), String> {
     Ok(())
 }
 
-fn build(app: &AppHandle, level: isize, nspanel: bool) -> Result<(), Box<dyn std::error::Error>> {
+fn build(app: &AppHandle, level: isize, nspanel: bool, throttle: bool) -> Result<(), Box<dyn std::error::Error>> {
     let monitor = app.primary_monitor()?.ok_or("no display")?;
     let size = monitor.size().to_logical::<f64>(monitor.scale_factor());
     let origin = monitor.position().to_logical::<f64>(monitor.scale_factor());
@@ -454,8 +473,12 @@ fn build(app: &AppHandle, level: isize, nspanel: bool) -> Result<(), Box<dyn std
         .inner_size(TARGET.2, TARGET.3)
         .build()?;
 
+    // A page in a window that isn't its application's active one is slowed down by WebKit, and
+    // the overlay's never is the active one.
+    let policy = if throttle { BackgroundThrottlingPolicy::Suspend } else { BackgroundThrottlingPolicy::Disabled };
     let overlay = WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("overlay.html".into()))
         .title("Cedar overlay")
+        .background_throttling(policy.clone())
         .transparent(true)
         .decorations(false)
         .shadow(false)
@@ -473,6 +496,7 @@ fn build(app: &AppHandle, level: isize, nspanel: bool) -> Result<(), Box<dyn std
 
     let panel = WebviewWindowBuilder::new(app, "panel", WebviewUrl::App("panel.html".into()))
         .title("Cedar")
+        .background_throttling(policy)
         .decorations(false)
         .resizable(false)
         .always_on_top(true)
@@ -495,24 +519,26 @@ fn main() {
     let after = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned();
     let test = args.iter().any(|a| a == "--self-test");
     let nspanel = args.iter().any(|a| a == "--nspanel");
+    let throttle = !args.iter().any(|a| a == "--no-throttle");
     let level: isize = after("--level").and_then(|l| l.parse().ok()).unwrap_or(1000);
     let out = PathBuf::from(after("--out").unwrap_or_else(|| "out".into()));
     std::fs::create_dir_all(&out).expect("the output folder can't be made");
 
     tauri::Builder::default()
         .manage(Spike { seen: Mutex::new(Seen::default()), out: out.clone() })
-        .invoke_handler(tauri::generate_handler![ready, drawn, clicked, next_mark, toggle_exclusion, capture, quit])
+        .invoke_handler(tauri::generate_handler![ready, got, drawn, clicked, next_mark, toggle_exclusion, capture, quit])
         .setup(move |app| {
             // What Cedar is while its window is closed: no Dock icon, never the frontmost app
             // just for having windows up.
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let handle = app.handle().clone();
-            build(&handle, level, nspanel)?;
+            build(&handle, level, nspanel, throttle)?;
             std::thread::spawn(move || {
                 if test {
                     let mut report = self_test(&handle, cfg!(target_os = "macos").then_some(level));
                     report["nspanel"] = json!(nspanel);
+                    report["throttled"] = json!(throttle);
                     let text = serde_json::to_string_pretty(&report).unwrap();
                     println!("{text}");
                     let _ = std::fs::write(handle.state::<Spike>().out.join("report.json"), text);
