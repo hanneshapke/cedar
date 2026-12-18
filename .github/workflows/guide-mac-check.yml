@@ -1,0 +1,35 @@
+# Temporary: checks the macOS-only parts of guide mode on a real Mac while it is being built.
+# Delete before merging.
+name: guide-mac-check
+
+on:
+  push:
+    branches: ["claude/zen-brahmagupta-wfa5h6"]
+
+concurrency:
+  group: guide-mac-check
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  driver:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy -p cedar --features native-computer --all-targets --locked -- -D warnings
+      - run: cargo test -p cedar --features native-computer --locked --lib native
+      - name: List what is on the screen with TextEdit in front
+        run: |
+          cargo build -p cedar --features native-computer --locked
+          open -a TextEdit; sleep 5
+          osascript -e 'tell application "TextEdit" to activate' -e 'tell application "TextEdit" to make new document' || true
+          sleep 3
+          ./target/debug/cedar computer call '{"action":"screenshot","elements":true}' > reply.json 2> err.txt || true
+          echo "::notice title=elements::$(python3 -c 'import json; r=json.load(open("reply.json")); print(len(r["elements"]), json.dumps(r["elements"][:40], separators=(",",":")), r["screen"])' 2>&1 | head -c 6000) $(head -c 500 err.txt)"
