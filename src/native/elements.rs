@@ -357,6 +357,17 @@ mod tests {
         assert_eq!(tidy(&"x".repeat(200)).chars().count(), 80);
     }
 
+    /// On a Mac with something in front, and Accessibility allowed for the terminal:
+    /// `cargo test --features native-computer --lib what_is_in_front -- --ignored --nocapture`.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "reads the screen of the Mac it runs on"]
+    fn what_is_in_front_is_listed() {
+        let found = on_screen((10_000, 10_000), 60);
+        println!("ELEMENTS {} {}", found.len(), serde_json::Value::from(found.clone()));
+        assert!(found.iter().all(|e| e["role"].is_string() && e["width"].as_i64() >= Some(4)));
+    }
+
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn other_systems_list_nothing_yet() {
