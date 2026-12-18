@@ -32,21 +32,8 @@ jobs:
           sleep 3
           set +e
           cargo test -p cedar --features native-computer --locked --lib what_is_in_front -- --ignored --nocapture > live.txt 2>&1; echo "live=$? $(grep -a 'ELEMENTS\|panicked\|signal\|test result' live.txt | head -c 5000 | tr '\n' ' ')" > codes.txt
-          sleep 8
-          python3 - > out.txt 2>&1 <<'PY' || true
-          import glob, json, os
-          files = sorted(glob.glob(os.path.expanduser("~/Library/Logs/DiagnosticReports/*.ips")), key=os.path.getmtime)
-          print("reports", [os.path.basename(f) for f in files[-3:]])
-          if files:
-              body = open(files[-1]).read().split("\n", 1)[1]
-              r = json.loads(body)
-              print("exception", r.get("exception"), "asi", r.get("asi"), "termination", r.get("termination"))
-              images = r.get("usedImages", [])
-              for t in r.get("threads", []):
-                  if t.get("triggered"):
-                      for f in t.get("frames", [])[:28]:
-                          print("|", images[f["imageIndex"]].get("name") if f.get("imageIndex", -1) < len(images) else "?", f.get("symbol"), f.get("symbolLocation"))
-          PY
+          CEDAR_AX_TRACE=1 cargo test -p cedar --features native-computer --locked --lib what_is_in_front -- --ignored --nocapture > trace.txt 2>&1
+          echo "lines $(grep -a -c '^AX ' trace.txt) HEAD $(grep -a '^AX ' trace.txt | head -12 | tr '\n' ';') TAIL $(grep -a '^AX ' trace.txt | tail -30 | tr '\n' ';')" > out.txt
           : > err.txt
           echo "::notice title=elements::$(tr -d '\r' < out.txt | tr '\n' ' ' | head -c 6000) ERR: $(tr '\n' ' ' < err.txt | head -c 800) CODES: $(tr -d '\r' < codes.txt | tr '\n' ' ' | head -c 1500)"
 

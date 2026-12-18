@@ -111,6 +111,13 @@ mod mac {
     const MAX_DEPTH: usize = 40;
     const BUDGET: Duration = Duration::from_millis(1500);
 
+    // TRACE-TEMP
+    fn trace(what: &str) {
+        if std::env::var_os("CEDAR_AX_TRACE").is_some() {
+            eprintln!("AX {what}");
+        }
+    }
+
     /// A Core Foundation object this code owns one reference to.
     struct Cf(Ref);
 
@@ -118,6 +125,7 @@ mod mac {
         fn drop(&mut self) {
             // SAFETY: `self.0` is non-null (see the constructors) and this is the reference
             // they took.
+            trace("release");
             unsafe { CFRelease(self.0) }
         }
     }
@@ -131,11 +139,13 @@ mod mac {
 
         /// The value of the attribute `name`, if the element has one.
         fn attribute(&self, name: &str) -> Option<Cf> {
+            trace(&format!("attribute {name} of type {}", unsafe { CFGetTypeID(self.0) }));
             let name = Cf::string(name)?;
             let mut value: Ref = std::ptr::null();
             // SAFETY: both are live objects of the types the call takes; on success `value` is
             // a reference this code owns.
             let error = unsafe { AXUIElementCopyAttributeValue(self.0, name.0, &mut value) };
+            trace(&format!("-> {error} {}", value.is_null()));
             (error == 0 && !value.is_null()).then_some(Cf(value))
         }
 
@@ -151,6 +161,7 @@ mod mac {
                 if !self.is(CFStringGetTypeID()) {
                     return None;
                 }
+                trace("text");
                 let units = CFStringGetLength(self.0);
                 if units == 0 || units > MAX_LABEL_UNITS {
                     return None;
@@ -169,6 +180,7 @@ mod mac {
         }
 
         fn pair(&self, kind: u32) -> Option<Pair> {
+            trace("pair");
             let mut pair = Pair::default();
             // SAFETY: checked to be an AXValue; `pair` has the layout of a CGPoint and a CGSize
             // (two doubles), and the call says whether it wrote one of `kind`.
@@ -185,6 +197,7 @@ mod mac {
                 if !self.is(CFArrayGetTypeID()) {
                     return Vec::new();
                 }
+                trace(&format!("members {}", CFArrayGetCount(self.0)));
                 (0..CFArrayGetCount(self.0))
                     .map(|i| CFArrayGetValueAtIndex(self.0, i))
                     .filter(|member| !member.is_null())
@@ -247,6 +260,7 @@ mod mac {
         if system.is_null() {
             return None;
         }
+        trace("system");
         let system = Cf(system);
         if let Some(app) = system.attribute("AXFocusedApplication") {
             return Some(app);
@@ -273,7 +287,9 @@ mod mac {
             return Vec::new();
         };
         // SAFETY: a live element. An application that hangs then costs a second, not six.
+        trace("timeout");
         unsafe { AXUIElementSetMessagingTimeout(app.0, 1.0) };
+        trace("timeout set");
         let until = Instant::now() + BUDGET;
         let mut found = Vec::new();
         let mut visited = 0;
