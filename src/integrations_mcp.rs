@@ -42,7 +42,7 @@ pub struct PutServer {
 
 /// The OAuth client cedar signs in to a server with, as the admin registered it with the server's
 /// authorization server.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OAuthSetting {
     pub client_id: String,
@@ -52,6 +52,17 @@ pub struct OAuthSetting {
     pub client_secret: Option<Option<String>>,
     /// The authorization server the client is registered with (its issuer): required.
     pub issuer: Option<String>,
+}
+
+impl std::fmt::Debug for OAuthSetting {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The secret is never printed.
+        f.debug_struct("OAuthSetting")
+            .field("client_id", &self.client_id)
+            .field("client_secret", &self.client_secret.as_ref().map(|s| s.as_ref().map(|_| "…")))
+            .field("issuer", &self.issuer)
+            .finish()
+    }
 }
 
 impl OAuthSetting {
@@ -775,4 +786,18 @@ fn tool_review(server: &McpServerRow, t: &McpToolRow, others: &[&str]) -> Value 
         "first_seen_at": crate::store::to_dt(t.first_seen_at),
         "reviewed_at": ms_to_json(t.reviewed_at), "reviewed_by": t.reviewed_by,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_client_secret_given_stays_out_of_debug_output() {
+        let given = json!({ "client_id": "cedar", "client_secret": "the-client-secret", "issuer": "https://sso.example.com" });
+        let setting: OAuthSetting = serde_json::from_value(given).unwrap();
+        let shown = format!("{setting:?}");
+        assert!(!shown.contains("the-client-secret"), "{shown}");
+        assert!(shown.contains("https://sso.example.com"), "the rest is shown: {shown}");
+    }
 }

@@ -32,7 +32,7 @@ const EXPIRY_MARGIN_MS: i64 = 60_000;
 const MAX_DOCUMENT_BYTES: usize = 256 * 1024;
 
 /// The client cedar is at the authorization server, as the admin registered it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct OAuthClient {
     pub id: String,
     /// None for a public client, which proves itself with PKCE alone.
@@ -40,6 +40,17 @@ pub struct OAuthClient {
     /// The authorization server the client is registered with: the only one cedar signs in to as
     /// this client, so its secret goes nowhere else (see [`issuer`]).
     pub issuer: String,
+}
+
+impl std::fmt::Debug for OAuthClient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The secret is never printed.
+        f.debug_struct("OAuthClient")
+            .field("id", &self.id)
+            .field("secret", &self.secret.as_ref().map(|_| "…"))
+            .field("issuer", &self.issuer)
+            .finish()
+    }
 }
 
 /// An authorization server's issuer as an admin gives it (RFC 8414 §2): https, or http where
@@ -53,7 +64,7 @@ pub fn issuer(raw: &str, allow_private: bool) -> Result<String, String> {
 }
 
 /// What cedar keeps of a sign-in, encrypted (see [`secrets::mcp_oauth_tokens`]).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Tokens {
     pub access_token: String,
     pub refresh_token: Option<String>,
@@ -65,8 +76,21 @@ pub struct Tokens {
     pub client_id: String,
 }
 
+impl std::fmt::Debug for Tokens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The tokens themselves are never printed.
+        f.debug_struct("Tokens")
+            .field("refresh_token", &self.refresh_token.as_ref().map(|_| "…"))
+            .field("expires_at", &self.expires_at)
+            .field("token_endpoint", &self.token_endpoint)
+            .field("resource", &self.resource)
+            .field("client_id", &self.client_id)
+            .finish_non_exhaustive()
+    }
+}
+
 /// A sign-in under way: what finishing it needs, kept until the browser comes back.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Pending {
     /// The server's URL when the sign-in started: the tokens are for it alone.
     pub server_url: String,
@@ -79,6 +103,21 @@ pub struct Pending {
     iss_required: bool,
     pub resource: String,
     pub client_id: String,
+}
+
+impl std::fmt::Debug for Pending {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The PKCE verifier is never printed.
+        f.debug_struct("Pending")
+            .field("server_url", &self.server_url)
+            .field("redirect_uri", &self.redirect_uri)
+            .field("token_endpoint", &self.token_endpoint)
+            .field("issuer", &self.issuer)
+            .field("iss_required", &self.iss_required)
+            .field("resource", &self.resource)
+            .field("client_id", &self.client_id)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Where to send the admin's browser, and what finishing needs.
@@ -719,5 +758,33 @@ mod tests {
         let state = new_state("trk");
         assert_eq!(state_server(&state), Some("trk"));
         assert_ne!(state, new_state("trk"));
+    }
+
+    #[test]
+    fn secrets_and_tokens_stay_out_of_debug_output() {
+        let client = OAuthClient { id: "cedar".into(), secret: Some("the-client-secret".into()), issuer: "https://sso.example.com".into() };
+        let tokens = Tokens {
+            access_token: "the-access-token".into(),
+            refresh_token: Some("the-refresh-token".into()),
+            expires_at: None,
+            token_endpoint: "https://sso.example.com/token".into(),
+            resource: "https://mcp.example.com/mcp".into(),
+            client_id: "cedar".into(),
+        };
+        let pending = Pending {
+            server_url: "https://mcp.example.com/mcp".into(),
+            redirect_uri: "http://localhost:13100/api/oauth/mcp/callback".into(),
+            verifier: "the-pkce-verifier".into(),
+            token_endpoint: "https://sso.example.com/token".into(),
+            issuer: "https://sso.example.com".into(),
+            iss_required: true,
+            resource: "https://mcp.example.com/mcp".into(),
+            client_id: "cedar".into(),
+        };
+        let shown = format!("{client:?} {tokens:?} {pending:?}");
+        for secret in ["the-client-secret", "the-access-token", "the-refresh-token", "the-pkce-verifier"] {
+            assert!(!shown.contains(secret), "{secret} is shown: {shown}");
+        }
+        assert!(shown.contains("https://mcp.example.com/mcp"), "the rest is shown: {shown}");
     }
 }
