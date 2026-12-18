@@ -1751,8 +1751,9 @@ curl -X POST localhost:8080/v1/admin/mcp/tracker/callback -H "Authorization: Bea
   is added with the client registered for cedar at its authorization server:
   `"oauth": {"client_id": "...", "issuer": "https://sso.example.com", "client_secret": "..."}`
   (no secret for a public client; left out of a later `PUT`, the saved one is kept, unless the URL
-  now points to another host or the issuer changed). `issuer` is that authorization server: cedar
-  signs in there only, so the client's secret, its codes and its tokens go nowhere else. It is
+  now points to another host or the issuer changed). `issuer` is that authorization server's issuer,
+  exactly as it gives it (a trailing slash makes another one): cedar signs in there only, so the
+  client's secret, its codes and its tokens go nowhere else. It is
   saved without listing its tools. `POST /v1/admin/mcp/{id}/authorize` with a `redirect_uri` (an
   https URL, or an http one on this computer: `localhost`, `127.0.0.1`, `[::1]`) gives
   the link to open in a browser: cedar checks the server names the client's authorization server

@@ -103,6 +103,8 @@ struct Options {
     no_pkce: bool,
     /// It names itself in its answers (RFC 9207).
     iss: bool,
+    /// Its metadata gives its issuer with a trailing slash, unlike its address.
+    issuer_slash: bool,
     /// How long its access tokens last, in seconds (an hour when None).
     expires_in: Option<u64>,
 }
@@ -142,7 +144,7 @@ impl Authority {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let mut metadata = json!({
-            "issuer": base,
+            "issuer": if options.issuer_slash { format!("{base}/") } else { base.clone() },
             "authorization_endpoint": format!("{base}/authorize"),
             "token_endpoint": format!("{base}/token"),
             "response_types_supported": ["code"],
@@ -1036,6 +1038,61 @@ async fn a_server_whose_metadata_names_a_resource_that_is_not_http_is_not_signed
     assert_eq!(status, StatusCode::OK, "{server}");
     let (status, body) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+}
+
+#[tokio::test]
+async fn an_issuer_spelt_otherwise_is_another_issuer_when_signing_in() {
+    // RFC 9728, RFC 8414 §3.3: an issuer is compared as a string, trailing slash included.
+    let authority = Authority::start(Options::default()).await;
+    let app = app_with(vec![]).await;
+    let named_slashed = protected_naming(Remote::default(), &authority, true, vec![format!("{}/", authority.base)]).await;
+    let slashed = Authority::start(Options { issuer_slash: true, ..Options::default() }).await;
+    let slashed_metadata = protected(Remote::default(), &slashed).await;
+    for (id, url, issuer) in [("trk", &named_slashed, &authority.base), ("oth", &slashed_metadata, &slashed.base)] {
+        let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": issuer } });
+        let (status, server) = admin(&app, Method::PUT, &format!("/{id}"), Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{server}");
+        let (status, body) = admin(&app, Method::POST, &format!("/{id}/authorize"), Some(json!({ "redirect_uri": REDIRECT }))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{id}: {body}");
+    }
+}
+
+#[tokio::test]
+async fn a_sign_in_answer_naming_its_issuer_with_a_trailing_slash_is_refused() {
+    // RFC 9207 §2.4: `iss` is compared as a string.
+    let authority = Authority::start(Options { iss: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    let (status, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    assert_eq!(status, StatusCode::OK, "{link}");
+    let asked = query(&link["url"]);
+    let code = authority.approve(&asked);
+    let back = json!({ "state": asked["state"], "code": code, "iss": format!("{}/", authority.base) });
+    let (status, body) = admin(&app, Method::POST, "/trk/callback", Some(back)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(authority.requests().is_empty(), "the code was traded: {:?}", authority.requests());
+}
+
+#[tokio::test]
+async fn an_issuer_spelt_otherwise_by_an_admin_is_another_issuer() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let client = json!({ "client_id": "cedar-test", "issuer": authority.base, "client_secret": "s3cret" });
+    signed_in_server_as(&app, &authority, &url, client).await;
+    let slashed = format!("{}/", authority.base);
+    // The saved secret doesn't follow the client there.
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": slashed } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{server}");
+    // Given again, it goes, and the tokens of the sign-in at the other spelling are forgotten.
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": slashed, "client_secret": "s3cret" } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    assert_eq!(server["oauth"]["signed_in"], false, "{server}");
 }
 
 #[tokio::test]

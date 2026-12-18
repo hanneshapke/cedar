@@ -83,8 +83,8 @@ impl OAuthSetting {
             }
             Some(given) => (given.clone(), false),
             None => match saved.filter(|c| c.id == id && c.secret.is_some()) {
-                // A secret goes only to the authorization server it was given for.
-                Some(c) if !oauth::same_url(&c.issuer, &issuer) => {
+                // A secret goes only to the authorization server it was given for, spelt the same.
+                Some(c) if c.issuer != issuer => {
                     return Err(bad("the OAuth client's issuer changed; give the OAuth client secret again"))
                 }
                 Some(c) => (c.secret.clone(), true),
@@ -395,7 +395,7 @@ impl Integrations {
         // needs signing in again.
         let keep_tokens = match (&client, &saved_client) {
             (Some(c), Some(s)) => {
-                c.id == s.id && oauth::same_url(&c.issuer, &s.issuer) && old.as_ref().is_some_and(|o| o.url == url)
+                c.id == s.id && c.issuer == s.issuer && old.as_ref().is_some_and(|o| o.url == url)
             }
             _ => false,
         };
@@ -568,7 +568,7 @@ impl Integrations {
             let client = oauth::saved_client(secrets, id).await?.filter(|c| c.id == pending.client_id);
             // The client moved to another authorization server: its secret is not for this one.
             match client {
-                Some(client) if row.url == pending.server_url && oauth::same_url(&client.issuer, &pending.issuer) => {
+                Some(client) if row.url == pending.server_url && client.issuer == pending.issuer => {
                     Ok(client)
                 }
                 _ => Err(AppError::Conflict("the server changed since this sign-in started; start again".into())),
