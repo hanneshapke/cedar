@@ -1,0 +1,58 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cedar overlay</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+  .mark { position: absolute; box-sizing: border-box; }
+  .box { border: 6px solid #ff00ff; border-radius: 0; }
+  .fill { background: #ff00ff; }
+  .badge { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 14px;
+           background: #ff00ff; color: #fff; font: 600 15px/28px -apple-system, system-ui, sans-serif; text-align: center; }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+</style>
+<body>
+<script>
+  // Marks are in screen points from the display's top left corner, the units the `computer`
+  // tool's positions are in. The window covers the display, so they are this page's CSS pixels.
+  function draw(marks) {
+    document.body.querySelectorAll('.mark, svg').forEach((n) => n.remove());
+    for (const m of marks) {
+      if (m.kind === 'arrow') {
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.innerHTML = '<defs><marker id="h" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">' +
+          '<path d="M0,0 L8,4 L0,8 z" fill="#ff00ff"/></marker></defs>';
+        const line = document.createElementNS(ns, 'line');
+        line.setAttribute('x1', m.from[0]); line.setAttribute('y1', m.from[1]);
+        line.setAttribute('x2', m.to[0]); line.setAttribute('y2', m.to[1]);
+        line.setAttribute('stroke', '#ff00ff'); line.setAttribute('stroke-width', 5);
+        line.setAttribute('marker-end', 'url(#h)');
+        svg.append(line);
+        document.body.append(svg);
+        continue;
+      }
+      const el = document.createElement('div');
+      el.className = 'mark ' + (m.fill ? 'fill' : 'box');
+      Object.assign(el.style, { left: m.x + 'px', top: m.y + 'px', width: m.w + 'px', height: m.h + 'px' });
+      if (m.label) {
+        const badge = document.createElement('div');
+        badge.className = 'badge';
+        badge.textContent = m.label;
+        el.append(badge);
+      }
+      document.body.append(el);
+    }
+  }
+  const { invoke } = window.__TAURI__.core;
+  window.__TAURI__.event.listen('marks', (e) => {
+    invoke('got');
+    draw(e.payload);
+    // Two frames, so the marks are on the screen before the app is told they are.
+    requestAnimationFrame(() => requestAnimationFrame(() => invoke('drawn')));
+  }).then(() => invoke('ready', {
+    label: 'overlay',
+    geometry: { innerWidth, innerHeight, screenX, screenY, devicePixelRatio,
+                screenWidth: screen.width, screenHeight: screen.height },
+  }));
+</script>
+</body>

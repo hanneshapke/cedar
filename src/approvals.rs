@@ -392,6 +392,21 @@ pub fn check_computer(rules: &Rules, input: &Value) -> Option<Gate> {
     })
 }
 
+/// The card a run that shows the user how starts with: asked once, since every step after it
+/// is theirs to do. Unlike [`check_computer`] it doesn't depend on the rules, because a
+/// screenshot shows the model whatever is on the screen.
+pub fn guide_gate() -> Gate {
+    Gate {
+        rule: Rule::Computer,
+        reason: "Look at your screen to show you each step, until this reply is finished. Cedar \
+                 sees screenshots of your screen while it does. It does not use your mouse or \
+                 keyboard: you do every step yourself."
+            .into(),
+        scope: None,
+        grants: vec![],
+    }
+}
+
 /// How many `computer` calls an OK for a saved action of `steps` steps covers: room to look
 /// between steps and to try one again, and an end to it, so a run can't keep working the user's
 /// computer under one action's name.

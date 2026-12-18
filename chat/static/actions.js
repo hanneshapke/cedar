@@ -64,6 +64,7 @@ const cedarActions = (() => {
   let view = 0;          // bumped on every render, so a slow step can't draw into a newer view
   let lastChat = '';     // the hash to go back to
   let session = null;    // the recording being made: { stream, recorder, timer, ... }
+  let handed = null;     // steps to review and save without a recording (see fromSteps)
   let appHolds = false;  // the Cedar app keeps a finished recording for this page (see captureInApp)
 
   // -- helpers -----------------------------------------------------------------------------------
@@ -926,11 +927,12 @@ const cedarActions = (() => {
     }
 
     // 6. The person reads, corrects and saves.
-    function edit(action, extra) {
+    function edit(action, extra, written) {
       stage.replaceChildren(form(action, {
         ...extra,
-        cancel: () => look(),
-        cancelLabel: tr('actions.form.backToRecording'),
+        // Steps that came without a recording have none to go back to.
+        cancel: () => (written ? setup() : look()),
+        cancelLabel: tr(written ? 'actions.new.startOver' : 'actions.form.backToRecording'),
         save: async (body) => {
           const saved = await deps.api('POST', '/actions', body);
           if (url?.startsWith('blob:')) URL.revokeObjectURL(url); url = null;
@@ -947,6 +949,11 @@ const cedarActions = (() => {
     setup();
     const first = stage.firstElementChild;
     if (!known) load().then(() => { if (alive() && stage.firstElementChild === first) setup(); });
+    if (handed) {
+      const action = handed;
+      handed = null;
+      edit(action, {}, true);
+    }
   }
 
   // -- the form: an action's text and the passwords stored with it ------------------------------------
@@ -1179,6 +1186,15 @@ const cedarActions = (() => {
   }
 
   /**
+   * Review and save `action` ({title, summary, steps, runs_on}) whose steps are already written:
+   * the steps Cedar showed the person in a guide (guide.js).
+   */
+  function fromSteps(action) {
+    handed = action;
+    if (location.hash === '#/actions/new') route(); else location.hash = '#/actions/new';
+  }
+
+  /**
    * "Show Cedar how", for every exchange: each app puts it beside the person's message, next to
    * the run's details. It opens the recorder with that message as what is about to be shown, so
    * the way is there whether or not the model said it couldn't do something (the card of
@@ -1197,5 +1213,5 @@ const cedarActions = (() => {
     return b;
   }
 
-  return { init, start, route, record: show_, button: turnButton, keyFrames, thin, spaced };
+  return { init, start, route, record: show_, fromSteps, button: turnButton, keyFrames, thin, spaced };
 })();

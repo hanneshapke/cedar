@@ -822,8 +822,12 @@ async function approvePlan(view, steps) {
 /** A risky call waits on the reader: the card with Allow once / Always / Skip. */
 function showApproval(view, d, at) {
   const spec = { id: d.id, tool: d.tool, input: d.input || {}, reason: d.reason, scope: d.scope, rule: d.rule, always: d.always, server: d.server };
+  // A guide turn asks once, to look at the screen: said in the reader's language.
+  if (cedarGuide.asks(view.started, spec)) Object.assign(spec, { what: 'guide.what', reason: tr('guide.reason'), always: false });
   const el = cedarTrust.approval.element(spec, {
     onDecide: async (decision) => {
+      // A guide turn's one question: Cedar's window steps aside before the screen is looked at.
+      if (decision !== 'deny' && cedarGuide.asks(view.started, spec)) await cedarGuide.allowing();
       try { await api('POST', `/turns/${view.turn.id}/approvals/${encodeURIComponent(spec.id)}`, { decision }); }
       catch (e) { toast(e.message); throw e; }
       if (decision !== 'deny') view.approvalsGranted++;
@@ -925,6 +929,15 @@ function applyEvent(view, event) {
       setWorking(view, tr('v3.thinking'));
       break;
     }
+    case 'guide.step':
+      placeNote(view, cedarGuide.step(view.turn, d), event.created_at);
+      view.stepsEl = null;
+      setWorking(view, tr('guide.waiting'));
+      break;
+    case 'guide.answered':
+      cedarGuide.answered(view.turn, d);
+      setWorking(view, tr('v3.thinking'));
+      break;
     case 'assistant.text': {
       view.texts.push(d.text);
       view.reasoningEl = null;
@@ -1038,6 +1051,8 @@ function finishTurn(view, event) {
   for (const tool of view.tools) {
     if (tool.output === undefined) { Object.assign(tool, { output: '', is_error: true }); fillStep(tool); fillCard(tool); }
   }
+  const saveGuide = cedarGuide.finished(view.turn, event.type);
+  if (saveGuide) put(saveGuide);
   closeTurn(view, event, anchor, put);
   if (state.activeTurn === view) {
     state.activeTurn = null;
@@ -1446,6 +1461,8 @@ async function sendMessage(answer) {
     // `/name` words anywhere in the text invoke skills (skills.js); the text is sent as typed.
     const skills = typed ? cedarSkills.invoked(content) : [];
     if (skills.length) body.skills = skills;
+    // "Show me how" (guide.js): Cedar shows each step on the screen, and the person does it.
+    if (typed && cedarGuide.wanted()) body.guide = true;
     const turn = await api('POST', `/conversations/${conversation.id}/messages`, body);
     if (typed) {
       els.input.value = '';
@@ -1599,6 +1616,7 @@ async function init() {
   cedarSkills.init({ api, toast, authHeaders, textarea: els.input });
   // The Private button goes after the paperclip; its note sits above the message box.
   cedarPrivate.init({ api, toast, form: els.composer, anchor: els.reasoning, before: els.input });
+  cedarGuide.init({ api, toast, form: els.composer, before: els.send, stop: stopActive });
   bindLayout();
   try { state.config = await (await fetch('/api/config')).json(); } catch { toast(tr('v3.unreachable')); }
   sendMenu = cedarModels.sendMenu({ send: els.send, modelSelect: els.model, levelSelect: els.reasoning });
@@ -1639,6 +1657,7 @@ async function init() {
   cedarSettings.start();
   cedarAgents.start();
   cedarActions.start();
+  cedarGuide.start();
   cedarStar.start();
   await loadConversations();
   route();

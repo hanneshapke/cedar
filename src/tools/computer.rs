@@ -9,9 +9,15 @@
 //! When the run's computer is the user's own (see [`crate::computer::Computers`]), the tool says
 //! so ([`ComputerTool::native_definition`], which the agent offers in place of this tool's own),
 //! has no `open` (the workspace is not on that computer), and takes the size of the screen from
-//! the computer itself.
+//! the computer itself. Its replies also list what is on the screen to press or type into (see
+//! [`crate::computer::Element`]), which a call can then name by number instead of a position.
+//!
+//! In a run that shows the user how (`guide`), the tool neither clicks nor types
+//! ([`ComputerTool::guide_definition`]): it looks, and with `guide` shows the user one step,
+//! pointing at where it happens, and waits until they have done it themselves.
 
 use super::{Tool, ToolContext, ToolImage, ToolOutput};
+use crate::computer::{ComputerSession, Element, GuideAnswer};
 use crate::config::ComputerConfig;
 use anyhow::{anyhow, bail, Result};
 use async_trait::async_trait;
@@ -23,6 +29,8 @@ use std::time::Duration;
 const CALL_TIMEOUT: Duration = Duration::from_secs(90);
 const ACTIONS: &str = "screenshot, click, move, drag, type, key, scroll, wait, or open";
 const NATIVE_ACTIONS: &str = "screenshot, click, move, drag, type, key, scroll, or wait";
+/// The longest instruction of one step.
+const MAX_STEP_CHARS: usize = 400;
 
 pub struct ComputerTool {
     /// The size of a container's screen in pixels; the user's own says its size when asked.
@@ -44,6 +52,20 @@ const NATIVE_DESCRIPTION: &str = "Work the user's own computer, the one they are
      with action \"screenshot\", aim at the middle of what you want to click, and check each \
      screenshot to see whether the action did what you meant before going on. Your other tools \
      (bash, the file tools) work in a separate sandbox and can't see this computer's files.";
+
+const GUIDE_DESCRIPTION: &str = "Show the user how to do something on their own computer, the \
+     one they are sitting at, one step at a time. You cannot click or type there: the user does \
+     every step themselves, and you look at their screen and point. Start with action \
+     \"screenshot\" to see the screen. Then give one step with action \"guide\": `text` says what \
+     to do in one short sentence (\"Click Format in the menu bar\"), and `element` (a number from \
+     the list under the latest screenshot) or `x`, `y`, `width` and `height` (a box in the \
+     latest screenshot, in its pixels) says where, which is marked on their screen. The call \
+     returns when the user says they did it or that they are stuck, with a new screenshot: check \
+     in it that the step worked before you give the next one, and if it didn't, say what went \
+     wrong and show the step again. One action per step; a step that only presses keys or types \
+     needs no place. Stop when the task is done and say so. If the screen shows something \
+     unrelated and private, leave it alone and don't repeat it. Your other tools work in a \
+     separate sandbox and can't see this computer's files.";
 
 impl ComputerTool {
     pub fn new(cfg: &ComputerConfig) -> Self {
@@ -94,15 +116,117 @@ impl Tool for ComputerTool {
             .as_ref()
             .ok_or_else(|| anyhow!("the computer is not available"))?;
         let native = session.native();
+        if session.guide() {
+            return guide(session, input, ctx.max_image_side).await;
+        }
         if native && input["action"] == "open" {
             bail!("unknown action \"open\"; use {NATIVE_ACTIONS}");
         }
         let screen = if native { session.screen().await? } else { self.screen };
         let shown = shown_size(screen, ctx.max_image_side);
-        let request = request(input, screen, shown)?;
+        let named = at_element(session, input, screen, shown)?;
+        let mut request = request(named.as_ref().unwrap_or(input), screen, shown)?;
+        if native {
+            request["elements"] = json!(true);
+        }
         let reply = session.call(&request, CALL_TIMEOUT).await?;
-        output(&reply, screen, shown, native)
+        output(session, &reply, screen, shown)
     }
+}
+
+/// `input` with the middle of the element it names as its `x` and `y`, when it names one in
+/// place of a position.
+fn at_element(session: &ComputerSession, input: &Value, screen: (u32, u32), shown: (u32, u32)) -> Result<Option<Value>> {
+    let Some(number) = input.get("element").filter(|e| !e.is_null() && input["x"].is_null()) else {
+        return Ok(None);
+    };
+    let element = named(session, number)?;
+    let mut input = input.clone();
+    input["x"] = rescale(u64::from(element.x + element.width / 2), screen.0, shown.0).into();
+    input["y"] = rescale(u64::from(element.y + element.height / 2), screen.1, shown.1).into();
+    Ok(Some(input))
+}
+
+/// The element of the latest screenshot's list that a call names.
+fn named(session: &ComputerSession, number: &Value) -> Result<Element> {
+    number
+        .as_u64()
+        .and_then(|n| session.element(n))
+        .ok_or_else(|| anyhow!("`element` must be a number from the list under the latest screenshot; take a screenshot to see the list as it is now"))
+}
+
+/// A call in a run that shows the user how: look, or show one step and wait for them to do it.
+async fn guide(session: &ComputerSession, input: &Value, max_image_side: u32) -> Result<ToolOutput> {
+    let screen = session.screen().await?;
+    let shown = shown_size(screen, max_image_side);
+    let mut look = request(&json!({ "action": "screenshot" }), screen, shown)?;
+    look["elements"] = json!(true);
+    let said = match input["action"].as_str() {
+        Some("screenshot") => None,
+        Some("guide") => {
+            let step = step(session, input, screen, shown)?;
+            Some(session.show_step(step).await?)
+        }
+        _ => bail!(
+            "you are showing the user how, so you can only look (action \"screenshot\") and show \
+             them a step (action \"guide\"); they do every step themselves"
+        ),
+    };
+    let reply = session.call(&look, CALL_TIMEOUT).await?;
+    let mut out = output(session, &reply, screen, shown)?;
+    let said = match said {
+        None => return Ok(out),
+        Some(GuideAnswer::Done) => "The user says they did this step. Check in the screenshot whether it \
+             worked before you give the next step."
+            .to_string(),
+        Some(GuideAnswer::Stuck(None)) => "The user says they are stuck on this step. Look at the screenshot, \
+             then explain the step another way or point at it more exactly."
+            .to_string(),
+        Some(GuideAnswer::Stuck(Some(why))) => format!(
+            "The user says they are stuck on this step: {why:?}. Look at the screenshot, then \
+             explain the step another way or point at it more exactly."
+        ),
+        Some(GuideAnswer::Unanswered) => "The user has not answered this step. Don't show another one: say \
+             in your answer where you got to, so they can pick it up when they are back."
+            .to_string(),
+    };
+    out.text = format!("{said} {}", out.text);
+    Ok(out)
+}
+
+/// The step a `guide` call shows: its instruction, and where on the screen it happens, in the
+/// screen's units (the model gave the place in the screenshot's pixels, or named an element).
+fn step(session: &ComputerSession, input: &Value, screen: (u32, u32), shown: (u32, u32)) -> Result<Value> {
+    let text: String = input["text"]
+        .as_str()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .ok_or_else(|| anyhow!("guide needs `text`: what the user should do, in one short sentence"))?
+        .chars()
+        .take(MAX_STEP_CHARS)
+        .collect();
+    let target = if !input["element"].is_null() {
+        let e = named(session, &input["element"])?;
+        json!({ "x": e.x, "y": e.y, "width": e.width, "height": e.height })
+    } else if ["x", "y", "width", "height"].iter().all(|k| input[*k].is_null()) {
+        Value::Null
+    } else {
+        let side = |name: &str, max: u32| -> Result<u32> {
+            input[name]
+                .as_u64()
+                .filter(|n| *n <= u64::from(max))
+                .map(|n| n as u32)
+                .ok_or_else(|| anyhow!("guide's place needs `x`, `y`, `width` and `height`, whole numbers inside the screenshot ({}x{} pixels)", shown.0, shown.1))
+        };
+        let (x, y) = (side("x", shown.0 - 1)?, side("y", shown.1 - 1)?);
+        let (width, height) = (side("width", shown.0 - x)?.max(1), side("height", shown.1 - y)?.max(1));
+        // A box's corners, each turned into the screen's units.
+        let (left, top) = (rescale(x.into(), shown.0, screen.0), rescale(y.into(), shown.1, screen.1));
+        let right = rescale(u64::from(x + width - 1), shown.0, screen.0);
+        let bottom = rescale(u64::from(y + height - 1), shown.1, screen.1);
+        json!({ "x": left, "y": top, "width": right - left + 1, "height": bottom - top + 1 })
+    };
+    Ok(json!({ "text": text, "target": target, "screen": [screen.0, screen.1] }))
 }
 
 impl ComputerTool {
@@ -123,9 +247,31 @@ impl ComputerTool {
             "{} key: also cmd+c and the like on a Mac.",
             &described[..cut]
         ));
+        schema["properties"]["element"] = json!({ "type": "integer", "minimum": 1,
+            "description": "click, move, scroll: instead of `x` and `y`, the number of an element in the list under the latest screenshot; its middle is used." });
         schema["properties"]["saved_action"] = json!({ "type": "string",
             "description": "The name of the saved action this call carries out a step of, when it does. The user is then asked once for the whole action instead of before every call." });
         json!({ "name": "computer", "description": NATIVE_DESCRIPTION, "input_schema": schema })
+    }
+}
+
+impl ComputerTool {
+    /// The tool as a run that shows the user how is offered it: it looks and points, and the
+    /// user does every step.
+    pub fn guide_definition() -> Value {
+        json!({ "name": "computer", "description": GUIDE_DESCRIPTION, "input_schema": {
+            "type": "object",
+            "properties": {
+                "action": { "type": "string", "enum": ["screenshot", "guide"],
+                            "description": "screenshot: only look. guide: show the user one step, wait until they did it, and look again." },
+                "text": { "type": "string", "description": "guide: what the user should do now, in one short sentence in their language." },
+                "element": { "type": "integer", "minimum": 1, "description": "guide: where, as the number of an element in the list under the latest screenshot. Prefer this to a box when the list has what you mean." },
+                "x": { "type": "integer", "minimum": 0, "description": "guide: where, as a box in the latest screenshot: its left edge in pixels." },
+                "y": { "type": "integer", "minimum": 0, "description": "guide: the box's top edge." },
+                "width": { "type": "integer", "minimum": 1, "description": "guide: the box's width." },
+                "height": { "type": "integer", "minimum": 1, "description": "guide: the box's height." }
+            },
+            "required": ["action"] } })
     }
 }
 
@@ -274,7 +420,8 @@ fn request(input: &Value, screen: (u32, u32), shown: (u32, u32)) -> Result<Value
 }
 
 /// The tool result: the screenshot, and in words what a screenshot doesn't say outright.
-fn output(reply: &Value, screen: (u32, u32), shown: (u32, u32), native: bool) -> Result<ToolOutput> {
+fn output(session: &ComputerSession, reply: &Value, screen: (u32, u32), shown: (u32, u32)) -> Result<ToolOutput> {
+    let native = session.native();
     let data = reply["image"]
         .as_str()
         .filter(|d| !d.is_empty())
@@ -300,6 +447,18 @@ fn output(reply: &Value, screen: (u32, u32), shown: (u32, u32), native: bool) ->
         None if native => {}
         None => text.push_str(" No window has the keyboard."),
     }
+    // What the computer says is on the screen, for the next call to name by number.
+    let elements = Element::from_reply(reply, screen);
+    if !elements.is_empty() {
+        text.push_str(" What is on the screen to press or type into, each with its number for `element` and its box in the screenshot (left, top, width x height):");
+        for (i, e) in elements.iter().enumerate() {
+            let (left, top) = (rescale(e.x.into(), screen.0, shown.0), rescale(e.y.into(), screen.1, shown.1));
+            let right = rescale(u64::from(e.x + e.width - 1), screen.0, shown.0);
+            let bottom = rescale(u64::from(e.y + e.height - 1), screen.1, shown.1);
+            text.push_str(&format!("\n{} {} {:?} ({left}, {top}, {}x{})", i + 1, e.role, e.label, right - left + 1, bottom - top + 1));
+        }
+    }
+    session.saw(elements);
     Ok(ToolOutput {
         text,
         images: vec![ToolImage {
@@ -314,8 +473,160 @@ fn output(reply: &Value, screen: (u32, u32), shown: (u32, u32), native: bool) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     const SCREEN: (u32, u32) = (1280, 800);
+
+    /// A computer that answers every call with a screenshot and two elements, and remembers
+    /// what it was asked.
+    #[derive(Default)]
+    struct Fake {
+        asked: std::sync::Mutex<Vec<Value>>,
+    }
+
+    #[async_trait]
+    impl crate::computer::Computer for Fake {
+        async fn call(&self, request: &Value, _: Duration) -> Result<Value> {
+            self.asked.lock().unwrap().push(request.clone());
+            Ok(json!({ "image": "aGk=", "media_type": "image/jpeg", "elements": [
+                { "role": "button", "label": "Save", "x": 100, "y": 200, "width": 80, "height": 24 },
+                { "role": "menu bar item", "label": "Format", "x": 300, "y": 0, "width": 60, "height": 22 },
+                // Off the screen, so not listed.
+                { "role": "button", "label": "Gone", "x": 1270, "y": 0, "width": 60, "height": 22 },
+            ] }))
+        }
+
+        fn screen(&self) -> (u32, u32) {
+            SCREEN
+        }
+    }
+
+    #[async_trait]
+    impl crate::computer::ComputerFactory for Arc<Fake> {
+        async fn create(&self, _: uuid::Uuid, _: uuid::Uuid) -> Result<Arc<dyn crate::computer::Computer>> {
+            Ok(self.clone())
+        }
+        async fn destroy(&self, _: uuid::Uuid) {}
+        async fn cleanup_orphans(&self) -> Result<usize> {
+            Ok(0)
+        }
+        async fn health(&self) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    /// The user, answering every step the same way and remembering the steps.
+    struct User {
+        says: GuideAnswer,
+        shown: std::sync::Mutex<Vec<Value>>,
+    }
+
+    #[async_trait]
+    impl crate::computer::Guide for User {
+        async fn step(&self, step: Value) -> Result<GuideAnswer> {
+            self.shown.lock().unwrap().push(step);
+            Ok(self.says.clone())
+        }
+    }
+
+    fn session_on(fake: &Arc<Fake>, native: bool) -> ComputerSession {
+        let session = ComputerSession::new(Arc::new(fake.clone()), uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+        if native { session.on_the_users_computer() } else { session }
+    }
+
+    fn session(native: bool) -> ComputerSession {
+        session_on(&Arc::default(), native)
+    }
+
+    #[tokio::test]
+    async fn a_guide_run_only_looks_and_shows_steps() {
+        let fake = Arc::new(Fake::default());
+        let session = session_on(&fake, true).as_guide();
+        let user = Arc::new(User { says: GuideAnswer::Done, shown: Default::default() });
+        session.guide_through(user.clone());
+
+        // It may not act, and the computer never hears of the attempt.
+        for action in ["click", "type", "key", "drag", "scroll", "move", "wait", "open"] {
+            let err = guide(&session, &json!({ "action": action, "x": 1, "y": 1, "text": "x", "keys": "a" }), 4096)
+                .await
+                .unwrap_err();
+            assert!(err.to_string().contains("they do every step themselves"), "{err}");
+        }
+        assert!(fake.asked.lock().unwrap().is_empty());
+
+        // Looking lists what is on the screen.
+        let looked = guide(&session, &json!({ "action": "screenshot" }), 4096).await.unwrap();
+        assert!(looked.text.contains("\n1 button \"Save\" (100, 200, 80x24)"), "{}", looked.text);
+        assert!(looked.text.contains("\n2 menu bar item \"Format\" (300, 0, 60x22)"), "{}", looked.text);
+        assert!(!looked.text.contains("Gone"), "{}", looked.text);
+        assert_eq!(fake.asked.lock().unwrap()[0], json!({ "action": "screenshot", "elements": true }));
+
+        // A step names an element or gives a box, is shown to the user, and ends with a new look.
+        let out = guide(&session, &json!({ "action": "guide", "text": " Click Format ", "element": 2 }), 4096)
+            .await
+            .unwrap();
+        assert!(out.text.starts_with("The user says they did this step."), "{}", out.text);
+        assert_eq!(out.images.len(), 1);
+        guide(&session, &json!({ "action": "guide", "text": "Click here", "x": 10, "y": 20, "width": 30, "height": 40 }), 4096)
+            .await
+            .unwrap();
+        guide(&session, &json!({ "action": "guide", "text": "Press cmd+s" }), 4096).await.unwrap();
+        let shown = user.shown.lock().unwrap().clone();
+        assert_eq!(shown[0], json!({ "text": "Click Format", "screen": [1280, 800],
+                                     "target": { "x": 300, "y": 0, "width": 60, "height": 22 } }));
+        assert_eq!(shown[1]["target"], json!({ "x": 10, "y": 20, "width": 30, "height": 40 }));
+        assert_eq!(shown[2]["target"], Value::Null);
+        // Every call it made of the computer was a look.
+        assert!(fake.asked.lock().unwrap().iter().all(|r| r["action"] == "screenshot"));
+
+        // What can't be shown is refused before the user sees anything.
+        for (input, why) in [
+            (json!({ "action": "guide" }), "needs `text`"),
+            (json!({ "action": "guide", "text": "x", "element": 9 }), "from the list"),
+            (json!({ "action": "guide", "text": "x", "x": 10, "y": 20 }), "`width` and `height`"),
+            (json!({ "action": "guide", "text": "x", "x": 1270, "y": 20, "width": 30, "height": 10 }), "inside the screenshot"),
+        ] {
+            let err = guide(&session, &input, 4096).await.unwrap_err();
+            assert!(err.to_string().contains(why), "{input}: {err}");
+        }
+        assert_eq!(user.shown.lock().unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_step_is_placed_on_the_screen_and_being_stuck_is_passed_on() {
+        let fake = Arc::new(Fake::default());
+        let session = session_on(&fake, true).as_guide();
+        let user = Arc::new(User { says: GuideAnswer::Stuck(Some("there is no such menu".into())), shown: Default::default() });
+        session.guide_through(user.clone());
+        // The model sees the screen at half its size; the mark is in the screen's own units.
+        let out = guide(&session, &json!({ "action": "guide", "text": "Click it", "x": 100, "y": 50, "width": 20, "height": 10 }), 640)
+            .await
+            .unwrap();
+        assert!(out.text.starts_with("The user says they are stuck on this step: \"there is no such menu\"."), "{}", out.text);
+        assert_eq!(user.shown.lock().unwrap()[0]["target"], json!({ "x": 201, "y": 101, "width": 39, "height": 19 }));
+        // And the list gives the elements where the model sees them.
+        assert!(out.text.contains("\n1 button \"Save\" (50, 100, 40x12)"), "{}", out.text);
+        assert_eq!(fake.asked.lock().unwrap()[0], json!({ "action": "screenshot", "elements": true, "width": 640, "height": 400 }));
+    }
+
+    #[tokio::test]
+    async fn a_call_can_name_an_element_instead_of_a_position() {
+        let session = session(true);
+        assert!(at_element(&session, &json!({ "action": "click", "element": 1 }), SCREEN, SCREEN).is_err());
+        output(&session, &json!({ "image": "aGk=", "elements": [
+            { "role": "button", "label": "Save", "x": 100, "y": 200, "width": 80, "height": 24 } ] }), SCREEN, SCREEN)
+            .unwrap();
+        let named = at_element(&session, &json!({ "action": "click", "element": 1 }), SCREEN, SCREEN).unwrap().unwrap();
+        assert_eq!((named["x"].as_u64(), named["y"].as_u64()), (Some(140), Some(212)));
+        // A position given wins, and no element named changes nothing.
+        assert!(at_element(&session, &json!({ "action": "click", "element": 1, "x": 5, "y": 6 }), SCREEN, SCREEN).unwrap().is_none());
+        assert!(at_element(&session, &json!({ "action": "click", "x": 5, "y": 6 }), SCREEN, SCREEN).unwrap().is_none());
+        // Its definition says so, and the guide's offers nothing that acts.
+        assert!(ComputerTool::native_definition()["input_schema"]["properties"].get("element").is_some());
+        let guide = ComputerTool::guide_definition();
+        assert_eq!(guide["input_schema"]["properties"]["action"]["enum"], json!(["screenshot", "guide"]));
+        assert!(guide["description"].as_str().unwrap().contains("You cannot click or type there"));
+    }
 
     fn req(input: Value) -> Value {
         request(&input, SCREEN, SCREEN).unwrap()
@@ -408,7 +719,7 @@ mod tests {
 
         // And the pointer is reported where the model sees it.
         let reply = json!({ "image": "aGk=", "pointer": [641, 401], "window": null });
-        let out = output(&reply, SCREEN, shown, false).unwrap();
+        let out = output(&session(false), &reply, SCREEN, shown).unwrap();
         assert!(out.text.contains("(640x400 pixels)"), "{}", out.text);
         assert!(out.text.contains("The pointer is at (320, 200)."), "{}", out.text);
     }
@@ -419,7 +730,7 @@ mod tests {
             "image": "aGk=", "media_type": "image/png", "width": 1280, "height": 800,
             "screen": [1280, 800], "pointer": [640, 400], "window": "report.ods - LibreOffice Calc",
         });
-        let out = output(&reply, SCREEN, SCREEN, false).unwrap();
+        let out = output(&session(false), &reply, SCREEN, SCREEN).unwrap();
         assert_eq!(
             out.text,
             "The screen after the action is in the screenshot (1280x800 pixels). The pointer is \
@@ -430,9 +741,9 @@ mod tests {
             [ToolImage { media_type: "image/png".into(), data: "aGk=".into(), reference: false }]
         );
 
-        let bare = output(&json!({ "image": "aGk=" }), SCREEN, SCREEN, false).unwrap();
+        let bare = output(&session(false), &json!({ "image": "aGk=" }), SCREEN, SCREEN).unwrap();
         assert!(bare.text.ends_with("No window has the keyboard."), "{}", bare.text);
-        let err = output(&json!({ "pointer": [1, 1] }), SCREEN, SCREEN, false).unwrap_err();
+        let err = output(&session(false), &json!({ "pointer": [1, 1] }), SCREEN, SCREEN).unwrap_err();
         assert_eq!(err.to_string(), "the computer sent no screenshot");
     }
 
@@ -465,7 +776,7 @@ mod tests {
         assert!(!action["enum"].as_array().unwrap().contains(&json!("open")));
         assert!(!action["description"].as_str().unwrap().contains("open:"), "{action}");
         assert!(schema["properties"].get("path").is_none());
-        let bare = output(&json!({ "image": "aGk=" }), SCREEN, SCREEN, true).unwrap();
+        let bare = output(&session(true), &json!({ "image": "aGk=" }), SCREEN, SCREEN).unwrap();
         assert!(bare.text.ends_with("pixels)."), "{}", bare.text);
     }
 }
