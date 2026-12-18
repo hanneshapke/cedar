@@ -26,11 +26,12 @@ jobs:
       - name: List what is on the screen with TextEdit in front
         run: |
           cargo build -p cedar --features native-computer --locked
+          export RUST_BACKTRACE=1
           open -a TextEdit; sleep 5
           osascript -e 'tell application "TextEdit" to activate' -e 'tell application "TextEdit" to make new document' || true
           sleep 3
           set +e
-          ls -la target/debug/cedar | cut -c1-80 > codes.txt
+          cargo test -p cedar --features native-computer --locked --lib what_is_in_front -- --ignored --nocapture > live.txt 2>&1; echo "live=$? $(grep -a 'ELEMENTS\|panicked\|signal\|test result' live.txt | head -c 5000 | tr '\n' ' ')" > codes.txt
           ./target/debug/cedar computer info > info.json 2> info-err.txt; echo "info=$? $(head -c 300 info.json) $(head -c 300 info-err.txt)" >> codes.txt
           ./target/debug/cedar computer call '{"action":"screenshot"}' > plain.json 2> plain-err.txt; echo "plain=$? bytes=$(wc -c < plain.json) $(head -c 300 plain-err.txt)" >> codes.txt
           ./target/debug/cedar computer call '{"action":"screenshot","elements":true}' > reply.json 2> err.txt; echo "elements=$? bytes=$(wc -c < reply.json)" >> codes.txt
@@ -44,5 +45,5 @@ jobs:
           except Exception as e:
               print("not json:", repr(e), repr(raw[:600]))
           PY
-          echo "::notice title=elements::$(tr '\n' ' ' < out.txt | head -c 7000) ERR: $(tr '\n' ' ' < err.txt | head -c 800) CODES: $(tr '\n' ' ' < codes.txt | head -c 1500)"
+          echo "::notice title=elements::$(tr '\n' ' ' < out.txt | head -c 2500) ERR: $(tr '\n' ' ' < err.txt | head -c 800) CODES: $(tr '\n' ' ' < codes.txt | head -c 6000)"
 
