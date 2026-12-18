@@ -29,7 +29,10 @@ jobs:
           open -a TextEdit; sleep 5
           osascript -e 'tell application "TextEdit" to activate' -e 'tell application "TextEdit" to make new document' || true
           sleep 3
-          ./target/debug/cedar computer call '{"action":"screenshot","elements":true}' > reply.json 2> err.txt || true
+          ls -la target/debug/cedar | cut -c1-80 > codes.txt
+          ./target/debug/cedar computer info > info.json 2> info-err.txt; echo "info=$? $(head -c 300 info.json) $(head -c 300 info-err.txt)" >> codes.txt
+          ./target/debug/cedar computer call '{"action":"screenshot"}' > plain.json 2> plain-err.txt; echo "plain=$? bytes=$(wc -c < plain.json) $(head -c 300 plain-err.txt)" >> codes.txt
+          ./target/debug/cedar computer call '{"action":"screenshot","elements":true}' > reply.json 2> err.txt; echo "elements=$? bytes=$(wc -c < reply.json)" >> codes.txt
           python3 - > out.txt 2>&1 <<'PY' || true
           import json
           raw = open("reply.json").read()
@@ -40,5 +43,5 @@ jobs:
           except Exception as e:
               print("not json:", repr(e), repr(raw[:600]))
           PY
-          echo "::notice title=elements::$(tr '\n' ' ' < out.txt | head -c 7000) ERR: $(tr '\n' ' ' < err.txt | head -c 800)"
+          echo "::notice title=elements::$(tr '\n' ' ' < out.txt | head -c 7000) ERR: $(tr '\n' ' ' < err.txt | head -c 800) CODES: $(tr '\n' ' ' < codes.txt | head -c 1500)"
 
