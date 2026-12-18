@@ -411,23 +411,35 @@ impl Integrations {
         };
         let auth: Option<Arc<dyn McpAuth>> = match (&client, secrets) {
             (None, _) => Some(Arc::new(StaticHeaders::new(extra))),
-            // Renewing as the client will be saved: its secret may be a new one.
-            (Some(c), Some(s)) if signed_in => Some(Arc::new(
-                OAuthAuth::new(
-                    id,
-                    &url,
-                    s.clone(),
-                    crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?,
-                    extra,
-                    self.mcp.oauth_lock(id),
-                )
-                .as_client(c.clone()),
-            )),
+            (Some(c), Some(s)) if signed_in => {
+                let http = crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?;
+                let auth = OAuthAuth::new(id, &url, s.clone(), http, extra, self.mcp.oauth_lock(id));
+                // Renewing as the client will be saved when its secret is a new one, which the
+                // authorization server may refuse; else as it is saved.
+                let new_secret = saved_client.as_ref().is_none_or(|saved| saved.secret != c.secret);
+                Some(Arc::new(if new_secret { auth.as_client(c.clone()) } else { auth }))
+            }
             // Not signed in yet: it lists its tools once an admin has signed cedar in.
             (Some(_), _) => None,
         };
+        let mut ended = false;
         let probed = match auth {
-            Some(auth) if enabled => Some(self.probe(&url, auth).await?),
+            Some(auth) if enabled => match self.probe(&url, auth).await {
+                Ok(found) => Some(found),
+                Err(e) => {
+                    // Renewing found that the sign-in had ended, and forgot it: the server is saved
+                    // as one cedar isn't signed in to any more, rather than not at all.
+                    let gone = match secrets {
+                        Some(s) if signed_in => !oauth::signed_in(s, id).await?,
+                        _ => false,
+                    };
+                    if !gone {
+                        return Err(e);
+                    }
+                    ended = true;
+                    None
+                }
+            },
             _ => None,
         };
 
@@ -464,6 +476,11 @@ impl Integrations {
         }
         let fingerprint = review::fingerprint(&url, &identity, &tools);
         let mut row = server_row(old.as_ref(), id, &body.label, &url, names, tools.clone(), &approvals, enabled, "api", fingerprint.clone());
+        if ended {
+            row.last_checked_at = Some(now_ms());
+            row.last_error = Some("the OAuth sign-in has ended; sign in again".into());
+            row.last_error_kind = Some("unauthorized".into());
+        }
         if let Some((info, _)) = &probed {
             row.era = Some(match info.era { crate::mcp::Era::Modern => "modern", crate::mcp::Era::Legacy => "legacy" }.into());
             row.protocol_version = Some(info.protocol_version.clone());

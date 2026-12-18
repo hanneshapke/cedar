@@ -489,9 +489,12 @@ async fn token_request(
         let why = v["error_description"].as_str().or(v["error"].as_str()).map(cut).unwrap_or_else(|| cut(&String::from_utf8_lossy(&body)));
         let message = format!("the authorization server refused ({status}): {why}");
         // RFC 6749 §5.2: the grant or the client is no good, answered with 400, or 401 for a client.
-        let refused = matches!(status, StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED)
-            && matches!(v["error"].as_str(), Some("invalid_grant" | "invalid_client"));
-        return Err(if refused { TokenError::Refused(message) } else { TokenError::Unreachable(message) });
+        let refused = matches!(status, StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED);
+        return Err(match v["error"].as_str() {
+            Some("invalid_grant") if refused => TokenError::Refused(message),
+            Some("invalid_client") if refused => TokenError::ClientRefused(message),
+            _ => TokenError::Unreachable(message),
+        });
     }
     let answer: TokenAnswer = serde_json::from_slice(&body)
         .map_err(|_| TokenError::Unreachable("the authorization server's answer has no access token".into()))?;
@@ -515,10 +518,14 @@ async fn token_request(
 
 #[derive(Debug, thiserror::Error)]
 pub enum TokenError {
-    /// The authorization server refused the grant or the client: signing in again is the only
+    /// The authorization server refused the grant (`invalid_grant`): signing in again is the only
     /// way on.
     #[error("{0}")]
     Refused(String),
+    /// It refused the client (`invalid_client`): its secret, most likely. Signing in again as it
+    /// is won't do either.
+    #[error("{0}")]
+    ClientRefused(String),
     /// It could not be asked, put the request off, or did not answer properly: worth trying later.
     #[error("{0}")]
     Unreachable(String),
@@ -674,10 +681,11 @@ impl OAuthAuth {
                 tracing::info!(server = %self.server, "MCP server's OAuth token renewed");
                 Ok(Some(fresh.access_token))
             }
-            // A client not saved yet may be the one at fault (a mistyped secret): the save it comes
+            // A secret not saved yet may be the one at fault (a mistyped one): the save it comes
             // with is refused, and the sign-in stays as it was.
-            Err(TokenError::Refused(why)) if self.client.is_some() => Err(anyhow!("renewing the OAuth token: {why}")),
-            Err(TokenError::Refused(why)) => {
+            Err(TokenError::ClientRefused(why)) if self.client.is_some() => Err(anyhow!("renewing the OAuth token: {why}")),
+            // A refresh token that is no good is no good whatever the secret.
+            Err(TokenError::Refused(why) | TokenError::ClientRefused(why)) => {
                 // The refresh token is no good any more: only signing in again helps.
                 tracing::warn!(server = %self.server, error = %why, "an MCP server's OAuth sign-in has ended; an admin signs in again");
                 self.secrets.delete(&secrets::mcp_oauth_tokens(&self.server)).await?;
