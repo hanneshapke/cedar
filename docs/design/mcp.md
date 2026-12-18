@@ -51,7 +51,9 @@ Status: implemented, December 2026 (issue #294). How to use it is in the README'
     10 minutes, and only with the PKCE verifier of the request that started it, for the server and
     client it started with. A client's secret, its codes and its refresh token go only to the
     authorization server the admin named as its issuer; its secret follows the server to another
-    host, or the client to another issuer, only when the admin gives it again.
+    host, or the client to another issuer, only when the admin gives it again. Tokens note the
+    client and the issuer that gave them, and are renewed only as that client, there, whatever two
+    admins saving the server at once did meanwhile.
 
 Once a run has read what others wrote (rule `taint`), "always" no longer counts for MCP writes,
 and a run nobody watches doesn't make them unless it holds them.

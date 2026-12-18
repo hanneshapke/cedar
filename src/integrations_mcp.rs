@@ -393,7 +393,7 @@ impl Integrations {
         }
         // Tokens are for one client at one authorization server, and one server: another of any
         // needs signing in again.
-        let keep_tokens = match (&client, &saved_client) {
+        let mut keep_tokens = match (&client, &saved_client) {
             (Some(c), Some(s)) => {
                 c.id == s.id && c.issuer == s.issuer && old.as_ref().is_some_and(|o| o.url == url)
             }
@@ -457,6 +457,9 @@ impl Integrations {
             }
             // A renewal under way ends first, so the tokens it saves are kept or forgotten here.
             let _tokens = self.mcp.oauth_lock(id).lock_owned().await;
+            // Another save may have changed the client since it was read, and a sign-in given that
+            // one tokens: they are not this client's.
+            keep_tokens = keep_tokens && oauth::saved_client(secrets, id).await? == saved_client;
             match &client {
                 Some(c) => oauth::save_client(secrets, id, c).await?,
                 None => {
