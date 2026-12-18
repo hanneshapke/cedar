@@ -1,0 +1,472 @@
+//! A throwaway that answers what guide mode's overlay needs to know before it is built into the
+//! app (see README.md): a transparent window over the whole display that lets clicks through,
+//! draws above the menu bar, can be kept out of screenshots, and a small panel that takes a click
+//! without taking the keyboard away from the application the user works in.
+//!
+//!     cargo run                          the three windows, to look at and try by hand
+//!     cargo run -- --self-test           tries it all itself, writes out/report.json, and quits
+//!     cargo run -- --level 25            the overlay's window level on a Mac (default 1000)
+//!     cargo run -- --out DIR             where the report and the captures go (default ./out)
+
+use enigo::{Button, Coordinate, Direction, Enigo, Mouse, Settings};
+use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::{mpsc, Mutex};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+/// Everything below is in screen points from the main display's top left corner: the units the
+/// `computer` tool's positions are in, and what the overlay's marks are given in.
+const TARGET: (f64, f64, f64, f64) = (200.0, 200.0, 400.0, 300.0);
+const PANEL: (f64, f64, f64, f64) = (700.0, 200.0, 320.0, 190.0);
+/// The middle of the panel's Done button (ui/panel.html puts it at 10,60, 100 by 30).
+const PANEL_DONE: (i32, i32) = (760, 275);
+/// A box inside the target, a point on its (6 point wide) left edge, and one in its middle.
+const BOX: (i32, i32, i32, i32) = (300, 280, 200, 140);
+const ON_EDGE: (i32, i32) = (303, 350);
+const INSIDE: (i32, i32) = (400, 350);
+/// A filled mark in the menu bar's strip, and its middle.
+const IN_MENU_BAR: (i32, i32, i32, i32) = (300, 2, 100, 18);
+const MENU_BAR_MIDDLE: (i32, i32) = (350, 11);
+
+#[derive(Default)]
+struct Seen {
+    ready: HashSet<String>,
+    drawn: u32,
+    target_clicks: u32,
+    panel_clicks: u32,
+    overlay_geometry: Value,
+    excluded: bool,
+    mark: usize,
+}
+
+struct Spike {
+    seen: Mutex<Seen>,
+    out: PathBuf,
+}
+
+#[tauri::command]
+fn ready(state: State<'_, Spike>, label: String, geometry: Value) {
+    let mut seen = state.seen.lock().unwrap();
+    if label == "overlay" {
+        seen.overlay_geometry = geometry;
+    }
+    seen.ready.insert(label);
+}
+
+#[tauri::command]
+fn drawn(state: State<'_, Spike>) {
+    state.seen.lock().unwrap().drawn += 1;
+}
+
+#[tauri::command]
+fn clicked(state: State<'_, Spike>, label: String) {
+    let mut seen = state.seen.lock().unwrap();
+    match label.as_str() {
+        "target" => seen.target_clicks += 1,
+        _ => seen.panel_clicks += 1,
+    }
+}
+
+fn marks(which: usize) -> Value {
+    let (x, y, w, h) = BOX;
+    let (mx, my, mw, mh) = IN_MENU_BAR;
+    match which % 4 {
+        0 => json!([{ "kind": "box", "x": x, "y": y, "w": w, "h": h, "label": "1" }]),
+        1 => json!([{ "kind": "box", "x": mx, "y": my, "w": mw, "h": mh, "fill": true }]),
+        2 => json!([
+            { "kind": "box", "x": x, "y": y, "w": w, "h": h, "label": "1" },
+            { "kind": "arrow", "from": [PANEL.0, PANEL.1 + 40.0], "to": [x + w, y + h / 2] },
+        ]),
+        _ => json!([]),
+    }
+}
+
+#[tauri::command]
+fn next_mark(app: AppHandle, state: State<'_, Spike>) -> String {
+    let which = {
+        let mut seen = state.seen.lock().unwrap();
+        seen.mark += 1;
+        seen.mark
+    };
+    let _ = app.emit_to("overlay", "marks", marks(which));
+    ["a box on the target", "a filled mark in the menu bar", "a box and an arrow", "nothing"][which % 4].into()
+}
+
+#[tauri::command]
+fn toggle_exclusion(app: AppHandle, state: State<'_, Spike>) -> Result<String, String> {
+    let excluded = {
+        let mut seen = state.seen.lock().unwrap();
+        seen.excluded = !seen.excluded;
+        seen.excluded
+    };
+    for label in ["overlay", "panel"] {
+        window(&app, label)?.set_content_protected(excluded).map_err(|e| e.to_string())?;
+    }
+    Ok(if excluded { "overlay and panel are kept out of captures" } else { "overlay and panel show in captures" }.into())
+}
+
+#[tauri::command]
+async fn capture(state: State<'_, Spike>) -> Result<String, String> {
+    let shot = Shot::take()?;
+    let path = state.out.join("manual.png");
+    shot.save(&path)?;
+    Ok(format!(
+        "saved {}\non the box's edge: {}, inside it: {}, in the menu bar: {}",
+        path.display(),
+        shot.colour(ON_EDGE).1,
+        shot.colour(INSIDE).1,
+        shot.colour(MENU_BAR_MIDDLE).1
+    ))
+}
+
+#[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0);
+}
+
+fn window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
+    app.get_webview_window(label).ok_or_else(|| format!("no {label} window"))
+}
+
+/// The main display as the `computer` tool photographs it (../../src/native.rs), and how many of
+/// its pixels make a point.
+struct Shot {
+    image: image::RgbaImage,
+    scale: (f64, f64),
+}
+
+impl Shot {
+    fn take() -> Result<Self, String> {
+        let monitors = xcap::Monitor::all().map_err(|e| format!("the screen can't be captured: {e}"))?;
+        let main = monitors
+            .iter()
+            .find(|m| m.is_primary().unwrap_or(false))
+            .or(monitors.first())
+            .ok_or("no screen was found")?;
+        let points = (
+            main.width().map_err(|e| e.to_string())? as f64,
+            main.height().map_err(|e| e.to_string())? as f64,
+        );
+        let shot = main.capture_image().map_err(|e| format!("the screen can't be captured: {e}"))?;
+        let (w, h) = (shot.width(), shot.height());
+        let image = image::RgbaImage::from_raw(w, h, shot.into_raw()).ok_or("the screenshot is malformed")?;
+        // xcap gives a display's size in points on a Mac and in pixels elsewhere; either way this
+        // is how far apart the capture's pixels are in the units the marks are in.
+        Ok(Self { image, scale: (w as f64 / points.0, h as f64 / points.1) })
+    }
+
+    /// The pixel at a point, and what the spike takes it for.
+    fn colour(&self, at: (i32, i32)) -> ([u8; 3], &'static str) {
+        let x = ((at.0 as f64 + 0.5) * self.scale.0) as u32;
+        let y = ((at.1 as f64 + 0.5) * self.scale.1) as u32;
+        if x >= self.image.width() || y >= self.image.height() {
+            return ([0, 0, 0], "off the screen");
+        }
+        let p = self.image.get_pixel(x, y).0;
+        let name = match (p[0], p[1], p[2]) {
+            (r, g, b) if r > 180 && b > 180 && g < 90 => "mark",
+            (r, g, b) if g > 150 && r < 90 && b < 90 => "target",
+            _ => "something else",
+        };
+        ([p[0], p[1], p[2]], name)
+    }
+
+    fn save(&self, path: &Path) -> Result<(), String> {
+        self.image.save(path).map_err(|e| format!("saving {}: {e}", path.display()))
+    }
+}
+
+/// A click with the left button, as the `computer` tool makes it. On the main thread, where a
+/// Mac wants its input made.
+fn click(app: &AppHandle, at: (i32, i32)) -> Result<(), String> {
+    let (tx, rx) = mpsc::channel();
+    app.run_on_main_thread(move || {
+        let done = (|| -> Result<(), String> {
+            let mut enigo = Enigo::new(&Settings::default()).map_err(|e| format!("no mouse: {e}"))?;
+            enigo.move_mouse(at.0, at.1, Coordinate::Abs).map_err(|e| e.to_string())?;
+            sleep(Duration::from_millis(120));
+            enigo.button(Button::Left, Direction::Click).map_err(|e| e.to_string())
+        })();
+        let _ = tx.send(done);
+    })
+    .map_err(|e| e.to_string())?;
+    let done = rx.recv_timeout(Duration::from_secs(10)).map_err(|e| e.to_string())?;
+    sleep(Duration::from_millis(600));
+    done
+}
+
+/// The name of the application that has the keyboard (a Mac only).
+fn frontmost() -> Option<String> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let out = std::process::Command::new("sh")
+        .args(["-c", "lsappinfo info -only name \"$(lsappinfo front)\""])
+        .output()
+        .ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// What `screencapture` sees, for a person to look at beside the report (a Mac only).
+fn screencapture(path: &Path) -> Option<String> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let out = std::process::Command::new("screencapture").arg("-x").arg(path).output();
+    Some(match out {
+        Ok(o) if o.status.success() => "saved".into(),
+        Ok(o) => String::from_utf8_lossy(&o.stderr).trim().to_string(),
+        Err(e) => e.to_string(),
+    })
+}
+
+fn wait_for(what: impl Fn() -> bool, secs: u64) -> bool {
+    let until = Instant::now() + Duration::from_secs(secs);
+    while Instant::now() < until {
+        if what() {
+            return true;
+        }
+        sleep(Duration::from_millis(50));
+    }
+    what()
+}
+
+/// Draw `marks` and wait until the page says they are on the screen.
+fn show(app: &AppHandle, marks: Value) -> bool {
+    let state = app.state::<Spike>();
+    let before = state.seen.lock().unwrap().drawn;
+    let _ = app.emit_to("overlay", "marks", marks);
+    let drawn = wait_for(|| state.seen.lock().unwrap().drawn > before, 5);
+    sleep(Duration::from_millis(500));
+    drawn
+}
+
+fn seen(shot: &Result<Shot, String>, at: (i32, i32)) -> Value {
+    match shot {
+        Ok(shot) => {
+            let (rgb, name) = shot.colour(at);
+            json!({ "rgb": rgb, "is": name })
+        }
+        Err(e) => json!({ "error": e }),
+    }
+}
+
+fn is(seen: &Value, name: &str) -> Value {
+    match seen["is"].as_str() {
+        Some(found) => json!(found == name),
+        None => Value::Null,
+    }
+}
+
+/// Try everything the overlay has to do, once, and say what happened. `null` for an answer means
+/// it couldn't be tried (no permission, say), with the reason beside it.
+fn self_test(app: &AppHandle, level: Option<isize>) -> Value {
+    let state = app.state::<Spike>();
+    let out = state.out.clone();
+    let all_ready = wait_for(|| state.seen.lock().unwrap().ready.len() == 3, 20);
+    sleep(Duration::from_millis(1500));
+    let overlay = window(app, "overlay").unwrap();
+    let clicks = |which: &str| {
+        let seen = state.seen.lock().unwrap();
+        if which == "target" { seen.target_clicks } else { seen.panel_clicks }
+    };
+
+    // 1. A box on the target: its edge shows, and the target shows through the middle of it.
+    let drawn = show(app, marks(0));
+    let shot = Shot::take();
+    if let Ok(shot) = &shot {
+        let _ = shot.save(&out.join("1-box.png"));
+    }
+    let screencapture_1 = screencapture(&out.join("1-box-screencapture.png"));
+    let (edge, inside) = (seen(&shot, ON_EDGE), seen(&shot, INSIDE));
+    let scale = shot.as_ref().ok().map(|s| json!([s.scale.0, s.scale.1]));
+
+    // 2. The same, with the overlay kept out of captures: the target shows where the edge was.
+    let protect = overlay.set_content_protected(true).map_err(|e| e.to_string());
+    sleep(Duration::from_millis(800));
+    let shot = Shot::take();
+    if let Ok(shot) = &shot {
+        let _ = shot.save(&out.join("2-excluded.png"));
+    }
+    let screencapture_2 = screencapture(&out.join("2-excluded-screencapture.png"));
+    let edge_excluded = seen(&shot, ON_EDGE);
+    let _ = overlay.set_content_protected(false);
+    sleep(Duration::from_millis(500));
+
+    // 3. A mark in the menu bar's strip: does the overlay draw above the menu bar?
+    show(app, marks(1));
+    let shot = Shot::take();
+    if let Ok(shot) = &shot {
+        let _ = shot.save(&out.join("3-menu-bar.png"));
+    }
+    let menu_bar = seen(&shot, MENU_BAR_MIDDLE);
+    show(app, marks(0));
+
+    // 4. The panel takes a click and whoever had the keyboard keeps it.
+    let front_before = frontmost();
+    let panel_click = click(app, PANEL_DONE);
+    let panel_clicks = clicks("panel");
+    let front_after = frontmost();
+
+    // 5. A click on the box reaches the target under the overlay; and, as a check that the
+    // overlay really is there, doesn't once the overlay takes clicks itself.
+    let through_click = click(app, INSIDE);
+    let through = clicks("target");
+    let _ = overlay.set_ignore_cursor_events(false);
+    sleep(Duration::from_millis(300));
+    let blocked_click = click(app, INSIDE);
+    let blocked = clicks("target") - through;
+    let _ = overlay.set_ignore_cursor_events(true);
+    let front_end = frontmost();
+
+    let tried = |r: &Result<(), String>, yes: bool| match r {
+        Ok(()) => json!(yes),
+        Err(_) => Value::Null,
+    };
+    json!({
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "level": level,
+        "windows_ready": all_ready,
+        "overlay_page": state.seen.lock().unwrap().overlay_geometry.clone(),
+        "capture_pixels_per_point": scale,
+        "answers": {
+            "marks_are_drawn": drawn,
+            "mark_shows_on_screen": is(&edge, "mark"),
+            "overlay_is_transparent": is(&inside, "target"),
+            "overlay_can_be_kept_out_of_captures": is(&edge_excluded, "target"),
+            "overlay_draws_over_the_menu_bar": is(&menu_bar, "mark"),
+            "panel_takes_a_click": tried(&panel_click, panel_clicks == 1),
+            "panel_leaves_the_keyboard_where_it_was": match (&panel_click, &front_before, &front_after) {
+                (Ok(()), Some(before), Some(after)) => json!(before == after),
+                _ => Value::Null,
+            },
+            "clicks_go_through_the_overlay": tried(&through_click, through == 1),
+            "overlay_blocks_clicks_when_told_to": tried(&blocked_click, blocked == 0),
+        },
+        "details": {
+            "on_the_box_edge": edge,
+            "inside_the_box": inside,
+            "on_the_box_edge_when_excluded": edge_excluded,
+            "set_content_protected": protect.err(),
+            "in_the_menu_bar": menu_bar,
+            "screencapture": [screencapture_1, screencapture_2],
+            "panel_click": panel_click.err(),
+            "panel_clicks": panel_clicks,
+            "frontmost": { "before_panel_click": front_before, "after_panel_click": front_after, "at_the_end": front_end },
+            "click_through": through_click.err(),
+            "target_clicks_through_overlay": through,
+            "click_when_blocking": blocked_click.err(),
+            "target_clicks_when_blocking": blocked,
+        },
+    })
+}
+
+/// Put the window above everything (the menu bar is level 24, an open menu 101) and on every
+/// Space, full-screen ones included. Tauri's `always_on_top` is the floating level, 3.
+#[cfg(target_os = "macos")]
+fn raise(win: &WebviewWindow, level: isize) -> Result<(), String> {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    let ns_window = win.ns_window().map_err(|e| e.to_string())? as *mut AnyObject;
+    // canJoinAllSpaces | stationary | ignoresCycle | fullScreenAuxiliary
+    let behaviour: usize = (1 << 0) | (1 << 4) | (1 << 6) | (1 << 8);
+    // SAFETY: called on the main thread (from `setup`) with the window Tauri just made, and both
+    // setters take the integer types given here.
+    unsafe {
+        let _: () = msg_send![&*ns_window, setLevel: level];
+        let _: () = msg_send![&*ns_window, setCollectionBehavior: behaviour];
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn raise(_: &WebviewWindow, _: isize) -> Result<(), String> {
+    Ok(())
+}
+
+fn build(app: &AppHandle, level: isize) -> Result<(), Box<dyn std::error::Error>> {
+    let monitor = app.primary_monitor()?.ok_or("no display")?;
+    let size = monitor.size().to_logical::<f64>(monitor.scale_factor());
+    let origin = monitor.position().to_logical::<f64>(monitor.scale_factor());
+
+    WebviewWindowBuilder::new(app, "target", WebviewUrl::App("target.html".into()))
+        .title("Target")
+        .decorations(false)
+        .resizable(false)
+        .position(origin.x + TARGET.0, origin.y + TARGET.1)
+        .inner_size(TARGET.2, TARGET.3)
+        .build()?;
+
+    let overlay = WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("overlay.html".into()))
+        .title("Cedar overlay")
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .visible_on_all_workspaces(true)
+        .focused(false)
+        .focusable(false)
+        .position(origin.x, origin.y)
+        .inner_size(size.width, size.height)
+        .build()?;
+    overlay.set_ignore_cursor_events(true)?;
+    raise(&overlay, level)?;
+
+    let panel = WebviewWindowBuilder::new(app, "panel", WebviewUrl::App("panel.html".into()))
+        .title("Cedar")
+        .decorations(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .visible_on_all_workspaces(true)
+        .focused(false)
+        .focusable(false)
+        .position(origin.x + PANEL.0, origin.y + PANEL.1)
+        .inner_size(PANEL.2, PANEL.3)
+        .build()?;
+    raise(&panel, level + 1)?;
+    Ok(())
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let after = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned();
+    let test = args.iter().any(|a| a == "--self-test");
+    let level: isize = after("--level").and_then(|l| l.parse().ok()).unwrap_or(1000);
+    let out = PathBuf::from(after("--out").unwrap_or_else(|| "out".into()));
+    std::fs::create_dir_all(&out).expect("the output folder can't be made");
+
+    tauri::Builder::default()
+        .manage(Spike { seen: Mutex::new(Seen::default()), out: out.clone() })
+        .invoke_handler(tauri::generate_handler![ready, drawn, clicked, next_mark, toggle_exclusion, capture, quit])
+        .setup(move |app| {
+            // What Cedar is while its window is closed: no Dock icon, never the frontmost app
+            // just for having windows up.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            let handle = app.handle().clone();
+            build(&handle, level)?;
+            std::thread::spawn(move || {
+                if test {
+                    let report = self_test(&handle, cfg!(target_os = "macos").then_some(level));
+                    let text = serde_json::to_string_pretty(&report).unwrap();
+                    println!("{text}");
+                    let _ = std::fs::write(handle.state::<Spike>().out.join("report.json"), text);
+                    handle.exit(0);
+                } else {
+                    let state = handle.state::<Spike>();
+                    wait_for(|| state.seen.lock().unwrap().ready.contains("overlay"), 20);
+                    let _ = handle.emit_to("overlay", "marks", marks(0));
+                }
+            });
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("the spike could not start");
+}

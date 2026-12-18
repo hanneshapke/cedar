@@ -1,0 +1,26 @@
+[package]
+name = "cedar-overlay-spike"
+version = "0.0.0"
+edition = "2021"
+description = "A throwaway: can a click-through overlay on a Mac do what Cedar's guide mode needs? See README.md"
+license = "Apache-2.0"
+publish = false
+
+# On its own, like ../Cargo.toml: not part of the app, not part of the servers' workspace.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# `macos-private-api` is what a transparent window needs on a Mac (one of the spike's questions).
+tauri = { version = "2", features = ["macos-private-api"] }
+serde_json = "1"
+# The same capture and input the `computer` tool uses on the user's own computer (../../src/native.rs).
+xcap = "0.9"
+enigo = "0.6"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# The window's level and the Spaces it shows on, which Tauri has no setting for.
+objc2 = "0.6"
