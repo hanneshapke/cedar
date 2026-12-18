@@ -32,7 +32,7 @@ jobs:
           sleep 3
           set +e
           cargo test -p cedar --features native-computer --locked --lib what_is_in_front -- --ignored --nocapture > live.txt 2>&1; echo "live=$? $(grep -a 'ELEMENTS\|panicked\|signal\|test result' live.txt | head -c 5000 | tr '\n' ' ')" > codes.txt
-          bin=$(ls -t target/debug/deps/cedar-* | grep -v '\.d$' | head -1)
+          bin=$(grep -a -o '/[^ `]*/cedar-[0-9a-f]* what_is' live.txt | head -1 | cut -d' ' -f1)
           lldb -b -o run -o bt -o 'frame select 1' -o 'frame variable' -- "$bin" what_is_in_front --ignored --nocapture > lldb.txt 2>&1
           grep -a 'frame #\|stop reason\|ELEMENTS\|error' lldb.txt | head -40 | cut -c1-260 > out.txt
           sleep 5
