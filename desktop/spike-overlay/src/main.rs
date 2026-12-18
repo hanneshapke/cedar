@@ -158,6 +158,11 @@ impl Shot {
         Ok(Self { image, scale: (w as f64 / points.0, h as f64 / points.1) })
     }
 
+    /// The display's size in points.
+    fn points(&self) -> (f64, f64) {
+        (self.image.width() as f64 / self.scale.0, self.image.height() as f64 / self.scale.1)
+    }
+
     /// The pixel at a point, and what the spike takes it for.
     fn colour(&self, at: (i32, i32)) -> ([u8; 3], &'static str) {
         let x = ((at.0 as f64 + 0.5) * self.scale.0) as u32;
@@ -210,17 +215,32 @@ fn frontmost() -> Option<String> {
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-/// What `screencapture` sees, for a person to look at beside the report (a Mac only).
-fn screencapture(path: &Path) -> Option<String> {
+/// What macOS's own `screencapture` sees, which takes its pictures another way (through
+/// ScreenCaptureKit on a recent macOS) than xcap does (`CGWindowListCreateImage`).
+fn screencapture(path: &Path, like: &Result<Shot, String>) -> Result<Shot, String> {
     if !cfg!(target_os = "macos") {
-        return None;
+        return Err("not a Mac".into());
     }
-    let out = std::process::Command::new("screencapture").arg("-x").arg(path).output();
-    Some(match out {
-        Ok(o) if o.status.success() => "saved".into(),
-        Ok(o) => String::from_utf8_lossy(&o.stderr).trim().to_string(),
-        Err(e) => e.to_string(),
-    })
+    let points = like.as_ref().map(|shot| shot.points()).map_err(|_| "the screen's size is unknown")?;
+    let out = std::process::Command::new("screencapture")
+        .arg("-x")
+        .arg(path)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    let image = image::open(path).map_err(|e| e.to_string())?.to_rgba8();
+    let scale = (image.width() as f64 / points.0, image.height() as f64 / points.1);
+    Ok(Shot { image, scale })
+}
+
+/// Another application in front, to see whether a click on the panel takes its place (a Mac only).
+fn bring_another_app_forward() {
+    if cfg!(target_os = "macos") {
+        let _ = std::process::Command::new("open").args(["-a", "TextEdit"]).status();
+        sleep(Duration::from_secs(4));
+    }
 }
 
 fn wait_for(what: impl Fn() -> bool, secs: u64) -> bool {
@@ -280,8 +300,9 @@ fn self_test(app: &AppHandle, level: Option<isize>) -> Value {
     if let Ok(shot) = &shot {
         let _ = shot.save(&out.join("1-box.png"));
     }
-    let screencapture_1 = screencapture(&out.join("1-box-screencapture.png"));
+    let system = screencapture(&out.join("1-box-screencapture.png"), &shot);
     let (edge, inside) = (seen(&shot, ON_EDGE), seen(&shot, INSIDE));
+    let system_edge = seen(&system, ON_EDGE);
     let scale = shot.as_ref().ok().map(|s| json!([s.scale.0, s.scale.1]));
 
     // 2. The same, with the overlay kept out of captures: the target shows where the edge was.
@@ -291,8 +312,9 @@ fn self_test(app: &AppHandle, level: Option<isize>) -> Value {
     if let Ok(shot) = &shot {
         let _ = shot.save(&out.join("2-excluded.png"));
     }
-    let screencapture_2 = screencapture(&out.join("2-excluded-screencapture.png"));
+    let system = screencapture(&out.join("2-excluded-screencapture.png"), &shot);
     let edge_excluded = seen(&shot, ON_EDGE);
+    let system_edge_excluded = seen(&system, ON_EDGE);
     let _ = overlay.set_content_protected(false);
     sleep(Duration::from_millis(500));
 
@@ -305,13 +327,7 @@ fn self_test(app: &AppHandle, level: Option<isize>) -> Value {
     let menu_bar = seen(&shot, MENU_BAR_MIDDLE);
     show(app, marks(0));
 
-    // 4. The panel takes a click and whoever had the keyboard keeps it.
-    let front_before = frontmost();
-    let panel_click = click(app, PANEL_DONE);
-    let panel_clicks = clicks("panel");
-    let front_after = frontmost();
-
-    // 5. A click on the box reaches the target under the overlay; and, as a check that the
+    // 4. A click on the box reaches the target under the overlay; and, as a check that the
     // overlay really is there, doesn't once the overlay takes clicks itself.
     let through_click = click(app, INSIDE);
     let through = clicks("target");
@@ -320,7 +336,14 @@ fn self_test(app: &AppHandle, level: Option<isize>) -> Value {
     let blocked_click = click(app, INSIDE);
     let blocked = clicks("target") - through;
     let _ = overlay.set_ignore_cursor_events(true);
-    let front_end = frontmost();
+
+    // 5. With another application in front, the panel takes a click and that application keeps
+    // the keyboard.
+    bring_another_app_forward();
+    let front_before = frontmost();
+    let panel_click = click(app, PANEL_DONE);
+    let panel_clicks = clicks("panel");
+    let front_after = frontmost();
 
     let tried = |r: &Result<(), String>, yes: bool| match r {
         Ok(()) => json!(yes),
@@ -338,10 +361,12 @@ fn self_test(app: &AppHandle, level: Option<isize>) -> Value {
             "mark_shows_on_screen": is(&edge, "mark"),
             "overlay_is_transparent": is(&inside, "target"),
             "overlay_can_be_kept_out_of_captures": is(&edge_excluded, "target"),
+            "screencapture_sees_the_mark": is(&system_edge, "mark"),
+            "overlay_can_be_kept_out_of_screencapture": is(&system_edge_excluded, "target"),
             "overlay_draws_over_the_menu_bar": is(&menu_bar, "mark"),
             "panel_takes_a_click": tried(&panel_click, panel_clicks == 1),
             "panel_leaves_the_keyboard_where_it_was": match (&panel_click, &front_before, &front_after) {
-                (Ok(()), Some(before), Some(after)) => json!(before == after),
+                (Ok(()), Some(before), Some(after)) if !before.contains("overlay-spike") => json!(before == after),
                 _ => Value::Null,
             },
             "clicks_go_through_the_overlay": tried(&through_click, through == 1),
@@ -353,10 +378,11 @@ fn self_test(app: &AppHandle, level: Option<isize>) -> Value {
             "on_the_box_edge_when_excluded": edge_excluded,
             "set_content_protected": protect.err(),
             "in_the_menu_bar": menu_bar,
-            "screencapture": [screencapture_1, screencapture_2],
+            "screencapture_on_the_box_edge": system_edge,
+            "screencapture_on_the_box_edge_when_excluded": system_edge_excluded,
             "panel_click": panel_click.err(),
             "panel_clicks": panel_clicks,
-            "frontmost": { "before_panel_click": front_before, "after_panel_click": front_after, "at_the_end": front_end },
+            "frontmost": { "before_panel_click": front_before, "after_panel_click": front_after },
             "click_through": through_click.err(),
             "target_clicks_through_overlay": through,
             "click_when_blocking": blocked_click.err(),
