@@ -47,6 +47,8 @@ pub fn create(app: &AppHandle, cfg: &Config) -> Result<WebviewWindow> {
         .title("Cedar")
         .inner_size(1120.0, 780.0)
         .min_inner_size(720.0, 520.0)
+        // The page follows a guide run while this window is out of the way (see guide.rs).
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
         .initialization_script(script)
         .on_new_window(|url, _| {
             if let Err(e) = open_web_link(&url) {

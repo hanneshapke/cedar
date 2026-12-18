@@ -55,3 +55,21 @@ jobs:
             kill -9 $pid 2>/dev/null || true
             echo "::notice title=aside $n::$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print(json.dumps({"answers": r["answers"], "frontmost": r["details"]["frontmost"], "panel": r["details"]["panel_after_stepping_aside"]}, separators=(",",":")))' out/$n/report.json 2>&1 | head -c 3000) $(tail -c 300 run-$n.log | tr '\n' ' ')"
           done
+
+  app:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop -> target
+      - name: The desktop app compiles and lints clean on a Mac
+        run: |
+          mkdir -p desktop/binaries
+          touch desktop/binaries/cedar-aarch64-apple-darwin desktop/binaries/cedar-chat-aarch64-apple-darwin
+          cargo clippy --manifest-path desktop/Cargo.toml --all-targets --locked -- -D warnings
+      - run: cargo test --manifest-path desktop/Cargo.toml --locked guide

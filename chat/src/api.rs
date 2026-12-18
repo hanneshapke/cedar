@@ -176,6 +176,7 @@ const I18N_CATALOGS: &[(&str, &str)] = &[
     ("lock.js", include_str!("../static/i18n/lock.js")),
     ("skills.js", include_str!("../static/i18n/skills.js")),
     ("egress.js", include_str!("../static/i18n/egress.js")),
+    ("guide.js", include_str!("../static/i18n/guide.js")),
 ];
 /// The lock screen every page shows on a locked server, and the Encryption page of
 /// Settings (see `crate::vault`).
@@ -209,6 +210,8 @@ const SEARCH_CSS: &str = include_str!("../static/search.css");
 const STAR_JS: &str = include_str!("../static/star.js");
 const PRIVATE_JS: &str = include_str!("../static/private.js");
 const PRIVATE_CSS: &str = include_str!("../static/private.css");
+const GUIDE_JS: &str = include_str!("../static/guide.js");
+const GUIDE_CSS: &str = include_str!("../static/guide.css");
 const MORE_MENU_JS: &str = include_str!("../static/more-menu.js");
 const STAR_CSS: &str = include_str!("../static/star.css");
 /// The inbox of finished responses, the unread count in the title, the Notifications settings and
@@ -623,6 +626,8 @@ pub(crate) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/star.js", get(|| async { asset(JS, STAR_JS) }))
         .route("/private.js", get(|| async { asset(JS, PRIVATE_JS) }))
         .route("/private.css", get(|| async { asset(CSS, PRIVATE_CSS) }))
+        .route("/guide.js", get(|| async { asset(JS, GUIDE_JS) }))
+        .route("/guide.css", get(|| async { asset(CSS, GUIDE_CSS) }))
         .route("/search.js", get(|| async { asset(JS, SEARCH_JS) }))
         .route("/search.css", get(|| async { asset(CSS, SEARCH_CSS) }))
         .route("/more-menu.js", get(|| async { asset(JS, MORE_MENU_JS) }))
