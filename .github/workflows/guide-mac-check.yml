@@ -33,3 +33,25 @@ jobs:
           sleep 3
           ./target/debug/cedar computer call '{"action":"screenshot","elements":true}' > reply.json 2> err.txt || true
           echo "::notice title=elements::$(python3 -c 'import json; r=json.load(open("reply.json")); print(len(r["elements"]), json.dumps(r["elements"][:40], separators=(",",":")), r["screen"])' 2>&1 | head -c 6000) $(head -c 500 err.txt)"
+
+  aside:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop/spike-overlay
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/spike-overlay -> target
+      - run: cargo build
+      - run: |
+          for n in 1 2; do
+            ./target/debug/cedar-overlay-spike --self-test --no-throttle --nspanel --out out/$n > run-$n.log 2>&1 &
+            pid=$!
+            for i in $(seq 1 90); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+            kill -9 $pid 2>/dev/null || true
+            echo "::notice title=aside $n::$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print(json.dumps({"answers": r["answers"], "frontmost": r["details"]["frontmost"], "panel": r["details"]["panel_after_stepping_aside"]}, separators=(",",":")))' out/$n/report.json 2>&1 | head -c 3000) $(tail -c 300 run-$n.log | tr '\n' ' ')"
+          done

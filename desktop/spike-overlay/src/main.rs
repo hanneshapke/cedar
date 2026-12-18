@@ -362,6 +362,29 @@ fn self_test(app: &AppHandle, level: Option<isize>) -> Value {
     let panel_clicks = clicks("panel");
     let front_after = frontmost();
 
+    // 6. With the spike a regular application in front (its target clicked), it steps aside:
+    // the other application is in front again, and the panel and the marks are still there.
+    let _ = app.run_on_main_thread({
+        let app = app.clone();
+        move || {
+            let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+        }
+    });
+    sleep(Duration::from_millis(500));
+    let _ = click(app, (TARGET.0 as i32 + 20, TARGET.1 as i32 + 20));
+    let front_mine = frontmost();
+    let _ = app.run_on_main_thread({
+        let app = app.clone();
+        move || step_aside(&app)
+    });
+    sleep(Duration::from_millis(1500));
+    let front_aside = frontmost();
+    let shot = Shot::take();
+    let (panel_after, edge_after) = (
+        shot.as_ref().ok().map(|s| s.colour((PANEL.0 as i32 + 300, PANEL.1 as i32 + 30)).0),
+        seen(&shot, ON_EDGE),
+    );
+
     let tried = |r: &Result<(), String>, yes: bool| match r {
         Ok(()) => json!(yes),
         Err(_) => Value::Null,
@@ -386,6 +409,12 @@ fn self_test(app: &AppHandle, level: Option<isize>) -> Value {
                 (Ok(()), Some(before), Some(after)) if !before.contains("overlay-spike") => json!(before == after),
                 _ => Value::Null,
             },
+            "stepping_aside_gives_the_keyboard_back": match (&front_before, &front_mine, &front_aside) {
+                (Some(other), Some(mine), Some(aside)) if mine.contains("overlay-spike") => json!(other == aside),
+                _ => Value::Null,
+            },
+            "panel_stays_when_stepping_aside": panel_after.map(|rgb| rgb == [0x1d, 0x2b, 0x22]),
+            "marks_stay_when_stepping_aside": is(&edge_after, "mark"),
             "clicks_go_through_the_overlay": tried(&through_click, through == 1),
             "overlay_blocks_clicks_when_told_to": tried(&blocked_click, blocked == 0),
         },
@@ -401,7 +430,9 @@ fn self_test(app: &AppHandle, level: Option<isize>) -> Value {
             "screencapture_on_the_box_edge_when_excluded": system_edge_excluded,
             "panel_click": panel_click.err(),
             "panel_clicks": panel_clicks,
-            "frontmost": { "before_panel_click": front_before, "after_panel_click": front_after },
+            "frontmost": { "before_panel_click": front_before, "after_panel_click": front_after,
+                           "with_the_target_clicked": front_mine, "after_stepping_aside": front_aside },
+            "panel_after_stepping_aside": panel_after,
             "click_through": through_click.err(),
             "target_clicks_through_overlay": through,
             "click_when_blocking": blocked_click.err(),
@@ -424,9 +455,33 @@ fn raise(win: &WebviewWindow, level: isize) -> Result<(), String> {
     unsafe {
         let _: () = msg_send![&*ns_window, setLevel: level];
         let _: () = msg_send![&*ns_window, setCollectionBehavior: behaviour];
+        // Stays up when the application is hidden (see `step_aside`).
+        let _: () = msg_send![&*ns_window, setCanHide: false];
+        let _: () = msg_send![&*ns_window, setHidesOnDeactivate: false];
     }
     Ok(())
 }
+
+/// What Cedar does when a guide starts: its own window goes, it stops being a regular
+/// application, and it hides itself, which hands the keyboard back to the application the user
+/// was in before. The overlay and the panel stay (`setCanHide: false`).
+#[cfg(target_os = "macos")]
+fn step_aside(app: &AppHandle) {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    if let Some(target) = app.get_webview_window("target") {
+        let _ = target.hide();
+    }
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    // SAFETY: on the main thread; `hide:` takes the sender, which may be nil.
+    unsafe {
+        let ns_app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let _: () = msg_send![ns_app, hide: None::<&AnyObject>];
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn step_aside(_: &AppHandle) {}
 
 /// Make the window an `NSPanel` that doesn't activate its application when clicked, the way
 /// Spotlight's and the colour picker's are. Tauri makes plain windows only, so the class is

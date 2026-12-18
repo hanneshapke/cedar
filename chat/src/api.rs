@@ -453,6 +453,7 @@ pub fn router(state: AppState) -> Router {
         .route("/turns/{id}/cancel", post(cancel_turn))
         .route("/turns/{id}/plan", post(approve_plan))
         .route("/turns/{id}/approvals/{approval_id}", post(decide_approval))
+        .route("/turns/{id}/guide/{step_id}", post(answer_guide_step))
         .route("/turns/{id}/followups/{call_id}", put(agents::decide_followup))
         .route("/turns/{id}/limitations/{call_id}", put(handover::decide_limitation))
         .route("/feedback", get(handover::list_feedback))
@@ -1548,6 +1549,9 @@ struct MessageBody {
     /// in the run from the start, and later messages of the conversation keep them. Absent:
     /// those of the conversation so far.
     skills: Option<Vec<String>>,
+    /// Show how to do it on the computer cedar runs on instead of doing it (the Cedar app's
+    /// "Show me how"): the run looks at the screen and shows one step at a time. Absent: false.
+    guide: Option<bool>,
 }
 
 /// The skill names a message invokes: each a skill name as cedar takes them (lowercase letters,
@@ -1718,7 +1722,8 @@ async fn send_message(
     // Whether the model takes them is cedar's call (its registry says), relayed as it answers.
     let (attachments, infos) = clean_attachments(body.attachments.unwrap_or_default())?;
     let skills = clean_skills(body.skills)?;
-    let message = NewMessage { content: &content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills };
+    let guide = body.guide.unwrap_or(false);
+    let message = NewMessage { content: &content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills, guide };
     let turn = post_message(&state, ConversationRef::Id(&id), message).await?;
     // Should the response wait for an OK while nobody looks at the page, they are told. Not
     // about a private conversation, though: nothing of it leaves the app.
@@ -1742,6 +1747,8 @@ pub(crate) struct NewMessage<'a> {
     pub infos: Vec<AttachmentInfo>,
     /// Skills the message invokes; empty leaves the conversation's.
     pub skills: Vec<String>,
+    /// Show how on the computer cedar runs on instead of doing it.
+    pub guide: bool,
 }
 
 /// Which conversation a message goes to: one the client named, or one already looked up.
@@ -1755,7 +1762,7 @@ pub(crate) enum ConversationRef<'a> {
 /// plan to be agreed to and risky calls to be approved). The page and Slack (`slack`) both send
 /// messages this way. `409` while the conversation's last response is still going.
 pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef<'_>, message: NewMessage<'_>) -> Result<Turn, AppError> {
-    let NewMessage { content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills } = message;
+    let NewMessage { content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills, guide } = message;
     let mut prefs = state.store.preferences().await?;
     // The device's zone is kept for the runs nobody sends a message for (agents, Slack), so
     // their "today" is the user's too.
@@ -1772,11 +1779,19 @@ pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef
     let turns = settled_turns(state, &conversation).await?;
     let settings = RunSettings::resolve(state, &prefs, requested, reasoning, conversation.tools.clone()).await;
     let model = settings.model.as_deref();
+    // Showing how is done with the `computer` tool, whatever the conversation's tools are, and
+    // step by step as the screen changes, so without a plan made up front.
+    let mut guide_tools = settings.tools.clone();
+    if !guide_tools.iter().any(|t| t == "computer" || t == "*") {
+        guide_tools.push("computer".into());
+    }
     // Someone is reading along, so the run may ask: agree to its plan, approve a risky call.
     let options = |parent| RunOptions {
         attachments: Some(&attachments),
-        plan: Some(plan.as_deref().or(settings.plan.as_deref()).unwrap_or(DEFAULT_PLAN)),
+        plan: Some(if guide { "off" } else { plan.as_deref().or(settings.plan.as_deref()).unwrap_or(DEFAULT_PLAN) }),
         interactive: true,
+        guide,
+        tools: Some(if guide { &guide_tools } else { &settings.tools }),
         // No memory, no records and no trace for a private conversation's runs.
         private: conversation.private,
         locale: locale.as_deref().or(settings.locale.as_deref()),
@@ -1889,6 +1904,7 @@ impl RunSettings {
             plan: None,
             interactive: false,
             hold_writes: false,
+            guide: false,
             private: false,
             locale: self.locale.as_deref(),
             timezone: self.timezone.as_deref(),
@@ -3403,6 +3419,28 @@ async fn decide_approval(
 #[serde(deny_unknown_fields)]
 struct ApprovalBody {
     decision: String,
+}
+
+/// Answer the step a "Show me how" response is showing: the user did it (`done`) or couldn't
+/// (`stuck`, with a `note` if they wrote why).
+async fn answer_guide_step(
+    Scoped(state): Scoped,
+    Path((id, step_id)): Path<(String, String)>,
+    ApiJson(body): ApiJson<GuideStepBody>,
+) -> Result<(StatusCode, Json<Value>), AppError> {
+    let turn = find_turn(&state, &id).await?;
+    if !matches!(body.answer.as_str(), "done" | "stuck") {
+        return Err(AppError::BadRequest("answer must be done or stuck".into()));
+    }
+    let answer = json!({ "answer": body.answer, "note": body.note });
+    Ok((StatusCode::ACCEPTED, Json(state.cedar.answer_guide_step(turn.run_id, &step_id, &answer).await?)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GuideStepBody {
+    answer: String,
+    note: Option<String>,
 }
 
 #[cfg(test)]

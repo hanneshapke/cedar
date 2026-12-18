@@ -139,6 +139,11 @@ impl CedarClient {
         if opts.hold_writes {
             body["hold_writes"] = json!(true);
         }
+        // Only when asked for: a cedar from before guide runs refuses the field, which is right,
+        // since it would do the thing instead of showing how.
+        if opts.guide {
+            body["guide"] = json!(true);
+        }
         // Only when asked for: a cedar from before private runs refuses the field, which is
         // right, since it would remember the conversation.
         if opts.private {
@@ -734,6 +739,12 @@ impl CedarClient {
         self.json(self.http.post(self.url(&path)).json(body)).await
     }
 
+    /// Answer the step a guide run is showing: `{"answer": "done" | "stuck", "note"?}`.
+    pub async fn answer_guide_step(&self, id: Uuid, step_id: &str, body: &Value) -> Result<Value, AppError> {
+        let path = format!("/runs/{id}/guide/{}", encode_path(step_id));
+        self.json(self.http.post(self.url(&path)).json(body)).await
+    }
+
     /// The calls waiting in the user's outbox, or by `status` what became of earlier ones, or
     /// those of one run: `{held: [...]}` (cedar's `GET /v1/held`).
     pub async fn held(&self, status: Option<&str>, run_id: Option<Uuid>) -> Result<Vec<Value>, AppError> {
@@ -887,6 +898,9 @@ pub struct RunOptions<'a> {
     /// What the run would send or change in the user's accounts waits in their outbox instead
     /// (cedar's `hold_writes`). For runs nobody answers: an agent's.
     pub hold_writes: bool,
+    /// Show the user how on the computer cedar runs on instead of doing it (cedar's `guide`):
+    /// the run looks at their screen and shows one step at a time.
+    pub guide: bool,
     /// A private conversation's run (cedar's `private`): no memory, no records, no trace.
     pub private: bool,
     /// The user's language and region; `None` leaves cedar's default (or the parent's).
