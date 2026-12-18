@@ -29,6 +29,7 @@ jobs:
           open -a TextEdit; sleep 5
           osascript -e 'tell application "TextEdit" to activate' -e 'tell application "TextEdit" to make new document' || true
           sleep 3
+          set +e
           ls -la target/debug/cedar | cut -c1-80 > codes.txt
           ./target/debug/cedar computer info > info.json 2> info-err.txt; echo "info=$? $(head -c 300 info.json) $(head -c 300 info-err.txt)" >> codes.txt
           ./target/debug/cedar computer call '{"action":"screenshot"}' > plain.json 2> plain-err.txt; echo "plain=$? bytes=$(wc -c < plain.json) $(head -c 300 plain-err.txt)" >> codes.txt
