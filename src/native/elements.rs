@@ -266,14 +266,18 @@ mod mac {
             return Some(app);
         }
         // The system-wide element doesn't always say; the launch services do.
+        trace("asking lsappinfo");
         let out = std::process::Command::new("sh")
             .args(["-c", "lsappinfo info -only pid \"$(lsappinfo front)\""])
             .output()
             .ok()?;
         let said = String::from_utf8_lossy(&out.stdout);
-        let pid: i32 = said.trim().rsplit('=').next()?.trim().parse().ok()?;
+        trace(&format!("front said {said:?}"));
+        let pid: i32 = said.trim().rsplit('=').next()?.trim().parse().ok().filter(|pid| *pid > 0)?;
+        trace(&format!("create {pid}"));
         // SAFETY: any pid may be asked about; the reference is this code's.
         let app = unsafe { AXUIElementCreateApplication(pid) };
+        trace("created");
         (!app.is_null()).then_some(Cf(app))
     }
 
