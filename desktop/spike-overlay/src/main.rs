@@ -369,11 +369,14 @@ fn self_test(app: &AppHandle, level: Option<isize>) -> Value {
         move || {
             #[cfg(target_os = "macos")]
             let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
-            let _ = &app;
+            // As Cedar's window is when the user has just allowed the guide in it.
+            if let Some(target) = app.get_webview_window("target") {
+                let _ = target.show();
+                let _ = target.set_focus();
+            }
         }
     });
-    sleep(Duration::from_millis(500));
-    let _ = click(app, (TARGET.0 as i32 + 20, TARGET.1 as i32 + 20));
+    sleep(Duration::from_millis(1500));
     let front_mine = frontmost();
     let _ = app.run_on_main_thread({
         let app = app.clone();

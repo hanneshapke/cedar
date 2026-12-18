@@ -16,8 +16,9 @@ pub const MAIN: &str = "main";
 /// Where the chat's pages send the window to ask the app for something: the update banner's
 /// Update and Dismiss (update.js), the Phone page's button that turns sharing with the phone
 /// apps on (pairing.js), Settings' "Connect Google", whose sign-in page opens in the default
-/// browser (settings.js), the Actions page's screen recorder (actions.js, see recorder.rs), and
-/// Settings → Skills' folder picker (skills.js, see skillsdir.rs).
+/// browser (settings.js), the Actions page's screen recorder (actions.js, see recorder.rs),
+/// Settings → Skills' folder picker (skills.js, see skillsdir.rs), and the steps of "Show me how"
+/// (guide.js, see guide.rs).
 /// Never loaded, the window catches it (see [`create`]). The chat page has
 /// no other way to reach the app.
 const APP_PATH: &str = "/__cedar-app/";
@@ -36,9 +37,11 @@ fn setup_url() -> Url {
 }
 
 pub fn create(app: &AppHandle, cfg: &Config) -> Result<WebviewWindow> {
-    let script = token_script(&cfg.chat_url(), cfg.chat_token(), cfg.chat_admin_token());
     let chat = cfg.chat_url();
     let remote = cfg.remote_server().is_some();
+    // Steps are shown on this computer's screen, so only for the cedar that runs on it.
+    let guide = crate::guide::available() && !remote;
+    let script = token_script(&chat, cfg.chat_token(), cfg.chat_admin_token(), guide);
     let handle = app.clone();
     let win = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
         .title("Cedar")
@@ -137,7 +140,7 @@ fn tell_downloaded<R: Runtime>(webview: &Webview<R>, saved: &Path, ok: bool) {
 /// one its Settings asked for. Where the app can record the screen for the page (see
 /// recorder.rs) it says that too, since the page can't find it out, and likewise where it can
 /// keep the passphrase of memory exports in the Keychain (see keychain.rs).
-fn token_script(chat_url: &str, token: &str, admin_token: &str) -> String {
+fn token_script(chat_url: &str, token: &str, admin_token: &str, guide: bool) -> String {
     let origin = serde_json::to_string(chat_url).unwrap_or_default();
     let token = serde_json::to_string(token).unwrap_or_default();
     let admin = if admin_token.is_empty() {
@@ -156,10 +159,11 @@ fn token_script(chat_url: &str, token: &str, admin_token: &str) -> String {
     } else {
         ""
     };
+    let guide = if guide { "\n      window.__CEDAR_DESKTOP_GUIDE__ = true;" } else { "" };
     format!(
         "(function () {{\n  try {{\n    if (window.location.origin === {origin}) {{\n      \
          window.localStorage.setItem('cedar-chat-token', {token});\n      \
-         {admin}window.__CEDAR_DESKTOP_APP__ = true;{recorder}{keychain}\n    }}\n  }} catch (e) {{}}\n}})();"
+         {admin}window.__CEDAR_DESKTOP_APP__ = true;{recorder}{keychain}{guide}\n    }}\n  }} catch (e) {{}}\n}})();"
     )
 }
 
@@ -203,6 +207,15 @@ enum PageAction {
     SkillsShow,
     /// Settings → Skills' "Use suggested folder": make `~/.cedar/skills` and use it.
     SkillsSuggested,
+    /// "Show me how" (see guide.rs): the user allowed Cedar to look, so step aside and show the
+    /// panel, with these words on it.
+    GuideStart(serde_json::Value),
+    /// Show this step: its mark on the screen, its words in the panel.
+    GuideShow(serde_json::Value),
+    /// The step was answered: clear the mark while Cedar looks again.
+    GuideWait,
+    /// The response is over: take the guide down and bring the window back.
+    GuideEnd,
     /// A request caught but not acted on.
     Ignore,
 }
@@ -245,6 +258,14 @@ fn page_action(url: &Url, chat: &str, remote: bool) -> Option<PageAction> {
                 .map_or(PageAction::Ignore, |(_, v)| PageAction::PassphraseSave(v.into_owned())),
         ),
         "passphrase/forget" => Some(PageAction::PassphraseForget),
+        // This computer's screen, and only the cedar that runs on it can see it.
+        "guide/start" | "guide/show" | "guide/wait" | "guide/end" if remote || !crate::guide::available() => {
+            Some(PageAction::Ignore)
+        }
+        "guide/start" => Some(json_query(url, "labels").map_or(PageAction::Ignore, PageAction::GuideStart)),
+        "guide/show" => Some(json_query(url, "step").map_or(PageAction::Ignore, PageAction::GuideShow)),
+        "guide/wait" => Some(PageAction::GuideWait),
+        "guide/end" => Some(PageAction::GuideEnd),
         "open" => url
             .query_pairs()
             .find(|(k, _)| k == "url")
@@ -253,6 +274,12 @@ fn page_action(url: &Url, chat: &str, remote: bool) -> Option<PageAction> {
             .map(PageAction::OpenInBrowser),
         _ => None,
     }
+}
+
+/// A JSON object the page sent as the query parameter `name`.
+fn json_query(url: &Url, name: &str) -> Option<serde_json::Value> {
+    let (_, value) = url.query_pairs().find(|(k, _)| k == name)?;
+    serde_json::from_str::<serde_json::Value>(&value).ok().filter(|v| v.is_object())
 }
 
 fn run_page_action(app: &AppHandle, action: PageAction) {
@@ -286,6 +313,10 @@ fn run_page_action(app: &AppHandle, action: PageAction) {
         PageAction::PassphraseGet => crate::keychain::get(app, chat_origin(app)),
         PageAction::PassphraseSave(passphrase) => crate::keychain::save(app, chat_origin(app), passphrase),
         PageAction::PassphraseForget => crate::keychain::forget(app, chat_origin(app)),
+        PageAction::GuideStart(labels) => crate::guide::start(app, labels),
+        PageAction::GuideShow(step) => crate::guide::show(app, step),
+        PageAction::GuideWait => crate::guide::wait(app),
+        PageAction::GuideEnd => crate::guide::end(app),
         // Handled in `create`, which needs no app handle for it.
         PageAction::OpenInBrowser(_) => {}
         PageAction::Ignore => {}
@@ -505,17 +536,45 @@ mod tests {
 
     #[test]
     fn the_token_script_only_touches_the_chat_origin() {
-        let s = token_script("http://127.0.0.1:13000", "abc\"def", "adm");
+        let s = token_script("http://127.0.0.1:13000", "abc\"def", "adm", true);
         assert!(s.contains(r#"window.location.origin === "http://127.0.0.1:13000""#));
         assert!(s.contains(r#"localStorage.setItem('cedar-chat-token', "abc\"def")"#));
         assert!(s.contains(r#"sessionStorage.setItem('cedar-chat-admin', "adm")"#));
         assert!(s.contains("window.__CEDAR_DESKTOP_APP__ = true;"));
+        assert!(s.contains("window.__CEDAR_DESKTOP_GUIDE__ = true;"));
         // A remote chat: its own admin token, from its Settings, is left alone.
-        let s = token_script("https://spark.t.ts.net", "tok", "");
+        let s = token_script("https://spark.t.ts.net", "tok", "", false);
         assert!(s.contains(r#"window.location.origin === "https://spark.t.ts.net""#));
         assert!(s.contains(r#"localStorage.setItem('cedar-chat-token', "tok")"#));
         assert!(!s.contains("cedar-chat-admin"));
         assert!(s.contains("window.__CEDAR_DESKTOP_APP__ = true;"));
+        assert!(!s.contains("__CEDAR_DESKTOP_GUIDE__"));
+    }
+
+    #[test]
+    fn show_me_how_is_for_the_chat_on_this_computer() {
+        let chat = "http://127.0.0.1:13000";
+        let at = |u: &str, remote: bool| page_action(&Url::parse(u).unwrap(), chat, remote);
+        let step = r#"{"id":"s1","number":2,"text":"Click Format","target":{"x":300,"y":0,"width":60,"height":22}}"#;
+        let show = format!("{chat}/__cedar-app/guide/show?step={}", urlencoding(step));
+        let start = format!("{chat}/__cedar-app/guide/start?labels={}", urlencoding(r#"{"done":"Fertig"}"#));
+        // Caught wherever the chat is, so the window never loads the path.
+        for url in [show.as_str(), start.as_str(), "http://127.0.0.1:13000/__cedar-app/guide/wait", "http://127.0.0.1:13000/__cedar-app/guide/end"] {
+            assert_eq!(at(url, true), Some(PageAction::Ignore), "{url}");
+        }
+        assert_eq!(at("http://127.0.0.1:13000/__cedar-app/guide/other", false), None);
+        assert_eq!(at(&show.replace("13000", "13001"), false), None);
+        if !crate::guide::available() {
+            assert_eq!(at(&show, false), Some(PageAction::Ignore));
+            return;
+        }
+        assert_eq!(at(&show, false), Some(PageAction::GuideShow(serde_json::from_str(step).unwrap())));
+        assert_eq!(at(&start, false), Some(PageAction::GuideStart(serde_json::json!({ "done": "Fertig" }))));
+        assert_eq!(at("http://127.0.0.1:13000/__cedar-app/guide/wait", false), Some(PageAction::GuideWait));
+        assert_eq!(at("http://127.0.0.1:13000/__cedar-app/guide/end", false), Some(PageAction::GuideEnd));
+        // What isn't a JSON object is not shown.
+        assert_eq!(at("http://127.0.0.1:13000/__cedar-app/guide/show?step=%5B1%5D", false), Some(PageAction::Ignore));
+        assert_eq!(at("http://127.0.0.1:13000/__cedar-app/guide/show", false), Some(PageAction::Ignore));
     }
 
     #[test]
