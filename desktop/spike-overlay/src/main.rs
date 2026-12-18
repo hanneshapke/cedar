@@ -367,7 +367,9 @@ fn self_test(app: &AppHandle, level: Option<isize>) -> Value {
     let _ = app.run_on_main_thread({
         let app = app.clone();
         move || {
+            #[cfg(target_os = "macos")]
             let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+            let _ = &app;
         }
     });
     sleep(Duration::from_millis(500));
