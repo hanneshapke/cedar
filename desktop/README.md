@@ -653,6 +653,33 @@ there the app records for the page (`src/recorder.rs`):
 
 On Windows the window (WebView2) records like a browser, so the app does nothing there.
 
+## Show me how
+
+With **Show me how** switched on beside the send button, Cedar shows you how to do something
+on your Mac instead of doing it: it looks at the screen, marks the next thing to click and
+says the step, and you do it (cedar's [guide runs](../README.md#showing-the-user-how)). The
+switch is there on a Mac, for the Cedar this app runs, with *Let Cedar use this computer* on
+and a model that reads images. The app's part is in `src/guide.rs`:
+
+- Cedar asks once whether it may look at your screen. When you allow it, Cedar's window hides
+  and the application you were in comes forward.
+- **The mark** is drawn in a transparent window that covers the main display, above the menu
+  bar, and lets every click through to what is under it. **The panel**, bottom right, says
+  the step and has **Done**, **I'm stuck** and **Stop**; a click on it does not take the
+  keyboard away from the application you work in. Both are left out of screenshots and
+  recordings, so Cedar sees your screen and not its own marks.
+- The steps are also listed in the conversation, with the same buttons, and stay there. When
+  the reply is finished the windows go, Cedar comes back, and steps you did can be saved as an
+  [action](../chat/README.md#actions).
+- It needs the same permissions as Cedar using the computer: **Screen & System Audio
+  Recording** to look, and **Accessibility**, which is also what lets it read the names of
+  buttons and menus so the mark lands on them.
+
+Only the main display, and only on a Mac so far. The transparent window and the panel that
+doesn't take the keyboard use private macOS interfaces (`macOSPrivateApi` in
+`tauri.conf.json`), which rules the app out of the Mac App Store. `spike-overlay/` is the
+experiment that tried each of these on macOS 15 and 26; its README has what was found.
+
 ## The passphrase of memory exports
 
 The chat's [Memory](../chat/README.md#memory) page exports what Cedar remembers as a file
