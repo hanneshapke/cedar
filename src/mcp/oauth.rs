@@ -232,7 +232,7 @@ fn server_metadata_urls(issuer: &Url) -> Vec<Url> {
 }
 
 /// Two URLs that name the same thing, give or take a trailing slash.
-pub(crate) fn same_url(a: &str, b: &str) -> bool {
+fn same_url(a: &str, b: &str) -> bool {
     a.trim_end_matches('/') == b.trim_end_matches('/')
 }
 
@@ -384,8 +384,9 @@ pub async fn begin(
         return Err("the server's metadata names no authorization server".into());
     }
     // The client and its secret are the authorization server's the admin named: a server that
-    // names only others gets neither.
-    let issuer = named.iter().copied().find(|i| same_url(i, &client.issuer)).ok_or_else(|| {
+    // names only others gets neither. An issuer is compared as a string (RFC 8414 §2), trailing
+    // slash and all.
+    let issuer = named.iter().copied().find(|i| *i == client.issuer).ok_or_else(|| {
         format!(
             "the server names {} to sign in with, not {}, where the OAuth client is registered",
             named.join(", "),
@@ -402,8 +403,8 @@ pub async fn begin(
         }
     }
     let auth = found.ok_or_else(|| format!("the authorization server {issuer} publishes no metadata"))?;
-    // RFC 8414 §3.3: the metadata must be the issuer's own.
-    if !auth["issuer"].as_str().is_some_and(|i| same_url(i, issuer)) {
+    // RFC 8414 §3.3: the metadata must be the issuer's own, its issuer identical.
+    if auth["issuer"].as_str() != Some(issuer) {
         return Err(format!("the metadata found for {issuer} is another issuer's"));
     }
     // The MCP spec: no PKCE (S256), no sign-in.
@@ -532,9 +533,10 @@ pub async fn finish(
     iss: Option<&str>,
     client: &OAuthClient,
 ) -> Result<Tokens, String> {
-    // RFC 9207: an answer from another authorization server than the one asked is not used.
+    // RFC 9207 §2.4: an answer from another authorization server than the one asked is not used;
+    // `iss` is compared as a string.
     match iss {
-        Some(iss) if !same_url(iss, &pending.issuer) => {
+        Some(iss) if iss != pending.issuer => {
             return Err("the sign-in came back from another authorization server than the one asked".into())
         }
         None if pending.iss_required => {
