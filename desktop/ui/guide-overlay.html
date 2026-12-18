@@ -1,0 +1,53 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Cedar</title>
+<style>
+  /* The overlay of "Show me how" (src/guide.rs): it covers the main display, is see-through
+     and lets every click through, and draws the mark of the step being shown. */
+  html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
+  /* Resin orange, Cedar at work (as in the chat), with a white edge so it shows on any colour. */
+  .mark { position: absolute; box-sizing: border-box; border: 3px solid #e2580c; border-radius: 8px;
+          box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff, 0 0 0 6px rgba(226, 88, 12, .25);
+          animation: pulse 1.4s ease-in-out infinite; }
+  .badge { position: absolute; min-width: 26px; height: 26px; padding: 0 7px; box-sizing: border-box; border-radius: 13px;
+           background: #e2580c; color: #fff; box-shadow: 0 0 0 2px #fff;
+           font: 600 14px/26px -apple-system, system-ui, sans-serif; text-align: center; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff, 0 0 0 12px rgba(226, 88, 12, 0); } }
+  @media (prefers-reduced-motion: reduce) { .mark { animation: none; } }
+</style>
+</head>
+<body>
+<script>
+  // A step's place is a box in screen points from the display's top left corner. The window
+  // covers the display, so those are this page's CSS pixels.
+  const PAD = 5;
+  function draw(state) {
+    document.body.replaceChildren();
+    const target = state && state.step && state.step.target;
+    if (!target) return;
+    const mark = document.createElement('div');
+    mark.className = 'mark';
+    const left = Math.max(0, target.x - PAD), top = Math.max(0, target.y - PAD);
+    Object.assign(mark.style, {
+      left: left + 'px', top: top + 'px',
+      width: Math.min(innerWidth - left, target.width + 2 * PAD) + 'px',
+      height: Math.min(innerHeight - top, target.height + 2 * PAD) + 'px',
+    });
+    const badge = document.createElement('div');
+    badge.className = 'badge';
+    badge.textContent = state.step.number || '';
+    // Beside the mark's top left corner, wherever there is room for it.
+    Object.assign(badge.style, {
+      left: Math.max(2, left - 30 >= 2 ? left - 30 : left + 4) + 'px',
+      top: Math.max(2, top - 30 >= 2 ? top - 14 : top + target.height + 2 * PAD + 4) + 'px',
+    });
+    document.body.append(mark, badge);
+  }
+  window.__TAURI__.event.listen('guide', (e) => draw(e.payload))
+    .then(() => window.__TAURI__.core.invoke('guide_ready'))
+    .then(draw);
+</script>
+</body>
+</html>
