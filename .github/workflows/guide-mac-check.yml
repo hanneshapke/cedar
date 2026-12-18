@@ -32,12 +32,21 @@ jobs:
           sleep 3
           set +e
           cargo test -p cedar --features native-computer --locked --lib what_is_in_front -- --ignored --nocapture > live.txt 2>&1; echo "live=$? $(grep -a 'ELEMENTS\|panicked\|signal\|test result' live.txt | head -c 5000 | tr '\n' ' ')" > codes.txt
-          bin=$(grep -a -o '/[^ `]*/cedar-[0-9a-f]* what_is' live.txt | head -1 | cut -d' ' -f1)
-          lldb -b -o run -o bt -o 'frame select 1' -o 'frame variable' -- "$bin" what_is_in_front --ignored --nocapture > lldb.txt 2>&1
-          grep -a 'frame #\|stop reason\|ELEMENTS\|error' lldb.txt | head -40 | cut -c1-260 > out.txt
-          sleep 5
-          ips=$(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1)
-          echo "IPS $ips $(grep -a -o '"asi"[^]]*]\|"signal":"[A-Z]*"\|"subtype":"[^"]*"' "$ips" 2>/dev/null | head -c 1500)" >> out.txt
+          sleep 8
+          python3 - > out.txt 2>&1 <<'PY' || true
+          import glob, json, os
+          files = sorted(glob.glob(os.path.expanduser("~/Library/Logs/DiagnosticReports/*.ips")), key=os.path.getmtime)
+          print("reports", [os.path.basename(f) for f in files[-3:]])
+          if files:
+              body = open(files[-1]).read().split("\n", 1)[1]
+              r = json.loads(body)
+              print("exception", r.get("exception"), "asi", r.get("asi"), "termination", r.get("termination"))
+              images = r.get("usedImages", [])
+              for t in r.get("threads", []):
+                  if t.get("triggered"):
+                      for f in t.get("frames", [])[:28]:
+                          print("|", images[f["imageIndex"]].get("name") if f.get("imageIndex", -1) < len(images) else "?", f.get("symbol"), f.get("symbolLocation"))
+          PY
           : > err.txt
-          echo "::notice title=elements::$(tr '\n' ' ' < out.txt | head -c 2500) ERR: $(tr '\n' ' ' < err.txt | head -c 800) CODES: $(tr '\n' ' ' < codes.txt | head -c 6000)"
+          echo "::notice title=elements::$(tr -d '\r' < out.txt | tr '\n' ' ' | head -c 6000) ERR: $(tr '\n' ' ' < err.txt | head -c 800) CODES: $(tr -d '\r' < codes.txt | tr '\n' ' ' | head -c 1500)"
 
