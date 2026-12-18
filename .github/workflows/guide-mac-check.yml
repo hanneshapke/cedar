@@ -32,18 +32,12 @@ jobs:
           sleep 3
           set +e
           cargo test -p cedar --features native-computer --locked --lib what_is_in_front -- --ignored --nocapture > live.txt 2>&1; echo "live=$? $(grep -a 'ELEMENTS\|panicked\|signal\|test result' live.txt | head -c 5000 | tr '\n' ' ')" > codes.txt
-          ./target/debug/cedar computer info > info.json 2> info-err.txt; echo "info=$? $(head -c 300 info.json) $(head -c 300 info-err.txt)" >> codes.txt
-          ./target/debug/cedar computer call '{"action":"screenshot"}' > plain.json 2> plain-err.txt; echo "plain=$? bytes=$(wc -c < plain.json) $(head -c 300 plain-err.txt)" >> codes.txt
-          ./target/debug/cedar computer call '{"action":"screenshot","elements":true}' > reply.json 2> err.txt; echo "elements=$? bytes=$(wc -c < reply.json)" >> codes.txt
-          python3 - > out.txt 2>&1 <<'PY' || true
-          import json
-          raw = open("reply.json").read()
-          try:
-              r = json.loads(raw)
-              els = r.get("elements")
-              print("keys", sorted(r.keys()), "screen", r.get("screen"), "count", None if els is None else len(els), json.dumps((els or [])[:45], separators=(",", ":")))
-          except Exception as e:
-              print("not json:", repr(e), repr(raw[:600]))
-          PY
+          bin=$(ls -t target/debug/deps/cedar-* | grep -v '\.d$' | head -1)
+          lldb -b -o run -o bt -o 'frame select 1' -o 'frame variable' -- "$bin" what_is_in_front --ignored --nocapture > lldb.txt 2>&1
+          grep -a 'frame #\|stop reason\|ELEMENTS\|error' lldb.txt | head -40 | cut -c1-260 > out.txt
+          sleep 5
+          ips=$(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1)
+          echo "IPS $ips $(grep -a -o '"asi"[^]]*]\|"signal":"[A-Z]*"\|"subtype":"[^"]*"' "$ips" 2>/dev/null | head -c 1500)" >> out.txt
+          : > err.txt
           echo "::notice title=elements::$(tr '\n' ' ' < out.txt | head -c 2500) ERR: $(tr '\n' ' ' < err.txt | head -c 800) CODES: $(tr '\n' ' ' < codes.txt | head -c 6000)"
 
