@@ -32,7 +32,17 @@ jobs:
           osascript -e 'tell application "TextEdit" to activate' -e 'tell application "TextEdit" to make new document' || true
           sleep 3
           ./target/debug/cedar computer call '{"action":"screenshot","elements":true}' > reply.json 2> err.txt || true
-          echo "::notice title=elements::$(python3 -c 'import json; r=json.load(open("reply.json")); print(len(r["elements"]), json.dumps(r["elements"][:40], separators=(",",":")), r["screen"])' 2>&1 | head -c 6000) $(head -c 500 err.txt)"
+          python3 - > out.txt 2>&1 <<'PY' || true
+          import json
+          raw = open("reply.json").read()
+          try:
+              r = json.loads(raw)
+              els = r.get("elements")
+              print("keys", sorted(r.keys()), "screen", r.get("screen"), "count", None if els is None else len(els), json.dumps((els or [])[:45], separators=(",", ":")))
+          except Exception as e:
+              print("not json:", repr(e), repr(raw[:600]))
+          PY
+          echo "::notice title=elements::$(tr '\n' ' ' < out.txt | head -c 7000) ERR: $(tr '\n' ' ' < err.txt | head -c 800)"
 
   aside:
     runs-on: macos-15
