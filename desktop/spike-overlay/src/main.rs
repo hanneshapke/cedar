@@ -6,6 +6,7 @@
 //!     cargo run                          the three windows, to look at and try by hand
 //!     cargo run -- --self-test           tries it all itself, writes out/report.json, and quits
 //!     cargo run -- --level 25            the overlay's window level on a Mac (default 1000)
+//!     cargo run -- --nspanel             the panel as a non-activating NSPanel (a Mac only)
 //!     cargo run -- --out DIR             where the report and the captures go (default ./out)
 
 use enigo::{Button, Coordinate, Direction, Enigo, Mouse, Settings};
@@ -409,12 +410,38 @@ fn raise(win: &WebviewWindow, level: isize) -> Result<(), String> {
     Ok(())
 }
 
+/// Make the window an `NSPanel` that doesn't activate its application when clicked, the way
+/// Spotlight's and the colour picker's are. Tauri makes plain windows only, so the class is
+/// changed under it (what the tauri-nspanel plugin does).
+#[cfg(target_os = "macos")]
+fn as_panel(win: &WebviewWindow) -> Result<(), String> {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject};
+    let ns_window = win.ns_window().map_err(|e| e.to_string())? as *mut AnyObject;
+    let panel = AnyClass::get(c"NSPanel").ok_or("no NSPanel class")?;
+    // SAFETY: on the main thread, with the window Tauri just made. NSPanel is a subclass of
+    // NSWindow that adds no stored fields of its own that the window lacks room for.
+    unsafe {
+        let _ = AnyObject::set_class(&*ns_window, panel);
+        let mask: usize = msg_send![&*ns_window, styleMask];
+        // NSWindowStyleMaskNonactivatingPanel
+        let _: () = msg_send![&*ns_window, setStyleMask: mask | (1 << 7)];
+        let _: () = msg_send![&*ns_window, setBecomesKeyOnlyIfNeeded: true];
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn as_panel(_: &WebviewWindow) -> Result<(), String> {
+    Ok(())
+}
+
 #[cfg(not(target_os = "macos"))]
 fn raise(_: &WebviewWindow, _: isize) -> Result<(), String> {
     Ok(())
 }
 
-fn build(app: &AppHandle, level: isize) -> Result<(), Box<dyn std::error::Error>> {
+fn build(app: &AppHandle, level: isize, nspanel: bool) -> Result<(), Box<dyn std::error::Error>> {
     let monitor = app.primary_monitor()?.ok_or("no display")?;
     let size = monitor.size().to_logical::<f64>(monitor.scale_factor());
     let origin = monitor.position().to_logical::<f64>(monitor.scale_factor());
@@ -456,6 +483,9 @@ fn build(app: &AppHandle, level: isize) -> Result<(), Box<dyn std::error::Error>
         .position(origin.x + PANEL.0, origin.y + PANEL.1)
         .inner_size(PANEL.2, PANEL.3)
         .build()?;
+    if nspanel {
+        as_panel(&panel)?;
+    }
     raise(&panel, level + 1)?;
     Ok(())
 }
@@ -464,6 +494,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let after = |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned();
     let test = args.iter().any(|a| a == "--self-test");
+    let nspanel = args.iter().any(|a| a == "--nspanel");
     let level: isize = after("--level").and_then(|l| l.parse().ok()).unwrap_or(1000);
     let out = PathBuf::from(after("--out").unwrap_or_else(|| "out".into()));
     std::fs::create_dir_all(&out).expect("the output folder can't be made");
@@ -477,10 +508,11 @@ fn main() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let handle = app.handle().clone();
-            build(&handle, level)?;
+            build(&handle, level, nspanel)?;
             std::thread::spawn(move || {
                 if test {
-                    let report = self_test(&handle, cfg!(target_os = "macos").then_some(level));
+                    let mut report = self_test(&handle, cfg!(target_os = "macos").then_some(level));
+                    report["nspanel"] = json!(nspanel);
                     let text = serde_json::to_string_pretty(&report).unwrap();
                     println!("{text}");
                     let _ = std::fs::write(handle.state::<Spike>().out.join("report.json"), text);

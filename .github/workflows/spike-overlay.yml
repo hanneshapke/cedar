@@ -32,19 +32,20 @@ jobs:
         with:
           workspaces: desktop/spike-overlay -> target
       - run: cargo build
-      - name: Run the self-test at two window levels
+      - name: Run the self-test with a plain panel, an NSPanel, and plain again
         run: |
           echo "::notice title=system::$(sw_vers -productVersion) $(uname -m)"
-          for level in 1000 3; do
-            ./target/debug/cedar-overlay-spike --self-test --level $level --out out/level-$level > run-$level.log 2>&1 &
+          for level in plain nspanel again; do
+            flag=; [ $level = nspanel ] && flag=--nspanel
+            ./target/debug/cedar-overlay-spike --self-test $flag --out out/level-$level > run-$level.log 2>&1 &
             pid=$!
             for i in $(seq 1 90); do kill -0 $pid 2>/dev/null || break; sleep 1; done
-            kill -9 $pid 2>/dev/null && echo "::warning title=level $level::the spike had to be stopped"
+            kill -9 $pid 2>/dev/null && echo "::warning title=$level::the spike had to be stopped"
             tail -5 run-$level.log || true
             if [ -f out/level-$level/report.json ]; then
-              echo "::notice title=report level $level::$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])), separators=(",",":")))' out/level-$level/report.json)"
+              echo "::notice title=report $level::$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])), separators=(",",":")))' out/level-$level/report.json)"
             else
-              echo "::warning title=level $level::no report: $(tail -c 600 run-$level.log | tr '\n' ' ')"
+              echo "::warning title=$level::no report: $(tail -c 600 run-$level.log | tr '\n' ' ')"
             fi
           done
       - uses: actions/upload-artifact@v4
