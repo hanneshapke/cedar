@@ -126,6 +126,11 @@ struct Grants {
     held: Option<Arc<tokio::sync::Semaphore>>,
     /// Each bearer token a protected server was sent, with that server's URL.
     presented: Vec<(String, String)>,
+    /// While set, requests to the protected server at this URL wait for
+    /// [`Authority::release_calls`] before they are looked at.
+    calls_held: Option<(String, Arc<tokio::sync::Semaphore>)>,
+    /// How many requests have been held so far.
+    calls_waited: usize,
 }
 
 fn s256(verifier: &str) -> String {
@@ -217,6 +222,29 @@ impl Authority {
         if let Some(held) = self.state.lock().unwrap().held.take() {
             held.close();
         }
+    }
+
+    /// Requests to the protected server at `url` wait until [`Self::release_calls`].
+    fn hold_calls_to(&self, url: &str) {
+        self.state.lock().unwrap().calls_held = Some((url.into(), Arc::new(tokio::sync::Semaphore::new(0))));
+    }
+
+    /// Look at the requests waiting, and those to come.
+    fn release_calls(&self) {
+        if let Some((_, held)) = self.state.lock().unwrap().calls_held.take() {
+            held.close();
+        }
+    }
+
+    /// Once `n` requests have been held.
+    async fn calls_held(&self, n: usize) {
+        for _ in 0..500 {
+            if self.state.lock().unwrap().calls_waited >= n {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("{n} requests were never held");
     }
 
     /// The bearer tokens the protected server at `url` was sent.
@@ -339,6 +367,18 @@ async fn signed_in(
     request: Request,
     next: Next,
 ) -> Response {
+    let held = {
+        let mut s = authority.state.lock().unwrap();
+        let held = s.calls_held.as_ref().filter(|(at, _)| *at == url).map(|(_, held)| held.clone());
+        if held.is_some() {
+            s.calls_waited += 1;
+        }
+        held
+    };
+    if let Some(held) = held {
+        // Closed by `release_calls`: the wait ends.
+        let _ = held.acquire().await;
+    }
     let token = request
         .headers()
         .get(header::AUTHORIZATION)
@@ -917,6 +957,39 @@ async fn the_way_back_from_signing_in_is_https_or_on_this_computer() {
         let (status, body) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": taken }))).await;
         assert_eq!(status, StatusCode::OK, "{taken}: {body}");
     }
+}
+
+#[tokio::test]
+async fn a_call_under_way_when_its_server_moved_gets_no_token_of_the_new_address() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let moved = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![Step::Reply(tool_use("t1", "trk__search", json!({}))), Step::Reply(text("done"))]).await;
+    signed_in_server(&app, &authority, &url).await;
+    let before = authority.presented_to(&url);
+    // A call reaches the server and waits there, while an admin moves the server and signs in
+    // again at its new address.
+    authority.hold_calls_to(&url);
+    let run = app.create_run_with(KEY_A, json!({ "prompt": "search" })).await;
+    authority.calls_held(1).await;
+    let body = json!({ "label": "Tracker", "url": moved, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    let (status, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    assert_eq!(status, StatusCode::OK, "{link}");
+    let asked = query(&link["url"]);
+    let code = authority.approve(&asked);
+    let (status, server) =
+        admin(&app, Method::POST, "/trk/callback", Some(json!({ "state": asked["state"], "code": code }))).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    // The old address no longer takes the token the call carries: the call is tried again.
+    authority.revoke_access();
+    authority.release_calls();
+    app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
+    let after = authority.presented_to(&url);
+    assert!(after.iter().all(|t| before.contains(t)), "a token of the new sign-in reached the old address: {after:?}");
+    assert!(remote.calls().is_empty(), "{:?}", remote.calls());
 }
 
 #[tokio::test]

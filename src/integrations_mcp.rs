@@ -404,6 +404,7 @@ impl Integrations {
             (Some(c), Some(s)) if signed_in => Some(Arc::new(
                 OAuthAuth::new(
                     id,
+                    &url,
                     s.clone(),
                     crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?,
                     extra,

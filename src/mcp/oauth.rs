@@ -197,6 +197,14 @@ pub(crate) fn same_url(a: &str, b: &str) -> bool {
     a.trim_end_matches('/') == b.trim_end_matches('/')
 }
 
+/// Whether `resource` is the server at `server`, or one its URL is under (RFC 9728 §3.3).
+fn covers(resource: &str, server: &Url) -> bool {
+    let Ok(named) = Url::parse(resource) else { return false };
+    let (np, sp) = (named.path().trim_end_matches('/'), server.path().trim_end_matches('/'));
+    let under = named.origin() == server.origin() && (np.is_empty() || sp == np || sp.starts_with(&format!("{np}/")));
+    same_url(resource, server.as_str()) || under
+}
+
 /// An endpoint the metadata names: https, or http where private addresses are allowed, and no
 /// private address given as an IP where they aren't.
 fn endpoint(raw: Option<&str>, what: &str, allow_private: bool) -> Result<Url, String> {
@@ -310,10 +318,8 @@ pub async fn begin(
     // RFC 9728 §3.3: the metadata is for this server, or for one its URL is under.
     let resource = match metadata["resource"].as_str() {
         Some(r) => {
-            let named = Url::parse(r).map_err(|_| "the server's metadata names a resource that is not a URL".to_string())?;
-            let (np, sp) = (named.path().trim_end_matches('/'), server.path().trim_end_matches('/'));
-            let under = named.origin() == server.origin() && (np.is_empty() || sp == np || sp.starts_with(&format!("{np}/")));
-            if !same_url(r, server.as_str()) && !under {
+            Url::parse(r).map_err(|_| "the server's metadata names a resource that is not a URL".to_string())?;
+            if !covers(r, &server) {
                 return Err(format!("the server's metadata is for another resource ({r})"));
             }
             r.to_string()
@@ -547,6 +553,8 @@ pub async fn save_tokens(secrets: &SecretStore, server: &str, tokens: &Tokens) -
 /// in yet, or signed out) nothing is added, and the server refuses: an admin signs in again.
 pub struct OAuthAuth {
     server: String,
+    /// The URL this transport sends to: tokens asked for another one are not sent there.
+    url: String,
     secrets: SecretStore,
     http: reqwest::Client,
     /// Headers the admin gave besides.
@@ -563,6 +571,7 @@ pub struct OAuthAuth {
 impl OAuthAuth {
     pub fn new(
         server: &str,
+        url: &str,
         secrets: SecretStore,
         http: reqwest::Client,
         extra: Vec<(HeaderName, HeaderValue)>,
@@ -570,6 +579,7 @@ impl OAuthAuth {
     ) -> Self {
         Self {
             server: server.into(),
+            url: url.into(),
             secrets,
             http,
             extra,
@@ -590,6 +600,11 @@ impl OAuthAuth {
     async fn access_token(&self) -> Result<Option<String>> {
         let _one = self.renewing.lock().await;
         let Some(tokens) = saved_tokens(&self.secrets, &self.server).await? else { return Ok(None) };
+        // A transport left from before the server moved, with a call under way, gets none of the
+        // tokens of a sign-in at its new address.
+        if !Url::parse(&self.url).is_ok_and(|url| covers(&tokens.resource, &url)) {
+            return Err(anyhow!("the OAuth sign-in is for another address of this server"));
+        }
         let expired = tokens.expires_at.is_some_and(|at| at - EXPIRY_MARGIN_MS <= now_ms());
         let refused = self.refused.swap(false, Ordering::SeqCst);
         if !(expired || refused) || tokens.refresh_token.is_none() {

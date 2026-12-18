@@ -497,6 +497,7 @@ impl McpRegistry {
                 let auth: Arc<dyn McpAuth> = match &oauth {
                     Some((_, secrets)) => Arc::new(super::oauth::OAuthAuth::new(
                         &row.id,
+                        &row.url,
                         secrets.clone(),
                         http.clone(),
                         pairs,
