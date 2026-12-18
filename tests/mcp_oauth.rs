@@ -992,6 +992,52 @@ async fn a_call_under_way_when_its_server_moved_gets_no_token_of_the_new_address
     assert!(remote.calls().is_empty(), "{:?}", remote.calls());
 }
 
+/// A server that only asks to sign in. Its challenge names `metadata`, else its own metadata,
+/// which names `resource` (else the server itself) and `authority`.
+async fn asking(authority: &Authority, metadata: Option<String>, resource: Option<String>) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let url = format!("{base}/mcp");
+    let named = metadata.unwrap_or_else(|| format!("{base}/.well-known/oauth-protected-resource/mcp"));
+    let challenge = format!(r#"Bearer resource_metadata="{named}""#);
+    let document = json!({ "resource": resource.unwrap_or_else(|| url.clone()), "authorization_servers": [authority.base] });
+    let app = Router::new()
+        .route("/mcp", axum::routing::any(move || async move { (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, challenge)]) }))
+        .route("/.well-known/oauth-protected-resource/mcp", get(move || async move { Json(document) }));
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    url
+}
+
+/// A URL inside `blob:` URLs, `depth` deep: one the `url` crate before 2.5.9 can't take the
+/// origin of without running out of stack (RUSTSEC-2026-0592).
+fn nested_blob(inner: &str, depth: usize) -> String {
+    format!("{}{inner}", "blob:".repeat(depth))
+}
+
+#[tokio::test]
+async fn a_server_whose_challenge_names_metadata_that_is_not_http_is_not_signed_in_to() {
+    let authority = Authority::start(Options::default()).await;
+    let url = asking(&authority, Some(nested_blob("https://mcp.example.com/.well-known/oauth-protected-resource", 40_000)), None).await;
+    let app = app_with(vec![]).await;
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    let (status, body) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+}
+
+#[tokio::test]
+async fn a_server_whose_metadata_names_a_resource_that_is_not_http_is_not_signed_in_to() {
+    let authority = Authority::start(Options::default()).await;
+    let url = asking(&authority, None, Some(nested_blob("https://mcp.example.com/mcp", 40_000))).await;
+    let app = app_with(vec![]).await;
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    let (status, body) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+}
+
 #[tokio::test]
 async fn what_an_authorization_server_says_when_it_puts_a_renewal_off_reaches_the_model_cut() {
     let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
