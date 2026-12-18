@@ -45,6 +45,7 @@
   }
   const { invoke } = window.__TAURI__.core;
   window.__TAURI__.event.listen('marks', (e) => {
+    invoke('got');
     draw(e.payload);
     // Two frames, so the marks are on the screen before the app is told they are.
     requestAnimationFrame(() => requestAnimationFrame(() => invoke('drawn')));
