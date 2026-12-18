@@ -105,6 +105,8 @@ struct Options {
     iss: bool,
     /// Its metadata gives its issuer with a trailing slash, unlike its address.
     issuer_slash: bool,
+    /// Put before the names of the tokens it gives, to tell two servers' tokens apart.
+    token_prefix: &'static str,
     /// How long its access tokens last, in seconds (an hour when None).
     expires_in: Option<u64>,
 }
@@ -131,6 +133,8 @@ struct Grants {
     /// While set, requests to the protected server at this URL wait for
     /// [`Authority::release_calls`] before they are looked at.
     calls_held: Option<(String, Arc<tokio::sync::Semaphore>)>,
+    /// With [`Self::calls_held`], only the requests that present this bearer token wait.
+    calls_held_token: Option<String>,
     /// How many requests have been held so far.
     calls_waited: usize,
 }
@@ -231,9 +235,18 @@ impl Authority {
         self.state.lock().unwrap().calls_held = Some((url.into(), Arc::new(tokio::sync::Semaphore::new(0))));
     }
 
+    /// Requests to the protected server at `url` that present `token` wait until
+    /// [`Self::release_calls`]; the others go through.
+    fn hold_calls_presenting(&self, url: &str, token: &str) {
+        self.hold_calls_to(url);
+        self.state.lock().unwrap().calls_held_token = Some(token.into());
+    }
+
     /// Look at the requests waiting, and those to come.
     fn release_calls(&self) {
-        if let Some((_, held)) = self.state.lock().unwrap().calls_held.take() {
+        let mut s = self.state.lock().unwrap();
+        s.calls_held_token = None;
+        if let Some((_, held)) = s.calls_held.take() {
             held.close();
         }
     }
@@ -316,12 +329,13 @@ async fn token(State(authority): State<Authority>, Form(form): Form<HashMap<Stri
         _ => return refuse("unsupported grant_type"),
     };
     s.issued += 1;
-    let access = format!("access-{}", s.issued);
+    let prefix = authority.options.token_prefix;
+    let access = format!("{prefix}access-{}", s.issued);
     s.honoured.push(access.clone());
     let expires_in = authority.options.expires_in.unwrap_or(3600);
     let mut answer = json!({ "access_token": access, "token_type": "Bearer", "expires_in": expires_in });
     if authority.options.refresh {
-        let refresh = format!("refresh-{}", s.issued);
+        let refresh = format!("{prefix}refresh-{}", s.issued);
         s.refresh.insert(refresh.clone(), resource);
         answer["refresh_token"] = json!(refresh);
     }
@@ -369,9 +383,20 @@ async fn signed_in(
     request: Request,
     next: Next,
 ) -> Response {
+    let token = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::to_string);
     let held = {
         let mut s = authority.state.lock().unwrap();
-        let held = s.calls_held.as_ref().filter(|(at, _)| *at == url).map(|(_, held)| held.clone());
+        let only = s.calls_held_token.clone();
+        let held = s
+            .calls_held
+            .as_ref()
+            .filter(|(at, _)| *at == url && only.as_ref().is_none_or(|t| token.as_ref() == Some(t)))
+            .map(|(_, held)| held.clone());
         if held.is_some() {
             s.calls_waited += 1;
         }
@@ -381,11 +406,7 @@ async fn signed_in(
         // Closed by `release_calls`: the wait ends.
         let _ = held.acquire().await;
     }
-    let token = request
-        .headers()
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "));
+    let token = token.as_deref();
     if let Some(token) = token {
         authority.state.lock().unwrap().presented.push((url, token.to_string()));
     }
@@ -1130,6 +1151,74 @@ async fn a_new_secret_is_saved_though_the_sign_in_has_ended() {
     signed_in_server_as(&app, &authority, &url, json!({ "client_id": "cedar-test", "issuer": authority.base })).await;
     let (_, list) = admin(&app, Method::GET, "", None).await;
     assert_eq!(list["servers"][0]["oauth"]["signed_in"], true, "{list}");
+}
+
+#[tokio::test]
+async fn tokens_of_another_authorization_server_are_not_renewed_with_this_clients_secret() {
+    let a = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let b = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    a.require_secret("secret-a");
+    let url = protected_naming(Remote::default(), &a, true, vec![a.base.clone(), b.base.clone()]).await;
+    let app = app_with(vec![]).await;
+    signed_in_server_as(&app, &a, &url, json!({ "client_id": "cedar-test", "issuer": a.base, "client_secret": "secret-a" })).await;
+    let secrets = cedar::secrets::SecretStore::new(app.state.store.clone(), &[0xab; 32]);
+    let name = cedar::secrets::mcp_oauth_tokens("trk");
+    let expired = json!({ "expires_at": 0, "renewable": true });
+    // However it came about, the tokens saved are B's while the client is A's: they are not
+    // renewed with A's secret, and the sign-in ends.
+    let theirs = json!({ "access_token": "b-access", "refresh_token": "b-refresh", "expires_at": 0, "token_endpoint": format!("{}/token", b.base), "resource": url, "client_id": "cedar-test", "issuer": b.base });
+    secrets.put(&name, &theirs.to_string(), &expired).await.unwrap();
+    admin(&app, Method::POST, "/trk/refresh", None).await;
+    assert!(b.requests().is_empty(), "A's secret went to B: {:?}", b.requests());
+    let (_, list) = admin(&app, Method::GET, "", None).await;
+    assert_eq!(list["servers"][0]["oauth"]["signed_in"], false, "{list}");
+    // Tokens that don't say where they come from (saved before they did) aren't renewed either.
+    let renewals = a.requests().len();
+    let unnamed = json!({ "access_token": "a-access", "refresh_token": "a-refresh", "expires_at": 0, "token_endpoint": format!("{}/token", a.base), "resource": url, "client_id": "cedar-test" });
+    secrets.put(&name, &unnamed.to_string(), &expired).await.unwrap();
+    admin(&app, Method::POST, "/trk/refresh", None).await;
+    assert_eq!(a.requests().len(), renewals, "{:?}", a.requests());
+}
+
+#[tokio::test]
+async fn a_save_that_raced_another_one_keeps_no_tokens_of_the_other_client() {
+    // Two admins save the server at once: one keeps it at A, while the other moves it to B and
+    // signs in there before the first save, still checking the server, is done.
+    let a = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let b = Authority::start(Options { refresh: true, token_prefix: "b-", ..Options::default() }).await;
+    a.require_secret("secret-a");
+    b.require_secret("secret-b");
+    let url = protected_naming(Remote::default(), &a, true, vec![a.base.clone(), b.base.clone()]).await;
+    let app = app_with(vec![]).await;
+    signed_in_server_as(&app, &a, &url, json!({ "client_id": "cedar-test", "issuer": a.base, "client_secret": "secret-a" })).await;
+    let token_a = a.presented_to(&url).last().cloned().unwrap();
+    a.hold_calls_presenting(&url, &token_a);
+    let at_a = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": a.base } });
+    let (first, ()) = tokio::join!(admin(&app, Method::PUT, "/trk", Some(at_a)), async {
+        a.calls_held(1).await;
+        let to_b = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": b.base, "client_secret": "secret-b" } });
+        let (status, server) = admin(&app, Method::PUT, "/trk", Some(to_b)).await;
+        assert_eq!(status, StatusCode::OK, "{server}");
+        let (status, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+        assert_eq!(status, StatusCode::OK, "{link}");
+        let asked = query(&link["url"]);
+        let code = b.approve(&asked);
+        let (status, server) =
+            admin(&app, Method::POST, "/trk/callback", Some(json!({ "state": asked["state"], "code": code }))).await;
+        assert_eq!(status, StatusCode::OK, "{server}");
+        // The server takes B's tokens too, and the first save goes on.
+        for t in a.presented_to(&url) {
+            a.honour(&t);
+        }
+        a.release_calls();
+    });
+    let (status, server) = first;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    assert_eq!(server["oauth"]["signed_in"], false, "B's tokens were kept beside A's client: {server}");
+    a.revoke_access();
+    admin(&app, Method::POST, "/trk/refresh", None).await;
+    let leaked: Vec<_> = b.requests().into_iter().filter(|r| r.get("client_secret").map(String::as_str) == Some("secret-a")).collect();
+    assert!(leaked.is_empty(), "A's secret went to B: {leaked:?}");
 }
 
 #[tokio::test]

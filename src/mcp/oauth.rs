@@ -74,6 +74,10 @@ pub struct Tokens {
     /// What the tokens are for (RFC 8707), sent again when they are renewed.
     pub resource: String,
     pub client_id: String,
+    /// The authorization server that gave them: they are renewed only as its client. Empty for
+    /// tokens saved before it was noted, which are not renewed.
+    #[serde(default)]
+    pub issuer: String,
 }
 
 impl std::fmt::Debug for Tokens {
@@ -85,6 +89,7 @@ impl std::fmt::Debug for Tokens {
             .field("token_endpoint", &self.token_endpoint)
             .field("resource", &self.resource)
             .field("client_id", &self.client_id)
+            .field("issuer", &self.issuer)
             .finish_non_exhaustive()
     }
 }
@@ -473,6 +478,7 @@ async fn token_request(
     keep: Option<&Tokens>,
     resource: &str,
     client_id: &str,
+    issuer: &str,
 ) -> Result<Tokens, TokenError> {
     let resp = http
         .post(endpoint)
@@ -513,6 +519,7 @@ async fn token_request(
         token_endpoint: endpoint.into(),
         resource: resource.into(),
         client_id: client_id.into(),
+        issuer: issuer.into(),
     })
 }
 
@@ -562,7 +569,7 @@ pub async fn finish(
     if let Some(secret) = &client.secret {
         form.push(("client_secret", secret));
     }
-    token_request(http, &pending.token_endpoint, &form, None, &pending.resource, &client.id)
+    token_request(http, &pending.token_endpoint, &form, None, &pending.resource, &client.id, &pending.issuer)
         .await
         .map_err(|e| e.to_string())
 }
@@ -579,7 +586,7 @@ pub async fn renew(http: &reqwest::Client, tokens: &Tokens, client_secret: Optio
     if let Some(secret) = client_secret {
         form.push(("client_secret", secret));
     }
-    token_request(http, &tokens.token_endpoint, &form, Some(tokens), &tokens.resource, &tokens.client_id).await
+    token_request(http, &tokens.token_endpoint, &form, Some(tokens), &tokens.resource, &tokens.client_id, &tokens.issuer).await
 }
 
 /// The client an admin saved for a server, if it signs in with OAuth.
@@ -671,11 +678,18 @@ impl OAuthAuth {
         if !(expired || refused) || tokens.refresh_token.is_none() {
             return Ok(Some(tokens.access_token));
         }
-        let secret = match &self.client {
-            Some(client) => client.secret.clone(),
-            None => saved_client(&self.secrets, &self.server).await?.and_then(|c| c.secret),
+        let client = match &self.client {
+            Some(client) => Some(client.clone()),
+            None => saved_client(&self.secrets, &self.server).await?,
         };
-        match renew(&self.http, &tokens, secret.as_deref()).await {
+        // The tokens are renewed only as the client they were given to, at the authorization
+        // server that gave them: whatever happened meanwhile, its secret goes nowhere else.
+        let Some(client) = client.filter(|c| c.id == tokens.client_id && c.issuer == tokens.issuer) else {
+            tracing::warn!(server = %self.server, "an MCP server's OAuth tokens are not its client's; an admin signs in again");
+            self.secrets.delete(&secrets::mcp_oauth_tokens(&self.server)).await?;
+            return Ok(None);
+        };
+        match renew(&self.http, &tokens, client.secret.as_deref()).await {
             Ok(fresh) => {
                 save_tokens(&self.secrets, &self.server, &fresh).await?;
                 tracing::info!(server = %self.server, "MCP server's OAuth token renewed");
@@ -793,6 +807,7 @@ mod tests {
             token_endpoint: "https://sso.example.com/token".into(),
             resource: "https://mcp.example.com/mcp".into(),
             client_id: "cedar".into(),
+            issuer: "https://sso.example.com".into(),
         };
         let pending = Pending {
             server_url: "https://mcp.example.com/mcp".into(),
