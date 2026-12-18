@@ -1096,6 +1096,43 @@ async fn an_issuer_spelt_otherwise_by_an_admin_is_another_issuer() {
 }
 
 #[tokio::test]
+async fn a_server_whose_sign_in_has_ended_can_still_be_saved() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    // The authorization server ended the sign-in: the save finds out when it renews.
+    authority.revoke_all();
+    for label in ["Tickets", "Tracker"] {
+        let body = json!({ "label": label, "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
+        let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{server}");
+        assert_eq!((&server["label"], &server["oauth"]["signed_in"]), (&json!(label), &json!(false)), "{server}");
+    }
+}
+
+#[tokio::test]
+async fn a_new_secret_is_saved_though_the_sign_in_has_ended() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    authority.require_secret("old");
+    let client = json!({ "client_id": "cedar-test", "issuer": authority.base, "client_secret": "old" });
+    signed_in_server_as(&app, &authority, &url, client).await;
+    // The secret was rotated at the authorization server, and the sign-in ended with the old one.
+    authority.require_secret("rotated");
+    authority.revoke_all();
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base, "client_secret": "rotated" } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    assert_eq!((&server["oauth"]["signed_in"], &server["oauth"]["secret_saved"]), (&json!(false), &json!(true)), "{server}");
+    // Signing in again goes with the new secret.
+    signed_in_server_as(&app, &authority, &url, json!({ "client_id": "cedar-test", "issuer": authority.base })).await;
+    let (_, list) = admin(&app, Method::GET, "", None).await;
+    assert_eq!(list["servers"][0]["oauth"]["signed_in"], true, "{list}");
+}
+
+#[tokio::test]
 async fn what_an_authorization_server_says_when_it_puts_a_renewal_off_reaches_the_model_cut() {
     let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
     let url = protected(Remote::default(), &authority).await;
