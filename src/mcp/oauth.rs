@@ -236,9 +236,19 @@ pub(crate) fn same_url(a: &str, b: &str) -> bool {
     a.trim_end_matches('/') == b.trim_end_matches('/')
 }
 
+/// An http(s) URL. A URL a server names is checked with this before its origin is looked at: the
+/// origin of a `blob:` URL is that of the URL inside it, as deep as they nest, and `url` before
+/// 2.5.9 runs out of stack on a deep one (RUSTSEC-2026-0592).
+fn web(url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https")
+}
+
 /// Whether `resource` is the server at `server`, or one its URL is under (RFC 9728 §3.3).
 fn covers(resource: &str, server: &Url) -> bool {
     let Ok(named) = Url::parse(resource) else { return false };
+    if !web(&named) {
+        return false;
+    }
     let (np, sp) = (named.path().trim_end_matches('/'), server.path().trim_end_matches('/'));
     let under = named.origin() == server.origin() && (np.is_empty() || sp == np || sp.starts_with(&format!("{np}/")));
     same_url(resource, server.as_str()) || under
@@ -339,6 +349,9 @@ pub async fn begin(
     let mut candidates = Vec::new();
     if let Some(given) = asked.get("resource_metadata") {
         let url = Url::parse(given).map_err(|_| "the server's challenge names metadata that is not a URL".to_string())?;
+        if !web(&url) {
+            return Err("the server's challenge names metadata that is not an http(s) URL".into());
+        }
         if url.origin() != server.origin() {
             return Err("the server's challenge names metadata on another host".into());
         }
