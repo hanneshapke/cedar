@@ -389,6 +389,8 @@ pub fn router_with(
         .route("/admin/mcp/probe", post(probe_mcp_server))
         .route("/admin/mcp/{id}", axum::routing::put(put_mcp_server).delete(delete_mcp_server))
         .route("/admin/mcp/{id}/refresh", post(refresh_mcp_server))
+        .route("/admin/mcp/{id}/authorize", post(authorize_mcp_server))
+        .route("/admin/mcp/{id}/callback", post(mcp_server_callback))
         .route("/admin/mcp/{id}/tools", get(list_mcp_tools))
         .route("/admin/mcp/{id}/tools/approve", post(approve_mcp_tools))
         .route("/admin/mcp/{id}/tools/{remote}", axum::routing::patch(review_mcp_tool))
@@ -2141,6 +2143,42 @@ async fn refresh_mcp_server(
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_admin(admin)?;
     Ok(Json(state.integrations.refresh_mcp_server(&id).await?))
+}
+
+/// `POST /v1/admin/mcp/{id}/authorize`: the link that signs cedar in to a server asking for OAuth.
+async fn authorize_mcp_server(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+    ApiJson(body): ApiJson<AuthorizeBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.authorize_mcp_server(&id, &body.redirect_uri).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct McpCallbackBody {
+    state: String,
+    code: String,
+    /// The authorization server's name in its answer (RFC 9207), when it gave it.
+    iss: Option<String>,
+}
+
+/// `POST /v1/admin/mcp/{id}/callback`: finish that sign-in with what the browser brought back.
+async fn mcp_server_callback(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+    ApiJson(body): ApiJson<McpCallbackBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(
+        state
+            .integrations
+            .mcp_server_callback(&id, &body.state, &body.code, body.iss.as_deref())
+            .await?,
+    ))
 }
 
 async fn list_mcp_tools(
