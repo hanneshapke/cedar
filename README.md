@@ -1687,7 +1687,10 @@ curl -X POST localhost:8080/v1/admin/mcp/tracker/callback -H "Authorization: Bea
   the link to open in a browser: cedar checks the server names the client's authorization server
   (RFC 9728) and reads its metadata (RFC 8414 or OpenID Connect discovery), refuses one without
   PKCE (S256), and asks for a token
-  for this server alone (`resource`, RFC 8707) with the scope the server asks for. The browser
+  for this server alone (`resource`, RFC 8707) with the scope the server asks for. A client
+  secret goes in Basic authentication (RFC 6749 §2.3.1), which is what the token endpoint takes
+  when its metadata lists no `token_endpoint_auth_methods_supported` (RFC 8414 §2); in the form
+  when that list names `client_secret_post`, or not `client_secret_basic`. The browser
   comes back to `redirect_uri` with `code` and `state`, which `POST /v1/admin/mcp/{id}/callback`
   takes once, within 10 minutes (with `iss`, when the authorization server sends it); cedar then
   lists the server's tools. The tokens are stored encrypted with `CEDAR_SECRET_KEY` and never shown;
