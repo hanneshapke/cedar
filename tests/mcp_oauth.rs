@@ -1001,6 +1001,36 @@ async fn a_token_the_server_refused_is_not_sent_again_while_its_renewal_is_put_o
 }
 
 #[tokio::test]
+async fn a_token_the_server_refused_is_not_sent_on_later_requests_either_until_it_is_renewed() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![
+        Step::Reply(tool_use("t1", "trk__search", json!({}))),
+        Step::Reply(text("not now")),
+        Step::Reply(tool_use("t2", "trk__search", json!({}))),
+        Step::Reply(text("still not")),
+        Step::Reply(tool_use("t3", "trk__search", json!({}))),
+        Step::Reply(text("done")),
+    ])
+    .await;
+    signed_in_server(&app, &authority, &url).await;
+    let token = authority.presented_to(&url).last().cloned().unwrap();
+    authority.revoke_access();
+    authority.set_down(true);
+    let sent = || authority.presented_to(&url).iter().filter(|t| **t == token).count();
+    let before = sent();
+    run(&app, "search").await;
+    run(&app, "search again").await;
+    assert!(remote.calls().is_empty());
+    assert_eq!(sent() - before, 1, "the token the server refused was sent again by a later request");
+    // The authorization server answers again: the next request renews, and the call goes through.
+    authority.set_down(false);
+    run(&app, "search once more").await;
+    assert_eq!(remote.calls(), ["search"]);
+}
+
+#[tokio::test]
 async fn a_renewal_answered_with_a_token_cedar_cannot_send_keeps_the_sign_in() {
     let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
     let remote = Remote::default();

@@ -761,7 +761,14 @@ impl OAuthAuth {
                 tracing::warn!(server = %self.server, error = %why, "renewing an MCP server's OAuth token; the current one is used meanwhile");
                 Ok(Some(tokens.access_token))
             }
-            Err(TokenError::Unreachable(why)) => Err(anyhow!("renewing the OAuth token: {why}")),
+            Err(TokenError::Unreachable(why)) => {
+                // Not renewed: the token the server refused stays refused, and the next request
+                // tries renewing again rather than send it.
+                if refused {
+                    self.refused.store(true, Ordering::SeqCst);
+                }
+                Err(anyhow!("renewing the OAuth token: {why}"))
+            }
         }
     }
 }
