@@ -1114,6 +1114,48 @@ async fn a_renewal_refused_for_its_client_ends_the_sign_in() {
     assert_eq!(list["servers"][0]["oauth"]["signed_in"], false, "an admin signs in again: {list}");
 }
 
+/// What cedar logs, kept to be read back.
+#[derive(Clone, Default)]
+struct Logs(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Logs {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Logs {
+    type Writer = Logs;
+
+    fn make_writer(&'a self) -> Logs {
+        self.clone()
+    }
+}
+
+#[tokio::test]
+async fn what_the_authorization_server_says_stays_on_its_log_line() {
+    let logs = Logs::default();
+    let subscriber = tracing_subscriber::fmt().with_writer(logs.clone()).with_ansi(false).finish();
+    let _logging = tracing::subscriber::set_default(subscriber);
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![Step::Reply(tool_use("t1", "trk__search", json!({}))), Step::Reply(text("done"))]).await;
+    signed_in_server(&app, &authority, &url).await;
+    // Its refusal of the renewal runs over two lines, the second like one of cedar's.
+    authority.revoke_access();
+    authority.answer_next(StatusCode::BAD_REQUEST, json!({ "error": "invalid_grant", "error_description": "expired\nWARN cedar: forged" }));
+    run(&app, "search").await;
+    let logged = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    assert!(logged.contains("sign-in has ended"), "{logged}");
+    assert!(!logged.lines().any(|l| l.starts_with("WARN cedar: forged")), "a line of the log is the authorization server's: {logged}");
+}
+
 #[tokio::test]
 async fn a_renewal_refused_for_another_reason_keeps_the_sign_in() {
     let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;

@@ -754,7 +754,8 @@ impl OAuthAuth {
             // A refresh token that is no good is no good whatever the secret.
             Err(TokenError::Refused(why) | TokenError::ClientRefused(why)) => {
                 // The refresh token is no good any more: only signing in again helps.
-                tracing::warn!(server = %self.server, error = %why, "an MCP server's OAuth sign-in has ended; an admin signs in again");
+                // `?`: what the authorization server says may run over several lines.
+                tracing::warn!(server = %self.server, error = ?why, "an MCP server's OAuth sign-in has ended; an admin signs in again");
                 self.secrets.delete(&secrets::mcp_oauth_tokens(&self.server)).await?;
                 Ok(None)
             }
@@ -762,7 +763,7 @@ impl OAuthAuth {
             // request renews it. Not one the server has refused already, nor in place of a new
             // client's answer.
             Err(TokenError::Unreachable(why)) if !renew_first && tokens.expires_at.is_some_and(|at| at > now_ms()) => {
-                tracing::warn!(server = %self.server, error = %why, "renewing an MCP server's OAuth token; the current one is used meanwhile");
+                tracing::warn!(server = %self.server, error = ?why, "renewing an MCP server's OAuth token; the current one is used meanwhile");
                 Ok(Some(tokens.access_token))
             }
             Err(TokenError::Unreachable(why)) => {
