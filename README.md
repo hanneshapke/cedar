@@ -1652,6 +1652,16 @@ curl -X PUT localhost:8080/v1/admin/mcp/linear -H "Authorization: Bearer $ADMIN"
 curl localhost:8080/v1/admin/mcp/linear/tools -H "Authorization: Bearer $ADMIN"
 curl -X PATCH localhost:8080/v1/admin/mcp/linear/tools/create_issue -H "Authorization: Bearer $ADMIN" \
   -d '{"status": "approved", "sha": "..."}'
+# A server that asks to sign in with OAuth: add it with the client registered for cedar at its
+# authorization server (the issuer), then sign in once in a browser, at the "url" authorize gives;
+# it comes back to redirect_uri with a code.
+curl -X PUT localhost:8080/v1/admin/mcp/tracker -H "Authorization: Bearer $ADMIN" \
+  -d '{"label": "Tracker", "url": "https://mcp.example.com/mcp",
+       "oauth": {"client_id": "cedar", "issuer": "https://sso.example.com"}}'
+curl -X POST localhost:8080/v1/admin/mcp/tracker/authorize -H "Authorization: Bearer $ADMIN" \
+  -d '{"redirect_uri": "https://cedar.example.com/oauth/callback"}'
+curl -X POST localhost:8080/v1/admin/mcp/tracker/callback -H "Authorization: Bearer $ADMIN" \
+  -d '{"state": "...", "code": "..."}'
 ```
 
 - **Adding.** `PUT /v1/admin/mcp/{id}` connects to the server and lists its tools before saving
@@ -1663,7 +1673,38 @@ curl -X PATCH localhost:8080/v1/admin/mcp/linear/tools/create_issue -H "Authoriz
   the URL now points to another host: then it must be given again. A credential goes in a header,
   never in the URL: a URL with a user name, a password or a parameter such as `api_key` or `token`
   is refused. At most 32 servers, 8 headers
-  each, 128 tools a server. `DELETE` removes a server, its saved headers and its tools.
+  each, 128 tools a server. `DELETE` removes a server, its saved headers, its OAuth client and
+  tokens, and its tools.
+- **Signing in with OAuth.** A server that asks to sign in, as the MCP authorization spec has it,
+  is added with the client registered for cedar at its authorization server:
+  `"oauth": {"client_id": "...", "issuer": "https://sso.example.com", "client_secret": "..."}`
+  (no secret for a public client; left out of a later `PUT`, the saved one is kept, unless the URL
+  now points to another host or the issuer changed). `issuer` is that authorization server's issuer,
+  exactly as it gives it (a trailing slash makes another one): cedar signs in there only, so the
+  client's secret, its codes and its tokens go nowhere else. It is
+  saved without listing its tools. `POST /v1/admin/mcp/{id}/authorize` with a `redirect_uri` (an
+  https URL, or an http one on this computer: `localhost`, `127.0.0.1`, `[::1]`) gives
+  the link to open in a browser: cedar checks the server names the client's authorization server
+  (RFC 9728) and reads its metadata (RFC 8414 or OpenID Connect discovery), refuses one without
+  PKCE (S256), and asks for a token
+  for this server alone (`resource`, RFC 8707) with the scope the server asks for. A client
+  secret goes in Basic authentication (RFC 6749 §2.3.1), which is what the token endpoint takes
+  when its metadata lists no `token_endpoint_auth_methods_supported` (RFC 8414 §2); in the form
+  when that list names `client_secret_post`, or not `client_secret_basic`. The browser
+  comes back to `redirect_uri` with `code` and `state`, which `POST /v1/admin/mcp/{id}/callback`
+  takes once, within 10 minutes (with `iss`, when the authorization server sends it); cedar then
+  lists the server's tools. The tokens are stored encrypted with `CEDAR_SECRET_KEY` and never shown;
+  the access token is renewed with the refresh token before it expires, or when the server refuses
+  it. A renewal the authorization server puts off (a `429`, or any answer but `invalid_grant` or
+  `invalid_client`) is tried again at the next request, and the access token, renewed a minute
+  before it expires, is sent meanwhile unless the server refused it; one it refuses ends the sign-in, which
+  then shows as `"oauth": {"signed_in": false}`, as does one that can't be renewed: an admin signs in
+  again. A `PUT` that finds the sign-in ended still saves the server, signed out; one with a new
+  client secret the authorization server refuses (`invalid_client`) is refused, and the sign-in
+  stays as it was. Any other failure to check the server (a token it refuses, an authorization
+  server out of reach) is saved with it as its `last_error`, and its tools are listed once it
+  answers. Another URL, another client or another issuer forgets the tokens; `"oauth": null`
+  stops signing in.
 - **Reviewing.** `GET /v1/admin/mcp/{id}/tools` shows each tool as the server describes it, as the
   model will see it, what a lint found in it (hidden instructions, phrases that try to steer the
   model, links, invisible characters...), and, for one that changed, the definition approved
@@ -1675,9 +1716,9 @@ curl -X PATCH localhost:8080/v1/admin/mcp/linear/tools/create_issue -H "Authoriz
 - **Changes.** cedar lists a server's tools again before a run when the last listing is older
   than the server says (30 seconds to 5 minutes), or on `POST /v1/admin/mcp/{id}/refresh`. A tool
   whose definition changed goes back to review and is not offered meanwhile; a call made by a run
-  that started with the old one is refused. Another URL, other header names or another filter make
-  another server: every tool goes back to review. A server that fails three times in a row is left
-  alone for a minute.
+  that started with the old one is refused. Another URL, other header names, signing in with OAuth
+  or no longer, or another filter make another server: every tool goes back to review. A server
+  that fails three times in a row is left alone for a minute.
 - **From a file.** `MCP_SERVERS_FILE` reads the servers of an `mcpServers` file (`url`, `label`,
   `headers`, `tools`, `approvals`, `enabled`), with `${VAR}` replaced from the environment; a
   variable that isn't set stops cedar at startup. Such a server is changed in the file, not

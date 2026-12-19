@@ -12,12 +12,19 @@ Status: implemented, December 2026 (issue #294). How to use it is in the README'
 - `src/mcp/acl.rs`: what a server says (names, schemas, descriptions, content) turned into what
   cedar's tools and models take.
 - `src/mcp/review.rs`: pure functions. A tool's definition is its canonical JSON; its `sha` covers
-  that and the server's fingerprint (URL, header names, tool filter), so another address is another
-  tool. `next` moves a tool between `pending`, `approved`, `blocked` and `gone`; `offered` is
-  `approved` with `approved_sha == sha`. The lint looks for what tool poisoning uses.
+  that and the server's fingerprint (URL, header names, whether cedar signs in with OAuth, tool
+  filter), so another address is another tool. `next` moves a tool between `pending`,
+  `approved`, `blocked` and `gone`; `offered` is `approved` with `approved_sha == sha`. The lint
+  looks for what tool poisoning uses.
 - `src/mcp/store.rs` (tables of `migrations/0027_mcp.sql`), `src/mcp/registry.rs` (one runtime per
   server: its transport, breaker, last listing and the tools it offers now) and
   `src/integrations_mcp.rs` (the admin routes and `MCP_SERVERS_FILE`).
+- `src/mcp/oauth.rs`: signing in to a server that asks for OAuth (discovery, PKCE, the code for
+  tokens), and `OAuthAuth`, the `McpAuth` that sends the access token and renews it. The client and
+  the tokens are secrets of the server (`mcp:{id}:oauth:client`, `mcp:{id}:oauth:tokens`), so no
+  table changes. A renewal holds the server's lock (`McpRegistry::oauth_lock`) from reading the
+  tokens to saving the new ones, and a `PUT`, a `DELETE` or the end of a sign-in takes it before
+  changing them: a refresh token may be good for one use only.
 
 ## Invariants
 
@@ -38,6 +45,15 @@ Status: implemented, December 2026 (issue #294). How to use it is in the README'
 8. A held call is sent only if the tool's definition is still the one it was held with.
 9. A server's tools are named `<id>__<name>`; ids can't take the prefix of one of cedar's groups.
 10. A tool keeps its name for as long as its server lists it.
+11. An OAuth token is asked for one server (`resource`) and sent to that server alone, even by a
+    call still under way at the URL it had before; another URL, another client or another issuer
+    forgets it. A sign-in is finished once, by an admin, within
+    10 minutes, and only with the PKCE verifier of the request that started it, for the server and
+    client it started with. A client's secret, its codes and its refresh token go only to the
+    authorization server the admin named as its issuer; its secret follows the server to another
+    host, or the client to another issuer, only when the admin gives it again. Tokens note the
+    client and the issuer that gave them, and are renewed only as that client, there, whatever two
+    admins saving the server at once did meanwhile.
 
 Once a run has read what others wrote (rule `taint`), "always" no longer counts for MCP writes,
 and a run nobody watches doesn't make them unless it holds them.
@@ -51,4 +67,13 @@ and a run nobody watches doesn't make them unless it holds them.
 - Discovery happens when a run starts, within a budget, not at startup: a slow server delays
   nothing, and the next run sees what a late listing found.
 - Gmail and Calendar keep their own path (`GOOGLE_BACKEND=mcp`), through the same transport.
+- OAuth goes through cedar's own HTTP client, not rmcp's `auth` feature, which would bring a second
+  reqwest and TLS stack. The client is one the admin registered: company authorization servers
+  (LemonLDAP::NG, Keycloak) seldom open dynamic registration, and a client ID metadata document
+  needs cedar at a public https address. Signing in to OAuth makes another identity at the server,
+  as a header does: switching to it sends the tools back to review.
+- The admin names the client's authorization server (`issuer`), rather than cedar taking the one the
+  MCP server names: the client and its secret belong to that authorization server, and an MCP
+  server naming another one would otherwise collect them, with the code where the authorization
+  server doesn't send `iss` (a mix-up).
 - The run's taint lives in the agent loop's `Breaker`, with its other per-run state.

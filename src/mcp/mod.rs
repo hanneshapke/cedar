@@ -5,7 +5,8 @@
 //! - [`McpTransport`] (`transport.rs`): discover a server, list its tools, call one. Errors say
 //!   what cedar may do next ([`McpError`]): retry, or never, when the call may have been made.
 //! - [`McpAuth`] (`auth.rs`): the headers every request carries, and what to do when the server
-//!   refuses them (a fresh Google token, or nothing for fixed headers).
+//!   refuses them (a fresh Google token, a renewed OAuth token (`oauth.rs`), or nothing for fixed
+//!   headers).
 //!
 //! `http.rs` is the HTTP backend rmcp speaks over: cedar's own reqwest client, so there is one
 //! HTTP and TLS stack. `acl.rs` turns what a server says (names, schemas, descriptions, content)
@@ -15,6 +16,7 @@ pub mod acl;
 pub mod auth;
 pub mod budget;
 pub mod http;
+pub mod oauth;
 pub mod registry;
 pub mod review;
 pub mod store;
