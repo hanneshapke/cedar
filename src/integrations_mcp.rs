@@ -502,7 +502,7 @@ impl Integrations {
         if let Some(e) = unchecked {
             row.last_checked_at = Some(now_ms());
             row.last_error_kind = Some(if matches!(e, McpError::Unauthorized) { "unauthorized" } else { "unreachable" }.into());
-            row.last_error = Some(format!("{:#}", anyhow::Error::new(e)));
+            row.last_error = Some(crate::mcp::store::last_error_text(format_args!("{:#}", anyhow::Error::new(e))));
         }
         if let Some((info, _)) = &probed {
             row.era = Some(match info.era { crate::mcp::Era::Modern => "modern", crate::mcp::Era::Legacy => "legacy" }.into());

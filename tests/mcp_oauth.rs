@@ -36,6 +36,8 @@ const REDIRECT: &str = "http://localhost:3000/api/oauth/mcp/callback";
 #[derive(Clone, Default)]
 struct Remote {
     calls: Arc<Mutex<Vec<String>>>,
+    /// When set, listing the tools fails with this message.
+    fail_list: Arc<Mutex<Option<String>>>,
 }
 
 impl Remote {
@@ -62,6 +64,9 @@ impl ServerHandler for Remote {
         _: Option<PaginatedRequestParams>,
         _: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<ListToolsResult, ErrorData>> + MaybeSendFuture + '_ {
+        if let Some(message) = self.fail_list.lock().unwrap().clone() {
+            return std::future::ready(Err(ErrorData::internal_error(message, None)));
+        }
         std::future::ready(Ok(ListToolsResult::with_all_items(vec![
             Tool::new("search", "Search issues.", schema()).annotate(ToolAnnotations::new().read_only(true)),
             Tool::new("create", "Create an issue.", schema()),
@@ -717,6 +722,23 @@ async fn a_client_secret_the_authorization_server_refuses_is_caught_at_save_whil
     let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
     assert_eq!(status, StatusCode::OK, "{server}");
     assert_eq!(server["oauth"]["signed_in"], true, "{server}");
+}
+
+#[tokio::test]
+async fn the_error_saved_with_a_server_that_fails_its_check_is_cut_short() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    // The server now fails to list its tools, with a message as long as it likes.
+    *remote.fail_list.lock().unwrap() = Some("x".repeat(100_000));
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "saved with the error");
+    let error = server["last_error"].as_str().unwrap_or_default();
+    assert!(!error.is_empty(), "the error is saved");
+    assert!(error.chars().count() <= 500, "saved in full: {} characters", error.chars().count());
 }
 
 #[tokio::test]
