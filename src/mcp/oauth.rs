@@ -508,9 +508,10 @@ fn form_encoded(s: &str) -> String {
     out
 }
 
-/// One request to the token endpoint, its answer as [`Tokens`]. Only a refusal of the grant or
-/// of the client is `Refused`, so a refresh token the server no longer takes can be forgotten;
-/// any other error, such as a request put off (429), is worth trying again.
+/// One request to the token endpoint, its answer as [`Tokens`]. A refusal of the grant is
+/// `Refused`, so a refresh token the server no longer takes can be forgotten, and one of the
+/// client `ClientRefused`; any other error, such as a request put off (429), is worth trying
+/// again.
 async fn token_request(
     http: &reqwest::Client,
     endpoint: &str,
