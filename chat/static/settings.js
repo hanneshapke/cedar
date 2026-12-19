@@ -505,6 +505,8 @@ const cedarSettings = (() => {
    *  whoever runs this Cedar can turn it on). */
   function missing(g) {
     const reason = g.reason || '';
+    // An MCP server Cedar isn't signed in to (any more): "Connect" signs it in.
+    if (g.sign_in) return { text: tr('settings.tools.needsSignIn'), connect: g.id };
     if (/Google/.test(reason)) return { text: tr('settings.tools.needsGoogle'), connect: 'google' };
     if (/^Needs /.test(reason)) {
       return { text: tr('settings.tools.needsKey'), connect: { web_search: 'brave', flights: 'serpapi', products: 'brave', slack: 'slack' }[g.id] || '' };
@@ -538,8 +540,15 @@ const cedarSettings = (() => {
         shell()?.refresh('server');
         connectPanel(kind, panel);
       });
-      panel.replaceChildren(note(tr('settings.tools.connectLocked')), ...(error ? [note(error, 'cedar-set-error')] : []), form);
+      const why = kind.startsWith('mcp:') ? 'settings.tools.connectMcpLocked' : 'settings.tools.connectLocked';
+      panel.replaceChildren(note(tr(why)), ...(error ? [note(error, 'cedar-set-error')] : []), form);
       input.focus();
+      return;
+    }
+    // An MCP server's sign-in (mcp.js): the browser goes to its authorization server and comes
+    // back to Settings → MCP servers, on the server's tools.
+    if (kind.startsWith('mcp:')) {
+      panel.replaceChildren(note(tr('settings.tools.connectMcp')), button(tr('mcp.oauth.signIn'), () => cedarMcp.signIn(kind.slice(4)), 'primary'));
       return;
     }
     panel.replaceChildren(note(tr('settings.loading')));
