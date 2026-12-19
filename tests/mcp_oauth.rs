@@ -109,6 +109,11 @@ struct Options {
     token_prefix: &'static str,
     /// How long its access tokens last, in seconds (an hour when None).
     expires_in: Option<u64>,
+    /// It takes a client secret only in Basic authentication (RFC 6749 §2.3.1), never in the form.
+    basic_only: bool,
+    /// Its metadata lists these ways for a client to prove itself
+    /// (`token_endpoint_auth_methods_supported`), and it takes no other.
+    auth_methods: Option<&'static [&'static str]>,
 }
 
 #[derive(Default)]
@@ -161,6 +166,9 @@ impl Authority {
         }
         if options.iss {
             metadata["authorization_response_iss_parameter_supported"] = json!(true);
+        }
+        if let Some(methods) = options.auth_methods {
+            metadata["token_endpoint_auth_methods_supported"] = json!(methods);
         }
         let app = if options.oidc_only {
             let page = "<!doctype html><title>Portal</title><p>Sign in</p>";
@@ -286,10 +294,34 @@ impl Authority {
     }
 }
 
-async fn token(State(authority): State<Authority>, Form(form): Form<HashMap<String, String>>) -> Response {
+/// The client ID and secret of a request's Basic authentication, each form-urlencoded first
+/// (RFC 6749 §2.3.1).
+fn basic_credentials(headers: &header::HeaderMap) -> Option<(String, String)> {
+    let encoded = headers.get(header::AUTHORIZATION)?.to_str().ok()?.strip_prefix("Basic ")?;
+    let decoded = String::from_utf8(base64::engine::general_purpose::STANDARD.decode(encoded).ok()?).ok()?;
+    let (id, secret) = decoded.split_once(':')?;
+    let unencoded = |s: &str| {
+        reqwest::Url::parse(&format!("http://x/?v={s}")).ok()?.query_pairs().next().map(|(_, v)| v.into_owned())
+    };
+    Some((unencoded(id)?, unencoded(secret)?))
+}
+
+/// The client secret a token request carried, in Basic authentication or in the form.
+fn secret_sent(request: &HashMap<String, String>) -> Option<&str> {
+    request.get("basic_secret").or(request.get("client_secret")).map(String::as_str)
+}
+
+async fn token(State(authority): State<Authority>, headers: header::HeaderMap, Form(form): Form<HashMap<String, String>>) -> Response {
+    let basic = basic_credentials(&headers);
     let held = {
         let mut s = authority.state.lock().unwrap();
-        s.requests.push(form.clone());
+        // As sent: the form, and what came in Basic authentication.
+        let mut sent = form.clone();
+        if let Some((id, secret)) = &basic {
+            sent.insert("basic_id".into(), id.clone());
+            sent.insert("basic_secret".into(), secret.clone());
+        }
+        s.requests.push(sent);
         s.held.clone()
     };
     if let Some(held) = held {
@@ -303,7 +335,13 @@ async fn token(State(authority): State<Authority>, Form(form): Form<HashMap<Stri
     if s.down {
         return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "temporarily_unavailable" }))).into_response();
     }
-    if s.secret.is_some() && form.get("client_secret") != s.secret.as_ref() {
+    let (client_id, secret) = match &basic {
+        Some((id, secret)) => (Some(id), Some(secret)),
+        None => (form.get("client_id"), form.get("client_secret")),
+    };
+    let secret_in_form = authority.options.basic_only && form.contains_key("client_secret");
+    let unlisted_basic = basic.is_some() && authority.options.auth_methods.is_some_and(|m| !m.contains(&"client_secret_basic"));
+    if secret_in_form || unlisted_basic || (s.secret.is_some() && secret != s.secret.as_ref()) {
         return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "invalid_client" }))).into_response();
     }
     let refuse = |why: &str| {
@@ -319,7 +357,10 @@ async fn token(State(authority): State<Authority>, Form(form): Form<HashMap<Stri
             {
                 return refuse("the verifier does not match the challenge");
             }
-            for name in ["client_id", "redirect_uri", "resource"] {
+            if client_id != asked.get("client_id") {
+                return refuse("client_id differs from the authorization request");
+            }
+            for name in ["redirect_uri", "resource"] {
                 if form.get(name) != asked.get(name) {
                     return refuse(&format!("{name} differs from the authorization request"));
                 }
@@ -615,7 +656,7 @@ async fn a_server_changed_without_its_client_secret_keeps_it() {
     let (status, server) =
         admin(&app, Method::POST, "/trk/callback", Some(json!({ "state": asked["state"], "code": code }))).await;
     assert_eq!(status, StatusCode::OK, "{server}");
-    assert_eq!(authority.requests()[0]["client_secret"], "s3cret");
+    assert_eq!(secret_sent(&authority.requests()[0]), Some("s3cret"));
     // `null`: a public client from now on.
     let body = json!({ "label": "Tickets", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base, "client_secret": null } });
     let (_, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
@@ -654,6 +695,42 @@ async fn a_client_secret_the_authorization_server_refuses_leaves_the_sign_in_as_
     assert_eq!(status, StatusCode::BAD_REQUEST, "{server}");
     let (_, list) = admin(&app, Method::GET, "", None).await;
     assert_eq!(list["servers"][0]["oauth"]["signed_in"], true, "{list}");
+}
+
+#[tokio::test]
+async fn a_client_secret_goes_in_basic_authentication_where_the_authorization_server_lists_no_method() {
+    // Without `token_endpoint_auth_methods_supported`, the token endpoint takes
+    // client_secret_basic (RFC 8414 §2), which is all this one takes.
+    let authority = Authority::start(Options { refresh: true, basic_only: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![Step::Reply(tool_use("t1", "trk__search", json!({}))), Step::Reply(text("done"))]).await;
+    // Characters Basic authentication carries only form-urlencoded (RFC 6749 §2.3.1).
+    let secret = "s3cr:t/+ é";
+    authority.require_secret(secret);
+    signed_in_server_as(&app, &authority, &url, json!({ "client_id": "cedar-test", "issuer": authority.base, "client_secret": secret })).await;
+    authority.revoke_access();
+    run(&app, "search").await;
+    assert_eq!(remote.calls(), ["search"], "renewed too");
+    let requests = authority.requests();
+    assert_eq!(requests.len(), 2, "the code, then the renewal: {requests:?}");
+    for r in requests {
+        assert_eq!((r.get("basic_id").map(String::as_str), secret_sent(&r)), (Some("cedar-test"), Some(secret)), "{r:?}");
+        assert!(!r.contains_key("client_id") && !r.contains_key("client_secret"), "in the form too: {r:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_client_secret_goes_in_the_form_where_the_authorization_server_lists_only_that() {
+    let authority = Authority::start(Options { auth_methods: Some(&["client_secret_post"]), ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    authority.require_secret("s3cret");
+    signed_in_server_as(&app, &authority, &url, json!({ "client_id": "cedar-test", "issuer": authority.base, "client_secret": "s3cret" })).await;
+    let sent = &authority.requests()[0];
+    let form = (sent.get("client_id").map(String::as_str), sent.get("client_secret").map(String::as_str));
+    assert_eq!(form, (Some("cedar-test"), Some("s3cret")), "{sent:?}");
+    assert!(!sent.contains_key("basic_secret"), "{sent:?}");
 }
 
 #[tokio::test]
@@ -1290,7 +1367,7 @@ async fn a_save_that_raced_another_one_keeps_no_tokens_of_the_other_client() {
     assert_eq!(server["oauth"]["signed_in"], false, "B's tokens were kept beside A's client: {server}");
     a.revoke_access();
     admin(&app, Method::POST, "/trk/refresh", None).await;
-    let leaked: Vec<_> = b.requests().into_iter().filter(|r| r.get("client_secret").map(String::as_str) == Some("secret-a")).collect();
+    let leaked: Vec<_> = b.requests().into_iter().filter(|r| secret_sent(r) == Some("secret-a")).collect();
     assert!(leaked.is_empty(), "A's secret went to B: {leaked:?}");
 }
 

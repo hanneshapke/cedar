@@ -78,6 +78,10 @@ pub struct Tokens {
     /// tokens saved before it was noted, which are not renewed.
     #[serde(default)]
     pub issuer: String,
+    /// The client secret goes in Basic authentication rather than in the form (see
+    /// [`Pending::basic_auth`]).
+    #[serde(default)]
+    pub basic_auth: bool,
 }
 
 impl std::fmt::Debug for Tokens {
@@ -90,6 +94,7 @@ impl std::fmt::Debug for Tokens {
             .field("resource", &self.resource)
             .field("client_id", &self.client_id)
             .field("issuer", &self.issuer)
+            .field("basic_auth", &self.basic_auth)
             .finish_non_exhaustive()
     }
 }
@@ -108,6 +113,9 @@ pub struct Pending {
     iss_required: bool,
     pub resource: String,
     pub client_id: String,
+    /// The client secret goes in Basic authentication: the token endpoint lists no way for a
+    /// client to prove itself, so it takes that one (RFC 8414 §2), or lists it and not the form.
+    basic_auth: bool,
 }
 
 impl std::fmt::Debug for Pending {
@@ -121,6 +129,7 @@ impl std::fmt::Debug for Pending {
             .field("iss_required", &self.iss_required)
             .field("resource", &self.resource)
             .field("client_id", &self.client_id)
+            .field("basic_auth", &self.basic_auth)
             .finish_non_exhaustive()
     }
 }
@@ -421,6 +430,14 @@ pub async fn begin(
     }
     let authorization_endpoint = endpoint(auth["authorization_endpoint"].as_str(), "authorization endpoint", allow_private)?;
     let token_endpoint = endpoint(auth["token_endpoint"].as_str(), "token endpoint", allow_private)?;
+    // How the client secret goes: in Basic authentication when the token endpoint lists no way
+    // (RFC 8414 §2: then it takes client_secret_basic), or lists it and not the form; in the form
+    // otherwise.
+    let methods: Vec<&str> = auth["token_endpoint_auth_methods_supported"]
+        .as_array()
+        .map(|m| m.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let basic_auth = methods.is_empty() || (methods.contains(&"client_secret_basic") && !methods.contains(&"client_secret_post"));
 
     // The scope the challenge named, else every scope the server lists, else none.
     let scope = asked.get("scope").cloned().filter(|s| !s.trim().is_empty()).or_else(|| {
@@ -455,6 +472,7 @@ pub async fn begin(
             iss_required: auth["authorization_response_iss_parameter_supported"] == true,
             resource,
             client_id: client.id.clone(),
+            basic_auth,
         },
     })
 }
@@ -468,6 +486,28 @@ struct TokenAnswer {
     refresh_token: Option<String>,
 }
 
+/// The client as it proves itself at the token endpoint: its ID, and its secret if it has one,
+/// in Basic authentication or in the form.
+struct Credentials<'a> {
+    id: &'a str,
+    secret: Option<&'a str>,
+    basic: bool,
+}
+
+/// `application/x-www-form-urlencoded` (RFC 6749 Appendix B), as a client ID and secret are
+/// written before they go into Basic authentication.
+fn form_encoded(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'*' | b'-' | b'.' | b'_' => out.push(b as char),
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
 /// One request to the token endpoint, its answer as [`Tokens`]. Only a refusal of the grant or
 /// of the client is `Refused`, so a refresh token the server no longer takes can be forgotten;
 /// any other error, such as a request put off (429), is worth trying again.
@@ -477,13 +517,20 @@ async fn token_request(
     form: &[(&str, &str)],
     keep: Option<&Tokens>,
     resource: &str,
-    client_id: &str,
+    client: Credentials<'_>,
     issuer: &str,
 ) -> Result<Tokens, TokenError> {
-    let resp = http
-        .post(endpoint)
-        .header(ACCEPT, "application/json")
-        .form(form)
+    let mut form = form.to_vec();
+    let mut request = http.post(endpoint).header(ACCEPT, "application/json");
+    match (client.secret, client.basic) {
+        // RFC 6749 §2.3.1: in Basic authentication, the ID and the secret form-urlencoded first.
+        (Some(secret), true) => request = request.basic_auth(form_encoded(client.id), Some(form_encoded(secret))),
+        (Some(secret), false) => form.extend([("client_id", client.id), ("client_secret", secret)]),
+        // A public client gives its ID alone.
+        (None, _) => form.push(("client_id", client.id)),
+    }
+    let resp = request
+        .form(&form)
         .timeout(AUTH_TIMEOUT)
         .send()
         .await
@@ -518,8 +565,9 @@ async fn token_request(
             .map(|s: i64| now_ms().saturating_add(s.max(0).saturating_mul(1000))),
         token_endpoint: endpoint.into(),
         resource: resource.into(),
-        client_id: client_id.into(),
+        client_id: client.id.into(),
         issuer: issuer.into(),
+        basic_auth: client.basic,
     })
 }
 
@@ -558,18 +606,15 @@ pub async fn finish(
         }
         _ => {}
     }
-    let mut form = vec![
+    let form = [
         ("grant_type", "authorization_code"),
         ("code", code),
         ("redirect_uri", pending.redirect_uri.as_str()),
-        ("client_id", client.id.as_str()),
         ("code_verifier", pending.verifier.as_str()),
         ("resource", pending.resource.as_str()),
     ];
-    if let Some(secret) = &client.secret {
-        form.push(("client_secret", secret));
-    }
-    token_request(http, &pending.token_endpoint, &form, None, &pending.resource, &client.id, &pending.issuer)
+    let credentials = Credentials { id: &client.id, secret: client.secret.as_deref(), basic: pending.basic_auth };
+    token_request(http, &pending.token_endpoint, &form, None, &pending.resource, credentials, &pending.issuer)
         .await
         .map_err(|e| e.to_string())
 }
@@ -577,16 +622,9 @@ pub async fn finish(
 /// New tokens from the refresh token, for the same resource.
 pub async fn renew(http: &reqwest::Client, tokens: &Tokens, client_secret: Option<&str>) -> Result<Tokens, TokenError> {
     let refresh = tokens.refresh_token.as_deref().ok_or_else(|| TokenError::Refused("there is no refresh token".into()))?;
-    let mut form = vec![
-        ("grant_type", "refresh_token"),
-        ("refresh_token", refresh),
-        ("client_id", tokens.client_id.as_str()),
-        ("resource", tokens.resource.as_str()),
-    ];
-    if let Some(secret) = client_secret {
-        form.push(("client_secret", secret));
-    }
-    token_request(http, &tokens.token_endpoint, &form, Some(tokens), &tokens.resource, &tokens.client_id, &tokens.issuer).await
+    let form = [("grant_type", "refresh_token"), ("refresh_token", refresh), ("resource", tokens.resource.as_str())];
+    let credentials = Credentials { id: &tokens.client_id, secret: client_secret, basic: tokens.basic_auth };
+    token_request(http, &tokens.token_endpoint, &form, Some(tokens), &tokens.resource, credentials, &tokens.issuer).await
 }
 
 /// The client an admin saved for a server, if it signs in with OAuth.
@@ -826,6 +864,7 @@ mod tests {
             resource: "https://mcp.example.com/mcp".into(),
             client_id: "cedar".into(),
             issuer: "https://sso.example.com".into(),
+            basic_auth: false,
         };
         let pending = Pending {
             server_url: "https://mcp.example.com/mcp".into(),
@@ -836,6 +875,7 @@ mod tests {
             iss_required: true,
             resource: "https://mcp.example.com/mcp".into(),
             client_id: "cedar".into(),
+            basic_auth: false,
         };
         let shown = format!("{client:?} {tokens:?} {pending:?}");
         for secret in ["the-client-secret", "the-access-token", "the-refresh-token", "the-pkce-verifier"] {
