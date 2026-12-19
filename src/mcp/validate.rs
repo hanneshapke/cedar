@@ -73,7 +73,13 @@ pub fn url_syntax(raw: &str, allow_private: bool) -> Result<reqwest::Url, String
     let Some(host) = url.host_str() else {
         return Err("url has no host".into());
     };
-    // reqwest connects to an IP literal without asking the resolver, so `PublicOnly` never sees it.
+    ip_literal(host, allow_private)?;
+    Ok(url)
+}
+
+/// A host given as an IP address must be a public one, unless `allow_private`: reqwest connects
+/// to an IP literal without asking the resolver, so `PublicOnly` never sees it.
+pub(crate) fn ip_literal(host: &str, allow_private: bool) -> Result<(), String> {
     if !allow_private {
         if let Ok(ip) = host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>() {
             if !crate::tools::fetch::is_public(ip) {
@@ -81,7 +87,7 @@ pub fn url_syntax(raw: &str, allow_private: bool) -> Result<reqwest::Url, String
             }
         }
     }
-    Ok(url)
+    Ok(())
 }
 
 /// Whether a query parameter's name is one credentials go by (`api_key`, `access-token`, `sig`…).
