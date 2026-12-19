@@ -634,6 +634,8 @@ pub struct OAuthAuth {
     refused: AtomicBool,
     /// The client to renew as, when it is not the saved one (yet): see [`Self::as_client`].
     client: Option<OAuthClient>,
+    /// The authorization server refused that client: see [`Self::refused_client`].
+    client_refused: AtomicBool,
 }
 
 impl OAuthAuth {
@@ -654,6 +656,7 @@ impl OAuthAuth {
             renewing,
             refused: AtomicBool::new(false),
             client: None,
+            client_refused: AtomicBool::new(false),
         }
     }
 
@@ -662,6 +665,12 @@ impl OAuthAuth {
     pub fn as_client(mut self, client: OAuthClient) -> Self {
         self.client = Some(client);
         self
+    }
+
+    /// The authorization server refused the client given with [`Self::as_client`] (its secret,
+    /// most likely): the save it came with is refused.
+    pub fn refused_client(&self) -> bool {
+        self.client_refused.load(Ordering::SeqCst)
     }
 
     /// The access token to send: renewed first when it is due and can be.
@@ -697,7 +706,10 @@ impl OAuthAuth {
             }
             // A secret not saved yet may be the one at fault (a mistyped one): the save it comes
             // with is refused, and the sign-in stays as it was.
-            Err(TokenError::ClientRefused(why)) if self.client.is_some() => Err(anyhow!("renewing the OAuth token: {why}")),
+            Err(TokenError::ClientRefused(why)) if self.client.is_some() => {
+                self.client_refused.store(true, Ordering::SeqCst);
+                Err(anyhow!("renewing the OAuth token: {why}"))
+            }
             // A refresh token that is no good is no good whatever the secret.
             Err(TokenError::Refused(why) | TokenError::ClientRefused(why)) => {
                 // The refresh token is no good any more: only signing in again helps.

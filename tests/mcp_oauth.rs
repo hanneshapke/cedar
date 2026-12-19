@@ -1198,6 +1198,35 @@ async fn a_new_secret_is_saved_though_the_sign_in_has_ended() {
 }
 
 #[tokio::test]
+async fn a_server_cedar_signs_in_to_is_saved_though_it_cannot_be_checked() {
+    // Its token was revoked with an hour to go, and there is no refresh token to get another: the
+    // server refuses it.
+    let authority = Authority::start(Options::default()).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    authority.revoke_access();
+    let body = json!({ "label": "Tickets", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    assert_eq!(server["label"], "Tickets");
+    assert!(server["last_error"].is_string(), "why it wasn't checked: {server}");
+
+    // The server refuses the token, and the authorization server is down when cedar renews it.
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    authority.revoke_access();
+    authority.set_down(true);
+    let body = json!({ "label": "Tickets", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    assert!(server["last_error"].is_string(), "why it wasn't checked: {server}");
+    assert_eq!(server["oauth"]["signed_in"], true, "the sign-in is kept: {server}");
+}
+
+#[tokio::test]
 async fn tokens_of_another_authorization_server_are_not_renewed_with_this_clients_secret() {
     let a = Authority::start(Options { refresh: true, ..Options::default() }).await;
     let b = Authority::start(Options { refresh: true, ..Options::default() }).await;

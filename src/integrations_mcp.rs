@@ -134,6 +134,11 @@ fn bad(e: impl std::fmt::Display) -> AppError {
     AppError::BadRequest(e.to_string())
 }
 
+/// Why a server couldn't be reached or listed, as an admin's request is answered.
+fn unprobed(e: McpError) -> AppError {
+    bad(format!("{:#}", anyhow::Error::new(e)))
+}
+
 fn ms_to_json(ms: Option<i64>) -> Value {
     ms.map(|m| json!(crate::store::to_dt(m))).unwrap_or(Value::Null)
 }
@@ -219,16 +224,16 @@ impl Integrations {
         self.store.mcp_server(id).await?.ok_or(AppError::NotFound("no such MCP server"))
     }
 
-    /// Connect to a server and list its tools, with the credentials given.
-    async fn probe(&self, url: &str, auth: Arc<dyn McpAuth>) -> Result<(ServerInfo, crate::mcp::Listing), AppError> {
+    /// Connect to a server and list its tools, with the credentials given: what it found, or why
+    /// it couldn't.
+    async fn probe(&self, url: &str, auth: Arc<dyn McpAuth>) -> Result<Result<(ServerInfo, crate::mcp::Listing), McpError>, AppError> {
         let transport = RmcpTransport::new(url, crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?, auth);
-        let found = async {
+        Ok(async {
             let info = transport.discover(PROBE_TIMEOUT).await?;
             let listing = transport.list_tools(PROBE_TIMEOUT).await?;
             Ok::<_, McpError>((info, listing))
         }
-        .await;
-        found.map_err(|e| bad(format!("{:#}", anyhow::Error::new(e))))
+        .await)
     }
 
     /// Every server, for `GET /v1/admin/mcp`.
@@ -295,7 +300,7 @@ impl Integrations {
             headers.push((k, v.clone()));
         }
         let pairs = validate::headers(&headers).map_err(bad)?;
-        let (info, listing) = self.probe(url.as_str(), Arc::new(StaticHeaders::new(pairs))).await?;
+        let (info, listing) = self.probe(url.as_str(), Arc::new(StaticHeaders::new(pairs))).await?.map_err(unprobed)?;
         let tools: Vec<Value> = listing
             .tools
             .iter()
@@ -409,6 +414,8 @@ impl Integrations {
             Some(s) if keep_tokens => oauth::signed_in(s, id).await?,
             _ => false,
         };
+        // With OAuth, to tell afterwards whether the authorization server refused a new secret.
+        let mut signing_in: Option<Arc<OAuthAuth>> = None;
         let auth: Option<Arc<dyn McpAuth>> = match (&client, secrets) {
             (None, _) => Some(Arc::new(StaticHeaders::new(extra))),
             (Some(c), Some(s)) if signed_in => {
@@ -417,26 +424,34 @@ impl Integrations {
                 // Renewing as the client will be saved when its secret is a new one, which the
                 // authorization server may refuse; else as it is saved.
                 let new_secret = saved_client.as_ref().is_none_or(|saved| saved.secret != c.secret);
-                Some(Arc::new(if new_secret { auth.as_client(c.clone()) } else { auth }))
+                let auth = Arc::new(if new_secret { auth.as_client(c.clone()) } else { auth });
+                signing_in = Some(auth.clone());
+                Some(auth)
             }
             // Not signed in yet: it lists its tools once an admin has signed cedar in.
             (Some(_), _) => None,
         };
         let mut ended = false;
+        let mut unchecked = None;
         let probed = match auth {
-            Some(auth) if enabled => match self.probe(&url, auth).await {
+            Some(auth) if enabled => match self.probe(&url, auth).await? {
                 Ok(found) => Some(found),
+                // Without OAuth, or with a new client secret the authorization server refused (a
+                // mistyped one, most likely), the save is refused.
+                Err(e) if signing_in.as_ref().is_none_or(|a| a.refused_client()) => return Err(unprobed(e)),
                 Err(e) => {
                     // Renewing found that the sign-in had ended, and forgot it: the server is saved
-                    // as one cedar isn't signed in to any more, rather than not at all.
+                    // as one cedar isn't signed in to any more, rather than not at all. Any other
+                    // failure (a token the server refuses, an authorization server out of reach)
+                    // is saved with the server, which lists its tools once it answers.
                     let gone = match secrets {
                         Some(s) if signed_in => !oauth::signed_in(s, id).await?,
                         _ => false,
                     };
+                    ended = gone;
                     if !gone {
-                        return Err(e);
+                        unchecked = Some(e);
                     }
-                    ended = true;
                     None
                 }
             },
@@ -483,6 +498,11 @@ impl Integrations {
             row.last_checked_at = Some(now_ms());
             row.last_error = Some("the OAuth sign-in has ended; sign in again".into());
             row.last_error_kind = Some("unauthorized".into());
+        }
+        if let Some(e) = unchecked {
+            row.last_checked_at = Some(now_ms());
+            row.last_error_kind = Some(if matches!(e, McpError::Unauthorized) { "unauthorized" } else { "unreachable" }.into());
+            row.last_error = Some(format!("{:#}", anyhow::Error::new(e)));
         }
         if let Some((info, _)) = &probed {
             row.era = Some(match info.era { crate::mcp::Era::Modern => "modern", crate::mcp::Era::Legacy => "legacy" }.into());
