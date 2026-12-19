@@ -698,6 +698,28 @@ async fn a_client_secret_the_authorization_server_refuses_leaves_the_sign_in_as_
 }
 
 #[tokio::test]
+async fn a_client_secret_the_authorization_server_refuses_is_caught_at_save_while_the_token_holds() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    authority.require_secret("old");
+    signed_in_server_as(&app, &authority, &url, json!({ "client_id": "cedar-test", "issuer": authority.base, "client_secret": "old" })).await;
+    // The admin mistypes the secret while the access token has an hour to go: saving renews with
+    // it all the same, so the typo is found now rather than at the next renewal.
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base, "client_secret": "typo" } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{server}");
+    let (_, list) = admin(&app, Method::GET, "", None).await;
+    assert_eq!(list["servers"][0]["oauth"]["signed_in"], true, "{list}");
+    // The right one, given next, is taken.
+    authority.require_secret("new");
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base, "client_secret": "new" } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    assert_eq!(server["oauth"]["signed_in"], true, "{server}");
+}
+
+#[tokio::test]
 async fn a_client_secret_goes_in_basic_authentication_where_the_authorization_server_lists_no_method() {
     // Without `token_endpoint_auth_methods_supported`, the token endpoint takes
     // client_secret_basic (RFC 8414 §2), which is all this one takes.

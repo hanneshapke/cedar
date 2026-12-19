@@ -1772,8 +1772,8 @@ curl -X POST localhost:8080/v1/admin/mcp/tracker/callback -H "Authorization: Bea
   before it expires, is sent meanwhile unless the server refused it; one it refuses ends the sign-in, which
   then shows as `"oauth": {"signed_in": false}`, as does one that can't be renewed: an admin signs in
   again. A `PUT` that finds the sign-in ended still saves the server, signed out; one with a new
-  client secret the authorization server refuses (`invalid_client`) is refused, and the sign-in
-  stays as it was. Any other failure to check the server (a token it refuses, an authorization
+  client secret renews the token with it at once, even one that still holds, and is refused if the
+  authorization server refuses that secret (`invalid_client`), the sign-in staying as it was. Any other failure to check the server (a token it refuses, an authorization
   server out of reach) is saved with it as its `last_error`, and its tools are listed once it
   answers. Another URL, another client or another issuer forgets the tokens; `"oauth": null`
   stops signing in.
