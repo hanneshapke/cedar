@@ -2465,17 +2465,17 @@ pub(crate) fn require_models_access(state: &AppState, headers: &HeaderMap) -> Re
     }
 }
 
-/// Where Google sends the browser back after "Connect Google". Normally under `CHAT_PUBLIC_URL`;
-/// but a browser on this computer that opened the chat at a loopback address (the desktop app's
-/// window, or `http://localhost:…`) is sent back to that address, which an OAuth client of the
-/// *Desktop app* kind accepts without registering it. The page's own address comes from the
-/// `Origin` header (sent with the POST that starts the sign-in) or `Referer` (sent with the GET
-/// that shows it), which a reverse proxy doesn't rewrite the way it may rewrite `Host`.
+/// Where Google sends the browser back after "Connect Google" ([`callback_uri`]). A loopback
+/// address there is one an OAuth client of the *Desktop app* kind accepts without registering it.
 fn redirect_uri(state: &AppState, headers: &HeaderMap) -> String {
     callback_uri(state, headers, GOOGLE_CALLBACK_PATH)
 }
 
-/// `path` on this page's origin when it is opened on this computer, else under `CHAT_PUBLIC_URL`.
+/// `path` under `CHAT_PUBLIC_URL`; but a browser on this computer that opened the chat at a
+/// loopback address (the desktop app's window, or `http://localhost:…`) is sent back to that
+/// address. The page's own address comes from the `Origin` header (sent with the POST that starts
+/// the sign-in) or `Referer` (sent with the GET that shows it), which a reverse proxy doesn't
+/// rewrite the way it may rewrite `Host`.
 fn callback_uri(state: &AppState, headers: &HeaderMap, path: &str) -> String {
     let loopback = headers
         .get(header::ORIGIN)
