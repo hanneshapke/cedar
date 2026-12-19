@@ -1085,7 +1085,7 @@ cedarI18n.add({
     'mcp.review.block': "Sperren",
     'mcp.review.reset': "Zurück zur Prüfung",
     'mcp.review.approveAll': "Alle wartenden freigeben",
-    'mcp.review.approveAllConfirm': { one: "{count} Werkzeug freigeben? Prüfen Sie zuerst die Warnungen.", other: "{count} Werkzeuge freigeben? Prüfen Sie zuerst die Warnungen." },
+    'mcp.review.approveAllConfirm': { one: "{count} Werkzeug freigeben? Prüfe zuerst die Warnungen.", other: "{count} Werkzeuge freigeben? Prüfe zuerst die Warnungen." },
     'mcp.review.effects.read': "Liest",
     'mcp.review.effects.write': "Ändert etwas",
     'mcp.review.effects.auto': "Wie der Server sagt",
@@ -2107,7 +2107,7 @@ cedarI18n.add({
     'mcp.review.block': "Bloquer",
     'mcp.review.reset': "Remettre en revue",
     'mcp.review.approveAll': "Approuver tous ceux en attente",
-    'mcp.review.approveAllConfirm': { one: "Approuver {count} outil ? Vérifiez d'abord les avertissements.", other: "Approuver {count} outils ? Vérifiez d'abord les avertissements." },
+    'mcp.review.approveAllConfirm': { one: "Approuver {count} outil ? Vérifiez d'abord les avertissements.", other: "Approuver {count} outils ? Vérifiez d'abord les avertissements." },
     'mcp.review.effects.read': "Lit",
     'mcp.review.effects.write': "Modifie des choses",
     'mcp.review.effects.auto': "Selon le serveur",
@@ -4096,6 +4096,7 @@ cedarI18n.add({
   // Spain: only what it says differently from the neutral Latin American text above
   // (móvil for celular, ordenador for computadora, el Mac/el PC, añadir for agregar).
   'es-ES': {
+    'mcp.oauth.redirectHttp': "Esta dirección es http sin cifrar: Cedar solo inicia sesión con una dirección https o una de este ordenador. Define CHAT_PUBLIC_URL con una dirección https.",
     'settings.tools.group.computer': "En el ordenador de Cedar",
     'memory.keychain.keep': "Guardarla en el llavero de este Mac y desbloquearla con Touch ID",
     'notify.android.help': "Un móvil que recibe las notificaciones push por UnifiedPush (la app ntfy, para móviles sin los servicios de Google Play) no necesita nada aquí. Para Firebase: en la consola de Firebase del proyecto con el que se compiló la app, en Configuración del proyecto → Cuentas de servicio, genera una nueva clave privada y pega el archivo JSON. La clave se queda en este servidor; las notificaciones push solo indican qué conversación terminó, y la app obtiene el resto desde aquí.",
