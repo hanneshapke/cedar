@@ -1770,7 +1770,9 @@ curl -X POST localhost:8080/v1/admin/mcp/tracker/callback -H "Authorization: Bea
   then shows as `"oauth": {"signed_in": false}`, as does one that can't be renewed: an admin signs in
   again. A `PUT` that finds the sign-in ended still saves the server, signed out; one with a new
   client secret the authorization server refuses (`invalid_client`) is refused, and the sign-in
-  stays as it was. Another URL, another client or another issuer forgets the tokens; `"oauth": null`
+  stays as it was. Any other failure to check the server (a token it refuses, an authorization
+  server out of reach) is saved with it as its `last_error`, and its tools are listed once it
+  answers. Another URL, another client or another issuer forgets the tokens; `"oauth": null`
   stops signing in.
 - **Reviewing.** `GET /v1/admin/mcp/{id}/tools` shows each tool as the server describes it, as the
   model will see it, what a lint found in it (hidden instructions, phrases that try to steer the
