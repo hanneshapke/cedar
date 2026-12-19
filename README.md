@@ -1693,7 +1693,8 @@ curl -X POST localhost:8080/v1/admin/mcp/tracker/callback -H "Authorization: Bea
   lists the server's tools. The tokens are stored encrypted with `CEDAR_SECRET_KEY` and never shown;
   the access token is renewed with the refresh token before it expires, or when the server refuses
   it. A renewal the authorization server puts off (a `429`, or any answer but `invalid_grant` or
-  `invalid_client`) is tried again at the next request; one it refuses ends the sign-in, which
+  `invalid_client`) is tried again at the next request, and the access token, renewed a minute
+  before it expires, is sent meanwhile unless the server refused it; one it refuses ends the sign-in, which
   then shows as `"oauth": {"signed_in": false}`, as does one that can't be renewed: an admin signs in
   again. A `PUT` that finds the sign-in ended still saves the server, signed out; one with a new
   client secret the authorization server refuses (`invalid_client`) is refused, and the sign-in
