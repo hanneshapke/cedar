@@ -620,12 +620,7 @@ const cedarSettings = (() => {
       input.focus();
       return;
     }
-    // An MCP server's sign-in (mcp.js): the browser goes to its authorization server and comes
-    // back to Settings → MCP servers, on the server's tools.
-    if (kind.startsWith('mcp:')) {
-      panel.replaceChildren(note(tr('settings.tools.connectMcp')), button(tr('mcp.oauth.signIn'), () => cedarMcp.signIn(kind.slice(4)), 'primary'));
-      return;
-    }
+    // Also tells a password cedar-chat refuses, which is then asked for again.
     panel.replaceChildren(note(tr('settings.loading')));
     let status;
     try {
@@ -638,6 +633,12 @@ const cedarSettings = (() => {
       } else {
         panel.replaceChildren(note(e.message, 'cedar-set-error'));
       }
+      return;
+    }
+    // An MCP server's sign-in (mcp.js): the browser goes to its authorization server and comes
+    // back to Settings → MCP servers, on the server's tools.
+    if (kind.startsWith('mcp:')) {
+      panel.replaceChildren(note(tr('settings.tools.connectMcp')), button(tr('mcp.oauth.signIn'), () => cedarMcp.signIn(kind.slice(4)), 'primary'));
       return;
     }
     if (kind === 'google') {
