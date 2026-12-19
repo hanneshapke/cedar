@@ -124,6 +124,8 @@ struct Grants {
     issued: usize,
     /// The answer to the next token request, whatever it asks.
     next: Option<(StatusCode, Value)>,
+    /// While set, every token request is answered 503, as by a server down for a while.
+    down: bool,
     /// The client secret a token request must carry, when the client has one.
     secret: Option<String>,
     /// While set, token requests wait for [`Authority::release`] before they are answered.
@@ -213,6 +215,11 @@ impl Authority {
         self.state.lock().unwrap().next = Some((status, body));
     }
 
+    /// Every token request is answered 503 while `down`.
+    fn set_down(&self, down: bool) {
+        self.state.lock().unwrap().down = down;
+    }
+
     /// The client has this secret from now on (an admin set it, or changed it).
     fn require_secret(&self, secret: &str) {
         self.state.lock().unwrap().secret = Some(secret.into());
@@ -292,6 +299,9 @@ async fn token(State(authority): State<Authority>, Form(form): Form<HashMap<Stri
     let mut s = authority.state.lock().unwrap();
     if let Some((status, body)) = s.next.take() {
         return (status, Json(body)).into_response();
+    }
+    if s.down {
+        return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "temporarily_unavailable" }))).into_response();
     }
     if s.secret.is_some() && form.get("client_secret") != s.secret.as_ref() {
         return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "invalid_client" }))).into_response();
@@ -877,6 +887,40 @@ async fn a_renewal_put_off_for_too_many_requests_keeps_the_sign_in() {
     assert!(remote.calls().is_empty(), "the renewal was put off");
     run(&app, "search again").await;
     assert_eq!(remote.calls(), ["search"], "renewed once the authorization server took requests again");
+}
+
+#[tokio::test]
+async fn a_token_about_to_expire_is_still_sent_while_its_renewal_is_put_off() {
+    // Its tokens last less than the minute before expiry when cedar renews them: each request
+    // renews first.
+    let authority = Authority::start(Options { refresh: true, expires_in: Some(30), ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![Step::Reply(tool_use("t1", "trk__search", json!({}))), Step::Reply(text("done"))]).await;
+    signed_in_server(&app, &authority, &url).await;
+    // The authorization server is down a while; the token still holds for half a minute.
+    authority.set_down(true);
+    run(&app, "search").await;
+    assert_eq!(remote.calls(), ["search"], "called with the token that still holds");
+}
+
+#[tokio::test]
+async fn a_token_the_server_refused_is_not_sent_again_while_its_renewal_is_put_off() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![Step::Reply(tool_use("t1", "trk__search", json!({}))), Step::Reply(text("not now"))]).await;
+    signed_in_server(&app, &authority, &url).await;
+    let token = authority.presented_to(&url).last().cloned().unwrap();
+    // The server stops taking the token, which has an hour to go, while the authorization server
+    // is down: sending it again won't help.
+    authority.revoke_access();
+    authority.set_down(true);
+    let sent = || authority.presented_to(&url).iter().filter(|t| **t == token).count();
+    let before = sent();
+    run(&app, "search").await;
+    assert!(remote.calls().is_empty());
+    assert_eq!(sent() - before, 1, "the token the server refused was sent again");
 }
 
 #[tokio::test]

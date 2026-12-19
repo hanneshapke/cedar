@@ -705,6 +705,12 @@ impl OAuthAuth {
                 self.secrets.delete(&secrets::mcp_oauth_tokens(&self.server)).await?;
                 Ok(None)
             }
+            // Renewed a minute early: until it expires, the token is sent meanwhile, and a later
+            // request renews it. Not one the server has refused already.
+            Err(TokenError::Unreachable(why)) if !refused && tokens.expires_at.is_some_and(|at| at > now_ms()) => {
+                tracing::warn!(server = %self.server, error = %why, "renewing an MCP server's OAuth token; the current one is used meanwhile");
+                Ok(Some(tokens.access_token))
+            }
             Err(TokenError::Unreachable(why)) => Err(anyhow!("renewing the OAuth token: {why}")),
         }
     }
