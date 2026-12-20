@@ -1242,4 +1242,30 @@
     <string name="encryption_recovery_text">Bewahre ihn sicher und getrennt von Cedar auf. Er öffnet Cedar, falls das Passwort vergessen wird, und wird nur dieses eine Mal angezeigt.</string>
     <string name="encryption_recovery_copy">Kopieren</string>
     <string name="encryption_recovery_saved">Gespeichert</string>
+    <string name="egress">Externe Anfragen</string>
+    <string name="egress_settings_row">Was Cedar nach außen sendet</string>
+    <string name="egress_settings_footnote">Jede Anfrage, die Cedar an einen Dienst außerhalb deines Servers stellt, mit dem, was gesendet wurde und was zurückkam. Schalte dort ein Werkzeug aus, damit es nichts mehr sendet.</string>
+    <string name="egress_clear">Leeren</string>
+    <string name="egress_clear_title">Liste leeren?</string>
+    <string name="egress_clear_text">Cedar löscht die Liste der externen Anfragen. Ausgeschaltete Werkzeuge bleiben aus.</string>
+    <string name="egress_empty_title">Noch nichts gesendet</string>
+    <string name="egress_empty_text">Wenn Cedar etwas an einen externen Dienst sendet, etwa eine Websuche, steht es hier mit dem, was gesendet wurde und was zurückkam.</string>
+    <string name="egress_not_recording">Die Aufzeichnung ist auf diesem Server ausgeschaltet, deshalb kommt nichts Neues hinzu.</string>
+    <string name="egress_old_server">Dieses Cedar ist zu alt, um aufzuführen, was seine Werkzeuge senden. Es wird nur gezeigt, was der Chat-Server selbst gesendet hat.</string>
+    <string name="egress_more">Mehr laden</string>
+    <string name="egress_no_tool">Nicht von einem Werkzeug gesendet</string>
+    <string name="egress_failed">Fehlgeschlagen</string>
+    <string name="egress_sent">Gesendet</string>
+    <string name="egress_turn_off">Ausschalten</string>
+    <string name="egress_turn_on">Wieder einschalten</string>
+    <string name="egress_tool_is_off">Dieses Werkzeug ist aus. Cedar verwendet es in deinen Unterhaltungen und Agenten nicht.</string>
+    <string name="egress_col_tool">Werkzeug</string>
+    <string name="egress_col_api">API</string>
+    <string name="egress_col_request">Anfrage</string>
+    <string name="egress_col_response">Antwort</string>
+    <string name="egress_col_when">Datum/Uhrzeit</string>
+    <plurals name="egress_footnote">
+        <item quantity="one">Schlüssel und Passwörter werden weggelassen, lange Inhalte gekürzt. Anfragen an den Computer, auf dem Cedar läuft, und was Code in der Sandbox oder Seiten im Browser-Werkzeug selbst laden, stehen nicht hier. Einträge werden nach %d Tag gelöscht. Ein ausgeschaltetes Werkzeug gilt ab deiner nächsten Nachricht.</item>
+        <item quantity="other">Schlüssel und Passwörter werden weggelassen, lange Inhalte gekürzt. Anfragen an den Computer, auf dem Cedar läuft, und was Code in der Sandbox oder Seiten im Browser-Werkzeug selbst laden, stehen nicht hier. Einträge werden nach %d Tagen gelöscht. Ein ausgeschaltetes Werkzeug gilt ab deiner nächsten Nachricht.</item>
+    </plurals>
 </resources>

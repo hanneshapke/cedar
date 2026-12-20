@@ -11,6 +11,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -174,6 +175,27 @@ class ChatClient(val baseURL: HttpUrl, val accessToken: String, private val http
     /** Deletes every set cedar keeps for the user. */
     suspend fun deleteAllRecords() {
         send(request("api/records", "DELETE"))
+    }
+
+    // External requests
+
+    /** What was sent to outside APIs for the user, newest first; `before` is the page before's `nextBefore`. */
+    suspend fun egress(before: Long? = null, limit: Int = 50): EgressList {
+        val query = buildMap {
+            put("limit", limit.toString())
+            if (before != null) put("before", before.toString())
+        }
+        return decode(request("api/egress", query = query), EgressList.serializer())
+    }
+
+    /** Forgets the list; tools that were switched off stay off. */
+    suspend fun clearEgress() {
+        send(request("api/egress", "DELETE"))
+    }
+
+    /** Switches a tool off, or back on, for the user's conversations and agents. */
+    suspend fun setToolOff(name: String, off: Boolean) {
+        send(request("api/tools/$name/off", "PUT", JsonObject(mapOf("off" to JsonPrimitive(off)))))
     }
 
     /** Checks that the server is up and takes the token (or needs none). */

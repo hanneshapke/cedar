@@ -1264,4 +1264,31 @@
     <string name="encryption_recovery_text">Conservez-la en lieu sûr, loin de Cedar. Elle ouvre Cedar si le mot de passe est oublié, et ne s\'affiche que cette fois.</string>
     <string name="encryption_recovery_copy">Copier</string>
     <string name="encryption_recovery_saved">C\'est noté</string>
+    <string name="egress">Requêtes externes</string>
+    <string name="egress_settings_row">Ce que Cedar envoie à l\'extérieur</string>
+    <string name="egress_settings_footnote">Chaque requête que Cedar adresse à un service extérieur à votre serveur, avec ce qui a été envoyé et ce qui est revenu. Désactivez-y un outil pour qu\'il n\'envoie plus rien.</string>
+    <string name="egress_clear">Vider</string>
+    <string name="egress_clear_title">Vider la liste ?</string>
+    <string name="egress_clear_text">Cedar supprimera la liste des requêtes externes. Les outils désactivés le restent.</string>
+    <string name="egress_empty_title">Rien d\'envoyé pour l\'instant</string>
+    <string name="egress_empty_text">Quand Cedar envoie quelque chose à un service extérieur, une recherche web par exemple, cela figure ici avec ce qui a été envoyé et ce qui est revenu.</string>
+    <string name="egress_not_recording">L\'enregistrement est désactivé sur ce serveur : rien de nouveau n\'est ajouté.</string>
+    <string name="egress_old_server">Ce Cedar est trop ancien pour lister ce que ses outils envoient. Seul ce que le serveur de chat a envoyé lui-même est affiché.</string>
+    <string name="egress_more">Charger la suite</string>
+    <string name="egress_no_tool">Pas envoyé par un outil</string>
+    <string name="egress_failed">Échec</string>
+    <string name="egress_sent">Envoyé</string>
+    <string name="egress_turn_off">Désactiver</string>
+    <string name="egress_turn_on">Réactiver</string>
+    <string name="egress_tool_is_off">Cet outil est désactivé. Cedar ne l\'utilise pas dans vos conversations ni vos agents.</string>
+    <string name="egress_col_tool">Outil</string>
+    <string name="egress_col_api">API</string>
+    <string name="egress_col_request">Requête</string>
+    <string name="egress_col_response">Réponse</string>
+    <string name="egress_col_when">Date/heure</string>
+    <plurals name="egress_footnote">
+        <item quantity="one">Les clés et mots de passe sont omis et les contenus longs sont coupés. Les requêtes vers l\'ordinateur où tourne Cedar, et ce que le code du bac à sable ou les pages de l\'outil navigateur chargent d\'eux-mêmes, ne figurent pas ici. Les entrées sont supprimées après %d jour. La désactivation d\'un outil s\'applique dès votre prochain message.</item>
+        <item quantity="many">Les clés et mots de passe sont omis et les contenus longs sont coupés. Les requêtes vers l\'ordinateur où tourne Cedar, et ce que le code du bac à sable ou les pages de l\'outil navigateur chargent d\'eux-mêmes, ne figurent pas ici. Les entrées sont supprimées après %d jours. La désactivation d\'un outil s\'applique dès votre prochain message.</item>
+        <item quantity="other">Les clés et mots de passe sont omis et les contenus longs sont coupés. Les requêtes vers l\'ordinateur où tourne Cedar, et ce que le code du bac à sable ou les pages de l\'outil navigateur chargent d\'eux-mêmes, ne figurent pas ici. Les entrées sont supprimées après %d jours. La désactivation d\'un outil s\'applique dès votre prochain message.</item>
+    </plurals>
 </resources>

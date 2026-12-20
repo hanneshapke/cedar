@@ -1246,4 +1246,30 @@
     <string name="encryption_recovery_text">Keep it somewhere safe, away from Cedar. It opens Cedar if the password is forgotten, and it\'s shown only this once.</string>
     <string name="encryption_recovery_copy">Copy</string>
     <string name="encryption_recovery_saved">I\'ve Saved It</string>
+    <string name="egress">External Requests</string>
+    <string name="egress_settings_row">What Cedar Sends Out</string>
+    <string name="egress_settings_footnote">Every request Cedar makes to a service outside your server, with what was sent and what came back. Turn off a tool there to stop it sending.</string>
+    <string name="egress_clear">Clear</string>
+    <string name="egress_clear_title">Clear the List?</string>
+    <string name="egress_clear_text">Cedar will delete the list of external requests. Tools you turned off stay off.</string>
+    <string name="egress_empty_title">Nothing Sent Yet</string>
+    <string name="egress_empty_text">When Cedar sends something to an outside service, like a web search, it is listed here with what was sent and what came back.</string>
+    <string name="egress_not_recording">Recording is turned off on this server, so nothing new is listed.</string>
+    <string name="egress_old_server">This Cedar is too old to list what its tools send. Only what the chat server itself sent is shown.</string>
+    <string name="egress_more">Load More</string>
+    <string name="egress_no_tool">Not sent by a tool</string>
+    <string name="egress_failed">Failed</string>
+    <string name="egress_sent">Sent</string>
+    <string name="egress_turn_off">Turn Off</string>
+    <string name="egress_turn_on">Turn Back On</string>
+    <string name="egress_tool_is_off">This tool is off. Cedar doesn\'t use it in your conversations or agents.</string>
+    <string name="egress_col_tool">Tool</string>
+    <string name="egress_col_api">API</string>
+    <string name="egress_col_request">Request</string>
+    <string name="egress_col_response">Response</string>
+    <string name="egress_col_when">Date/time</string>
+    <plurals name="egress_footnote">
+        <item quantity="one">Keys and passwords are left out and long content is cut. Requests to the computer Cedar runs on, and what code in the sandbox or pages in the browser tool load on their own, are not listed. Entries are deleted after %d day. Turning a tool off applies from your next message.</item>
+        <item quantity="other">Keys and passwords are left out and long content is cut. Requests to the computer Cedar runs on, and what code in the sandbox or pages in the browser tool load on their own, are not listed. Entries are deleted after %d days. Turning a tool off applies from your next message.</item>
+    </plurals>
 </resources>

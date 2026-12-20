@@ -307,6 +307,35 @@ class ChatClientTest {
     }
 
     @Test
+    fun readsAndClearsExternalRequestsAndSwitchesATool() = runBlocking {
+        server.enqueue(json("""{"supported":true,"recording":true,"keep_days":30,"next_before":1797760800000,"calls":[
+            {"id":"c7","tool":"web_search","tool_off":false,"api":"Brave Search","host":"api.search.brave.com","method":"GET",
+             "url":"https://api.search.brave.com/res/v1/web/search?q=cedar","status":200,"response":"{}",
+             "started_at":"2026-12-20T10:00:00Z","duration_ms":312}]}"""))
+        server.enqueue(json("""{"supported":true,"calls":[]}"""))
+        server.enqueue(json("""{"name":"web_search","off":true}"""))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        val first = client.egress()
+        assertEquals("Brave Search", first.calls.single().api)
+        assertEquals(1797760800000, first.nextBefore)
+        assertEquals(null, client.egress(before = first.nextBefore).nextBefore)
+        client.setToolOff("web_search", true)
+        client.clearEgress()
+
+        assertEquals("GET /api/egress?limit=50", server.takeRequest().let { "${it.method} ${it.path}" })
+        server.takeRequest().let {
+            assertEquals("50", it.requestUrl?.queryParameter("limit"))
+            assertEquals("1797760800000", it.requestUrl?.queryParameter("before"))
+        }
+        server.takeRequest().let {
+            assertEquals("PUT /api/tools/web_search/off", "${it.method} ${it.path}")
+            assertEquals("""{"off":true}""", it.body.readUtf8())
+        }
+        assertEquals("DELETE /api/egress", server.takeRequest().let { "${it.method} ${it.path}" })
+    }
+
+    @Test
     fun listsMakesChangesAndDeletesAgents() = runBlocking {
         val agent = """{"id":"a1","title":"Door","prompt":"Say who came","enabled":true,"trigger":{"kind":"webhook"},
             "hook":{"url":"https://cedar.example/api/hooks/ab","path":"/api/hooks/ab","secret_last4":"cdef"}}"""

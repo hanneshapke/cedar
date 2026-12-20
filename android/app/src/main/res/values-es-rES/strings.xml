@@ -38,4 +38,9 @@
     <string name="today_unsupported_text">Actualiza Cedar en tu ordenador para ver tu día aquí: lo que hizo, lo que te necesita y lo que viene.</string>
     <string name="today_watch_device">Cuando mi móvil lo pida</string>
     <string name="take_photo">Hacer foto</string>
+    <plurals name="egress_footnote">
+        <item quantity="one">Las claves y contraseñas se omiten y el contenido largo se recorta. No aparecen las solicitudes a el ordenador donde se ejecuta Cedar ni lo que el código del entorno aislado o las páginas de la herramienta de navegador cargan por su cuenta. Las entradas se eliminan después de %d día. Desactivar una herramienta se aplica desde tu próximo mensaje.</item>
+        <item quantity="many">Las claves y contraseñas se omiten y el contenido largo se recorta. No aparecen las solicitudes a el ordenador donde se ejecuta Cedar ni lo que el código del entorno aislado o las páginas de la herramienta de navegador cargan por su cuenta. Las entradas se eliminan después de %d días. Desactivar una herramienta se aplica desde tu próximo mensaje.</item>
+        <item quantity="other">Las claves y contraseñas se omiten y el contenido largo se recorta. No aparecen las solicitudes a el ordenador donde se ejecuta Cedar ni lo que el código del entorno aislado o las páginas de la herramienta de navegador cargan por su cuenta. Las entradas se eliminan después de %d días. Desactivar una herramienta se aplica desde tu próximo mensaje.</item>
+    </plurals>
 </resources>
