@@ -97,13 +97,13 @@ impl ShowRecipe {
         params: &[(&str, String)],
         timeout: Duration,
     ) -> Result<Value> {
-        let resp = self
+        let resp = cedar_egress::send("Wikipedia", self
             .http
             .get(url)
             .header("Accept", "application/json")
             .query(params)
             .timeout(timeout)
-            .send()
+        )
             .await
             .context("sending image search request")?;
         let status = resp.status();

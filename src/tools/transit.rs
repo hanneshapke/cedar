@@ -75,13 +75,13 @@ impl PlanTrip {
         params: &[(&str, String)],
         timeout: Duration,
     ) -> Result<Value> {
-        let resp = self
+        let resp = cedar_egress::send(service, self
             .http
             .get(url)
             .header("Accept", "application/json")
             .query(params)
             .timeout(timeout)
-            .send()
+        )
             .await
             .with_context(|| format!("sending {service} request"))?;
         let status = resp.status();

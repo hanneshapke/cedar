@@ -236,8 +236,7 @@ async fn transcribe_remote(http: &reqwest::Client, remote: &Remote, audio: &wav:
     if let Some(key) = &remote.api_key {
         req = req.bearer_auth(key);
     }
-    let resp = req
-        .send()
+    let resp = cedar_egress::send("Speech provider", req)
         .await
         .map_err(|e| anyhow!("could not reach {host}: {}", root_cause(&e)))?;
     let status = resp.status();

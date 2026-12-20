@@ -76,8 +76,7 @@ pub async fn check(http: &reqwest::Client, remote: &Remote) -> Result<(), String
     if let Some(key) = &remote.api_key {
         req = req.bearer_auth(key);
     }
-    let resp = req
-        .send()
+    let resp = cedar_egress::send("Media provider", req)
         .await
         .map_err(|e| format!("could not reach {}: {}", remote.host(), root_cause(&e)))?;
     let status = resp.status();

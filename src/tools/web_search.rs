@@ -100,13 +100,13 @@ impl BraveSearch {
         if let Some(freshness) = search.freshness {
             params.push(("freshness", freshness.to_string()));
         }
-        self.http
+        cedar_egress::send("Brave Search", self.http
             .get(&self.base_url)
             .header("Accept", "application/json")
             .header("X-Subscription-Token", &self.api_key)
             .query(&params)
             .timeout(timeout)
-            .send()
+        )
             .await
             .context("sending Brave Search request")
     }

@@ -47,6 +47,8 @@ pub struct Webhooks {
     stop: CancellationToken,
     /// One pass at a time, so a call from outside the loop (shutdown) can't double-deliver.
     pass: tokio::sync::Mutex<()>,
+    /// Where the records of deliveries go (see [`crate::egress`]).
+    egress: Option<Arc<dyn cedar_egress::Sink>>,
 }
 
 impl Webhooks {
@@ -72,7 +74,14 @@ impl Webhooks {
             retry,
             stop: CancellationToken::new(),
             pass: tokio::sync::Mutex::new(()),
+            egress: None,
         })
+    }
+
+    /// Keep a record of each delivery, as the run's owner's.
+    pub fn with_egress(mut self, egress: Option<Arc<dyn cedar_egress::Sink>>) -> Self {
+        self.egress = egress;
+        self
     }
 
     /// Deliver what is due, then whenever a run with a callback ends or a retry comes due,
@@ -159,7 +168,12 @@ impl Webhooks {
                 signature(secret, Utc::now().timestamp(), &body),
             );
         }
-        match req.body(body).send().await {
+        let owner = match &self.egress {
+            Some(_) => self.store.run_owner(d.notification.run_id).await.ok().flatten().unwrap_or_default(),
+            None => String::new(),
+        };
+        let scope = crate::egress::scope_for(&self.egress, &owner).map(|s| s.run(d.notification.run_id.to_string()));
+        match cedar_egress::scope_opt(scope, cedar_egress::send("Webhook", req.body(body))).await {
             Ok(resp) if resp.status().is_success() => Ok(()),
             Ok(resp) => {
                 let status = resp.status();

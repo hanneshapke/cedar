@@ -210,10 +210,8 @@ impl Marketplace {
     }
 
     async fn download(&self, url: &reqwest::Url, max: usize) -> Result<Vec<u8>> {
-        let mut resp = self
-            .http
-            .get(url.clone())
-            .send()
+        // The record is written once the body is read (or given up on).
+        let (mut resp, _record) = cedar_egress::send_streamed("Tool registry", self.http.get(url.clone()))
             .await
             .with_context(|| format!("fetching {url}"))?;
         if !resp.status().is_success() {

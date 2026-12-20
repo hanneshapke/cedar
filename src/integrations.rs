@@ -1583,7 +1583,7 @@ impl Integrations {
         client_id: &str,
         client_secret: &str,
     ) -> Result<(), AppError> {
-        let resp = self
+        let resp = cedar_egress::send("Google sign-in", self
             .http
             .post(&self.cfg.google.token_url)
             .form(&[
@@ -1594,7 +1594,7 @@ impl Integrations {
                 ("redirect_uri", "http://127.0.0.1/"),
             ])
             .timeout(REQUEST_TIMEOUT)
-            .send()
+        )
             .await
             .map_err(|e| AppError::BadGateway(format!("could not reach Google: {e}")))?;
         let status = resp.status();
@@ -1718,7 +1718,7 @@ impl Integrations {
             return Err(AppError::BadRequest("code is missing or malformed".into()));
         }
 
-        let resp = self
+        let resp = cedar_egress::send("Google sign-in", self
             .http
             .post(&oauth.token_url)
             .form(&[
@@ -1729,7 +1729,7 @@ impl Integrations {
                 ("redirect_uri", &redirect_uri),
             ])
             .timeout(REQUEST_TIMEOUT)
-            .send()
+        )
             .await
             .map_err(|e| AppError::BadGateway(format!("could not reach Google: {e}")))?;
         let status = resp.status();

@@ -542,6 +542,9 @@ pub struct Config {
     /// Offer the `report_limitation` tool (on by default), with which the model notes what it
     /// could not do; a client shows that as a card the user can send as feedback.
     pub feedback: bool,
+    /// Whether a record is kept of what cedar sends to outside APIs (`EGRESS_LOG`, on by
+    /// default), for Settings -> External requests. `all` keeps requests to this computer too.
+    pub egress_log: crate::egress::Mode,
     /// Offer the `remember` and `forget` tools and show runs what they remember about the user
     /// (on by default; see [`crate::memory`]).
     pub memory: bool,
@@ -986,6 +989,12 @@ impl Config {
             ask_user: flag("ASK_USER", true)?,
             follow_ups: flag("FOLLOW_UPS", true)?,
             feedback: flag("FEEDBACK", true)?,
+            egress_log: match get("EGRESS_LOG").map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+                None | Some("1" | "true" | "on" | "yes") => crate::egress::Mode::On,
+                Some("0" | "false" | "off" | "no") => crate::egress::Mode::Off,
+                Some("all") => crate::egress::Mode::All,
+                Some(v) => bail!("invalid EGRESS_LOG={v:?}: use on, off or all"),
+            },
             memory: flag("MEMORY", true)?,
             memory_max_items: parse(
                 "MEMORY_MAX_ITEMS",

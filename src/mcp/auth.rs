@@ -117,7 +117,7 @@ impl GoogleOAuth {
                 return Ok(token.clone());
             }
         }
-        let resp = self
+        let resp = cedar_egress::send("Google sign-in", self
             .http
             .post(&self.cfg.token_url)
             .form(&[
@@ -127,7 +127,7 @@ impl GoogleOAuth {
                 ("refresh_token", &self.cfg.refresh_token),
             ])
             .timeout(timeout)
-            .send()
+        )
             .await
             .context("requesting a Google access token")?;
         let status = resp.status();

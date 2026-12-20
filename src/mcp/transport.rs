@@ -86,6 +86,28 @@ pub struct RemoteResult {
     pub is_error: bool,
 }
 
+impl RemoteResult {
+    /// The result as the record of what left shows it: its text, and what else came by kind.
+    fn record_text(&self) -> String {
+        let parts: Vec<String> = self
+            .content
+            .iter()
+            .map(|b| match b {
+                Block::Text(t) => t.clone(),
+                Block::Image { mime, data } => format!("<{mime}, {} bytes of base64>", data.len()),
+                Block::Audio { mime, bytes } => format!("<{mime}, {bytes} bytes>"),
+                Block::ResourceText { uri, text } => format!("{uri}\n{text}"),
+                Block::ResourceBlob { uri, bytes, .. } => format!("<{uri}, {bytes} bytes>"),
+                Block::Link { uri } => uri.clone(),
+            })
+            .collect();
+        match (&self.structured, parts.is_empty()) {
+            (Some(v), true) => v.to_string(),
+            _ => parts.join("\n"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum CallOutcome {
     Complete(RemoteResult),
@@ -300,6 +322,38 @@ impl McpTransport for RmcpTransport {
     }
 
     async fn call_tool(
+        &self,
+        name: &str,
+        args: &serde_json::Map<String, Value>,
+        timeout: Duration,
+    ) -> Result<CallOutcome, McpError> {
+        let name = name.to_owned();
+        let started = std::time::Instant::now();
+        let outcome = self.call_tool_unrecorded(&name, args, timeout).await;
+        // Recorded here, not where the request is sent: rmcp sends from tasks of its own.
+        let sent = serde_json::json!({ "method": "tools/call", "params": { "name": name, "arguments": args } }).to_string();
+        let (got, failed) = match &outcome {
+            Ok(CallOutcome::Complete(r)) => (Some(r.record_text()), None),
+            Ok(CallOutcome::InputRequired) => (Some("input_required".to_string()), None),
+            Err(e) => (None, Some(e.to_string())),
+        };
+        cedar_egress::record(
+            "MCP server",
+            "POST",
+            &self.url,
+            Some(&sent),
+            match &failed {
+                Some(why) => Err(why.as_str()),
+                None => Ok(got.as_deref()),
+            },
+            started.elapsed(),
+        );
+        outcome
+    }
+}
+
+impl RmcpTransport {
+    async fn call_tool_unrecorded(
         &self,
         name: &str,
         args: &serde_json::Map<String, Value>,

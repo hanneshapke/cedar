@@ -427,7 +427,9 @@ impl Inner {
                 browser.clone(),
                 computer.clone(),
             );
-            tokio::spawn(async move { inner.drive(&run, &token, &slot, browser, computer).await })
+            // What the run sends to outside APIs is recorded as its owner's.
+            let scope = crate::egress::scope_for(&inner.env.egress, &run.owner).map(|s| s.run(run.id.to_string()));
+            tokio::spawn(cedar_egress::scope_opt(scope, async move { inner.drive(&run, &token, &slot, browser, computer).await }))
         };
         let outcome = match child.await {
             Ok(outcome) => outcome,

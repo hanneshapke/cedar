@@ -72,13 +72,13 @@ impl SearchFlights {
 
     /// Check a key against SerpApi's account endpoint, which doesn't use up a search.
     pub async fn check_key(&self, timeout: Duration) -> Result<()> {
-        let resp = self
+        let resp = cedar_egress::send("SerpApi", self
             .http
             .get(format!("{}/account.json", self.base_url))
             .header("Accept", "application/json")
             .query(&[("api_key", self.api_key.as_str())])
             .timeout(timeout)
-            .send()
+        )
             .await
             .context("asking SerpApi about the key")?;
         let status = resp.status();
@@ -96,14 +96,14 @@ impl SearchFlights {
     }
 
     async fn search(&self, params: &[(&str, String)], timeout: Duration) -> Result<Value> {
-        let resp = self
+        let resp = cedar_egress::send("SerpApi", self
             .http
             .get(format!("{}/search.json", self.base_url))
             .header("Accept", "application/json")
             .query(&[("engine", "google_flights"), ("api_key", &self.api_key)])
             .query(params)
             .timeout(timeout)
-            .send()
+        )
             .await
             .context("sending the flight search")?;
         let status = resp.status();

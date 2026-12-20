@@ -73,7 +73,7 @@ impl CompareStocks {
     async fn history(&self, symbol: &str, range: &str, timeout: Duration) -> Result<History> {
         // Symbols only hold [A-Z0-9.^=-] (see `symbol`), so these two are all that need escaping.
         let path = symbol.replace('^', "%5E").replace('=', "%3D");
-        let resp = self
+        let resp = cedar_egress::send("Yahoo Finance", self
             .http
             .get(format!("{}/{path}", self.chart_url))
             .header("Accept", "application/json")
@@ -83,7 +83,7 @@ impl CompareStocks {
                 ("includeAdjustedClose", "true"),
             ])
             .timeout(timeout)
-            .send()
+        )
             .await
             .context("sending the price request")?;
         let status = resp.status();
@@ -101,7 +101,7 @@ impl CompareStocks {
     }
 
     async fn news(&self, symbol: &str, count: u64, timeout: Duration) -> Result<Vec<Article>> {
-        let resp = self
+        let resp = cedar_egress::send("Yahoo Finance", self
             .http
             .get(&self.news_url)
             .header("Accept", "application/json")
@@ -111,7 +111,7 @@ impl CompareStocks {
                 ("newsCount", count.to_string()),
             ])
             .timeout(timeout)
-            .send()
+        )
             .await
             .context("sending the news request")?;
         let status = resp.status();

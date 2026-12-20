@@ -500,6 +500,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
+ "cedar-egress",
  "cedar-image",
  "cedar-llama",
  "cedar-vault",
@@ -611,6 +612,18 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "cedar-egress"
+version = "0.17.1"
+dependencies = [
+ "bytes",
+ "http 1.5.0",
+ "reqwest",
+ "serde_json",
+ "tokio",
+ "url",
 ]
 
 [[package]]

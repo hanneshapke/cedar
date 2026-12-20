@@ -100,7 +100,7 @@ impl LlmClient for ChatCompletionsClient {
             if let Some(key) = &self.api_key {
                 request = request.bearer_auth(key);
             }
-            let sent = request.send().await;
+            let sent = cedar_egress::send("Model provider", request).await;
 
             // (error, whether it's worth retrying, server-suggested delay)
             let (err, retryable, retry_after) = match sent {
@@ -454,7 +454,7 @@ pub async fn server_stats(base_url: &str, api_key: Option<&str>, timeout: Durati
     if let Some(key) = api_key {
         req = req.bearer_auth(key);
     }
-    let resp = req.send().await.ok()?;
+    let resp = cedar_egress::send("Model provider", req).await.ok()?;
     if !resp.status().is_success() {
         return None;
     }
@@ -502,8 +502,7 @@ pub async fn list_models(
     if let Some(key) = api_key {
         req = req.bearer_auth(key);
     }
-    let resp = req
-        .send()
+    let resp = cedar_egress::send("Model provider", req)
         .await
         .map_err(|e| anyhow!("could not reach {url}: {}", root_cause(&e)))?;
     let status = resp.status();
@@ -538,7 +537,7 @@ pub async fn detect_context_window(
             req = req.bearer_auth(key);
         }
         async move {
-            let resp = req.send().await.ok()?;
+            let resp = cedar_egress::send("Model provider", req).await.ok()?;
             if !resp.status().is_success() {
                 return None;
             }
@@ -617,7 +616,7 @@ pub async fn accepts_images(
     if let Some(key) = api_key {
         req = req.bearer_auth(key);
     }
-    match req.send().await.map(|resp| resp.status().as_u16()) {
+    match cedar_egress::send("Model provider", req).await.map(|resp| resp.status().as_u16()) {
         Ok(200..=299) => ImageProbe::Accepts,
         Ok(400 | 404 | 415 | 422) => ImageProbe::Rejects,
         _ => ImageProbe::Unknown,

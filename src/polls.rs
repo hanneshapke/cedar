@@ -104,13 +104,13 @@ impl Polls {
         let clock = Instant::now();
         let result = if name == URL_TOOL {
             let web = self.web.as_ref().expect("checked above");
-            read_url(web, input, cfg.tool_timeout).await
+            cedar_egress::with_tool(URL_TOOL, read_url(web, input, cfg.tool_timeout)).await
         } else {
             let tool = tools.get(name).expect("checked above");
             // A tool has its own limit; this one is for a call that hangs outside it (a
             // container that won't start).
             let limit = cfg.tool_timeout * 2 + Duration::from_secs(60);
-            match tokio::time::timeout(limit, call_tool(cfg, sandboxes, tool, input)).await {
+            match tokio::time::timeout(limit, cedar_egress::with_tool(name, call_tool(cfg, sandboxes, tool, input))).await {
                 Ok(result) => result,
                 Err(_) => Err(anyhow!("{name} did not finish in {}s", limit.as_secs())),
             }
@@ -243,7 +243,7 @@ pub async fn call_without_run(cfg: &Config, tool: &dyn Tool, input: &Value) -> R
         skills: None,
     };
     let limit = cfg.tool_timeout * 2 + Duration::from_secs(60);
-    match tokio::time::timeout(limit, tool.call(&ctx, input)).await {
+    match tokio::time::timeout(limit, cedar_egress::with_tool(tool.name(), tool.call(&ctx, input))).await {
         Ok(result) => result,
         Err(_) => Err(anyhow!("{} did not finish in {}s", tool.name(), limit.as_secs())),
     }
