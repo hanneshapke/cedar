@@ -32,6 +32,10 @@
 .settings-nav-value:empty { display: none; }
 .settings-nav-value { font-size: 12px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .settings-nav-value.error { color: var(--error, #c4264b); }
+.settings-nav-value.unsaved { color: var(--warn, #b84a00); }
+.settings-nav-list:focus { outline: none; }
+/* Scrolling an entry into view keeps its group's heading in view above it. */
+.settings-nav-item { scroll-margin-top: 28px; }
 /* Three places to look, and a fourth for whoever runs the server. */
 .settings-nav-group { display: flex; flex-direction: column; gap: 2px; }
 .settings-nav-group + .settings-nav-group { margin-top: 14px; }

@@ -280,7 +280,7 @@ const cedarPictures = (() => {
       body.append(page);
     }
     shell().register({
-      id: 'pictures', label: tr('pictures.label'), title: tr('pictures.title'),
+      id: 'pictures', label: tr('pictures.label'), title: tr('pictures.label'),
       description: tr('pictures.description'),
       render: renderPage, summary, footer: false,
     });

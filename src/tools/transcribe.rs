@@ -202,7 +202,7 @@ fn as_srt(sentences: &[Sentence], total: f32) -> String {
 impl TranscribeAudio {
     async fn transcribe(&self, ctx: &ToolContext, req: &Request, dir: &str) -> Result<String> {
         if !self.speech.enabled() {
-            bail!("speech to text is turned off on this server (Settings -> Voice input turns it on)");
+            bail!("speech to text is turned off on this server (Settings -> Voice turns it on)");
         }
         let out = ctx
             .sandbox
@@ -247,7 +247,7 @@ impl TranscribeAudio {
             };
             drop(file);
             let heard = self.speech.transcribe_long(&audio, seconds).await.map_err(|e| match e {
-                Refusal::NotReady => anyhow!("speech to text is turned off on this server (Settings -> Voice input turns it on)"),
+                Refusal::NotReady => anyhow!("speech to text is turned off on this server (Settings -> Voice turns it on)"),
                 Refusal::Installing => anyhow!("the speech model is still being downloaded; try again in a few minutes"),
                 Refusal::Audio(e) => anyhow!("{e}"),
                 Refusal::Failed(e) => anyhow!("{e}"),

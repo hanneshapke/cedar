@@ -1190,10 +1190,10 @@ const cedarSettings = (() => {
   /** The Advanced page's nav line: the sandbox runtime, once known. */
   function advancedSummary() {
     const expert = typeof cedarTrace !== 'undefined' && cedarTrace.enabled() ? tr('trace.settings.summaryOn') : null;
+    // Traces and the model choice are anyone's to change, so the page isn't marked as the admin's.
     let sandbox = null;
-    if (!deps?.config()?.admin_enabled || !unlocked()) sandbox = tr('shell.tag.ADMIN');
-    else if (advancedSettings) sandbox = advancedSettings.sandbox_runtime === 'openshell' ? 'OpenShell' : 'Docker';
-    return [expert, sandbox].filter(Boolean).join(' · ') || null;
+    if (deps?.config()?.admin_enabled && unlocked() && advancedSettings) sandbox = advancedSettings.sandbox_runtime === 'openshell' ? 'OpenShell' : 'Docker';
+    return [expert, sandbox].filter(Boolean).join(' · ');
   }
 
   /** The page head's Lock button, when the admin token is in. */

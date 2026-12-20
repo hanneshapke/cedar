@@ -652,7 +652,7 @@ const cedarVoice = (() => {
         body.append(page);
       }
       shell().register({
-        id: 'voice', label: tr('voice.label'), title: tr('voice.title'),
+        id: 'voice', label: tr('voice.label'), title: tr('voice.label'),
         description: tr('voice.description'),
         render: renderPage, summary, footer: false,
       });

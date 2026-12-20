@@ -53,9 +53,12 @@ saved on the server, and Settings → Language changes it.
 ### Settings
 
 The dialog's pages are grouped by where a person would look, not by subsystem: **What Cedar can
-do** (Tools, Skills, MCP servers, Slack, Feedback, External requests), **What Cedar knows** (Memory, Records, Contribute; also linked
-beside Agents and Actions), **Your setup** (Models, Voice, Pictures, Phone, Notifications, Language) and, for
-whoever runs the server, **Running Cedar** (Advanced settings, Server). A tool that isn't set up
+do** (Tools, Skills, MCP servers, Slack), **What Cedar knows** (Memory, Records, Contribute; also linked
+beside Agents and Actions), **Your setup** (Models, Voice, Pictures, Phone, Notifications, Language), **Privacy & activity**
+(Encryption, External requests, Feedback) and, for
+whoever runs the server, **Running Cedar** (Advanced settings, Server). While Cedar has no model
+the dialog opens on Models. A page with changes that aren't saved yet says so in the nav, and
+closing the dialog then asks whether to save or discard them. A tool that isn't set up
 says so plainly and has a **Connect** button that opens the key's form in place (after the admin
 password, where keys need it); the tools' function names, the models' addresses and ids, the
 turn limit and the system prompt show in expert mode.
@@ -1298,7 +1301,7 @@ and the error is relayed.
 
 ### Voice input
 
-Off until someone chooses, in Settings → Voice input, where recordings are written down: on
+Off until someone chooses, in Settings → Voice, where recordings are written down: on
 this computer, or by a provider. Then a microphone button sits beside Send in the message box
 (and in Today's): press it, speak, press it again, and what you said is put into the box at the
 cursor for you to read and correct before you send it. Esc discards a recording; one may be up
