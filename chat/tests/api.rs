@@ -70,6 +70,11 @@ struct FakeCedar {
     /// The record sets cedar keeps (`/v1/records`), each `{set, records}`; unset, the routes are
     /// unknown, as on a cedar from before records.
     records: Mutex<Option<Vec<Value>>>,
+    /// What cedar recorded of requests to outside APIs (`/v1/egress`), newest first; unset, the
+    /// routes are unknown, as on a cedar from before the records. `tools_off` is every switch
+    /// made (`PUT /v1/tools/{name}/off`): (name, off, whose).
+    egress: Mutex<Option<Vec<Value>>>,
+    tools_off: Mutex<Vec<(String, bool, Option<String>)>>,
     /// The actions cedar keeps (`/v1/actions`); unset, the routes are unknown, as on a cedar
     /// from before actions. `action_calls` is every request that reached them: (method, path
     /// or what it was, whose it was, body).
@@ -834,6 +839,39 @@ async fn one_action(State(s): State<Shared>, method: Method, headers: HeaderMap,
     }
 }
 
+fn started_ms(call: &Value) -> i64 {
+    chrono::DateTime::parse_from_rfc3339(call["started_at"].as_str().unwrap()).unwrap().timestamp_millis()
+}
+
+async fn list_egress(State(s): State<Shared>, Query(q): Query<HashMap<String, String>>) -> axum::response::Response {
+    let Some(calls) = s.egress.lock().unwrap().clone() else { return no_route() };
+    let before = q.get("before").map(|b| b.parse::<i64>().unwrap()).unwrap_or(i64::MAX);
+    let limit: usize = q["limit"].parse().unwrap();
+    let older: Vec<Value> = calls.into_iter().filter(|c| started_ms(c) < before).collect();
+    let next = (older.len() > limit).then(|| started_ms(&older[limit - 1]));
+    let page: Vec<Value> = older.into_iter().take(limit).collect();
+    Json(json!({ "calls": page, "next_before": next, "recording": true, "keep_days": 30 })).into_response()
+}
+
+async fn clear_egress(State(s): State<Shared>) -> axum::response::Response {
+    match s.egress.lock().unwrap().as_mut() {
+        Some(calls) => {
+            calls.clear();
+            StatusCode::NO_CONTENT.into_response()
+        }
+        None => no_route(),
+    }
+}
+
+async fn put_tool_off(State(s): State<Shared>, Path(name): Path<String>, headers: HeaderMap, Json(body): Json<Value>) -> axum::response::Response {
+    if name == "no_such_tool" {
+        return (StatusCode::NOT_FOUND, Json(json!({ "error": { "type": "not_found", "message": "no such tool" } }))).into_response();
+    }
+    let off = body["off"].as_bool().unwrap();
+    s.tools_off.lock().unwrap().push((name.clone(), off, user_of(&headers)));
+    Json(json!({ "name": name, "off": off })).into_response()
+}
+
 async fn list_records(State(s): State<Shared>) -> axum::response::Response {
     match &*s.records.lock().unwrap() {
         Some(sets) => {
@@ -1038,6 +1076,8 @@ impl Harness {
             .route("/v1/actions", get(list_actions).post(save_action))
             .route("/v1/actions/draft", post(draft_action))
             .route("/v1/actions/{id}", get(one_action).put(one_action).delete(one_action))
+            .route("/v1/egress", get(list_egress).delete(clear_egress))
+            .route("/v1/tools/{name}/off", axum::routing::put(put_tool_off))
             .route("/v1/records", get(list_records).delete(drop_all_records))
             .route("/v1/records/{name}", get(get_record_set).delete(drop_record_set))
             .route("/v1/defaults", get(|| async { Json(json!({ "model": "org/model-a", "model_id": "model-a", "system": "You are helpful.", "max_turns_cap": 25 })) }))
@@ -1735,7 +1775,7 @@ async fn validation_and_upstream_errors() {
 
     let (_, cfg) = h.json(Method::GET, "/api/config", None).await;
     assert_eq!(cfg["feedback_issues_url"], "https://github.com/hanneshapke/cedar/issues/new", "where a report can be filed as an issue");
-    assert_eq!(cfg, json!({ "auth_required": false, "admin_enabled": false, "vault": true, "locked": false, "models_access": "users", "memory": true, "records": true, "contributions": false, "private_chats": true, "feedback_issues_url": "https://github.com/hanneshapke/cedar/issues/new", "voice": true }));
+    assert_eq!(cfg, json!({ "auth_required": false, "admin_enabled": false, "vault": true, "locked": false, "models_access": "users", "memory": true, "records": true, "egress": true, "contributions": false, "private_chats": true, "feedback_issues_url": "https://github.com/hanneshapke/cedar/issues/new", "voice": true }));
     // The pickers take cedar's registry, relayed.
     let (status, listed) = h.json(Method::GET, "/api/models", None).await;
     assert_eq!(status, StatusCode::OK);
@@ -2052,6 +2092,8 @@ async fn the_ui_is_served() {
         ("/knows.css", "text/css; charset=utf-8", ".cedar-knows-graph"),
         ("/skills.js", "text/javascript; charset=utf-8", "cedarSkills"),
         ("/skills.css", "text/css; charset=utf-8", ".cedar-skill-menu"),
+        ("/egress.js", "text/javascript; charset=utf-8", "cedarEgress"),
+        ("/i18n/egress.js", "text/javascript; charset=utf-8", "egress.title"),
         ("/i18n/skills.js", "text/javascript; charset=utf-8", "skills.title"),
         ("/memory-graph.js", "text/javascript; charset=utf-8", "cedarMemoryGraph"),
         ("/memory-graph.css", "text/css; charset=utf-8", ".cedar-mgraph"),
@@ -4256,6 +4298,120 @@ async fn actions_are_relayed_to_cedar_and_a_recording_gets_room() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _) = h.call(Method::DELETE, &format!("/api/actions/{id}"), None, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// One of cedar's records of a request to an outside API, as `GET /v1/egress` gives it.
+fn cedar_call(id: i64, tool: &str, at: &str) -> Value {
+    json!({ "id": id, "tool": tool, "tool_off": false, "api": "Brave Search", "host": "api.search.brave.com", "method": "GET",
+            "url": "https://api.search.brave.com/res/v1/web/search?q=cedar", "request": null, "status": 200, "response": "{}",
+            "error": null, "started_at": at, "duration_ms": 120, "run_id": Uuid::new_v4() })
+}
+
+#[tokio::test]
+async fn what_left_is_listed_from_cedar_and_this_server_together() {
+    // This server's own requests go to the fakes on this computer, so those are recorded too.
+    let h = Harness::new(&[("CHAT_EGRESS_LOG", "all")]).await;
+    // A cedar from before the records: the page still lists what this server sent.
+    let (status, body) = h.json(Method::GET, "/api/egress", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!({ "supported": false, "calls": [], "next_before": null, "recording": true, "keep_days": 30 }));
+
+    *h.cedar.egress.lock().unwrap() = Some(vec![
+        cedar_call(3, "web_search", "2026-12-01T10:00:03Z"),
+        cedar_call(2, "weather_forecast", "2026-12-01T10:00:01Z"),
+        cedar_call(1, "web_search", "2026-12-01T09:00:00Z"),
+    ]);
+    // One of this server's own, between cedar's.
+    let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).unwrap().timestamp_millis();
+    let own = cedar_egress::Call {
+        owner: String::new(),
+        run_id: None,
+        tool: None,
+        api: "Pushover".into(),
+        host: "api.pushover.net".into(),
+        method: "POST".into(),
+        url: "https://api.pushover.net/1/messages.json".into(),
+        request: Some("title=Done".into()),
+        status: Some(200),
+        response: Some("{}".into()),
+        error: None,
+        started_at: at("2026-12-01T10:00:02Z"),
+        duration_ms: 80,
+    };
+    h.state.store.insert_egress_call(&own, std::time::Duration::from_secs(3600 * 24 * 365 * 100)).await.unwrap();
+
+    let (_, body) = h.json(Method::GET, "/api/egress", None).await;
+    assert_eq!(body["supported"], true);
+    let calls = body["calls"].as_array().unwrap();
+    let seen: Vec<(&str, &str)> = calls.iter().map(|c| (c["id"].as_str().unwrap(), c["api"].as_str().unwrap())).collect();
+    assert_eq!(seen, [("c3", "Brave Search"), ("s1", "Pushover"), ("c2", "Brave Search"), ("c1", "Brave Search")]);
+    assert_eq!((&calls[1]["tool"], &calls[1]["request"]), (&Value::Null, &json!("title=Done")));
+    assert_eq!(calls[0]["tool"], "web_search");
+    assert_eq!(body["next_before"], Value::Null);
+
+    // In pages: each starts where the one before ended, whichever server a row is from.
+    let (_, first) = h.json(Method::GET, "/api/egress?limit=2", None).await;
+    let ids = |b: &Value| b["calls"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!(ids(&first), ["c3", "s1"]);
+    assert_eq!(first["next_before"], json!(at("2026-12-01T10:00:02Z")));
+    let (_, second) = h.json(Method::GET, &format!("/api/egress?limit=2&before={}", first["next_before"]), None).await;
+    assert_eq!(ids(&second), ["c2", "c1"]);
+    assert_eq!(second["next_before"], Value::Null);
+
+    // Clearing forgets both.
+    let (status, _) = h.json(Method::DELETE, "/api/egress", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, body) = h.json(Method::GET, "/api/egress", None).await;
+    assert_eq!(body["calls"], json!([]));
+}
+
+#[tokio::test]
+async fn a_notification_this_server_sends_is_recorded_without_its_credentials() {
+    let h = Harness::new(&[("CHAT_EGRESS_LOG", "all")]).await;
+    h.json(Method::PUT, "/api/notifications", Some(json!({ "default_method": "pushover", "pushover": { "token": "app-token", "user": "user-key" } }))).await;
+    let (status, got) = h.json(Method::POST, "/api/notifications/test", Some(json!({ "method": "pushover" }))).await;
+    assert_eq!(status, StatusCode::OK, "{got}");
+    // Written behind the request.
+    let mut calls = Vec::new();
+    for _ in 0..200 {
+        let (_, body) = h.json(Method::GET, "/api/egress", None).await;
+        calls = body["calls"].as_array().unwrap().clone();
+        if !calls.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let [call] = calls.as_slice() else { panic!("one call, not {calls:?}") };
+    assert_eq!((call["api"].as_str(), call["method"].as_str(), call["status"].as_i64()), (Some("Pushover"), Some("POST"), Some(200)));
+    assert_eq!(call["tool"], Value::Null);
+    let sent = call["request"].as_str().unwrap();
+    assert!(sent.contains("title=") && !sent.contains("app-token"), "{sent}");
+    assert!(!call.to_string().contains("app-token"), "{call}");
+
+    // Turned off, nothing is kept.
+    let off = Harness::new(&[("CHAT_EGRESS_LOG", "off")]).await;
+    off.json(Method::PUT, "/api/notifications", Some(json!({ "default_method": "pushover", "pushover": { "token": "app-token", "user": "user-key" } }))).await;
+    off.json(Method::POST, "/api/notifications/test", Some(json!({ "method": "pushover" }))).await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    let (_, body) = off.json(Method::GET, "/api/egress", None).await;
+    assert_eq!((&body["calls"], &body["recording"]), (&json!([]), &json!(false)));
+}
+
+#[tokio::test]
+async fn a_tool_is_switched_off_through_cedar_for_the_user() {
+    let h = Harness::new(&[]).await;
+    let (status, body) = h.json(Method::PUT, "/api/tools/web_search/off", Some(json!({ "off": true }))).await;
+    assert_eq!((status, &body), (StatusCode::OK, &json!({ "name": "web_search", "off": true })));
+    let (status, _) = h.json(Method::PUT, "/api/tools/web_search/off", Some(json!({ "off": false }))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(*h.cedar.tools_off.lock().unwrap(), [("web_search".to_string(), true, None), ("web_search".to_string(), false, None)]);
+    // What cedar doesn't know, and what isn't a tool's name at all.
+    let (status, _) = h.json(Method::PUT, "/api/tools/no_such_tool/off", Some(json!({ "off": true }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = h.json(Method::PUT, "/api/tools/a%2Fb/off", Some(json!({ "off": true }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = h.json(Method::PUT, "/api/tools/web_search/off", Some(json!({ "on": false }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

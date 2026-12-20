@@ -1529,6 +1529,72 @@ impl Store {
         rows.iter().map(contribution_from_row).collect()
     }
 
+    /// Keep the record of a request this server made to an outside API for this user, and drop
+    /// everyone's older than `keep`.
+    pub async fn insert_egress_call(&self, call: &cedar_egress::Call, keep: std::time::Duration) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO egress_calls (user_id, api, host, method, url, request, status, response, error, started_at, duration_ms) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(self.user.to_string())
+        .bind(&call.api)
+        .bind(&call.host)
+        .bind(&call.method)
+        .bind(&call.url)
+        .bind(&call.request)
+        .bind(call.status.map(i64::from))
+        .bind(&call.response)
+        .bind(&call.error)
+        .bind(call.started_at)
+        .bind(call.duration_ms)
+        .execute(&self.pool)
+        .await?;
+        sqlx::query("DELETE FROM egress_calls WHERE started_at < ?").bind(call.started_at - keep.as_millis() as i64).execute(&self.pool).await?;
+        Ok(())
+    }
+
+    /// This user's requests to outside APIs, newest first: at most `limit`, those that started
+    /// before `before` (unix milliseconds) when given. Each with its row id.
+    pub async fn list_egress_calls(&self, before: Option<i64>, limit: u32) -> Result<Vec<(i64, cedar_egress::Call)>> {
+        let rows = sqlx::query(
+            "SELECT id, api, host, method, url, request, status, response, error, started_at, duration_ms \
+             FROM egress_calls WHERE user_id = ? AND started_at < ? ORDER BY started_at DESC, id DESC LIMIT ?",
+        )
+        .bind(self.user.to_string())
+        .bind(before.unwrap_or(i64::MAX))
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter()
+            .map(|r| {
+                Ok((
+                    r.try_get("id")?,
+                    cedar_egress::Call {
+                        owner: self.user.to_string(),
+                        run_id: None,
+                        tool: None,
+                        api: r.try_get("api")?,
+                        host: r.try_get("host")?,
+                        method: r.try_get("method")?,
+                        url: r.try_get("url")?,
+                        request: r.try_get("request")?,
+                        status: r.try_get::<Option<i64>, _>("status")?.map(|s| s as u16),
+                        response: r.try_get("response")?,
+                        error: r.try_get("error")?,
+                        started_at: r.try_get("started_at")?,
+                        duration_ms: r.try_get("duration_ms")?,
+                    },
+                ))
+            })
+            .collect()
+    }
+
+    /// Forget this user's requests to outside APIs.
+    pub async fn clear_egress_calls(&self) -> Result<()> {
+        sqlx::query("DELETE FROM egress_calls WHERE user_id = ?").bind(self.user.to_string()).execute(&self.pool).await?;
+        Ok(())
+    }
+
     /// The contributions of one conversation that were not withdrawn.
     pub async fn contributions_of(&self, conversation_id: Uuid) -> Result<Vec<Contribution>> {
         let rows = sqlx::query("SELECT * FROM contributions WHERE conversation_id = ? AND user_id = ? AND withdrawn_at IS NULL ORDER BY submitted_at DESC")

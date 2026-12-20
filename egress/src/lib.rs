@@ -177,13 +177,10 @@ pub async fn send_streamed(api: &str, request: reqwest::RequestBuilder) -> reqwe
         return Ok((client.execute(built).await?, Ticket(None)));
     }
     let content_type = header(built.headers(), http::header::CONTENT_TYPE);
-    let request_body = match built.body() {
-        None => None,
-        Some(body) => Some(match body.as_bytes() {
-            Some(bytes) => body_preview(&content_type, bytes),
-            None => format!("<{}, streamed>", if content_type.is_empty() { "data" } else { &content_type }),
-        }),
-    };
+    let request_body = built.body().map(|body| match body.as_bytes() {
+        Some(bytes) => body_preview(&content_type, bytes),
+        None => format!("<{}, streamed>", if content_type.is_empty() { "data" } else { &content_type }),
+    });
     let mut call = Call {
         owner: scope.owner,
         run_id: scope.run_id,
@@ -295,6 +292,21 @@ pub fn is_local(url: &url::Url) -> bool {
         Some(url::Host::Ipv6(ip)) => ip.is_loopback() || ip.is_unspecified(),
         None => true,
     }
+}
+
+/// One page of records that are newest first: the first `limit` of `rows`, and with them any
+/// that started in the same millisecond as the last, so the next page (everything before that
+/// time) leaves none out. `rows` should hold more than `limit` when there are more. The second
+/// value is where the next page starts, when there is one.
+pub fn page<T>(mut rows: Vec<T>, limit: usize, started_at: impl Fn(&T) -> i64) -> (Vec<T>, Option<i64>) {
+    if rows.len() <= limit || limit == 0 {
+        return (rows, None);
+    }
+    let last = started_at(&rows[limit - 1]);
+    let end = rows.iter().skip(limit).take_while(|r| started_at(r) == last).count() + limit;
+    let more = end < rows.len();
+    rows.truncate(end);
+    (rows, more.then_some(last))
 }
 
 fn now_ms() -> i64 {
@@ -417,5 +429,13 @@ mod tests {
         let local = |u: &str| is_local(&url::Url::parse(u).unwrap());
         assert!(local("http://localhost:8080/v1") && local("http://127.0.0.1/") && local("http://[::1]:9/"));
         assert!(!local("https://api.search.brave.com/") && !local("http://192.168.1.4:8080/"));
+    }
+
+    #[test]
+    fn a_page_keeps_the_rows_of_its_last_millisecond_together() {
+        assert_eq!(page(vec![5, 4, 3], 5, |r| *r), (vec![5, 4, 3], None));
+        assert_eq!(page(vec![5, 4, 3], 2, |r| *r), (vec![5, 4], Some(4)));
+        assert_eq!(page(vec![5, 4, 4, 4, 3], 2, |r| *r), (vec![5, 4, 4, 4], Some(4)));
+        assert_eq!(page(vec![5, 4, 4], 2, |r| *r), (vec![5, 4, 4], None));
     }
 }

@@ -10,6 +10,7 @@ pub mod cedar;
 pub mod channels;
 pub mod config;
 pub mod contrib;
+pub mod egress;
 pub mod error;
 pub mod i18n;
 pub mod notify;

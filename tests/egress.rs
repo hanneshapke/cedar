@@ -104,16 +104,17 @@ async fn the_records_come_in_pages_newest_first() {
     let app = app(script, &url, "all").await;
     for _ in 0..3 {
         run(&app, KEY_A).await;
+        // Apart in time, so each page ends where the next begins.
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
     calls(&app, KEY_A, 3).await;
     let (_, first) = app.get("/v1/egress?limit=2", KEY_A).await;
     let page = first["calls"].as_array().unwrap();
     assert_eq!(page.len(), 2);
-    assert_eq!(first["has_more"], true);
     assert!(page[0]["id"].as_i64() > page[1]["id"].as_i64());
-    let (_, rest) = app.get(&format!("/v1/egress?limit=2&before={}", page[1]["id"]), KEY_A).await;
+    let (_, rest) = app.get(&format!("/v1/egress?limit=2&before={}", first["next_before"]), KEY_A).await;
     assert_eq!(rest["calls"].as_array().unwrap().len(), 1);
-    assert_eq!(rest["has_more"], false);
+    assert_eq!(rest["next_before"], Value::Null);
 }
 
 #[tokio::test]

@@ -324,6 +324,32 @@ impl CedarClient {
         }
     }
 
+    /// What cedar sent to outside APIs for the user (`GET /v1/egress`): `{calls, next_before,
+    /// recording, keep_days}`. `None` from a cedar from before the records.
+    pub async fn egress(&self, before: Option<i64>, limit: u32) -> Result<Option<Value>, AppError> {
+        let mut req = self.http.get(self.url("/egress")).query(&[("limit", limit)]);
+        if let Some(before) = before {
+            req = req.query(&[("before", before)]);
+        }
+        match self.json(req).await {
+            Err(AppError::Upstream { status: StatusCode::NOT_FOUND, .. }) => Ok(None),
+            other => other.map(Some),
+        }
+    }
+
+    /// Forget them; a cedar from before the records has none.
+    pub async fn clear_egress(&self) -> Result<(), AppError> {
+        match self.send(self.http.delete(self.url("/egress")).timeout(REQUEST_TIMEOUT)).await {
+            Ok(_) | Err(AppError::Upstream { status: StatusCode::NOT_FOUND, .. }) => Ok(()),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Switch a tool off or back on for the user (`PUT /v1/tools/{name}/off`): `{name, off}`.
+    pub async fn set_tool_off(&self, name: &str, off: bool) -> Result<Value, AppError> {
+        self.json(self.http.put(self.url(&format!("/tools/{name}/off"))).json(&json!({ "off": off }))).await
+    }
+
     /// One set with all its records (`GET /v1/records/{name}`): `{set, records}`.
     pub async fn record_set(&self, name: &str) -> Result<Value, AppError> {
         self.json(self.http.get(self.url(&format!("/records/{name}")))).await

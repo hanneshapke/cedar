@@ -650,12 +650,12 @@ impl Store {
         Ok(())
     }
 
-    /// An owner's requests to outside APIs, newest first: at most `limit`, those before the row
-    /// `before` when given. Each with its row id.
+    /// An owner's requests to outside APIs, newest first: at most `limit`, those that started
+    /// before `before` (unix milliseconds) when given. Each with its row id.
     pub async fn list_egress_calls(&self, owner: &str, before: Option<i64>, limit: u32) -> Result<Vec<(i64, cedar_egress::Call)>> {
         let rows = sqlx::query(
             "SELECT id, owner, run_id, tool, api, host, method, url, request, status, response, error, started_at, duration_ms \
-             FROM egress_calls WHERE owner = ? AND id < ? ORDER BY id DESC LIMIT ?",
+             FROM egress_calls WHERE owner = ? AND started_at < ? ORDER BY started_at DESC, id DESC LIMIT ?",
         )
         .bind(owner)
         .bind(before.unwrap_or(i64::MAX))

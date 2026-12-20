@@ -180,7 +180,7 @@ impl AppState {
         );
         let records = Records::new(store.clone(), cfg.records_max_sets, cfg.records_max_items);
         let actions = Actions::new(store.clone(), cfg.secret_key.as_ref());
-        let egress = crate::egress::Log::new(store.clone(), cfg.egress_log);
+        let egress = crate::egress::Log::sink(store.clone(), cfg.egress_log);
         let env = AgentEnv {
             llm: llm.clone(),
             sandbox: cfg.sandbox.clone(),
@@ -900,21 +900,23 @@ struct EgressQuery {
 
 /// What cedar sent to outside APIs for this key's owner, newest first: the tool that sent it
 /// (if one did), the API, what was sent and what came back, each cut down for reading (see
-/// [`crate::egress`]). `before` is the `id` of the last row of the page before.
+/// [`crate::egress`]). `before` is the `next_before` of the page before (a time in unix
+/// milliseconds); `next_before` is null on the last page.
 async fn list_egress(
     State(state): State<AppState>,
     Extension(owner): Extension<Owner>,
     ApiQuery(query): ApiQuery<EgressQuery>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
-    let mut rows = state.store.list_egress_calls(&owner.0, query.before, limit + 1).await?;
-    let has_more = rows.len() > limit as usize;
-    rows.truncate(limit as usize);
+    // More than a page, to see whether there is another and to keep the rows of one
+    // millisecond (calls made side by side) on the same page.
+    let rows = state.store.list_egress_calls(&owner.0, query.before, limit + 50).await?;
+    let (rows, next_before) = cedar_egress::page(rows, limit as usize, |(_, call)| call.started_at);
     let off = state.store.tools_off(&owner.0).await?;
     let calls: Vec<serde_json::Value> = rows.iter().map(|(id, call)| crate::egress::call_json(*id, call, &off)).collect();
     Ok(Json(json!({
         "calls": calls,
-        "has_more": has_more,
+        "next_before": next_before,
         "recording": state.egress.is_some(),
         "keep_days": crate::egress::KEEP.as_secs() / 86_400,
     })))

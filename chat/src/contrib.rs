@@ -356,7 +356,7 @@ pub async fn preview(state: &AppState, conversation: &Conversation, opts: Option
 /// The ingest's rules (`GET /v1/policy`), if it answers; a failure only means no check here.
 async fn policy(state: &AppState) -> Option<Value> {
     let url = state.cfg.contributions_url.as_ref()?;
-    let resp = state.http.get(format!("{url}/v1/policy")).timeout(Duration::from_secs(10)).send().await.ok()?;
+    let resp = state.send_out("Contribution corpus", state.http.get(format!("{url}/v1/policy")).timeout(Duration::from_secs(10))).await.ok()?;
     if !resp.status().is_success() {
         return None;
     }
@@ -409,14 +409,14 @@ pub async fn send(state: &AppState, conversation: &Conversation, mut bundle: Bun
     if body.len() > Limits::default().max_bundle_bytes {
         return Err(AppError::PayloadTooLarge(format!("the bundle is {} bytes; the corpus takes at most {}", body.len(), Limits::default().max_bundle_bytes)));
     }
-    let resp = state
+    let resp = state.send_out("Contribution corpus", state
         .http
         .post(format!("{url}/v1/contributions"))
         .header("content-type", "application/json")
         .header("x-cedar-chat-version", crate::update::VERSION)
         .body(body)
         .timeout(Duration::from_secs(60))
-        .send()
+    )
         .await
         .map_err(|e| AppError::BadGateway(format!("could not reach the corpus: {e}")))?;
     let status = resp.status();
@@ -447,12 +447,12 @@ pub async fn withdraw(state: &AppState, id: &str) -> Result<Contribution, AppErr
         return Err(AppError::NotFound("no such contribution"));
     };
     if c.withdrawn_at.is_none() {
-        let resp = state
+        let resp = state.send_out("Contribution corpus", state
             .http
             .delete(format!("{}/v1/contributions/{}", c.url, c.id))
             .bearer_auth(&c.withdraw_token)
             .timeout(Duration::from_secs(30))
-            .send()
+        )
             .await
             .map_err(|e| AppError::BadGateway(format!("could not reach the corpus: {e}")))?;
         if !(resp.status().is_success() || resp.status() == StatusCode::NOT_FOUND) {
@@ -468,12 +468,12 @@ pub async fn withdraw(state: &AppState, id: &str) -> Result<Contribution, AppErr
 pub async fn refresh_statuses(state: &AppState, limit: usize) -> Result<Vec<Contribution>, AppError> {
     let list = state.store.list_contributions().await?;
     for c in list.iter().filter(|c| c.withdrawn_at.is_none() && c.status.as_deref() != Some("released")).take(limit) {
-        let resp = state
+        let resp = state.send_out("Contribution corpus", state
             .http
             .get(format!("{}/v1/contributions/{}", c.url, c.id))
             .bearer_auth(&c.withdraw_token)
             .timeout(Duration::from_secs(20))
-            .send()
+        )
             .await;
         match resp {
             Ok(r) if r.status().is_success() => {

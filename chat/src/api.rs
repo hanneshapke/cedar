@@ -175,6 +175,7 @@ const I18N_CATALOGS: &[(&str, &str)] = &[
     ("pictures.js", include_str!("../static/i18n/pictures.js")),
     ("lock.js", include_str!("../static/i18n/lock.js")),
     ("skills.js", include_str!("../static/i18n/skills.js")),
+    ("egress.js", include_str!("../static/i18n/egress.js")),
 ];
 /// The lock screen every page shows on a locked server, and the Encryption page of
 /// Settings (see `crate::vault`).
@@ -187,6 +188,8 @@ const PICTURES_JS: &str = include_str!("../static/pictures.js");
 /// Agent skills: Settings -> Skills and the message box's slash commands.
 const SKILLS_JS: &str = include_str!("../static/skills.js");
 const SKILLS_CSS: &str = include_str!("../static/skills.css");
+/// Settings -> External requests: what was sent to outside APIs, and the switch per tool.
+const EGRESS_JS: &str = include_str!("../static/egress.js");
 const VOICE_JS: &str = include_str!("../static/voice.js");
 const VOICE_CSS: &str = include_str!("../static/voice.css");
 const ATTACH_JS: &str = include_str!("../static/attach.js");
@@ -337,6 +340,9 @@ pub struct AppState {
     pub desktop: broadcast::Sender<(Uuid, Value)>,
     /// For Pushover and the push services (`channels`).
     pub http: reqwest::Client,
+    /// Where the records of what this server sends to outside APIs go (`egress`); `None` with
+    /// `CHAT_EGRESS_LOG=off`.
+    pub egress: Option<Arc<dyn cedar_egress::Sink>>,
     /// The APNs connection and its provider token (`channels`).
     pub apns: Arc<channels::Apns>,
     /// The Google access token FCM (Android push) is sent with (`channels`).
@@ -365,10 +371,11 @@ impl AppState {
         let (notices, _) = broadcast::channel(notify::NOTICE_BUFFER);
         let (desktop, _) = broadcast::channel(channels::DESKTOP_BUFFER);
         let http = reqwest::Client::builder().connect_timeout(std::time::Duration::from_secs(10)).build()?;
+        let egress = crate::egress::Log::sink(store.clone(), cfg.egress_log);
         let apns = Arc::new(channels::Apns::new(cfg.apns_url.clone())?);
         let primary = store.user();
         let slack = Arc::new(crate::slack::SlackHub::new(cfg.slack.clone(), cfg.slack_api_url.clone())?);
-        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, vault: Arc::new(crate::vault::VaultLink::off()), send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), google_in_browser: Arc::default(), slack })
+        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, vault: Arc::new(crate::vault::VaultLink::off()), send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, egress, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), google_in_browser: Arc::default(), slack })
     }
 }
 
@@ -484,6 +491,8 @@ pub fn router(state: AppState) -> Router {
         .route("/voice", get(voice::get).put(voice::put).delete(voice::remove))
         .route("/voice/transcribe", post(voice::transcribe).layer(DefaultBodyLimit::max(voice::MAX_RECORDING_BYTES)))
         .route("/tools", get(list_tools))
+        .route("/tools/{name}/off", put(put_tool_off))
+        .route("/egress", get(list_egress).delete(clear_egress))
         .route("/skills", get(list_skills).post(create_skill))
         .route("/skills/{name}", get(get_skill).put(put_skill).delete(delete_skill))
         .route("/skills/{name}/text", put(edit_skill))
@@ -593,6 +602,7 @@ pub(crate) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/knows.js", get(|| async { asset(JS, KNOWS_JS) }))
         .route("/skills.js", get(|| async { asset(JS, SKILLS_JS) }))
         .route("/skills.css", get(|| async { asset(CSS, SKILLS_CSS) }))
+        .route("/egress.js", get(|| async { asset(JS, EGRESS_JS) }))
         .route("/knows.css", get(|| async { asset(CSS, KNOWS_CSS) }))
         .route("/trace-view.js", get(|| async { asset(JS, TRACE_VIEW_JS) }))
         .route("/trace-view.css", get(|| async { asset(CSS, TRACE_VIEW_CSS) }))
@@ -825,6 +835,9 @@ pub(crate) fn config_json(cfg: &Config, locked: bool) -> serde_json::Value {
         "memory": true,
         // Likewise the /api/records routes (whether cedar has records is in their answer).
         "records": true,
+        // This chat server has the /api/egress routes: Settings -> External requests, what was
+        // sent to outside APIs and the switch that turns the sending tool off.
+        "egress": true,
         // Whether a conversation can be sent to a corpus (CHAT_CONTRIBUTIONS_URL); the review
         // dialog exports to a file either way.
         "contributions": cfg.contributions_url.is_some(),
@@ -1983,6 +1996,72 @@ struct SettingsBody {
 /// cedar's tool groups, for the Tools settings and the composer's tools menu.
 async fn list_tools(Scoped(state): Scoped) -> Result<Json<Value>, AppError> {
     Ok(Json(state.cedar.tools().await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToolOffBody {
+    off: bool,
+}
+
+/// Switch one of cedar's tools off, or back on, for this user: their conversations and agents
+/// are not offered a tool that is off, whatever they select.
+async fn put_tool_off(Scoped(state): Scoped, Path(name): Path<String>, ApiJson(body): ApiJson<ToolOffBody>) -> Result<Json<Value>, AppError> {
+    if name.is_empty() || name.len() > 100 || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        return Err(AppError::NotFound("no such tool"));
+    }
+    Ok(Json(state.cedar.set_tool_off(&name, body.off).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EgressQuery {
+    before: Option<i64>,
+    limit: Option<u32>,
+}
+
+/// Settings -> External requests: what was sent to outside APIs for this user, newest first.
+/// cedar's records (its tools, the model and media providers) and this server's own (push
+/// services, Pushover, mail, the corpus, Slack, the update check) in one list: `{supported,
+/// calls, next_before, recording, keep_days}`. `before` is the `next_before` of the page before.
+/// A cedar from before the records gives `supported: false` and this server's own.
+async fn list_egress(Scoped(state): Scoped, Query(query): Query<EgressQuery>) -> Result<Json<Value>, AppError> {
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
+    // More than a page from each, so the merged page can keep the rows of one millisecond
+    // together and know whether another follows.
+    let ask = limit + 50;
+    let theirs = state.cedar.egress(query.before, ask).await?;
+    let supported = theirs.is_some();
+    let mut rows: Vec<Value> = theirs
+        .as_ref()
+        .and_then(|body| body["calls"].as_array().cloned())
+        .unwrap_or_default()
+        .into_iter()
+        .map(crate::egress::cedar_json)
+        .collect();
+    rows.extend(state.store.list_egress_calls(query.before, ask).await?.iter().map(|(id, call)| crate::egress::own_json(*id, call)));
+    let started = |row: &Value| row["started_ms"].as_i64().unwrap_or_default();
+    rows.sort_by_key(|row| std::cmp::Reverse(started(row)));
+    // Either source may hold more than it gave: then nothing older than its last row is known
+    // to be complete, and the page ends there at the latest.
+    let cedar_more = theirs.as_ref().is_some_and(|body| !body["next_before"].is_null());
+    let (rows, next_before) = cedar_egress::page(rows, limit as usize, started);
+    let next_before = next_before.or_else(|| cedar_more.then(|| rows.last().map(started)).flatten());
+    let cedar_recording = theirs.as_ref().map(|body| body["recording"].as_bool().unwrap_or(true));
+    Ok(Json(json!({
+        "supported": supported,
+        "calls": rows,
+        "next_before": next_before,
+        "recording": cedar_recording.unwrap_or(false) || state.egress.is_some(),
+        "keep_days": crate::egress::KEEP.as_secs() / 86_400,
+    })))
+}
+
+/// Forget what was recorded for this user, here and in cedar.
+async fn clear_egress(Scoped(state): Scoped) -> Result<StatusCode, AppError> {
+    state.cedar.clear_egress().await?;
+    state.store.clear_egress_calls().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The skills cedar has, each with whether this user has it on: for Settings → Skills and the

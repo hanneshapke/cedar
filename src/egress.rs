@@ -36,7 +36,7 @@ pub struct Log {
 
 impl Log {
     /// `None` when the records are turned off.
-    pub fn new(store: Store, mode: Mode) -> Option<Arc<dyn Sink>> {
+    pub fn sink(store: Store, mode: Mode) -> Option<Arc<dyn Sink>> {
         match mode {
             Mode::Off => None,
             Mode::On => Some(Arc::new(Self { store, local: false })),
