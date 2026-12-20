@@ -137,6 +137,12 @@ iPhone  ──/api (Bearer CHAT_ACCESS_TOKEN)──▶  cedar-chat  ──/v1─
   most recently saved first; a tap opens the set's rows, newest first, each with when it was saved
   and a tap to open the conversation it came from. Swipe to delete a set, or **Delete All**;
   deletions apply at once. Shown only when the server has records (`records` in `GET /api/config`)
+- Settings → External Requests: what Cedar sent to services outside your server (see
+  [External requests](../chat/README.md#external-requests)), newest first, each with the tool
+  that sent it (if one did), the API and its host, the request, how it ended and when; a tap
+  opens what was sent and what came back. Swipe a row, or use the button on its screen, to
+  **Turn Off** the tool for your conversations and agents or **Turn Back On**; **Clear** forgets
+  the list. Shown only when the server has the list (`egress` in `GET /api/config`)
 - Markdown rendering: headings, lists, quotes, tables, and code blocks with a copy button
 - Connecting by scanning the QR code the chat's Settings → Phone page, the Cedar desktop app or
   `scripts/cedar-stack.sh --pair` shows
@@ -338,6 +344,9 @@ simulator, which the layout code's unit tests (`FoldLayoutTests`) cover for the 
 - Settings → Records reads `GET /api/records`, a set's rows with `GET /api/records/{name}`, and
   deletes with `DELETE /api/records/{name}` and `DELETE /api/records`; the `records` flag in
   `GET /api/config`, or a 404, hides the section or says the server is older than records.
+- Settings → External Requests reads `GET /api/egress` (`before` pages back), clears with
+  `DELETE /api/egress` and switches a tool with `PUT /api/tools/{name}/off`; the `egress` flag
+  in `GET /api/config` shows the section.
 - Every message carries the interface language as `locale` (`de-CH`); a language picked in the
   app also goes to `PUT /api/settings/locale` (`null` for Automatic), so agents' runs and
   notifications follow it. Before a server is set up, it is sent once one is.

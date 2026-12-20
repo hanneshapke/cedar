@@ -135,6 +135,12 @@ The same as the iOS app:
   and a tap to open the conversation it came from; long-press a set to delete it, or **Delete
   all**. Deletions apply at once. Shown only when the server has records (`records` in
   `GET /api/config`)
+- **Settings → External Requests**: what Cedar sent to services outside your server (see
+  [External requests](../chat/README.md#external-requests)), newest first, each with the tool
+  that sent it (if one did), the API and its host, the request, how it ended and when; tap one
+  to read what was sent and what came back; **Turn Off** stops Cedar from using that tool in
+  your conversations and agents, **Turn Back On** gives it back, and **Clear** forgets the list.
+  Shown only when the server has the list (`egress` in `GET /api/config`)
 - **The lock**: on a Cedar whose data is encrypted at rest (see
   [Lock and encryption](../chat/README.md#lock-and-encryption)), a lock screen covers the app
   until the password is entered, here or anywhere else. After a password unlock the app offers
@@ -346,6 +352,8 @@ language (`PUT /api/settings/locale`, and `locale` with each message), Today (`G
 laid out in `core`'s `MemoryGraph.kt` as the web's `memory-graph.js` does, and a 404 or `supported: false` there means a server from before it).
 Records come from `GET /api/records`, a set's rows from `GET /api/records/{name}`, and go with
 `DELETE /api/records/{name}` and `DELETE /api/records` (a 404 means an older server).
+External requests come from `GET /api/egress` (`before` pages back), are cleared with
+`DELETE /api/egress`, and a tool is switched with `PUT /api/tools/{name}/off`.
 The push token or endpoint goes to `POST /api/notifications/android/devices`. The lock as on
 iOS: a `423` or `"locked": true` in `GET /api/config` shows the lock screen, `POST /api/unlock`
 opens it, `POST`/`DELETE /api/vault/devices` enroll and remove the phone, and Settings uses

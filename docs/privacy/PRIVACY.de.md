@@ -1,4 +1,4 @@
-<!-- translated-from: PRIVACY.md 7f1ad79cc3d6 -->
+<!-- translated-from: PRIVACY.md 62090d1227ca -->
 # Datenschutzerklärung
 
 _Stand: 6. Dezember 2026_
@@ -28,6 +28,8 @@ Gesprochenes wird erst aufgeschrieben, wenn jemand in den Einstellungen wählt, 
 Bilder entstehen erst, wenn jemand in den Einstellungen wählt, wo. *Auf diesem Computer* lädt das Programm und das Modell herunter, die sie erstellen (stable-diffusion.cpp von GitHub, Z-Image Turbo von Hugging Face), wieder ein Download, der nichts über dich enthält; die Beschreibungen und die Bilder bleiben dann auf deinem cedar-Server. *Ein Anbieter* ist eine Firma, die du nennst und bei der du ein Konto hast: Wenn der Agent ein Bild erstellt, sendet cedar diesem Anbieter die Beschreibung des Bildes und sonst nichts, weder deine Unterhaltung noch deine Dateien oder dein Gedächtnis. Was der Anbieter mit der Beschreibung macht, regelt seine eigene Datenschutzerklärung, nicht wir. Private Chats erstellen keine Bilder, solange ein Anbieter gewählt ist.
 
 Für alles, womit du cedar verbindest (zum Beispiel deinen LLM-Server oder ein Werkzeug eines Drittanbieters, das du aus der Community-Registry installierst), gilt die Datenschutzerklärung dieses Dienstes, nicht unsere.
+
+Was dabei zusammenkommt, kannst du sehen. Dein cedar-Server führt eine Liste jeder Anfrage, die er für dich an einen Dienst außerhalb seiner selbst sendet: welches Werkzeug sie gesendet hat, an welchen Dienst, was gesendet wurde und was zurückkam. Einstellungen → Externe Anfragen zeigt sie im Web-Chat, in der Mac- und Windows-App und in den Apps für iPhone und Android und schaltet ein Werkzeug aus, das nichts senden soll. Passwörter und Schlüssel werden in der Liste weggelassen, lange Inhalte gekürzt, Einträge nach 30 Tagen gelöscht, und du kannst sie jederzeit leeren. Die Liste bleibt wie alles andere auf deinem Server. Nicht enthalten sind Anfragen an den Computer, auf dem cedar läuft (ein Modell, das dort läuft), und was Code, den der Agent in seiner Sandbox ausführt, oder Seiten in seinem Browser selbst laden.
 
 ## Gedächtnis
 
