@@ -538,7 +538,7 @@ const cedarLock = (() => {
       body.append(page);
     }
     s.register({
-      id: 'security', label: tr('lock.label'), title: tr('lock.pageTitle'),
+      id: 'security', label: tr('lock.label'), title: tr('lock.label'),
       description: tr('lock.description'),
       render: renderPage, summary, footer: false,
     });

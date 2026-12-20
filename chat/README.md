@@ -27,7 +27,7 @@ answer (a plan to agree to, a call to allow) and for a reply that is only words,
 itself when the latest turn's first result lands, unless the reader opened it.
 
 What only means something to someone reading traces (how long a step took, token counts, a
-turn's number, tool and model ids) shows in expert mode alone (Settings → Advanced settings).
+turn's number, tool and model ids) shows in expert mode alone (Settings → Expert mode).
 
 The page's older address (`/v3/`) and the retired interfaces' addresses (`/v1/` "Claude style",
 `/v2/` "Cedar style", `/v4/` "Dossier") redirect to `/chat/`, keeping the `#/c/<id>` of a
@@ -53,9 +53,18 @@ saved on the server, and Settings → Language changes it.
 ### Settings
 
 The dialog's pages are grouped by where a person would look, not by subsystem: **What Cedar can
-do** (Tools, Skills, MCP servers, Slack, Feedback, External requests), **What Cedar knows** (Memory, Records, Contribute; also linked
-beside Agents and Actions), **Your setup** (Models, Voice, Pictures, Phone, Notifications, Language) and, for
-whoever runs the server, **Running Cedar** (Advanced settings, Server). A tool that isn't set up
+do** (Tools, Skills, MCP servers, Slack), **What Cedar knows** (Memory, Records, Contribute; also linked
+beside Agents and Actions), **Your setup** (Models, Voice, Pictures, Phone, Notifications, Language, Expert mode), **Privacy & activity**
+(Encryption, External requests, Feedback) and, for
+whoever runs the server, **Running Cedar** (Advanced settings, Server). While Cedar has no model
+the dialog opens on Models. A page with changes that aren't saved yet says so in the nav, and
+closing the dialog then asks whether to save or discard them. On a phone the dialog shows the
+list of pages first, each with its current value, and then one page at a time with a way back.
+The Tools page lists the tools under headings (Web & everyday, Working with you, On Cedar's
+computer, Google, Connected services); what is switched off for the whole server is folded into
+one line under its heading, and Google has one **Connect** for its six rows. A page that can't
+be used yet says so in plain words, with the variable to set folded away under *For whoever runs
+this Cedar*. A tool that isn't set up
 says so plainly and has a **Connect** button that opens the key's form in place (after the admin
 password, where keys need it); the tools' function names, the models' addresses and ids, the
 turn limit and the system prompt show in expert mode.
@@ -84,7 +93,7 @@ Every interface has all of these, except where noted:
 - A response that needs your OK while you are away [is announced](#when-a-response-waits-for-you)
   by your notification method, and "Always allow" is offered only once you have allowed the same
   thing a few times
-- Expert mode (Settings → Advanced settings → Expert mode, saved in this browser) adds a Trace button to each message
+- Expert mode (Settings → Expert mode, saved in this browser) adds a Trace button to each message
   you send. It opens a dialog with everything the agent did for that response, from cedar's
   `GET /v1/runs/{id}/trace` (`/api/turns/{id}/trace` here): a timeline of each model call (the
   parameters and messages it was sent, with the ones new since the previous call marked, and the
@@ -1298,7 +1307,7 @@ and the error is relayed.
 
 ### Voice input
 
-Off until someone chooses, in Settings → Voice input, where recordings are written down: on
+Off until someone chooses, in Settings → Voice, where recordings are written down: on
 this computer, or by a provider. Then a microphone button sits beside Send in the message box
 (and in Today's): press it, speak, press it again, and what you said is put into the box at the
 cursor for you to read and correct before you send it. Esc discards a recording; one may be up

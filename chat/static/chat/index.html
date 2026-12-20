@@ -220,7 +220,8 @@
     </nav>
     <div class="settings-main">
       <div class="settings-page-head">
-        <div><div class="settings-page-title" id="settings-page-title"></div><div class="settings-page-desc" id="settings-page-desc"></div></div>
+        <button class="settings-back" id="settings-back" type="button" data-i18n="shell.back">All settings</button>
+        <div class="settings-page-headline"><div class="settings-page-title" id="settings-page-title"></div><div class="settings-page-desc" id="settings-page-desc"></div></div>
         <div class="settings-page-acts" id="settings-page-acts"></div>
         <button class="ghost icon" id="settings-close" type="button" aria-label="Close" title="Close" data-i18n-attr="aria-label:v3.close; title:v3.close">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -234,7 +235,7 @@
         <section class="settings-page" data-page="advanced" id="advanced-section" aria-live="polite" hidden></section>
         <section class="settings-page" data-page="server" id="integrations-section" aria-live="polite" hidden></section>
       </div>
-      <div class="settings-foot" id="settings-foot" hidden><span class="cedar-set-status" id="settings-status"></span><button class="primary" id="settings-save" type="button" data-i18n="v3.save">Save</button></div>
+      <div class="settings-foot" id="settings-foot" hidden><span class="cedar-set-status" id="settings-status"></span><button class="settings-ghost" id="settings-discard" type="button" data-i18n="shell.discard" hidden>Discard</button><button class="primary" id="settings-save" type="button" data-i18n="v3.save">Save</button></div>
     </div>
   </dialog>
 

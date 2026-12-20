@@ -2,13 +2,13 @@
 
 // The Settings dialog's frame: a left nav with one entry per page, each showing its current
 // value, one page at a time on the right, and a footer with Save for the pages that have
-// something to save. The nav is in three places a person would look, not one per subsystem:
-// what Cedar can do and this computer (what Cedar knows is a page of its own, knows.js); what only the person who runs the
-// server changes sits under a fourth heading at the end. The pages themselves come from the other modules, which
-// register here:
+// something to save. The nav is in the places a person would look, not one per subsystem: what
+// Cedar can do, this computer, and what Cedar keeps and sends (what Cedar knows is a page of its
+// own, knows.js); what only the person who runs the server changes sits under a last heading at
+// the end. The pages themselves come from the other modules, which register here:
 //
 //   cedarSettingsShell.register({
-//     id, label,            // 'tools' | 'skills' | 'slack' | 'feedback' | 'model' | 'voice' | 'pictures' | 'iphone' | 'notify' | 'language' | 'security' | 'advanced' | 'server', and the nav name
+//     id, label,            // one of the ids in GROUPS below, and the nav name
 //     title, description,   // the page head
 //     render(sectionEl),    // draw the page; called every time the dialog opens
 //     summary() -> string | {text, kind} | null   the nav's second line (null: none yet, shows "…")
@@ -22,11 +22,19 @@
 // refresh(id) when their summary changed. A click on #settings-btn opens the dialog on the page
 // last used in this session, or on the one named in the button's data-page (the inbox's "Change
 // in Settings" asks for 'notify', the Google redirect for 'server', What Cedar knows for 'tools').
+// While Cedar has no model, it opens on Models, since nothing else works until there is one.
+//
+// On a phone the dialog shows one thing at a time: the list of pages, each with its current
+// value, or one page with a way back to the list. It opens on the list unless a page was asked for.
+//
+// A page with unsaved changes says so in the nav, and keeps them while another page is shown.
+// Closing the dialog with changes unsaved asks first: the footer offers Save and Discard.
 
 const cedarSettingsShell = (() => {
   const GROUPS = [
-    { label: 'shell.group.does', pages: ['tools', 'skills', 'mcp', 'slack', 'feedback', 'egress'] },
-    { label: 'shell.group.here', pages: ['model', 'voice', 'pictures', 'iphone', 'notify', 'language', 'security'] },
+    { label: 'shell.group.does', pages: ['tools', 'skills', 'mcp', 'slack'] },
+    { label: 'shell.group.here', pages: ['model', 'voice', 'pictures', 'iphone', 'notify', 'language', 'expert'] },
+    { label: 'shell.group.privacy', pages: ['security', 'egress', 'feedback'] },
     { label: 'shell.group.expert', pages: ['advanced', 'server'] },
   ];
   /** The page the dialog opens on when nothing asks for another. */
@@ -46,6 +54,9 @@ const cedarSettingsShell = (() => {
   let foot = null;
   let statusEl = null;
   let saveBtn = null;
+  let discardBtn = null;
+  /** True while the footer asks what to do with unsaved changes before the dialog closes. */
+  let closing = false;
   let current = null;
   let saving = false;
   let bound = false;
@@ -114,7 +125,8 @@ const cedarSettingsShell = (() => {
       const value = item.querySelector('.settings-nav-value');
       if (value) {
         let s = null;
-        try { s = page.summary ? page.summary() : null; } catch { s = null; }
+        if (dirty.get(pid)) s = { text: tr('shell.unsaved'), kind: 'unsaved' };
+        else try { s = page.summary ? page.summary() : null; } catch { s = null; }
         const text = s && typeof s === 'object' ? s.text : s;
         const kind = s && typeof s === 'object' ? s.kind || '' : '';
         value.textContent = text ?? (page.tag ? '' : '…');
@@ -146,6 +158,19 @@ const cedarSettingsShell = (() => {
   function go(id) {
     const page = pages.get(id) || pages.get(HOME);
     if (!page || !dialog) return;
+    closing = false;
+    show(page);
+  }
+
+  /** On a phone: 'list' shows the pages' names, 'page' the open one. Wider, both are always there. */
+  function setView(view) {
+    if (dialog) dialog.dataset.view = view;
+  }
+
+  const narrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
+
+  function show(page) {
+    setView('page');
     current = page.id;
     rememberPage(page.id);
     for (const section of dialog.querySelectorAll('.settings-page')) section.hidden = section.dataset.page !== page.id;
@@ -174,8 +199,10 @@ const cedarSettingsShell = (() => {
     if (foot.hidden) return;
     const d = dirty.get(current) || 0;
     const note = notes.get(current);
+    if (discardBtn) discardBtn.hidden = !closing || saving;
     let text = '';
     if (saving) text = tr('shell.saving');
+    else if (closing && d) text = tr('shell.closeAsk');
     else if (d === true) text = tr('shell.unsaved');
     else if (typeof d === 'number' && d > 0) text = tr('shell.changes', { count: d });
     else if (statusEl?.dataset.saved === current) text = tr('shell.saved');
@@ -186,9 +213,11 @@ const cedarSettingsShell = (() => {
   }
 
   function setDirty(id, count) {
+    const was = Boolean(dirty.get(id));
     dirty.set(id, count === true ? true : Number(count) || 0);
     if (statusEl && count) delete statusEl.dataset.saved;
-    if (id === current) updateFoot();
+    if (was !== Boolean(dirty.get(id))) refresh(id);
+    else if (id === current) updateFoot();
   }
 
   function setStatus(id, text, kind = '') {
@@ -211,6 +240,31 @@ const cedarSettingsShell = (() => {
       saving = false;
       updateFoot();
     }
+    // Saved on the way out: go on closing, by way of the next page with changes if there is one.
+    if (closing && !dirty.get(page.id)) requestClose();
+  }
+
+  // -- closing -----------------------------------------------------------------------------------
+
+  function unsavedPages() {
+    return [...pages.keys()].filter((id) => dirty.get(id));
+  }
+
+  /** Close the dialog, or, with changes unsaved, show their page and ask in its footer. */
+  function requestClose() {
+    if (!dialog?.open) return;
+    const unsaved = unsavedPages();
+    if (!unsaved.length) { closing = false; dialog.close(); return; }
+    const page = pages.get(unsaved.includes(current) ? current : unsaved[0]);
+    closing = true;
+    show(page);
+    saveBtn?.focus();
+  }
+
+  function discard() {
+    for (const id of pages.keys()) dirty.set(id, 0);
+    closing = false;
+    dialog.close();
   }
 
   // -- opening -----------------------------------------------------------------------------------
@@ -221,8 +275,11 @@ const cedarSettingsShell = (() => {
     for (const id of pages.keys()) { dirty.set(id, 0); notes.delete(id); }
     if (!dialog.open) dialog.showModal();
     buildNav();
-    const start = pages.has(pageId) ? pageId : pages.has(lastPage()) ? lastPage() : HOME;
+    const start = pages.has(pageId) ? pageId : needsModel() ? 'model' : pages.has(lastPage()) ? lastPage() : HOME;
     go(start);
+    if (narrow() && start !== pageId && !needsModel()) setView('list');
+    // Not the nav's scrolling list, which a browser would pick as the first thing to focus.
+    navItems.get(current)?.focus();
     for (const page of pages.values()) {
       const section = sectionOf(page.id);
       if (section && page.render) {
@@ -230,6 +287,12 @@ const cedarSettingsShell = (() => {
       }
     }
     refresh();
+  }
+
+  /** Whether Cedar has no model, which leaves it unable to answer: the page to open on then. */
+  function needsModel() {
+    if (!pages.has('model') || typeof cedarModels === 'undefined') return false;
+    try { return cedarModels.loaded() && !cedarModels.all().length; } catch { return false; }
   }
 
   function onNavKey(e) {
@@ -259,12 +322,42 @@ const cedarSettingsShell = (() => {
       delete openBtn.dataset.page;
       open(wanted);
     });
-    dialog.querySelector('#settings-close')?.addEventListener('click', () => dialog.close());
+    discardBtn = dialog.querySelector('#settings-discard');
+    dialog.querySelector('#settings-back')?.addEventListener('click', () => {
+      closing = false;
+      updateFoot();
+      setView('list');
+      navItems.get(current)?.focus();
+    });
+    dialog.querySelector('#settings-close')?.addEventListener('click', requestClose);
+    // Escape closes the dialog too.
+    dialog.addEventListener('cancel', (e) => {
+      if (!unsavedPages().length) return;
+      e.preventDefault();
+      requestClose();
+    });
+    dialog.addEventListener('close', () => { closing = false; });
     saveBtn?.addEventListener('click', save);
+    discardBtn?.addEventListener('click', discard);
     dialog.querySelector('.settings-nav')?.addEventListener('keydown', onNavKey);
     document.addEventListener('cedar-models-changed', () => { if (dialog.open) refresh(); });
     bound = true;
     buildNav();
+  }
+
+  /**
+   * A note for a page that can't be used yet: `plain` says so to whoever is reading, and `how`,
+   * the part with the variable to set, is folded away for whoever runs the server.
+   */
+  function ownerNote(plain, how) {
+    const wrap = el('div', 'settings-owner-note');
+    wrap.append(el('p', 'cedar-set-note', plain));
+    if (how) {
+      const fold = el('details');
+      fold.append(el('summary', '', tr('shell.ownerHow')), el('p', 'cedar-set-note', how));
+      wrap.append(fold);
+    }
+    return wrap;
   }
 
   function register(page) {
@@ -276,5 +369,5 @@ const cedarSettingsShell = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
 
-  return { register, go, open, refresh, setDirty, setStatus, isOpen: () => Boolean(dialog?.open), current: () => current };
+  return { register, go, open, refresh, setDirty, setStatus, ownerNote, isOpen: () => Boolean(dialog?.open), current: () => current };
 })();

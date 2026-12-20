@@ -72,7 +72,7 @@ async fn speech_is_off_until_an_admin_turns_it_on() {
     let transcription = group(&catalog, "transcription");
     assert_eq!((transcription["label"].as_str(), transcription["available"].as_bool()), (Some("Transcription"), Some(false)), "{transcription}");
     if supported {
-        assert_eq!(transcription["reason"], "Nobody chose where recordings are written down (Settings, Voice input)");
+        assert_eq!(transcription["reason"], "Nobody chose where recordings are written down (Settings, Voice)");
     }
     // Only an admin turns it on or removes it; without a key nobody learns anything.
     assert_eq!(app.json(Method::GET, "/v1/speech", None, None).await.0, StatusCode::UNAUTHORIZED);

@@ -603,7 +603,7 @@ fn validate_attachments(attachments: &[Attachment], audio: bool) -> Result<(), A
         if is_audio && !audio {
             return Err(which(
                 "a recording can be attached once speech to text is turned on, which lets the \
-                 agent write it down (Settings, Voice input)",
+                 agent write it down (Settings, Voice)",
             ));
         }
         if !is_audio && !ALLOWED_ATTACHMENT_TYPES.contains(&a.media_type.as_str()) {

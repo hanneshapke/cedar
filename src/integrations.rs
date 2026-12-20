@@ -1209,9 +1209,9 @@ impl Integrations {
                 if !cfg.transcription {
                     off("TRANSCRIPTION")
                 } else if !self.media.speech.local.available() {
-                    "Nobody chose where recordings are written down; this computer has no speech program, so choose a provider (Settings, Voice input)".to_string()
+                    "Nobody chose where recordings are written down; this computer has no speech program, so choose a provider (Settings, Voice)".to_string()
                 } else {
-                    "Nobody chose where recordings are written down (Settings, Voice input)".to_string()
+                    "Nobody chose where recordings are written down (Settings, Voice)".to_string()
                 },
             ),
             (

@@ -310,7 +310,7 @@ const cedarPairing = (() => {
 
   function bind() {
     shell()?.register({
-      id: 'iphone', label: tr('pairing.label'), title: tr('pairing.title'),
+      id: 'iphone', label: tr('pairing.label'), title: tr('pairing.label'),
       description: tr('pairing.description'),
       render: renderPage, summary, footer: false,
     });
