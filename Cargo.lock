@@ -491,7 +491,7 @@ dependencies = [
 
 [[package]]
 name = "cedar"
-version = "0.17.1"
+version = "0.17.2"
 dependencies = [
  "age",
  "anyhow",
@@ -540,7 +540,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-chat"
-version = "0.17.1"
+version = "0.17.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -579,7 +579,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-contrib"
-version = "0.17.1"
+version = "0.17.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -606,7 +606,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-contrib-schema"
-version = "0.17.1"
+version = "0.17.2"
 dependencies = [
  "hex",
  "regex",
@@ -629,7 +629,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-image"
-version = "0.17.1"
+version = "0.17.2"
 dependencies = [
  "cedar-llama",
  "hex",
@@ -642,7 +642,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-llama"
-version = "0.17.1"
+version = "0.17.2"
 dependencies = [
  "flate2",
  "fs4",
@@ -660,7 +660,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-pairing"
-version = "0.17.1"
+version = "0.17.2"
 dependencies = [
  "anyhow",
  "qrcode",
@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-vault"
-version = "0.17.1"
+version = "0.17.2"
 dependencies = [
  "anyhow",
  "argon2",
@@ -694,7 +694,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-voice"
-version = "0.17.1"
+version = "0.17.2"
 dependencies = [
  "cedar-llama",
  "hex",
