@@ -23,6 +23,7 @@ import dev.cedar.core.AskResult
 import dev.cedar.core.ChatClient
 import dev.cedar.core.ChatException
 import dev.cedar.core.Conversation
+import dev.cedar.core.EgressCall
 import dev.cedar.core.Inbox
 import dev.cedar.core.Contribution
 import dev.cedar.core.ContributionPreview
@@ -275,6 +276,29 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
     var recordsLimits by mutableStateOf<RecordsLimits?>(null)
         private set
     var showingRecords by mutableStateOf(false)
+
+    /** The server has `/api/egress` (its `/api/config` says so); Settings shows External Requests only then. */
+    var serverHasEgress by mutableStateOf(false)
+        private set
+
+    /** What was sent to outside APIs for the user, newest first, as far as loaded (Settings → External Requests). */
+    var egressCalls by mutableStateOf<List<EgressCall>>(emptyList())
+        private set
+    /** Where the next page starts; null when everything is loaded. */
+    var egressNextBefore by mutableStateOf<Long?>(null)
+        private set
+    var egressLoaded by mutableStateOf(false)
+        private set
+    var egressError by mutableStateOf<String?>(null)
+    /** False when the chat server's cedar is from before the records: only the chat server's own are listed. */
+    var egressSupported by mutableStateOf(true)
+        private set
+    /** False when the server keeps no records. */
+    var egressRecording by mutableStateOf(true)
+        private set
+    var egressKeepDays by mutableStateOf(30)
+        private set
+    var showingEgress by mutableStateOf(false)
     /** The set whose rows are open, over the Records screen. */
     var showingRecordSet by mutableStateOf<RecordSet?>(null)
 
@@ -469,6 +493,14 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
             recordsLimits = null
             showingRecords = false
             showingRecordSet = null
+            serverHasEgress = false
+            egressCalls = emptyList()
+            egressNextBefore = null
+            egressLoaded = false
+            egressError = null
+            egressSupported = true
+            egressRecording = true
+            showingEgress = false
             selection = null
             inboxUnread = 0
             push.serverChanged(old, new)
@@ -869,6 +901,41 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
         memoryProfile = client.setMemoryProfile(text)
     }
 
+    // External requests
+
+    /** Loads the newest page, or with `more` the one after what is shown. */
+    suspend fun refreshEgress(more: Boolean = false) {
+        val client = client ?: return
+        try {
+            val page = client.egress(before = if (more) egressNextBefore else null)
+            egressCalls = if (more) egressCalls + page.calls else page.calls
+            egressNextBefore = page.nextBefore
+            egressSupported = page.supported
+            egressRecording = page.recording
+            egressKeepDays = page.keepDays
+            egressLoaded = true
+            egressError = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            egressError = describe(e)
+        }
+    }
+
+    /** Switches a tool off or back on at once (no Save): it applies from the next message on. */
+    suspend fun setToolOff(tool: String, off: Boolean) {
+        val client = client ?: throw ChatException.NotConfigured
+        client.setToolOff(tool, off)
+        egressCalls = egressCalls.map { if (it.tool == tool) it.copy(toolOff = off) else it }
+    }
+
+    suspend fun clearEgress() {
+        val client = client ?: throw ChatException.NotConfigured
+        client.clearEgress()
+        egressCalls = emptyList()
+        egressNextBefore = null
+    }
+
     // Records
 
     suspend fun refreshRecords() {
@@ -986,6 +1053,7 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
                 val config = runCatching { client.config() }.getOrNull()
                 serverHasMemory = config?.memory ?: false
                 serverHasRecords = config?.records ?: false
+                serverHasEgress = config?.egress ?: false
                 serverHasContributions = config?.contributions ?: false
                 serverHasPrivateChats = config?.privateChats ?: false
                 serverHasVault = config?.vault ?: false

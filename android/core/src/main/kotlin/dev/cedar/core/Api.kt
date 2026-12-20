@@ -26,6 +26,8 @@ data class ServerConfig(
     val memory: Boolean = false,
     /** The server has `/api/records`; an older one leaves it out, so Settings hides Records. */
     val records: Boolean = false,
+    /** The server has `/api/egress`; an older one leaves it out, so Settings hides External Requests. */
+    val egress: Boolean = false,
     /** The server can send a conversation to a training corpus (`CHAT_CONTRIBUTIONS_URL`). */
     val contributions: Boolean = false,
     /** The server has private chats; an older one leaves it out, so the app doesn't offer them. */
@@ -353,6 +355,48 @@ data class RecordRow(
 data class RecordSetDetail(
     val set: RecordSet,
     val records: List<RecordRow> = emptyList(),
+)
+
+/**
+ * One request sent to an outside API for the user (`GET /api/egress`): a tool's, a model
+ * provider's, or one the chat server made itself (a push service, mail). What was sent and what
+ * came back are cut down for reading on the server: no headers, credentials replaced, the start
+ * of each body.
+ */
+@Serializable
+data class EgressCall(
+    /** Unique in the list; prefixed by which server recorded it. */
+    val id: String,
+    /** The tool that sent it; null when none did. */
+    val tool: String? = null,
+    /** The user switched that tool off. */
+    @SerialName("tool_off") val toolOff: Boolean = false,
+    /** The API's name as people know it ("Brave Search"). */
+    val api: String = "",
+    val host: String = "",
+    val method: String = "",
+    val url: String = "",
+    val request: String? = null,
+    /** Null when no answer came. */
+    val status: Int? = null,
+    val response: String? = null,
+    val error: String? = null,
+    @SerialName("started_at") val startedAt: Instant = Instant.EPOCH,
+    @SerialName("duration_ms") val durationMs: Long = 0,
+)
+
+/**
+ * A page of them, newest first. `nextBefore` is where the next page starts (null: the last
+ * page); `supported` is false on a cedar from before the records, which lists only what the chat
+ * server sent itself; `recording` is false when the server keeps none.
+ */
+@Serializable
+data class EgressList(
+    val supported: Boolean = false,
+    val calls: List<EgressCall> = emptyList(),
+    @SerialName("next_before") val nextBefore: Long? = null,
+    val recording: Boolean = true,
+    @SerialName("keep_days") val keepDays: Int = 30,
 )
 
 /** One of the models cedar has registered (`GET /api/models`). */

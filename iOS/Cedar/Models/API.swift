@@ -11,6 +11,8 @@ struct ServerConfig: Decodable, Sendable {
     let memory: Bool
     /// The server has `/api/records`; an older one leaves it out, so Settings hides Records.
     let records: Bool
+    /// The server has `/api/egress`; an older one leaves it out, so Settings hides External Requests.
+    let egress: Bool
     /// The server can send a conversation to a training corpus (`CHAT_CONTRIBUTIONS_URL`).
     let contributions: Bool
     /// The server has private chats; an older one leaves it out, so the app doesn't offer them.
@@ -23,7 +25,7 @@ struct ServerConfig: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case authRequired = "auth_required"
         case adminEnabled = "admin_enabled"
-        case memory, records, contributions
+        case memory, records, egress, contributions
         case privateChats = "private_chats"
         case vault, locked
     }
@@ -34,6 +36,7 @@ struct ServerConfig: Decodable, Sendable {
         adminEnabled = try c.decode(Bool.self, forKey: .adminEnabled)
         memory = try c.decodeIfPresent(Bool.self, forKey: .memory) ?? false
         records = try c.decodeIfPresent(Bool.self, forKey: .records) ?? false
+        egress = try c.decodeIfPresent(Bool.self, forKey: .egress) ?? false
         contributions = try c.decodeIfPresent(Bool.self, forKey: .contributions) ?? false
         privateChats = try c.decodeIfPresent(Bool.self, forKey: .privateChats) ?? false
         vault = try c.decodeIfPresent(Bool.self, forKey: .vault) ?? false
@@ -566,6 +569,77 @@ struct RecordRow: Decodable, Identifiable, Hashable, Sendable {
 struct RecordSetDetail: Decodable, Sendable {
     let set: RecordSet
     let records: [RecordRow]
+}
+
+/// One request that left the server for the user (`GET /api/egress`): what a tool, the model
+/// provider or the chat server itself sent to an outside API, and what came back. Keys and
+/// passwords are already left out and long content cut (see chat/README.md, "External requests").
+struct EgressCall: Decodable, Identifiable, Hashable, Sendable {
+    /// Unique in the list; prefixed by which server recorded it.
+    let id: String
+    /// The tool that sent it; nil when none did.
+    let tool: String?
+    /// The user switched that tool off.
+    var toolOff: Bool
+    /// The API's name as people know it ("Brave Search").
+    let api: String
+    let host: String
+    let method: String
+    let url: String
+    let request: String?
+    /// Nil when no answer came.
+    let status: Int?
+    let response: String?
+    let error: String?
+    let startedAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id, tool, api, host, method, url, request, status, response, error
+        case toolOff = "tool_off"
+        case startedAt = "started_at"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        tool = try c.decodeIfPresent(String.self, forKey: .tool)
+        toolOff = try c.decodeIfPresent(Bool.self, forKey: .toolOff) ?? false
+        api = try c.decodeIfPresent(String.self, forKey: .api) ?? ""
+        host = try c.decodeIfPresent(String.self, forKey: .host) ?? ""
+        method = try c.decodeIfPresent(String.self, forKey: .method) ?? ""
+        url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+        request = try c.decodeIfPresent(String.self, forKey: .request)
+        status = try c.decodeIfPresent(Int.self, forKey: .status)
+        response = try c.decodeIfPresent(String.self, forKey: .response)
+        error = try c.decodeIfPresent(String.self, forKey: .error)
+        startedAt = try c.decode(Date.self, forKey: .startedAt)
+    }
+}
+
+/// A page of them, newest first. `nextBefore` is where the next page starts (nil: the last
+/// page); `supported` is false on a cedar from before the list, which gives only what the chat
+/// server sent itself; `recording` is false when the server keeps none.
+struct EgressList: Decodable, Sendable {
+    let supported: Bool
+    let calls: [EgressCall]
+    let nextBefore: Int64?
+    let recording: Bool
+    let keepDays: Int
+
+    enum CodingKeys: String, CodingKey {
+        case supported, calls, recording
+        case nextBefore = "next_before"
+        case keepDays = "keep_days"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        supported = try c.decodeIfPresent(Bool.self, forKey: .supported) ?? false
+        calls = try c.decodeIfPresent([EgressCall].self, forKey: .calls) ?? []
+        nextBefore = try c.decodeIfPresent(Int64.self, forKey: .nextBefore)
+        recording = try c.decodeIfPresent(Bool.self, forKey: .recording) ?? true
+        keepDays = try c.decodeIfPresent(Int.self, forKey: .keepDays) ?? 30
+    }
 }
 
 /// One of the models cedar has registered (`GET /api/models`).

@@ -50,6 +50,10 @@ pub struct Config {
     /// Whether to look for a newer release every few hours (`CHAT_UPDATE_CHECK`, on by default;
     /// the desktop app turns it off, it updates itself).
     pub update_check: bool,
+    /// Whether a record is kept of what this server sends to outside APIs (`CHAT_EGRESS_LOG`,
+    /// on by default), for Settings -> External requests. `all` keeps requests to this
+    /// computer too.
+    pub egress_log: crate::egress::Mode,
     /// Where the latest release is looked up; overridable so tests can point at a mock.
     pub update_url: String,
     /// The directory the root `cedar-update` unit watches (see `update`); without it the page
@@ -161,6 +165,12 @@ impl Config {
                 .map(|u| u.trim().to_string())
                 .unwrap_or_else(|| crate::channels::GOOGLE_TOKEN_URL.into()),
             tailscale_cli: get("CHAT_TAILSCALE_CLI").map(|p| p.trim().to_string()),
+            egress_log: match get("CHAT_EGRESS_LOG").as_deref().map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+                None | Some("on" | "true" | "1" | "yes") => crate::egress::Mode::On,
+                Some("off" | "false" | "0" | "no") => crate::egress::Mode::Off,
+                Some("all") => crate::egress::Mode::All,
+                Some(other) => anyhow::bail!("invalid CHAT_EGRESS_LOG={other:?}: use on, off or all"),
+            },
             update_check: match get("CHAT_UPDATE_CHECK").as_deref().map(|v| v.trim().to_ascii_lowercase()).as_deref() {
                 None | Some("on" | "true" | "1" | "yes") => true,
                 Some("off" | "false" | "0" | "no") => false,

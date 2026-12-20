@@ -88,7 +88,7 @@ impl BestBuy {
     /// Check a key with one tiny search, before it is saved. Being rate limited counts as
     /// accepted: Best Buy only says so to a key it knows.
     pub async fn check_key(&self, timeout: Duration) -> Result<()> {
-        let resp = self
+        let resp = cedar_egress::send("Best Buy", self
             .http
             .get(format!("{}(search=tv)", self.base_url))
             .header("Accept", "application/json")
@@ -99,7 +99,7 @@ impl BestBuy {
                 ("pageSize", "1"),
             ])
             .timeout(timeout)
-            .send()
+        )
             .await
             .context("sending a test search to Best Buy")?;
         let status = resp.status();
@@ -116,7 +116,7 @@ impl BestBuy {
     }
 
     async fn send(&self, filter: &str, timeout: Duration) -> Result<reqwest::Response> {
-        self.http
+        cedar_egress::send("Best Buy", self.http
             .get(format!("{}({filter})", self.base_url))
             .header("Accept", "application/json")
             .query(&[
@@ -127,7 +127,7 @@ impl BestBuy {
                 ("pageSize", &POOL_SIZE.to_string()),
             ])
             .timeout(timeout)
-            .send()
+        )
             .await
             .context("sending the product search")
     }

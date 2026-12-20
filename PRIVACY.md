@@ -26,6 +26,8 @@ Pictures are made only once someone chooses, in Settings, where. *On this comput
 
 Anything you choose to connect cedar to (for example your LLM server, or a third-party tool you install from the community registry) is governed by that service's own privacy policy, not by us.
 
+You can see what that comes to. Your cedar server keeps a list of every request it sends to a service outside itself for you: which tool sent it, to which service, what was sent and what came back. Settings → External requests shows it in the web chat, the Mac and Windows app and the iPhone and Android apps, and switches off a tool you don't want sending. Passwords and keys are left out of the list, long content is cut short, entries are deleted after 30 days, and you can clear it at any time. The list stays on your server like everything else. It does not include requests to the computer cedar runs on (a model running there), or what code the agent runs in its sandbox or pages open in its browser load on their own.
+
 ## Memory
 
 cedar can remember facts about you across conversations, such as your name, your preferences or a project you're working on, so you don't have to repeat them. **You stay in control of your memory, and it is never shared with a third party.**

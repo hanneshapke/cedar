@@ -492,6 +492,16 @@ const cedarSettings = (() => {
       side.classList.add('warn');
     }
     main.append(sub);
+    // Switched off for good under External requests, whatever is ticked here.
+    const off = (g.tools || []).filter((t) => t.off).map((t) => t.name);
+    if (off.length) {
+      const hard = el('span', 'cedar-set-row-sub cedar-set-row-off', `${tr('settings.tools.offElsewhere', { tools: off.join(', ') })} `);
+      const go = el('button', 'settings-link', tr('settings.tools.offElsewhere.open'));
+      go.type = 'button';
+      go.addEventListener('click', () => cedarSettingsShell.go('egress'));
+      hard.append(go);
+      main.append(hard);
+    }
     row.append(sw, main, side);
     syncSwitch();
     const under = singles || panel;

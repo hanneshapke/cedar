@@ -72,6 +72,35 @@ class ApiTest {
     }
 
     @Test
+    fun decodesExternalRequestsAndTheConfigFlag() {
+        val old = CedarJson.decodeFromString(ServerConfig.serializer(), """{"auth_required":false,"admin_enabled":false}""")
+        assertFalse(old.egress)
+        val new = CedarJson.decodeFromString(ServerConfig.serializer(), """{"auth_required":false,"admin_enabled":false,"egress":true}""")
+        assertTrue(new.egress)
+
+        val list = CedarJson.decodeFromString(EgressList.serializer(), """
+        {"supported":true,"recording":true,"keep_days":30,"next_before":1797760800000,"calls":[
+          {"id":"c7","tool":"web_search","tool_off":true,"api":"Brave Search","host":"api.search.brave.com","method":"GET",
+           "url":"https://api.search.brave.com/res/v1/web/search?q=cedar","request":null,"status":200,"response":"{\"web\":{}}",
+           "error":null,"started_at":"2026-12-20T10:00:00Z","started_ms":1797760800000,"duration_ms":312,"run_id":"run-1"},
+          {"id":"s2","tool":null,"api":"Pushover","host":"api.pushover.net","method":"POST","url":"https://api.pushover.net/1/messages.json",
+           "request":"token=%5Bredacted%5D","status":null,"response":null,"error":"timed out","started_at":"2026-12-20T09:00:00Z","duration_ms":10000}]}
+        """)
+        assertTrue(list.supported)
+        assertEquals(1797760800000, list.nextBefore)
+        assertEquals(listOf("c7", "s2"), list.calls.map { it.id })
+        assertEquals("web_search", list.calls[0].tool)
+        assertTrue(list.calls[0].toolOff)
+        assertEquals(200, list.calls[0].status)
+        assertNull(list.calls[1].tool)
+        assertFalse(list.calls[1].toolOff)
+        assertNull(list.calls[1].status)
+        assertEquals("timed out", list.calls[1].error)
+        // An older chat server's answer has none of it.
+        assertEquals(EgressList(), CedarJson.decodeFromString(EgressList.serializer(), "{}"))
+    }
+
+    @Test
     fun decodesConversationsAndTurns() {
         val json = """
         {"conversation":{"id":"c1","title":"Trip","model":"m","reasoning":null,"schedule_id":null,"tools":["web_search"],

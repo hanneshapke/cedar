@@ -1,4 +1,4 @@
-<!-- translated-from: PRIVACY.md 7f1ad79cc3d6 -->
+<!-- translated-from: PRIVACY.md 62090d1227ca -->
 # Politique de confidentialité
 
 _Dernière mise à jour : 6 décembre 2026_
@@ -28,6 +28,8 @@ La parole n'est transcrite qu'une fois que quelqu'un a choisi, dans les réglage
 Les images ne sont créées qu'une fois que quelqu'un a choisi, dans les réglages, où. *Sur cet ordinateur* télécharge le programme et le modèle qui les créent (stable-diffusion.cpp depuis GitHub, Z-Image Turbo depuis Hugging Face), là encore un téléchargement qui ne contient rien sur vous ; les descriptions et les images restent alors sur votre serveur cedar. *Un fournisseur* est une entreprise que vous indiquez et chez qui vous avez un compte : lorsque l'agent crée une image, cedar envoie à ce fournisseur la description de l'image et rien d'autre, ni votre conversation, ni vos fichiers, ni votre mémoire. Ce que le fournisseur fait de la description relève de sa propre politique de confidentialité, pas de nous. Les conversations privées ne créent pas d'images tant qu'un fournisseur est choisi.
 
 Tout ce à quoi vous choisissez de connecter cedar (par exemple votre serveur LLM, ou un outil tiers que vous installez depuis le registre de la communauté) est régi par la politique de confidentialité de ce service, et non par la nôtre.
+
+Vous pouvez voir ce que cela représente. Votre serveur cedar tient la liste de chaque requête qu'il envoie pour vous à un service extérieur : quel outil l'a envoyée, à quel service, ce qui a été envoyé et ce qui est revenu. Réglages → Requêtes externes l'affiche dans le chat web, l'app Mac et Windows et les apps iPhone et Android, et désactive un outil dont vous ne voulez pas qu'il envoie quoi que ce soit. Les mots de passe et les clés sont omis de la liste, les contenus longs sont coupés, les entrées sont supprimées après 30 jours, et vous pouvez la vider à tout moment. La liste reste sur votre serveur, comme tout le reste. Elle ne comprend pas les requêtes vers l'ordinateur où tourne cedar (un modèle qui y tourne), ni ce que le code exécuté par l'agent dans son bac à sable ou les pages ouvertes dans son navigateur chargent d'eux-mêmes.
 
 ## Mémoire
 

@@ -76,11 +76,15 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `GET /v1/runs/{id}/files/{path}` | Download one file as an attachment (`Content-Type` from the extension, `Content-Disposition` with the file name). `path` is relative to `/workspace`; `400` if it contains `..`, `404` if there is no such file or the workspace has expired. Files over 32 MiB are refused. |
 | `DELETE /v1/runs/{id}` | Delete a finished run with its messages and events. `409` while it is still active. |
 | `POST /v1/compact` | Turn a conversation into one self-contained prompt (see [below](#compacting-a-run-into-a-prompt)). Body: `{"run_id"}` or `{"transcript"}`, plus `"model"?`. Returns `{prompt, model, model_id, usage}`. |
-| `GET /v1/tools` | The tool groups a run can choose from, with the tools this server offers in each, and why a group has none: `{groups: [{id, label, available, reason?, tools: [{name, description, writes, pollable}]}], sources}`. `pollable` marks the tools that can be [called outside a run](#calling-a-tool-outside-a-run), and `sources` lists what else can (`url`, unless `WEB_FETCH` is off). |
+| `GET /v1/tools` | The tool groups a run can choose from, with the tools this server offers in each, and why a group has none: `{groups: [{id, label, available, reason?, tools: [{name, description, writes, pollable, off}]}], sources}`. `off` marks a tool the key's owner [switched off](#external-requests). `pollable` marks the tools that can be [called outside a run](#calling-a-tool-outside-a-run), and `sources` lists what else can (`url`, unless `WEB_FETCH` is off). |
 | `GET /v1/skills` | The server's [skills](#skills): `{enabled, turned_off, skills: [{name, description, version, author, license, compatibility, requires, files: [{path, bytes}], source}], limits: {named_per_run}}`; `enabled` is whether there is a folder of skills, `turned_off` whether `SKILLS=off`. An admin key also gets `dir`, the folder in use (or `null`), and `left_out: [{folder, reason}]`, the folders in it that can't be used |
 | `GET /v1/skills/{name}` | One skill as listed, with its `instructions` |
 | `PUT /v1/skills/{name}` | `{"enabled": bool}`: switch a skill on or off for the key's owner (the user, when the chat acts for one). A skill that is off isn't listed in their runs' prompts and can't be read with `skill`, unless a run names it. Each skill in `GET /v1/skills` carries `enabled` for the caller |
 | `POST /v1/tools/{name}/call` | Call one pollable tool, or the `url` source, without starting a run: `{"input": {...}}` → `{output, is_error, json?, truncated}`. `400` for a tool that isn't pollable, `404` for one that isn't offered. See [Calling a tool outside a run](#calling-a-tool-outside-a-run). |
+| `GET /v1/tools/off` | The tools the key's owner switched off: `{tools: [name, ...]}`. |
+| `PUT /v1/tools/{name}/off` | `{"off": bool}`: switch a tool off, or back on, for the key's owner (the user, when the chat acts for one). A tool that is off is not offered to their runs, whatever a run or an agent selects, and can't be called with `POST /v1/tools/{name}/call` (`404`). `404` for switching off a tool the server doesn't offer, `400` for one of the sandbox tools; switching back on always works. Returns `{name, off}`. See [External requests](#external-requests). |
+| `GET /v1/egress` | What cedar sent to outside APIs for the key's owner, newest first: `{calls: [{id, tool, tool_off, api, host, method, url, request, status, response, error, started_at, duration_ms, run_id}], next_before, recording, keep_days}`. `?limit=` (50, at most 200) and `?before=` (the `next_before` of the page before; `null` on the last page). See [External requests](#external-requests). |
+| `DELETE /v1/egress` | Forget that list. `204`. Tools that were switched off stay off. |
 | `GET /v1/models` | The registered models a run can name, in picker order: `{models: [{id, label, model, reasoning_levels, default_reasoning, multimodal, max_tokens, context_window, is_default, price}], model_selection}` (see [Models](#models)). `model_selection` is whether users choose the model themselves; off, cedar chooses for a run that names none (see [Which model a run gets](#which-model-a-run-gets)). |
 | `GET /v1/defaults` | What a run gets when it doesn't say: `{model, model_id, model_selection, system, locale, locales, max_turns_cap, plan, tool_approvals}` (`model` and `model_id` are `null` until a model is registered; `model_selection` is whether users choose the model, see [Which model a run gets](#which-model-a-run-gets); `tool_approvals` is whether any calls can need approval, `always_allow_after` how many plain "allow" answers it takes before "always allow" is offered), plus the `attachments` limits (`{max_count, max_bytes, max_total_bytes, media_types, max_image_side}`) the `memory` limits (`{max_items, max_chars, max_profile_chars, budgets: {facts, episodes, procedures}, recall_tokens}`, or `null` with `MEMORY=off`), and the `records` limits (`{max_sets, max_items, max_record_chars, max_batch, import_attachments}`, or `null` with `RECORDS=off`). |
 | `POST /v1/runs/{id}/feedback` | Your verdict on a finished run: `{"rating": "up" \| "down" \| null}`. Promotes or archives what the run learned (see [Memory](#memory)); returns `{rating, archived}`. `409` while the run is still going. |
@@ -698,6 +702,44 @@ leaves the old memories behind, as it does the old runs. Turn the `memory` group
 `tools`, or memory off altogether with `MEMORY=off` (the routes stay, so what was saved can still be
 listed and deleted). Upgrading from a cedar before 0.6 keeps every memory as a fact without a quote.
 
+## External requests
+
+cedar runs on your own server, but its tools exist to reach other people's: a web search goes to
+Brave, a forecast to Open-Meteo, a message to the model provider you chose. cedar keeps a record
+of **every request it sends to a host other than its own computer**, per API key's owner, so a
+person can read what left and decide whether a tool should go on sending.
+
+- **What is recorded.** One row per request: the tool that sent it (`null` for what no tool
+  sent: the model, speech and image providers, a webhook delivery, the tool registry, Google
+  sign-in), the API's name and host, the method and URL, the start of what was sent and of what
+  came back (4 KB each), the status or the error, when, how long it took, and the run. A call to
+  an MCP server is recorded as the tool call it is (the tool's name, arguments and result), and a
+  page the `browser` tool is sent to as its address.
+- **What is left out.** Headers are never recorded, so no `Authorization` header is. In URLs,
+  forms and JSON, the value of any field whose name ends in `key`, `token`, `secret`, `password`,
+  `signature`, `authorization` or `credential` is replaced by `[redacted]`, and a user name and
+  password in a URL are removed. Sound, pictures and other binary bodies are recorded as their
+  type and size, and so is a model's streamed answer; a page read with `fetch_url` as the start
+  of it.
+- **What is not seen.** Requests to the computer cedar runs on (a local model, a local speech or
+  image program) are not listed: they don't leave. Neither is what code in the sandbox (`bash`,
+  `run_python`, [personal tools](#personal-tools-in-python)) sends by itself, nor what a page
+  open in the `browser` or `computer` tool loads: cedar doesn't see inside those. The sandbox's
+  own network setting (`SANDBOX_NETWORK`) governs them.
+- **Switching a tool off.** `PUT /v1/tools/{name}/off` with `{"off": true}` takes a tool away
+  from the owner's runs: it is not offered whatever the run's `tools` say, an agent can't select
+  it, and `POST /v1/tools/{name}/call` answers `404`. `{"off": false}` gives it back. It is per
+  owner, like a skill switched off: one user's choice doesn't change another's. The sandbox
+  tools can't be switched off this way (use the run's `tools`).
+- **Seeing and clearing it.** `GET /v1/egress` lists the rows, newest first, `DELETE /v1/egress`
+  forgets them. Rows older than 30 days are dropped as new ones come in. `EGRESS_LOG=off` keeps
+  no record at all (`recording: false` in the list); switching tools off works regardless.
+
+The record is in cedar's database, so it is encrypted with it when
+[encryption at rest](#encryption-at-rest) is on, and never leaves the server. cedar-chat shows it
+under **Settings → External requests**, together with what the chat server itself sent (see
+[its README](chat/README.md#external-requests)).
+
 ## Records
 
 Memory holds a few facts; it can't hold a running log. For data the user will come back to and
@@ -1049,6 +1091,7 @@ Settings come from environment variables. The important ones:
 | `MEMORY_EXPERIENCE` | `on` (set `off` to stop noting what each run did as an episode, and how a task went well as a procedure) |
 | `MEMORY_CONSOLIDATE` / `MEMORY_CONSOLIDATE_AFTER` | `on` / 5 (the background pass that merges, rolls up and writes the profile, after this many finished runs of an owner or an hour of idleness) |
 | `MEMORY_RECALL_TOKENS` | 600 (how many tokens of recalled memories a run's prompt may hold beyond the profile and what is pinned) |
+| `EGRESS_LOG` | `on` (keep a record of what cedar sends to outside APIs, for [External requests](#external-requests); `off` keeps none, `all` also records requests to this computer) |
 | `RECORDS` | `on` (set `off` to remove the `records_*` tools and stop showing runs which sets they keep; see [Records](#records)) |
 | `RECORDS_MAX_SETS` | 50 (how many record sets one API key may keep) |
 | `RECORDS_MAX_ITEMS` | 10000 (how many records one set may hold) |

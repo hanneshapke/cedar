@@ -111,6 +111,8 @@ pub struct AppState {
     /// Where the server's skills are kept: `SKILLS_DIR`, or the folder an admin chose since
     /// (`skills_dir`). Runs share it, so a new folder applies to the next run.
     pub skills: crate::skills::Skills,
+    /// Where the records of what cedar sends to outside APIs go; `None` with `EGRESS_LOG=off`.
+    pub egress: Option<Arc<dyn cedar_egress::Sink>>,
 }
 
 impl AppState {
@@ -178,6 +180,7 @@ impl AppState {
         );
         let records = Records::new(store.clone(), cfg.records_max_sets, cfg.records_max_items);
         let actions = Actions::new(store.clone(), cfg.secret_key.as_ref());
+        let egress = crate::egress::Log::sink(store.clone(), cfg.egress_log);
         let env = AgentEnv {
             llm: llm.clone(),
             sandbox: cfg.sandbox.clone(),
@@ -198,6 +201,7 @@ impl AppState {
             records: cfg.records.then(|| records.clone()),
             actions: cfg.actions.then(|| actions.clone()),
             skills: cfg.skills.then(|| skills.clone()),
+            egress: egress.clone(),
         };
         let manager = RunManager::new(
             store.clone(),
@@ -210,12 +214,9 @@ impl AppState {
             cfg.run_timeout,
         );
         let auth = AuthKeys::with_roles(&cfg.api_keys, &cfg.admin_keys, &cfg.service_keys);
-        let webhooks = Arc::new(Webhooks::new(
-            store.clone(),
-            hub.clone(),
-            cfg.webhook_allow_private,
-            cfg.webhook_retry,
-        )?);
+        let webhooks = Arc::new(
+            Webhooks::new(store.clone(), hub.clone(), cfg.webhook_allow_private, cfg.webhook_retry)?.with_egress(egress.clone()),
+        );
         let polls = Arc::new(Polls::new(&cfg)?);
         let marketplace = Arc::new(Marketplace::new(
             cfg.tools_registry_url.clone(),
@@ -240,6 +241,7 @@ impl AppState {
             polls,
             vault: Arc::new(crate::vault::VaultCtl::off()),
             skills,
+            egress,
         })
     }
 }
@@ -286,6 +288,9 @@ pub fn router_with(
         .route("/google/authorize", post(authorize_own_google))
         .route("/google/callback", post(own_google_callback))
         .route("/tools/{name}/call", post(call_tool))
+        .route("/tools/off", get(list_tools_off))
+        .route("/tools/{name}/off", axum::routing::put(put_tool_off))
+        .route("/egress", get(list_egress).delete(clear_egress))
         .route("/models", get(list_models))
         .route("/defaults", get(defaults))
         .route(
@@ -395,6 +400,9 @@ pub fn router_with(
         .route("/admin/mcp/{id}/reviews", get(list_mcp_reviews))
         // Before `route_layer`, so the added routes need a key like the rest.
         .merge(extra_v1)
+        // Inside `require_auth` (added after it), so the owner is known: what a request sends
+        // out is recorded as theirs.
+        .route_layer(middleware::from_fn_with_state(state.egress.clone(), crate::egress::in_scope))
         .route_layer(middleware::from_fn_with_state(
             state.auth.clone(),
             auth::require_auth,
@@ -825,15 +833,102 @@ async fn create_run(
 async fn list_tools(
     State(state): State<AppState>,
     Extension(owner): Extension<Owner>,
-) -> Json<serde_json::Value> {
+) -> Result<Json<serde_json::Value>, AppError> {
     let tools = state.integrations.tools_now(&owner.0).await;
     let mut catalog = tools.catalog(&state.integrations.unavailable_reasons());
+    // What the owner switched off (`PUT /v1/tools/{name}/off`): listed, and marked.
+    let off = state.store.tools_off(&owner.0).await?;
+    for group in catalog["groups"].as_array_mut().into_iter().flatten() {
+        for tool in group["tools"].as_array_mut().into_iter().flatten() {
+            let is_off = tool["name"].as_str().is_some_and(|n| off.contains(n));
+            tool["off"] = json!(is_off);
+        }
+    }
     // What can be called outside a run besides the tools marked `pollable`.
     catalog["sources"] = match state.cfg.web_fetch {
         true => json!([polls::url_source()]),
         false => json!([]),
     };
-    Json(catalog)
+    Ok(Json(catalog))
+}
+
+/// The tools this key's owner switched off, in name order.
+async fn list_tools_off(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let mut off: Vec<String> = state.store.tools_off(&owner.0).await?.into_iter().collect();
+    off.sort();
+    Ok(Json(json!({ "tools": off })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToolOffBody {
+    off: bool,
+}
+
+/// Switch a tool off, or back on, for this key's owner (a user, when the chat acts for one):
+/// their runs are not offered a tool that is off, whatever a run selects, and it can't be called
+/// outside a run. The sandbox tools can't be switched off. Switching on needs no tool of that
+/// name to be there, so one whose key was removed since can still be switched back.
+async fn put_tool_off(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Path(name): Path<String>,
+    ApiJson(body): ApiJson<ToolOffBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    if body.off {
+        let tools = state.integrations.tools_now(&owner.0).await;
+        if tools.get(&name).is_none() {
+            return Err(AppError::NotFound("no such tool"));
+        }
+        if tools.group(&name) == "core" {
+            return Err(AppError::BadRequest(format!("{name} is one of the sandbox tools, which can't be switched off")));
+        }
+    }
+    state.store.set_tool_off(&owner.0, &name, body.off).await?;
+    Ok(Json(json!({ "name": name, "off": body.off })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EgressQuery {
+    before: Option<i64>,
+    limit: Option<u32>,
+}
+
+/// What cedar sent to outside APIs for this key's owner, newest first: the tool that sent it
+/// (if one did), the API, what was sent and what came back, each cut down for reading (see
+/// [`crate::egress`]). `before` is the `next_before` of the page before (a time in unix
+/// milliseconds); `next_before` is null on the last page.
+async fn list_egress(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    ApiQuery(query): ApiQuery<EgressQuery>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
+    // More than a page, to see whether there is another and to keep the rows of one
+    // millisecond (calls made side by side) on the same page.
+    let rows = state.store.list_egress_calls(&owner.0, query.before, limit + 50).await?;
+    let (rows, next_before) = cedar_egress::page(rows, limit as usize, |(_, call)| call.started_at);
+    let off = state.store.tools_off(&owner.0).await?;
+    let calls: Vec<serde_json::Value> = rows.iter().map(|(id, call)| crate::egress::call_json(*id, call, &off)).collect();
+    Ok(Json(json!({
+        "calls": calls,
+        "next_before": next_before,
+        "recording": state.egress.is_some(),
+        "keep_days": crate::egress::KEEP.as_secs() / 86_400,
+    })))
+}
+
+/// Forget what was recorded for this key's owner.
+async fn clear_egress(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+) -> Result<StatusCode, AppError> {
+    state.store.clear_egress_calls(&owner.0).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
@@ -856,6 +951,10 @@ async fn call_tool(
         return Err(AppError::BadRequest("input must be an object".into()));
     }
     let tools = state.integrations.tools_now(&owner.0).await;
+    // A tool the owner switched off is as unknown outside a run as in one.
+    if state.store.tools_off(&owner.0).await?.contains(&name) {
+        return Err(AppError::NotFound("no such tool"));
+    }
     let called = state
         .polls
         .call(

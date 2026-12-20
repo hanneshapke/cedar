@@ -493,6 +493,15 @@ impl Store {
         &self.pool
     }
 
+    /// Whose the run `id` is.
+    pub async fn run_owner(&self, id: Uuid) -> Result<Option<String>> {
+        let row: Option<(String,)> = sqlx::query_as("SELECT owner FROM runs WHERE id = ?")
+            .bind(id.to_string())
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.map(|(owner,)| owner))
+    }
+
     pub async fn get_run(&self, id: Uuid) -> Result<Option<Run>> {
         let row = sqlx::query(&format!("SELECT {RUN_COLS} FROM runs WHERE id = ?"))
             .bind(id.to_string())
@@ -583,6 +592,103 @@ impl Store {
                 .await?;
         }
         Ok(())
+    }
+
+    /// The tools `owner` switched off (Settings -> External requests).
+    pub async fn tools_off(&self, owner: &str) -> Result<std::collections::HashSet<String>> {
+        let rows: Vec<(String,)> = sqlx::query_as("SELECT name FROM tools_off WHERE owner = ?")
+            .bind(owner)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows.into_iter().map(|(name,)| name).collect())
+    }
+
+    /// Switch the tool `name` off or back on for `owner`.
+    pub async fn set_tool_off(&self, owner: &str, name: &str, off: bool) -> Result<()> {
+        if off {
+            sqlx::query("INSERT OR IGNORE INTO tools_off (owner, name, created_at) VALUES (?, ?, ?)")
+                .bind(owner)
+                .bind(name)
+                .bind(now_ms())
+                .execute(&self.pool)
+                .await?;
+        } else {
+            sqlx::query("DELETE FROM tools_off WHERE owner = ? AND name = ?")
+                .bind(owner)
+                .bind(name)
+                .execute(&self.pool)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Keep the record of a request to an outside API, and drop those older than `keep`.
+    pub async fn insert_egress_call(&self, call: &cedar_egress::Call, keep: std::time::Duration) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO egress_calls (owner, run_id, tool, api, host, method, url, request, status, response, error, started_at, duration_ms) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&call.owner)
+        .bind(&call.run_id)
+        .bind(&call.tool)
+        .bind(&call.api)
+        .bind(&call.host)
+        .bind(&call.method)
+        .bind(&call.url)
+        .bind(&call.request)
+        .bind(call.status.map(i64::from))
+        .bind(&call.response)
+        .bind(&call.error)
+        .bind(call.started_at)
+        .bind(call.duration_ms)
+        .execute(&self.pool)
+        .await?;
+        sqlx::query("DELETE FROM egress_calls WHERE started_at < ?")
+            .bind(call.started_at - keep.as_millis() as i64)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// An owner's requests to outside APIs, newest first: at most `limit`, those that started
+    /// before `before` (unix milliseconds) when given. Each with its row id.
+    pub async fn list_egress_calls(&self, owner: &str, before: Option<i64>, limit: u32) -> Result<Vec<(i64, cedar_egress::Call)>> {
+        let rows = sqlx::query(
+            "SELECT id, owner, run_id, tool, api, host, method, url, request, status, response, error, started_at, duration_ms \
+             FROM egress_calls WHERE owner = ? AND started_at < ? ORDER BY started_at DESC, id DESC LIMIT ?",
+        )
+        .bind(owner)
+        .bind(before.unwrap_or(i64::MAX))
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter()
+            .map(|r| {
+                Ok((
+                    r.try_get("id")?,
+                    cedar_egress::Call {
+                        owner: r.try_get("owner")?,
+                        run_id: r.try_get("run_id")?,
+                        tool: r.try_get("tool")?,
+                        api: r.try_get("api")?,
+                        host: r.try_get("host")?,
+                        method: r.try_get("method")?,
+                        url: r.try_get("url")?,
+                        request: r.try_get("request")?,
+                        status: r.try_get::<Option<i64>, _>("status")?.map(|s| s as u16),
+                        response: r.try_get("response")?,
+                        error: r.try_get("error")?,
+                        started_at: r.try_get("started_at")?,
+                        duration_ms: r.try_get("duration_ms")?,
+                    },
+                ))
+            })
+            .collect()
+    }
+
+    /// Forget an owner's requests to outside APIs; how many there were.
+    pub async fn clear_egress_calls(&self, owner: &str) -> Result<u64> {
+        Ok(sqlx::query("DELETE FROM egress_calls WHERE owner = ?").bind(owner).execute(&self.pool).await?.rows_affected())
     }
 
     pub async fn grants(&self, owner: &str, rule: &str) -> Result<Vec<String>> {

@@ -25,7 +25,7 @@
 
 const cedarSettingsShell = (() => {
   const GROUPS = [
-    { label: 'shell.group.does', pages: ['tools', 'skills', 'mcp', 'slack', 'feedback'] },
+    { label: 'shell.group.does', pages: ['tools', 'skills', 'mcp', 'slack', 'feedback', 'egress'] },
     { label: 'shell.group.here', pages: ['model', 'voice', 'pictures', 'iphone', 'notify', 'language', 'security'] },
     { label: 'shell.group.expert', pages: ['advanced', 'server'] },
   ];

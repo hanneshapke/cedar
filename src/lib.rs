@@ -16,6 +16,7 @@ pub mod compact;
 pub mod computer;
 pub mod config;
 pub mod context;
+pub mod egress;
 pub mod error;
 pub mod events;
 pub mod images;

@@ -427,3 +427,49 @@
 }
 /* An MCP server's group, under the MCP group in the tool picker. */
 .cedar-set-tool.child { margin-inline-start: 1.5em; }
+
+/* Settings → External requests: what was sent to outside APIs. */
+.cedar-egress-bar { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+.cedar-egress-warn { color: #b0662a; }
+@media (prefers-color-scheme: dark) { .cedar-egress-warn { color: #e2a66a; } }
+.cedar-egress-rows { width: 100%; overflow: auto; max-height: 60vh; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; }
+.cedar-egress-table { border-collapse: collapse; width: 100%; font-size: 12.5px; table-layout: fixed; }
+.cedar-egress-table th, .cedar-egress-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow: hidden; }
+.cedar-egress-table th { position: sticky; top: 0; z-index: 1; background: var(--sheet); color: var(--muted); font-weight: 500; white-space: nowrap; }
+.cedar-egress-table th:nth-child(1) { width: 16%; }
+.cedar-egress-table th:nth-child(2) { width: 16%; }
+.cedar-egress-table th:nth-child(3) { width: 24%; }
+.cedar-egress-table th:nth-child(4) { width: 15%; }
+.cedar-egress-table th:nth-child(5) { width: 12%; }
+.cedar-egress-table th:nth-child(6) { width: 17%; }
+.cedar-egress-table tbody tr:last-child td { border-bottom: 0; }
+.cedar-egress-tool code { font: 12px var(--mono); word-break: break-all; }
+.cedar-egress-none, .cedar-egress-host { color: var(--muted); }
+.cedar-egress-host { font: 11.5px var(--mono); word-break: break-all; }
+.cedar-egress-line { font: 12px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cedar-egress-method { font-weight: 600; }
+.cedar-egress-preview { margin-top: 3px; font: 11.5px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cedar-egress-when { white-space: normal; font-variant-numeric: tabular-nums; color: var(--muted); }
+.cedar-egress-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.cedar-egress-actions .copy-btn { white-space: nowrap; }
+.cedar-egress-actions .copy-btn { border: 1px solid var(--line); }
+.cedar-egress-actions .copy-btn.danger:hover, .cedar-egress-bar .copy-btn.danger:hover { color: var(--error); border-color: var(--error-line); }
+.cedar-egress-bar .copy-btn { border: 1px solid var(--line); }
+.cedar-egress-row td { border-bottom: 1px solid var(--line); }
+.cedar-egress-details td { background: var(--wash); }
+.cedar-egress-part + .cedar-egress-part { margin-top: 8px; }
+.cedar-egress-part-label { font-size: 11.5px; color: var(--muted); margin-bottom: 2px; }
+.cedar-egress-body { margin: 0; font: 12px var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; }
+/* Too narrow for six columns: each request is a card, each cell under its column's name. */
+@media (max-width: 720px) {
+  .cedar-egress-rows { max-height: none; border: 0; overflow: visible; }
+  .cedar-egress-table, .cedar-egress-table tbody, .cedar-egress-table tr, .cedar-egress-table td { display: block; width: auto; }
+  .cedar-egress-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cedar-egress-row { border: 1px solid var(--line); border-radius: 8px; margin-top: 8px; padding: 4px 0; }
+  .cedar-egress-row td, .cedar-egress-table tbody tr:last-child td { border-bottom: 0; padding: 4px 10px; }
+  .cedar-egress-row td::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); }
+  .cedar-egress-when div { display: inline; margin-right: 6px; }
+  .cedar-egress-details td { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; padding: 8px 10px; }
+}
+.cedar-set-row-off { display: block; color: #b0662a; }
+@media (prefers-color-scheme: dark) { .cedar-set-row-off { color: #e2a66a; } }

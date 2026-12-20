@@ -2758,6 +2758,28 @@
         }
       }
     },
+    "API" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API"
+          }
+        }
+      }
+    },
     "About" : {
       "localizations" : {
         "de" : {
@@ -5508,6 +5530,28 @@
         }
       }
     },
+    "Cedar will delete the list of external requests. Tools you turned off stay off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar löscht die Liste der externen Anfragen. Ausgeschaltete Werkzeuge bleiben aus."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar eliminará la lista de solicitudes externas. Las herramientas desactivadas siguen desactivadas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar supprimera la liste des requêtes externes. Les outils désactivés le restent."
+          }
+        }
+      }
+    },
     "Cedar will forget %lld memory it has about you. This can't be undone." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6046,6 +6090,28 @@
         }
       }
     },
+    "Clear" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leeren"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vaciar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vider"
+          }
+        }
+      }
+    },
     "Clear sky" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6065,6 +6131,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ciel dégagé"
+          }
+        }
+      }
+    },
+    "Clear the List?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste leeren?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Vaciar la lista?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vider la liste ?"
           }
         }
       }
@@ -7093,6 +7181,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Date"
+          }
+        }
+      }
+    },
+    "Date/time" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datum/Uhrzeit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fecha/hora"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date/heure"
           }
         }
       }
@@ -8451,6 +8561,34 @@
         }
       }
     },
+    "Every request Cedar makes to a service outside your server, with what was sent and what came back. Turn off a tool there to stop it sending." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Anfrage, die Cedar an einen Dienst außerhalb deines Servers stellt, mit dem, was gesendet wurde und was zurückkam. Schalte dort ein Werkzeug aus, damit es nichts mehr sendet."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede Anfrage, die Cedar an einen Dienst ausserhalb deines Servers stellt, mit dem, was gesendet wurde und was zurückkam. Schalte dort ein Werkzeug aus, damit es nichts mehr sendet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada solicitud que Cedar hace a un servicio fuera de tu servidor, con lo que se envió y lo que volvió. Desactiva ahí una herramienta para que deje de enviar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque requête que Cedar adresse à un service extérieur à votre serveur, avec ce qui a été envoyé et ce qui est revenu. Désactivez-y un outil pour qu'il n'envoie plus rien."
+          }
+        }
+      }
+    },
     "Every run your agents start shows up here, with what started it." : {
       "localizations" : {
         "de" : {
@@ -8722,6 +8860,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exporter…"
+          }
+        }
+      }
+    },
+    "External Requests" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Externe Anfragen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicitudes externas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requêtes externes"
           }
         }
       }
@@ -10958,6 +11118,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Caractéristiques principales"
+          }
+        }
+      }
+    },
+    "Keys and passwords are left out and long content is cut. Requests to the computer Cedar runs on, and what code in the sandbox or pages in the browser tool load on their own, are not listed. Entries are deleted after %lld day. Turning a tool off applies from your next message." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel und Passwörter werden weggelassen, lange Inhalte gekürzt. Anfragen an den Computer, auf dem Cedar läuft, und was Code in der Sandbox oder Seiten im Browser-Werkzeug selbst laden, stehen nicht hier. Einträge werden nach %lld Tag gelöscht. Ein ausgeschaltetes Werkzeug gilt ab deiner nächsten Nachricht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las claves y contraseñas se omiten y el contenido largo se recorta. No aparecen las solicitudes a la computadora donde se ejecuta Cedar ni lo que el código del entorno aislado o las páginas de la herramienta de navegador cargan por su cuenta. Las entradas se eliminan después de %lld día. Desactivar una herramienta se aplica desde tu próximo mensaje."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las claves y contraseñas se omiten y el contenido largo se recorta. No aparecen las solicitudes a el ordenador donde se ejecuta Cedar ni lo que el código del entorno aislado o las páginas de la herramienta de navegador cargan por su cuenta. Las entradas se eliminan después de %lld día. Desactivar una herramienta se aplica desde tu próximo mensaje."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les clés et mots de passe sont omis et les contenus longs sont coupés. Les requêtes vers l'ordinateur où tourne Cedar, et ce que le code du bac à sable ou les pages de l'outil navigateur chargent d'eux-mêmes, ne figurent pas ici. Les entrées sont supprimées après %lld jour. La désactivation d'un outil s'applique dès votre prochain message."
+          }
+        }
+      }
+    },
+    "Keys and passwords are left out and long content is cut. Requests to the computer Cedar runs on, and what code in the sandbox or pages in the browser tool load on their own, are not listed. Entries are deleted after %lld days. Turning a tool off applies from your next message." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel und Passwörter werden weggelassen, lange Inhalte gekürzt. Anfragen an den Computer, auf dem Cedar läuft, und was Code in der Sandbox oder Seiten im Browser-Werkzeug selbst laden, stehen nicht hier. Einträge werden nach %lld Tagen gelöscht. Ein ausgeschaltetes Werkzeug gilt ab deiner nächsten Nachricht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las claves y contraseñas se omiten y el contenido largo se recorta. No aparecen las solicitudes a la computadora donde se ejecuta Cedar ni lo que el código del entorno aislado o las páginas de la herramienta de navegador cargan por su cuenta. Las entradas se eliminan después de %lld días. Desactivar una herramienta se aplica desde tu próximo mensaje."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las claves y contraseñas se omiten y el contenido largo se recorta. No aparecen las solicitudes a el ordenador donde se ejecuta Cedar ni lo que el código del entorno aislado o las páginas de la herramienta de navegador cargan por su cuenta. Las entradas se eliminan después de %lld días. Desactivar una herramienta se aplica desde tu próximo mensaje."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les clés et mots de passe sont omis et les contenus longs sont coupés. Les requêtes vers l'ordinateur où tourne Cedar, et ce que le code du bac à sable ou les pages de l'outil navigateur chargent d'eux-mêmes, ne figurent pas ici. Les entrées sont supprimées après %lld jours. La désactivation d'un outil s'applique dès votre prochain message."
           }
         }
       }
@@ -13481,6 +13699,28 @@
         }
       }
     },
+    "Not sent by a tool" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht von einem Werkzeug gesendet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No lo envió una herramienta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas envoyé par un outil"
+          }
+        }
+      }
+    },
     "Not set up on the server right now." : {
       "localizations" : {
         "de" : {
@@ -13521,6 +13761,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rien de retenu pour l'instant"
+          }
+        }
+      }
+    },
+    "Nothing Sent Yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nichts gesendet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no se ha enviado nada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien d'envoyé pour l'instant"
           }
         }
       }
@@ -16394,6 +16656,29 @@
         }
       }
     },
+    "Recording is turned off on this server, so nothing new is listed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Aufzeichnung ist auf diesem Server ausgeschaltet, deshalb kommt nichts Neues hinzu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El registro está desactivado en este servidor, así que no se añade nada nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'enregistrement est désactivé sur ce serveur : rien de nouveau n'est ajouté."
+          }
+        }
+      }
+    },
     "Records" : {
       "localizations" : {
         "de" : {
@@ -16679,6 +16964,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ignoré"
+          }
+        }
+      }
+    },
+    "Request" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anfrage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicitud"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requête"
+          }
+        }
+      }
+    },
+    "Response" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antwort"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Respuesta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réponse"
           }
         }
       }
@@ -20215,6 +20544,29 @@
         }
       }
     },
+    "This Cedar is too old to list what its tools send. Only what the chat server itself sent is shown." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Cedar ist zu alt, um aufzuführen, was seine Werkzeuge senden. Es wird nur gezeigt, was der Chat-Server selbst gesendet hat."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Cedar es demasiado antiguo para listar lo que envían sus herramientas. Solo se muestra lo que envió el propio servidor de chat."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Cedar est trop ancien pour lister ce que ses outils envoient. Seul ce que le serveur de chat a envoyé lui-même est affiché."
+          }
+        }
+      }
+    },
     "This Cedar keeps its data in memory only, so there is nothing to encrypt." : {
       "localizations" : {
         "de" : {
@@ -20616,6 +20968,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce moment est passé ; la suggestion ne peut donc plus qu’être ignorée."
+          }
+        }
+      }
+    },
+    "This tool is off. Cedar doesn't use it in your conversations or agents." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Werkzeug ist aus. Cedar verwendet es in deinen Unterhaltungen und Agenten nicht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta herramienta está desactivada. Cedar no la usa en tus conversaciones ni agentes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet outil est désactivé. Cedar ne l'utilise pas dans vos conversations ni vos agents."
           }
         }
       }
@@ -21280,6 +21654,50 @@
         }
       }
     },
+    "Turn Back On" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wieder einschalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volver a activar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réactiver"
+          }
+        }
+      }
+    },
+    "Turn Off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausschalten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactiver"
+          }
+        }
+      }
+    },
     "Turn On" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21367,6 +21785,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activées"
+          }
+        }
+      }
+    },
+    "Turning the tool off stops Cedar from using it in your conversations and agents, from your next message." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ist das Werkzeug aus, verwendet Cedar es ab deiner nächsten Nachricht in deinen Unterhaltungen und Agenten nicht mehr."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al desactivar la herramienta, Cedar deja de usarla en tus conversaciones y agentes desde tu próximo mensaje."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une fois l'outil désactivé, Cedar ne l'utilise plus dans vos conversations ni vos agents, dès votre prochain message."
           }
         }
       }
@@ -22601,6 +23041,34 @@
         }
       }
     },
+    "What Cedar Sends Out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was Cedar nach außen sendet"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was Cedar nach aussen sendet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que Cedar envía fuera"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que Cedar envoie à l'extérieur"
+          }
+        }
+      }
+    },
     "What It Sees Now" : {
       "localizations" : {
         "de" : {
@@ -22885,6 +23353,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quand"
+          }
+        }
+      }
+    },
+    "When Cedar sends something to an outside service, like a web search, it is listed here with what was sent and what came back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn Cedar etwas an einen externen Dienst sendet, etwa eine Websuche, steht es hier mit dem, was gesendet wurde und was zurückkam."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando Cedar envía algo a un servicio externo, como una búsqueda web, aparece aquí con lo que se envió y lo que volvió."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quand Cedar envoie quelque chose à un service extérieur, une recherche web par exemple, cela figure ici avec ce qui a été envoyé et ce qui est revenu."
           }
         }
       }

@@ -166,7 +166,8 @@ async fn fetch(state: &AppState, etag: Option<String>) -> Result<Option<(Release
     if let Some(etag) = etag {
         req = req.header(IF_NONE_MATCH, etag);
     }
-    let resp = req.send().await.context("looking up the latest release")?;
+    // For no one in particular: recorded as the primary user's.
+    let resp = state.as_user(state.primary).send_out("GitHub (update check)", req).await.context("looking up the latest release")?;
     if resp.status() == StatusCode::NOT_MODIFIED {
         return Ok(None);
     }

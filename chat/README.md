@@ -53,7 +53,7 @@ saved on the server, and Settings → Language changes it.
 ### Settings
 
 The dialog's pages are grouped by where a person would look, not by subsystem: **What Cedar can
-do** (Tools, Skills, MCP servers, Slack, Feedback), **What Cedar knows** (Memory, Records, Contribute; also linked
+do** (Tools, Skills, MCP servers, Slack, Feedback, External requests), **What Cedar knows** (Memory, Records, Contribute; also linked
 beside Agents and Actions), **Your setup** (Models, Voice, Pictures, Phone, Notifications, Language) and, for
 whoever runs the server, **Running Cedar** (Advanced settings, Server). A tool that isn't set up
 says so plainly and has a **Connect** button that opens the key's form in place (after the admin
@@ -342,6 +342,7 @@ remove the tool.
 | `CHAT_GOOGLE_TOKEN_URL` | `https://oauth2.googleapis.com/token` | Where the Firebase service account's signed assertion is traded for an access token (for tests) |
 | `CHAT_TAILSCALE_CLI` | found | The `tailscale` CLI that Settings → Phone asks about Tailscale, when it isn't in the usual places or on `PATH` |
 | `CHAT_UPDATE_CHECK` | `on` | Look up the latest GitHub Release a minute after the start and every six hours, and show a banner when it is newer (see [Updates](#updates)). `off` makes no requests to GitHub. The desktop app sets it `off`, it updates itself |
+| `CHAT_EGRESS_LOG` | `on` | Keep a record of what this server itself sends to outside APIs (push services, Pushover, mail, the corpus, Slack, the update check) for [Settings → External requests](#external-requests). `off` keeps none; `all` also records requests to this computer |
 | `CHAT_UPDATE_DIR` | unset | The directory the root `cedar-update` unit watches (`/var/lib/cedar/update` in [DEPLOYMENT.md](../DEPLOYMENT.md#updates)). When set, an admin's *Update* in the banner installs the release; otherwise the banner shows the commands to run |
 | `CHAT_UPDATE_URL` | `https://api.github.com/repos/hanneshapke/cedar/releases/latest` | Where the latest release is looked up (for tests) |
 | `CHAT_CONTRIBUTIONS_URL` | the project's corpus | The base URL of a [cedar-contrib](../contrib/README.md) ingest that a conversation can be [contributed](#contributing-a-conversation) to; unset, the project's own ingest. `off`, and nothing can be sent; the review dialog still exports a bundle to a file |
@@ -1149,6 +1150,33 @@ before records leaves them off, and the Records page says so. Everyone using thi
 shares the same records, since the chat calls cedar with one `CEDAR_API_KEY`. Records stay on
 your own cedar server and are never shared with a third party.
 
+### External requests
+
+**Settings → External requests** shows what left your server for you: a table with one row per
+request to an outside API, newest first, with the **tool** that sent it (a dash when none did:
+the model provider, a push service), the **API** and its host, the **request** (method and
+address; **Details** opens what was sent), the **response** (the status, or *Failed*; Details
+opens what came back), the **date and time**, and the **actions**. For a row a tool sent, the
+action is **Turn off**: from the next message on Cedar is not offered that tool, in your
+conversations and in your agents, until you press **Turn back on** on any of its rows.
+**Settings → Tools** shows such a tool as turned off, with a link back to this page. It is your
+own switch: another user of the same server keeps the tool. On a narrow screen each row is a
+card with the same fields.
+
+The list is two lists merged. cedar records what its tools, the model and the speech and image
+providers send (see [External requests](../README.md#external-requests) for what is recorded
+and what is left out: no headers, keys and passwords replaced, 4 KB of each body). This server
+records its own: notifications sent through Apple, Google (Firebase), a UnifiedPush or Web Push
+service or Pushover, mail it sends over SMTP (the mail server, who it went to and what it said), a
+[contributed](#contributing-a-conversation) conversation, Slack, and the
+[update](#updates) check, which belongs to no one and is listed for the first user. Calls
+between this server and cedar are not listed, nor is anything else on the same computer.
+
+**Clear log** forgets both lists; tools that are off stay off. Rows are dropped after 30 days.
+`CHAT_EGRESS_LOG=off` keeps none of this server's own (`EGRESS_LOG=off` does the same in
+cedar), and the page says when nothing is being recorded. A cedar from before the list shows
+only this server's own, and says so.
+
 ### Contributing a conversation
 
 A conversation can be given, one at a time and on purpose, to a corpus for training open-weight
@@ -1472,7 +1500,10 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/google` | The caller's own Google account, as cedar's `GET /v1/google` gives it: `{available, reason, services, connected, account?, missing_scopes?, server}`; `server: true` for the primary user, whose account is the server's |
 | `POST /api/google/connect` | Start connecting the caller's own account: `{url}` to go to (`?browser=1` from the desktop app, as for the server's). `409` for the primary user |
 | `DELETE /api/google` | Disconnect the caller's own account |
-| `GET /api/config` | `{auth_required, admin_enabled, models_access, memory, contributions, private_chats}`; `private_chats` is `true` on a chat server with [private chats](#private-chats), so the apps offer them only there; `models_access` is `admins` or `users` (`CHAT_MODELS_ACCESS`), `contributions` is whether `CHAT_CONTRIBUTIONS_URL` is set, and `memory` is `true` on a chat server with the `/api/memory` routes, so the apps can hide Memory on an older one |
+| `GET /api/egress` | [What left the server](#external-requests) for the caller, cedar's records and this server's own merged, newest first: `{supported, calls: [{id, tool, tool_off, api, host, method, url, request, status, response, error, started_at, started_ms, duration_ms}], next_before, recording, keep_days}`. `?limit=` (50, at most 200), `?before=` the `next_before` of the page before. `supported` is `false` on a cedar from before the list; ids start with `c` (cedar's) or `s` (this server's) |
+| `DELETE /api/egress` | Forget both lists. `204` |
+| `PUT /api/tools/{name}/off` | `{"off": bool}`: switch a tool off, or back on, for the caller (cedar's `PUT /v1/tools/{name}/off`) |
+| `GET /api/config` | `{auth_required, admin_enabled, models_access, memory, contributions, private_chats, egress}`; `egress` is `true` on a chat server with `/api/egress`, so the apps show External Requests only there; `private_chats` is `true` on a chat server with [private chats](#private-chats), so the apps offer them only there; `models_access` is `admins` or `users` (`CHAT_MODELS_ACCESS`), `contributions` is whether `CHAT_CONTRIBUTIONS_URL` is set, and `memory` is `true` on a chat server with the `/api/memory` routes, so the apps can hide Memory on an older one |
 | `GET /api/update` | The [update](#updates) banner's state: `{enabled, current, latest: {version, notes_url, published_at, tarball_url, checksums_url}, available, checked_at, error, can_install, install: {state, version, detail}, commands}`. `install.state` is `idle`, `requested`, `downloading`, `verifying`, `installing`, `restarting`, `done` or `failed` |
 | `POST /api/update/check` | Look the latest release up now (at most once a minute); answers like `GET` |
 | `POST /api/update` | Admin (`X-Admin-Token`): ask the `cedar-update` unit to install the latest release. 202, or 403 without `CHAT_UPDATE_DIR`, 409 when nothing newer is known or an update is running |

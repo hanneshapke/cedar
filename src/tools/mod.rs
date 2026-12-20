@@ -726,7 +726,7 @@ impl ToolSet {
     /// The tools a run may use. `None` (or an entry `*`) means every tool; otherwise each entry
     /// names a group (see [`GROUPS`]) or a single tool, and the sandbox tools are always included.
     pub fn select<'a>(&'a self, allow: Option<&'a [String]>) -> ToolView<'a> {
-        ToolView { set: self, allow, without: &[], no_computer: false }
+        ToolView { set: self, allow, without: &[], no_computer: false, off: None }
     }
 
     /// Check a run's tool selection. Groups are accepted whether or not this server offers them
@@ -1053,6 +1053,8 @@ pub struct ToolView<'a> {
     /// The run gets no `computer`: its model reads no images, or the computer is the user's own
     /// and nobody is there to answer for the run.
     no_computer: bool,
+    /// Tools the run's owner switched off (see [`ToolView::without_tools`]).
+    off: Option<&'a HashSet<String>>,
 }
 
 /// The groups that keep things about the user beyond a conversation: a private run has none
@@ -1088,8 +1090,19 @@ impl<'a> ToolView<'a> {
         self
     }
 
+    /// The same tools without those named in `off`, even where the selection names them: what
+    /// the owner switched off in Settings -> External requests. The sandbox tools can't be
+    /// switched off; a name of one is ignored.
+    pub fn without_tools(mut self, off: &'a HashSet<String>) -> Self {
+        self.off = Some(off);
+        self
+    }
+
     fn allows(&self, name: &str) -> bool {
         let group = self.set.group(name);
+        if group != "core" && self.off.is_some_and(|off| off.contains(name)) {
+            return false;
+        }
         if self.without.contains(&group) || (self.no_computer && group == "computer") {
             return false;
         }

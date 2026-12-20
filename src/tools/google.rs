@@ -136,8 +136,7 @@ impl GoogleApi {
             if let Some(body) = body {
                 req = req.json(body);
             }
-            let resp = req
-                .send()
+            let resp = cedar_egress::send(self.service, req)
                 .await
                 .map_err(|e| anyhow!("{} API: {}", self.service, without_url(e)))?;
             let status = resp.status();

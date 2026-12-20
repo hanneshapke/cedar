@@ -13,6 +13,8 @@ cedar-image = { path = "image" }
 cedar-llama = { path = "llama" }
 # Encryption at rest: the key file, encrypted databases, the locked state (src/vault.rs).
 cedar-vault = { path = "vault" }
+# What leaves: the record of requests to outside APIs (Settings -> External requests).
+cedar-egress = { path = "egress" }
 anyhow = "1"
 arc-swap = "1"
 async-stream = "0.3"
@@ -82,7 +84,7 @@ opt-level = 3
 opt-level = 3
 
 [workspace]
-members = [".", "chat", "vault", "pairing", "llama", "voice", "image", "contrib-schema", "contrib"]
+members = [".", "chat", "vault", "pairing", "egress", "llama", "voice", "image", "contrib-schema", "contrib"]
 # The desktop app (a Tauri crate) is built on its own: it needs system libraries the servers don't.
 exclude = ["desktop"]
 

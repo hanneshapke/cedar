@@ -192,8 +192,7 @@ async fn generate_remote(http: &reqwest::Client, remote: &Remote, request: &Requ
     if let Some(key) = &remote.api_key {
         req = req.bearer_auth(key);
     }
-    let resp = req
-        .send()
+    let resp = cedar_egress::send("Image provider", req)
         .await
         .map_err(|e| anyhow!("could not reach {host}: {}", root_cause(&e)))?;
     let status = resp.status();
@@ -218,10 +217,10 @@ async fn generate_remote(http: &reqwest::Client, remote: &Remote, request: &Requ
         if !matches!(link.scheme(), "http" | "https") {
             bail!("{host} sent a link that is not an http(s) URL");
         }
-        let resp = http
+        let resp = cedar_egress::send("Image provider", http
             .get(link)
             .timeout(REMOTE_TIMEOUT)
-            .send()
+        )
             .await
             .map_err(|e| anyhow!("could not fetch the picture {host} made: {}", root_cause(&e)))?;
         if !resp.status().is_success() {

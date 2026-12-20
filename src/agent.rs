@@ -73,6 +73,8 @@ pub struct AgentEnv {
     pub actions: Option<Actions>,
     /// The server's skills; `None` when skills are turned off.
     pub skills: Option<Skills>,
+    /// Where the records of what a run sends to outside APIs go; `None` with `EGRESS_LOG=off`.
+    pub egress: Option<Arc<dyn cedar_egress::Sink>>,
     /// `RUN_TIMEOUT_SECS`: how long a run may take (time spent waiting for the user not counted)
     /// while no admin has saved `run_timeout_secs`; the model is told when little of the limit is
     /// left (see [`time_note`]).
@@ -222,12 +224,14 @@ pub async fn run_agent(
     let allow = narrowed.as_deref().or(created.tools.as_deref());
     // Which of the admin's MCP tools the requests carry, and `mcp_search` for the others, when
     // all of them would take too much of the window (see `crate::mcp::budget`).
-    let mcp_plan = plan_mcp(&tool_set, &tool_set.select(allow).without(kept_private), &budget, run, created.tools.as_deref(), &messages);
+    // What the owner switched off (Settings -> External requests), whatever the run selects.
+    let tools_off = env.store.tools_off(&run.owner).await?;
+    let mcp_plan = plan_mcp(&tool_set, &tool_set.select(allow).without(kept_private).without_tools(&tools_off), &budget, run, created.tools.as_deref(), &messages);
     let tool_set = match &mcp_plan.search {
         Some(search) => Arc::new(tool_set.with_mcp_search(search.clone())),
         None => tool_set,
     };
-    let tools = tool_set.select(allow).without(kept_private);
+    let tools = tool_set.select(allow).without(kept_private).without_tools(&tools_off);
     // Looked up now, so an admin's change since the run was created applies. A model that reads
     // no images gets no tool that answers with one, and none of the screenshots an earlier run
     // of the conversation took on another model.
@@ -1940,7 +1944,7 @@ async fn run_call(
         }
         // A tool left out of the run's selection is as unknown as a made-up one.
         match tools.get(&call.name) {
-            Some(tool) => tool.call_output(ctx, &call.block["input"]).await,
+            Some(tool) => cedar_egress::with_tool(&call.name, tool.call_output(ctx, &call.block["input"])).await,
             None => Err(anyhow!("unknown tool: {}", call.name)),
         }
     };

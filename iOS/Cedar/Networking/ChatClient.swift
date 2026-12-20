@@ -234,6 +234,26 @@ struct ChatClient: Sendable {
         _ = try await send(makeRequest("api/records", method: "DELETE"))
     }
 
+    // MARK: External requests
+
+    /// What was sent to outside APIs for the user, newest first; `before` is the page before's
+    /// `nextBefore`.
+    func egress(before: Int64? = nil, limit: Int = 50) async throws -> EgressList {
+        var query = [URLQueryItem(name: "limit", value: String(limit))]
+        if let before { query.append(URLQueryItem(name: "before", value: String(before))) }
+        return try await decode(makeRequest("api/egress", query: query))
+    }
+
+    /// Forgets the list; tools that were switched off stay off.
+    func clearEgress() async throws {
+        _ = try await send(makeRequest("api/egress", method: "DELETE"))
+    }
+
+    /// Switches a tool off, or back on, for the user's conversations and agents.
+    func setToolOff(name: String, off: Bool) async throws {
+        _ = try await send(makeRequest("api/tools/\(name)/off", method: "PUT", json: ["off": off]))
+    }
+
     /// Checks that the server is up and takes the token (or needs none).
     func verify() async throws {
         let config = try await self.config()

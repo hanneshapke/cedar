@@ -1,4 +1,4 @@
-<!-- translated-from: PRIVACY.md 7f1ad79cc3d6 -->
+<!-- translated-from: PRIVACY.md 62090d1227ca -->
 # Política de privacidad
 
 _Última actualización: 6 de diciembre de 2026_
@@ -28,6 +28,8 @@ Lo hablado solo se transcribe cuando alguien elige, en los ajustes, dónde. *En 
 Las imágenes solo se crean cuando alguien elige, en los ajustes, dónde. *En esta computadora* descarga el programa y el modelo que las crean (stable-diffusion.cpp desde GitHub, Z-Image Turbo desde Hugging Face), de nuevo una descarga que no lleva nada sobre ti; las descripciones y las imágenes se quedan entonces en tu servidor de cedar. *Un proveedor* es una empresa que tú indicas y en la que tienes cuenta: cuando el agente crea una imagen, cedar envía a ese proveedor la descripción de la imagen y nada más, ni tu conversación, ni tus archivos, ni tu memoria. Lo que el proveedor haga con la descripción se rige por su propia política de privacidad, no por la nuestra. Los chats privados no crean imágenes mientras haya un proveedor elegido.
 
 Todo aquello con lo que decidas conectar cedar (por ejemplo, tu servidor de LLM o una herramienta de terceros que instales desde el registro de la comunidad) se rige por la política de privacidad de ese servicio, no por la nuestra.
+
+Puedes ver en qué se traduce eso. Tu servidor cedar lleva una lista de cada solicitud que envía por ti a un servicio fuera de sí mismo: qué herramienta la envió, a qué servicio, qué se envió y qué volvió. Configuración → Solicitudes externas la muestra en el chat web, la app para Mac y Windows y las apps para iPhone y Android, y desactiva una herramienta que no quieras que envíe nada. Las contraseñas y las claves se omiten de la lista, el contenido largo se recorta, las entradas se eliminan después de 30 días y puedes vaciarla en cualquier momento. La lista se queda en tu servidor, como todo lo demás. No incluye las solicitudes a la computadora donde se ejecuta cedar (un modelo que se ejecuta allí), ni lo que el código que el agente ejecuta en su entorno aislado o las páginas abiertas en su navegador cargan por su cuenta.
 
 ## Memoria
 

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Error
@@ -349,6 +350,16 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                         value = if (app.recordsLoaded && app.recordsSupported) plural(R.plurals.records_count, app.recordSets.size, app.recordSets.size) else null,
                     ) { app.showingRecords = true }
                     Footnote(stringResource(R.string.records_settings_footnote))
+                }
+
+                if (app.serverHasEgress) {
+                    HorizontalDivider()
+                    Section(stringResource(R.string.egress))
+                    // Opens its own screen; switching a tool off there applies at once, not on Save.
+                    SettingsRow(stringResource(R.string.egress_settings_row), Icons.Outlined.CloudUpload, MaterialTheme.colorScheme.primary) {
+                        app.showingEgress = true
+                    }
+                    Footnote(stringResource(R.string.egress_settings_footnote))
                 }
 
                 if (app.serverHasContributions) {

@@ -75,11 +75,7 @@ impl WebClient {
         timeout: Duration,
     ) -> Result<Fetched> {
         let url = parse_url(url, self.allow_private)?;
-        let mut resp = self
-            .http
-            .get(url.clone())
-            .timeout(timeout)
-            .send()
+        let (mut resp, mut record) = cedar_egress::send_streamed("Web page", self.http.get(url.clone()).timeout(timeout))
             .await
             .map_err(|e| request_error(&url, e))?;
         let status = resp.status();
@@ -111,6 +107,7 @@ impl WebClient {
                 body.extend_from_slice(&chunk);
             }
         }
+        record.body(&body);
         Ok(Fetched {
             final_url,
             content_type,

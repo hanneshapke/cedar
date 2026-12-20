@@ -47,6 +47,7 @@ struct SettingsView: View {
                 plans
                 if app.serverHasMemory { memory }
                 if app.serverHasRecords { records }
+                if app.serverHasEgress { externalRequests }
                 if app.serverHasContributions { contribute }
                 if app.serverHasVault { encryption }
                 notificationsSection
@@ -331,6 +332,21 @@ struct SettingsView: View {
             Text("Records")
         } footer: {
             Text("Data Cedar keeps for you across conversations, like a running log or weekly measurements, to compare with later. Deleting a set applies from your next message.")
+        }
+    }
+
+    private var externalRequests: some View {
+        Section {
+            // Its own screen; switching a tool off there applies at once, not on Save.
+            NavigationLink {
+                ExternalRequestsView()
+            } label: {
+                SettingsRow("What Cedar Sends Out", systemImage: "arrow.up.forward.circle", tint: Theme.accent)
+            }
+        } header: {
+            Text("External Requests")
+        } footer: {
+            Text("Every request Cedar makes to a service outside your server, with what was sent and what came back. Turn off a tool there to stop it sending.")
         }
     }
 
