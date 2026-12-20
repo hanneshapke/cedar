@@ -109,6 +109,21 @@ final class AppModel {
     /// False when the chat server's cedar has no records yet.
     private(set) var recordsSupported = true
     private(set) var recordsLimits: RecordsList.Limits?
+    /// The server has `/api/egress` (its `/api/config` says so); Settings shows External Requests only then.
+    private(set) var serverHasEgress = false
+    /// What was sent to outside APIs for the user, newest first, as far as it is loaded
+    /// (Settings → External Requests).
+    private(set) var egressCalls: [EgressCall] = []
+    /// Where the next page starts; nil when everything is loaded.
+    private(set) var egressNextBefore: Int64?
+    private(set) var egressLoaded = false
+    var egressError: String?
+    /// False when the chat server's cedar doesn't list its own requests yet.
+    private(set) var egressSupported = true
+    /// False when the server keeps no list.
+    private(set) var egressRecording = true
+    /// How long the server keeps an entry.
+    private(set) var egressKeepDays = 30
     /// The server can send conversations to a corpus (`/api/config` says so); Settings shows Contribute only then.
     private(set) var serverHasContributions = false
     /// The server has private chats (`/api/config` says so); a new chat offers one only then.
@@ -239,6 +254,13 @@ final class AppModel {
             recordsError = nil
             recordsSupported = true
             recordsLimits = nil
+            serverHasEgress = false
+            egressCalls = []
+            egressNextBefore = nil
+            egressLoaded = false
+            egressError = nil
+            egressSupported = true
+            egressRecording = true
             selection = nil
             inboxUnread = 0
             PushRegistrar.shared?.serverChanged(from: old, to: new)
@@ -423,6 +445,46 @@ final class AppModel {
         recordSets = []
     }
 
+    // MARK: External requests
+
+    /// Loads the newest page, or with `more` the one after what is loaded.
+    func refreshEgress(more: Bool = false) async {
+        guard let client else { return }
+        if more && egressNextBefore == nil { return }
+        do {
+            let page = try await client.egress(before: more ? egressNextBefore : nil)
+            egressCalls = more ? egressCalls + page.calls : page.calls
+            egressNextBefore = page.nextBefore
+            egressSupported = page.supported
+            egressRecording = page.recording
+            egressKeepDays = page.keepDays
+            egressLoaded = true
+            egressError = nil
+        } catch is CancellationError {
+        } catch let error as URLError where error.code == .cancelled {
+        } catch {
+            egressError = error.localizedDescription
+        }
+    }
+
+    /// Switches a tool off, or back on, at once (no Save): from the next message on Cedar goes
+    /// without it, in the user's conversations and agents.
+    func setToolOff(_ tool: String, off: Bool) async throws {
+        guard let client else { throw ChatError.notConfigured }
+        try await client.setToolOff(name: tool, off: off)
+        for index in egressCalls.indices where egressCalls[index].tool == tool {
+            egressCalls[index].toolOff = off
+        }
+    }
+
+    /// Forgets the list; tools that were switched off stay off.
+    func clearEgress() async throws {
+        guard let client else { throw ChatError.notConfigured }
+        try await client.clearEgress()
+        egressCalls = []
+        egressNextBefore = nil
+    }
+
     // MARK: Contributing a conversation
 
     func refreshContributions(askCorpus: Bool = false) async {
@@ -500,6 +562,7 @@ final class AppModel {
                 let config = try? await client.config()
                 serverHasMemory = config?.memory ?? false
                 serverHasRecords = config?.records ?? false
+                serverHasEgress = config?.egress ?? false
                 serverHasContributions = config?.contributions ?? false
                 serverHasPrivateChats = config?.privateChats ?? false
                 serverHasVault = config?.vault ?? false

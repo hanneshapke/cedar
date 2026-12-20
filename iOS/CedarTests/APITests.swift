@@ -79,6 +79,39 @@ final class APITests: XCTestCase {
         XCTAssertEqual(detail.records[1].data["note"], .null)
     }
 
+    func testDecodesExternalRequestsAndTheConfigFlag() throws {
+        let old = try JSONDecoder.cedar.decode(ServerConfig.self, from: Data(#"{"auth_required":false,"admin_enabled":false}"#.utf8))
+        XCTAssertFalse(old.egress)
+        let new = try JSONDecoder.cedar.decode(ServerConfig.self, from: Data(#"{"auth_required":false,"admin_enabled":false,"egress":true}"#.utf8))
+        XCTAssertTrue(new.egress)
+
+        let list = try JSONDecoder.cedar.decode(EgressList.self, from: Data("""
+        {"supported":true,"recording":true,"keep_days":30,"next_before":1797760800000,"calls":[
+          {"id":"c7","tool":"web_search","tool_off":true,"api":"Brave Search","host":"api.search.brave.com","method":"GET",
+           "url":"https://api.search.brave.com/res/v1/web/search?q=cedar","request":null,"status":200,"response":"{}",
+           "error":null,"started_at":"2026-12-20T10:00:00.250Z","started_ms":1797760800250,"duration_ms":312,"run_id":"run-1"},
+          {"id":"s2","tool":null,"api":"Pushover","host":"api.pushover.net","method":"POST","url":"https://api.pushover.net/1/messages.json",
+           "request":"token=[redacted]","status":null,"response":null,"error":"timed out","started_at":"2026-12-20T09:00:00Z","duration_ms":10000}]}
+        """.utf8))
+        XCTAssertTrue(list.supported && list.recording)
+        XCTAssertEqual(list.nextBefore, 1_797_760_800_000)
+        XCTAssertEqual(list.keepDays, 30)
+        XCTAssertEqual(list.calls.map(\.id), ["c7", "s2"])
+        XCTAssertEqual(list.calls[0].tool, "web_search")
+        XCTAssertTrue(list.calls[0].toolOff)
+        XCTAssertEqual(list.calls[0].status, 200)
+        XCTAssertNil(list.calls[1].tool)
+        XCTAssertFalse(list.calls[1].toolOff)
+        XCTAssertNil(list.calls[1].status)
+        XCTAssertEqual(list.calls[1].error, "timed out")
+
+        // An older chat server's cedar: only what the chat server sent itself.
+        let bare = try JSONDecoder.cedar.decode(EgressList.self, from: Data(#"{"supported":false,"calls":[]}"#.utf8))
+        XCTAssertFalse(bare.supported)
+        XCTAssertTrue(bare.recording)
+        XCTAssertNil(bare.nextBefore)
+    }
+
     func testDecodesConversationsAndTurns() throws {
         let json = """
         {"conversation":{"id":"c1","title":"Trip","model":"m","reasoning":null,"schedule_id":null,"tools":["web_search"],
