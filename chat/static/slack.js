@@ -173,7 +173,7 @@ const cedarSlack = (() => {
   function render(target) {
     target.textContent = '';
     if (!info.available) {
-      target.append(note(tr('slack.notSetUp')));
+      target.append(cedarSettingsShell.ownerNote(tr('slack.notSetUp'), tr('slack.notSetUp.how')));
       target.append(appSection());
       return;
     }

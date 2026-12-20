@@ -34,6 +34,7 @@
 .settings-nav-value.error { color: var(--error, #c4264b); }
 .settings-nav-value.unsaved { color: var(--warn, #b84a00); }
 .settings-nav-list:focus { outline: none; }
+.settings-nav-item:focus-visible { outline-offset: -2px; }
 /* Scrolling an entry into view keeps its group's heading in view above it. */
 .settings-nav-item { scroll-margin-top: 28px; }
 /* Three places to look, and a fourth for whoever runs the server. */
@@ -48,7 +49,14 @@
 
 .settings-main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 .settings-page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 26px 32px 16px; border-bottom: 1px solid var(--line); }
-.settings-page-head > div:first-child { flex: 1; min-width: 0; }
+.settings-page-head > .settings-page-headline { flex: 1; min-width: 0; }
+/* The way back to the list of pages, which only a phone needs (see "narrow"). */
+.settings-back { display: none; }
+/* A page that can't be used yet: said plainly, with the how for whoever runs the server folded away. */
+.settings-owner-note > .cedar-set-note { margin: 0; }
+.settings-owner-note details { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+.settings-owner-note summary { cursor: pointer; }
+.settings-owner-note details .cedar-set-note { margin: 6px 0 0; }
 .settings-page-title { font: 400 24px/1.2 var(--serif); letter-spacing: -.005em; color: var(--ink); }
 .settings-page-desc { margin-top: 4px; font-size: 13.5px; color: var(--muted); }
 .settings-page-acts { display: flex; align-items: center; gap: 6px; flex: none; }
@@ -140,6 +148,13 @@
 .cedar-set-always { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; color: var(--muted); }
 .cedar-set-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
 /* What isn't set up yet: the switch is dimmed, the name and the way to connect it are not. */
+/* The Tools page's headings, and under each the line that folds away what is off for everyone. */
+.cedar-set-group-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; padding: 22px 0 8px; border-bottom: 1px solid var(--line-soft); }
+.cedar-set-offlist { border-bottom: 1px solid var(--line-soft); }
+.cedar-set-offlist > summary { padding: 10px 0; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.cedar-set-offlist .cedar-set-row { border-bottom: 0; border-top: 1px solid var(--line-soft); }
+.cedar-set-offlist .cedar-set-row { grid-template-columns: 30px auto minmax(0, 1fr); }
+.cedar-set-offlist .cedar-set-row-side { justify-content: flex-end; white-space: normal; }
 .cedar-set-row.unavailable .cedar-set-switch { opacity: .45; }
 .cedar-set-row.unavailable .cedar-set-row-name { color: var(--muted); }
 .cedar-set-row-side { display: flex; align-items: center; gap: 10px; }
@@ -304,25 +319,24 @@
 
 @media (max-width: 760px) {
   .settings-dialog { width: calc(100vw - 16px); height: calc(100dvh - 16px); }
-  .settings-dialog[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .settings-nav { flex-direction: row; align-items: center; gap: 2px; overflow-x: auto; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .settings-nav h3 { padding: 0 8px 0 0; font-size: 14px; }
-  .settings-nav-list { flex-direction: row; overflow: visible; }
-  .settings-nav-item { width: auto; white-space: nowrap; }
-  .settings-nav-value { display: none; }
-  .settings-nav-group { flex-direction: row; align-items: center; }
-  .settings-nav-group + .settings-nav-group, .settings-nav-group:last-child { margin: 0 0 0 6px; padding: 0 0 0 8px; border-top: 0; border-left: 1px solid var(--line); }
-  .settings-nav-heading { padding: 0 4px 0 0; white-space: nowrap; }
-  .settings-nav-tag { display: none; }
-  .settings-page-head { padding: 16px 16px 12px; }
-  /* Here the sections are a row along the top. The close button ends that row, on the row's own
-     ground, and the sections scroll out from under its soft edge. */
-  .settings-nav { min-height: 58px; padding-right: 64px; }
-  .settings-dialog #settings-close {
-    top: 0; right: 0; width: 56px; height: 58px;
-    border: 0; border-bottom: 1px solid var(--line); border-radius: 0 12px 0 0;
-    background: var(--desk); box-shadow: -18px 0 14px -6px var(--desk);
-  }
+  /* One thing at a time: the list of pages (data-view="list"), or one page with a way back. */
+  .settings-dialog[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .settings-dialog[data-view="page"] .settings-nav { display: none; }
+  .settings-nav { padding: 16px 10px 12px; border-right: 0; }
+  .settings-nav h3 { padding: 2px 10px 0; }
+  .settings-nav-item { position: relative; padding: 11px 30px 11px 10px; }
+  .settings-nav-item::after { content: "›"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--faint, var(--muted)); }
+  .settings-nav-name { font-size: 15px; }
+  .settings-nav-value { font-size: 13px; }
+  /* In the list only the close button is left of the page's side, in its corner. */
+  .settings-dialog[data-view="list"] .settings-main,
+  .settings-dialog[data-view="list"] .settings-page-head { display: contents; }
+  .settings-dialog[data-view="list"] .settings-page-head > :not(#settings-close),
+  .settings-dialog[data-view="list"] .settings-page-body,
+  .settings-dialog[data-view="list"] .settings-foot { display: none; }
+  .settings-page-head { flex-wrap: wrap; row-gap: 8px; padding: 14px 16px 12px; padding-right: 16px; }
+  .settings-back { display: block; flex: 0 0 100%; margin-right: 48px; padding: 6px 0; border: 0; background: none; text-align: left; color: var(--accent); font: inherit; font-size: 14px; cursor: pointer; }
+  .settings-back::before { content: "‹ "; font-size: 17px; }
   .settings-page-body { padding: 16px; }
   .settings-foot { padding: 10px 16px; }
   .settings-page .ui-option[data-ui] { grid-template-columns: 112px minmax(0, 1fr); column-gap: 12px; padding: 10px; }

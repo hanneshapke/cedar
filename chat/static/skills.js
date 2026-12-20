@@ -658,7 +658,7 @@ const cedarSkills = (() => {
         return;
       }
     } else if (!data.enabled && !list.length) {
-      section.append(el('p', 'cedar-set-note', tr('skills.none')));
+      section.append(cedarSettingsShell.ownerNote(tr('skills.none'), tr('skills.none.how')));
       return;
     }
     section.append(el('p', 'cedar-set-note cedar-skill-how', tr('skills.howTo')));

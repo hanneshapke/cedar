@@ -565,12 +565,10 @@ const cedarTrace = (() => {
 
   // -- Settings → Advanced settings → Expert mode ------------------------------------------------
 
-  /** The Expert mode block that settings.js puts at the top of the Advanced settings page. It needs
+  /** The Expert mode block that settings.js puts on the Expert mode page of Settings. It needs
    *  no admin token, since it only changes this browser. */
   function settingsBlock() {
     const block = el('div', 'cedar-set-block');
-    const head = el('div', 'cedar-set-block-head');
-    head.append(el('span', 'settings-eyebrow', tr('trace.settings.title')));
     const row = el('div', 'cedar-set-integration');
     const main = el('div', 'cedar-set-integration-main');
     main.append(el('strong', '', tr('trace.settings.switch')), el('small', '', tr('trace.settings.switchDesc')));
@@ -583,11 +581,11 @@ const cedarTrace = (() => {
     sw.addEventListener('click', () => {
       set(!enabled());
       sw.setAttribute('aria-checked', String(enabled()));
-      if (typeof cedarSettingsShell !== 'undefined') cedarSettingsShell.refresh('advanced');
+      if (typeof cedarSettingsShell !== 'undefined') cedarSettingsShell.refresh('expert');
     });
     side.append(sw);
     row.append(main, side);
-    block.append(head, row);
+    block.append(row);
     return block;
   }
 

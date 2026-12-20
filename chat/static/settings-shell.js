@@ -8,7 +8,7 @@
 // the end. The pages themselves come from the other modules, which register here:
 //
 //   cedarSettingsShell.register({
-//     id, label,            // 'tools' | 'skills' | 'slack' | 'feedback' | 'model' | 'voice' | 'pictures' | 'iphone' | 'notify' | 'language' | 'security' | 'advanced' | 'server', and the nav name
+//     id, label,            // one of the ids in GROUPS below, and the nav name
 //     title, description,   // the page head
 //     render(sectionEl),    // draw the page; called every time the dialog opens
 //     summary() -> string | {text, kind} | null   the nav's second line (null: none yet, shows "…")
@@ -24,13 +24,16 @@
 // in Settings" asks for 'notify', the Google redirect for 'server', What Cedar knows for 'tools').
 // While Cedar has no model, it opens on Models, since nothing else works until there is one.
 //
+// On a phone the dialog shows one thing at a time: the list of pages, each with its current
+// value, or one page with a way back to the list. It opens on the list unless a page was asked for.
+//
 // A page with unsaved changes says so in the nav, and keeps them while another page is shown.
 // Closing the dialog with changes unsaved asks first: the footer offers Save and Discard.
 
 const cedarSettingsShell = (() => {
   const GROUPS = [
     { label: 'shell.group.does', pages: ['tools', 'skills', 'mcp', 'slack'] },
-    { label: 'shell.group.here', pages: ['model', 'voice', 'pictures', 'iphone', 'notify', 'language'] },
+    { label: 'shell.group.here', pages: ['model', 'voice', 'pictures', 'iphone', 'notify', 'language', 'expert'] },
     { label: 'shell.group.privacy', pages: ['security', 'egress', 'feedback'] },
     { label: 'shell.group.expert', pages: ['advanced', 'server'] },
   ];
@@ -159,7 +162,15 @@ const cedarSettingsShell = (() => {
     show(page);
   }
 
+  /** On a phone: 'list' shows the pages' names, 'page' the open one. Wider, both are always there. */
+  function setView(view) {
+    if (dialog) dialog.dataset.view = view;
+  }
+
+  const narrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
+
   function show(page) {
+    setView('page');
     current = page.id;
     rememberPage(page.id);
     for (const section of dialog.querySelectorAll('.settings-page')) section.hidden = section.dataset.page !== page.id;
@@ -266,6 +277,7 @@ const cedarSettingsShell = (() => {
     buildNav();
     const start = pages.has(pageId) ? pageId : needsModel() ? 'model' : pages.has(lastPage()) ? lastPage() : HOME;
     go(start);
+    if (narrow() && start !== pageId && !needsModel()) setView('list');
     // Not the nav's scrolling list, which a browser would pick as the first thing to focus.
     navItems.get(current)?.focus();
     for (const page of pages.values()) {
@@ -311,6 +323,12 @@ const cedarSettingsShell = (() => {
       open(wanted);
     });
     discardBtn = dialog.querySelector('#settings-discard');
+    dialog.querySelector('#settings-back')?.addEventListener('click', () => {
+      closing = false;
+      updateFoot();
+      setView('list');
+      navItems.get(current)?.focus();
+    });
     dialog.querySelector('#settings-close')?.addEventListener('click', requestClose);
     // Escape closes the dialog too.
     dialog.addEventListener('cancel', (e) => {
@@ -327,6 +345,21 @@ const cedarSettingsShell = (() => {
     buildNav();
   }
 
+  /**
+   * A note for a page that can't be used yet: `plain` says so to whoever is reading, and `how`,
+   * the part with the variable to set, is folded away for whoever runs the server.
+   */
+  function ownerNote(plain, how) {
+    const wrap = el('div', 'settings-owner-note');
+    wrap.append(el('p', 'cedar-set-note', plain));
+    if (how) {
+      const fold = el('details');
+      fold.append(el('summary', '', tr('shell.ownerHow')), el('p', 'cedar-set-note', how));
+      wrap.append(fold);
+    }
+    return wrap;
+  }
+
   function register(page) {
     if (!page?.id) return;
     pages.set(page.id, page);
@@ -336,5 +369,5 @@ const cedarSettingsShell = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
 
-  return { register, go, open, refresh, setDirty, setStatus, isOpen: () => Boolean(dialog?.open), current: () => current };
+  return { register, go, open, refresh, setDirty, setStatus, ownerNote, isOpen: () => Boolean(dialog?.open), current: () => current };
 })();
