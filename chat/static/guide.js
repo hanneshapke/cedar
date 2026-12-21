@@ -7,7 +7,9 @@
 //
 // Four pieces:
 //
-//   - The "Show me how" switch in the composer: the next message starts a guide run.
+//   - The "Show me how" switch in the composer: the next message starts a guide run. With more
+//     than one display connected, a list beside it says which one Cedar looks at and shows the
+//     steps on; the choice is remembered.
 //   - Its one approval: when the person allows Cedar to look, the app is told first, so Cedar's
 //     window is out of the way before the screen is looked at.
 //   - Each step (`guide.step`): a note in the conversation with Done and I'm stuck, and, in the
@@ -15,7 +17,8 @@
 //   - Once the reply is written: the steps the person did can be saved as an action.
 //
 // The app is told by sending the window to /__cedar-app/guide/…, which it catches, and answers
-// with `cedar-guide` events: `{answer: "done" | "stuck" | "stop", id}` from the panel's
+// with `cedar-guide` events: `{displays: [{id, name, main}]}` when asked which displays there
+// are (guide/displays), `{answer: "done" | "stuck" | "stop", id}` from the panel's
 // buttons, `{failed}` when it could not put anything on the screen (the steps are still in the
 // conversation).
 //
@@ -36,7 +39,12 @@ const cedarGuide = (() => {
   const APP_GAP_MS = 120;
 
   let deps = null;
+  /** Where the chosen display is remembered: `{id, name}`. */
+  const DISPLAY_KEY = 'cedar.guide.display';
+
   let button = null;
+  let picker = null;     // which display, shown while there is more than one
+  let displays = [];     // the displays the app listed: [{id, name, main}], the main one first
   let supported = false; // this cedar can look at this computer's screen
   let wanted = false;    // the next message asks to be shown how
   let appUp = false;     // the app has its panel on the screen
@@ -54,10 +62,10 @@ const cedarGuide = (() => {
   }
 
   /** Tell the app, one request after the other. */
-  function tell(path, name, value) {
+  function tell(path, name, value, more = '') {
     if (!inApp()) return queue;
     queue = queue.then(() => new Promise((resolve) => {
-      window.location.href = `/__cedar-app/guide/${path}${name ? `?${name}=${encodeURIComponent(JSON.stringify(value))}` : ''}`;
+      window.location.href = `/__cedar-app/guide/${path}${name ? `?${name}=${encodeURIComponent(JSON.stringify(value))}${more}` : ''}`;
       setTimeout(resolve, APP_GAP_MS);
     }));
     return queue;
@@ -73,10 +81,36 @@ const cedarGuide = (() => {
     stop: tr('guide.stop'),
   });
 
+  /** The display chosen earlier, if it is still connected: by its number, else by its name. */
+  function remembered() {
+    let kept = null;
+    try { kept = JSON.parse(localStorage.getItem(DISPLAY_KEY) || 'null'); } catch { /* nothing kept */ }
+    if (!kept) return null;
+    return displays.find((d) => d.id === kept.id) || displays.find((d) => d.name && d.name === kept.name) || null;
+  }
+
+  /** The display to look at and show the steps on, when it is not the main one. */
+  function display() {
+    if (displays.length < 2) return null;
+    const chosen = remembered();
+    return chosen && !chosen.main ? chosen.id : null;
+  }
+
   function render() {
     if (!button) return;
+    const on = wanted && offered();
     button.hidden = !offered();
-    button.setAttribute('aria-pressed', String(wanted && offered()));
+    button.setAttribute('aria-pressed', String(on));
+    // Which display: only a question with more than one.
+    picker.hidden = !on || displays.length < 2;
+    if (picker.hidden) return;
+    const chosen = remembered() || displays.find((d) => d.main) || displays[0];
+    picker.replaceChildren(...displays.map((d) => {
+      const option = el('option', '', d.main ? tr('guide.displayMain', { name: d.name }) : d.name);
+      option.value = String(d.id);
+      option.selected = d === chosen;
+      return option;
+    }));
   }
 
   function turnOf(turn) {
@@ -115,6 +149,11 @@ const cedarGuide = (() => {
   /** The app's panel was used, or the app could not show it. */
   function fromApp(event) {
     const d = event.detail || {};
+    if (Array.isArray(d.displays)) {
+      displays = d.displays.filter((x) => x && Number.isInteger(x.id)).map((x) => ({ id: x.id, name: String(x.name || x.id), main: Boolean(x.main) }));
+      render();
+      return;
+    }
     if (d.failed) {
       appUp = false;
       deps?.toast(tr('guide.appFailed'));
@@ -133,11 +172,15 @@ const cedarGuide = (() => {
   /** Whether an approval card is the one question of a guide turn: may Cedar look at the screen. */
   const asks = (started, approval) => Boolean(started?.guide) && approval?.rule === 'computer';
 
-  /** The person allowed Cedar to look: the app steps aside and shows its panel, before cedar is told. */
-  async function allowing() {
+  /**
+   * The person allowed Cedar to look: the app steps aside and shows its panel, before cedar is
+   * told. `started` is the turn's `run.started`, which says which display the run looks at.
+   */
+  async function allowing(started) {
     if (!inApp()) return;
     appUp = true;
-    await tell('start', 'labels', labels());
+    const on = Number.isInteger(started?.guide_display) ? `&display=${started.guide_display}` : '';
+    await tell('start', 'labels', labels(), on);
     await new Promise((resolve) => setTimeout(resolve, STEP_ASIDE_MS));
   }
 
@@ -225,8 +268,22 @@ const cedarGuide = (() => {
     const knob = el('span', 'cedar-guide-switch');
     knob.setAttribute('aria-hidden', 'true');
     button.append(knob, el('span', 'cedar-guide-label', tr('guide.button')), tip);
-    button.addEventListener('click', () => { wanted = !wanted; render(); });
-    deps.before.before(button);
+    button.addEventListener('click', () => {
+      wanted = !wanted;
+      render();
+      // A display may have been connected or taken away since the page asked.
+      if (wanted) tell('displays');
+    });
+    picker = el('select', 'cedar-guide-display');
+    picker.hidden = true;
+    picker.title = tr('guide.display');
+    picker.setAttribute('aria-label', tr('guide.display'));
+    picker.addEventListener('change', () => {
+      const chosen = displays.find((d) => String(d.id) === picker.value);
+      if (!chosen) return;
+      try { localStorage.setItem(DISPLAY_KEY, JSON.stringify({ id: chosen.id, name: chosen.name })); } catch { /* not kept */ }
+    });
+    deps.before.before(button, picker);
   }
 
   /** Ask whether this cedar can show steps; the switch appears if so. */
@@ -234,7 +291,8 @@ const cedarGuide = (() => {
     if (!deps || !inApp()) return;
     try { supported = Boolean((await deps.api('GET', '/settings'))?.defaults?.guide); } catch { supported = false; }
     render();
+    if (supported) tell('displays');
   }
 
-  return { init, start, wanted: () => wanted && offered(), asks, allowing, step, answered, finished };
+  return { init, start, wanted: () => wanted && offered(), display, asks, allowing, step, answered, finished };
 })();

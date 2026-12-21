@@ -211,7 +211,10 @@ enum PageAction {
     SkillsSuggested,
     /// "Show me how" (see guide.rs): the user allowed Cedar to look, so step aside and show the
     /// panel, with these words on it.
-    GuideStart(serde_json::Value),
+    /// The display to show them on, when the user chose another than the main one.
+    GuideStart(serde_json::Value, Option<u32>),
+    /// Say which displays there are, for the user to choose where to be shown.
+    GuideDisplays,
     /// Show this step: its mark on the screen, its words in the panel.
     GuideShow(serde_json::Value),
     /// The step was answered: clear the mark while Cedar looks again.
@@ -261,10 +264,14 @@ fn page_action(url: &Url, chat: &str, remote: bool) -> Option<PageAction> {
         ),
         "passphrase/forget" => Some(PageAction::PassphraseForget),
         // This computer's screen, and only the cedar that runs on it can see it.
-        "guide/start" | "guide/show" | "guide/wait" | "guide/end" if remote || !crate::guide::available() => {
+        "guide/start" | "guide/show" | "guide/wait" | "guide/end" | "guide/displays" if remote || !crate::guide::available() => {
             Some(PageAction::Ignore)
         }
-        "guide/start" => Some(json_query(url, "labels").map_or(PageAction::Ignore, PageAction::GuideStart)),
+        "guide/start" => {
+            let display = url.query_pairs().find(|(k, _)| k == "display").and_then(|(_, v)| v.parse().ok());
+            Some(json_query(url, "labels").map_or(PageAction::Ignore, |labels| PageAction::GuideStart(labels, display)))
+        }
+        "guide/displays" => Some(PageAction::GuideDisplays),
         "guide/show" => Some(json_query(url, "step").map_or(PageAction::Ignore, PageAction::GuideShow)),
         "guide/wait" => Some(PageAction::GuideWait),
         "guide/end" => Some(PageAction::GuideEnd),
@@ -315,7 +322,8 @@ fn run_page_action(app: &AppHandle, action: PageAction) {
         PageAction::PassphraseGet => crate::keychain::get(app, chat_origin(app)),
         PageAction::PassphraseSave(passphrase) => crate::keychain::save(app, chat_origin(app), passphrase),
         PageAction::PassphraseForget => crate::keychain::forget(app, chat_origin(app)),
-        PageAction::GuideStart(labels) => crate::guide::start(app, labels),
+        PageAction::GuideStart(labels, display) => crate::guide::start(app, labels, display),
+        PageAction::GuideDisplays => crate::guide::displays(app),
         PageAction::GuideShow(step) => crate::guide::show(app, step),
         PageAction::GuideWait => crate::guide::wait(app),
         PageAction::GuideEnd => crate::guide::end(app),
@@ -561,7 +569,7 @@ mod tests {
         let show = format!("{chat}/__cedar-app/guide/show?step={}", urlencoding(step));
         let start = format!("{chat}/__cedar-app/guide/start?labels={}", urlencoding(r#"{"done":"Fertig"}"#));
         // Caught wherever the chat is, so the window never loads the path.
-        for url in [show.as_str(), start.as_str(), "http://127.0.0.1:13000/__cedar-app/guide/wait", "http://127.0.0.1:13000/__cedar-app/guide/end"] {
+        for url in [show.as_str(), start.as_str(), "http://127.0.0.1:13000/__cedar-app/guide/displays", "http://127.0.0.1:13000/__cedar-app/guide/wait", "http://127.0.0.1:13000/__cedar-app/guide/end"] {
             assert_eq!(at(url, true), Some(PageAction::Ignore), "{url}");
         }
         assert_eq!(at("http://127.0.0.1:13000/__cedar-app/guide/other", false), None);
@@ -571,7 +579,12 @@ mod tests {
             return;
         }
         assert_eq!(at(&show, false), Some(PageAction::GuideShow(serde_json::from_str(step).unwrap())));
-        assert_eq!(at(&start, false), Some(PageAction::GuideStart(serde_json::json!({ "done": "Fertig" }))));
+        assert_eq!(at(&start, false), Some(PageAction::GuideStart(serde_json::json!({ "done": "Fertig" }), None)));
+        assert_eq!(
+            at(&format!("{start}&display=5"), false),
+            Some(PageAction::GuideStart(serde_json::json!({ "done": "Fertig" }), Some(5)))
+        );
+        assert_eq!(at("http://127.0.0.1:13000/__cedar-app/guide/displays", false), Some(PageAction::GuideDisplays));
         assert_eq!(at("http://127.0.0.1:13000/__cedar-app/guide/wait", false), Some(PageAction::GuideWait));
         assert_eq!(at("http://127.0.0.1:13000/__cedar-app/guide/end", false), Some(PageAction::GuideEnd));
         // What isn't a JSON object is not shown.

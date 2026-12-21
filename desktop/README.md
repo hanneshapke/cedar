@@ -668,6 +668,10 @@ and a model that reads images. The app's part is in `src/guide.rs`:
   the step and has **Done**, **I'm stuck** and **Stop**; a click on it does not take the
   keyboard away from the application you work in. Both are left out of screenshots and
   recordings, so Cedar sees your screen and not its own marks.
+- With more than one display connected, a list beside the switch names them as System
+  Settings does, and you choose the one Cedar looks at and shows the steps on (the main one
+  unless you say; the choice is remembered). Cedar sees only that display, so have the
+  application you want to be shown on it.
 - The steps are also listed in the conversation, with the same buttons, and stay there. When
   the reply is finished the windows go, Cedar comes back, and steps you did can be saved as an
   [action](../chat/README.md#actions).
@@ -675,7 +679,7 @@ and a model that reads images. The app's part is in `src/guide.rs`:
   with it Cedar reads the names of buttons and menus, so the mark lands on them; without it
   the model places the mark from the picture alone, which is less exact.
 
-Only the main display, and only on a Mac so far. The transparent window and the panel that
+Only on a Mac so far. The transparent window and the panel that
 doesn't take the keyboard use private macOS interfaces (`macOSPrivateApi` in
 `tauri.conf.json`), which rules the app out of the Mac App Store. `spike-overlay/` is the
 experiment that tried each of these on macOS 15 and 26; its README has what was found.

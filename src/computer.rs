@@ -146,6 +146,10 @@ pub struct ComputerSession {
     actions: std::sync::Mutex<std::collections::HashMap<String, u32>>,
     /// The run shows the user how and never acts (see [`Self::guide`]).
     guide: bool,
+    /// The display a guide run looks at, and how large it is once that was asked; `None` is
+    /// the main one, which is the computer's screen.
+    display: Option<u32>,
+    display_screen: std::sync::Mutex<Option<(u32, u32)>>,
     /// Where a guide run's steps go; set by the agent once the run starts.
     guide_channel: std::sync::Mutex<Option<Arc<dyn Guide>>>,
     /// What the latest screenshot's reply listed on the screen, so a call can name one of them
@@ -165,6 +169,8 @@ impl ComputerSession {
             allowed: AtomicBool::new(false),
             actions: Default::default(),
             guide: false,
+            display: None,
+            display_screen: Default::default(),
             guide_channel: Default::default(),
             elements: Default::default(),
         }
@@ -175,6 +181,37 @@ impl ComputerSession {
     pub fn as_guide(mut self) -> Self {
         self.guide = true;
         self
+    }
+
+    /// A guide run looks at this display instead of the main one.
+    pub fn on_display(mut self, display: Option<u32>) -> Self {
+        self.display = display;
+        self
+    }
+
+    /// The display a guide run looks at, if not the main one.
+    pub fn display(&self) -> Option<u32> {
+        self.display
+    }
+
+    /// How large the display looked at is: the computer's screen, or the chosen display, which
+    /// the computer is asked about once.
+    pub async fn looked_at_screen(&self, timeout: Duration) -> Result<(u32, u32)> {
+        let Some(display) = self.display else {
+            return self.screen().await;
+        };
+        if let Some(screen) = *self.display_screen.lock().unwrap() {
+            return Ok(screen);
+        }
+        let info = self.call(&serde_json::json!({ "action": "info", "display": display }), timeout).await?;
+        let side = |i: usize| info["screen"][i].as_u64().and_then(|n| u32::try_from(n).ok());
+        match (side(0), side(1)) {
+            (Some(width), Some(height)) if width >= 16 && height >= 16 => {
+                *self.display_screen.lock().unwrap() = Some((width, height));
+                Ok((width, height))
+            }
+            _ => bail!("the computer did not say how large that display is: {info}"),
+        }
     }
 
     /// Whether the run only shows the user how: its `computer` tool takes no action but
@@ -386,9 +423,13 @@ impl Computers {
     ///
     /// A run that shows its user how (`guide`) is on their own computer whatever the runtime:
     /// there is nothing to show them in a container.
-    pub async fn session(&self, run_id: Uuid, workspace_id: Uuid, attended: bool, guide: bool) -> ComputerSession {
-        if let (true, true, Some(native)) = (guide, attended, &self.native) {
-            return ComputerSession::new(native.clone(), run_id, workspace_id).on_the_users_computer().as_guide();
+    /// `guide` is `Some` for such a run, with the display it looks at when not the main one.
+    pub async fn session(&self, run_id: Uuid, workspace_id: Uuid, attended: bool, guide: Option<Option<u32>>) -> ComputerSession {
+        if let (Some(display), true, Some(native)) = (guide, attended, &self.native) {
+            return ComputerSession::new(native.clone(), run_id, workspace_id)
+                .on_the_users_computer()
+                .as_guide()
+                .on_display(display);
         }
         match (self.runtime().await, &self.native) {
             (ComputerRuntime::Native, Some(native)) if attended => {

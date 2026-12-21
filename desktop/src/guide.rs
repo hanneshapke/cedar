@@ -2,12 +2,15 @@
 //! "Showing the user how" in the README). The chat page follows the run and tells the app, by
 //! sending the window to `/__cedar-app/guide/…` (see window.rs):
 //!
+//!     guide/displays              say which displays there are (`{displays: [{id, name, width,
+//!                                 height, main}]}` follows), for the user to choose one
 //!     guide/start?labels=<json>   the user allowed Cedar to look: step aside and show the panel
+//!                                 (&display=<id>: on that display, not the main one)
 //!     guide/show?step=<json>      a step: mark its place on the screen and say it in the panel
 //!     guide/wait                  the step was answered: clear the mark while Cedar looks again
 //!     guide/end                   the response is over: take everything down, bring Cedar back
 //!
-//! Two windows do it. The overlay covers the main display, is transparent and lets every click
+//! Two windows do it. The overlay covers the display the user chose (the main one unless said), is transparent and lets every click
 //! through to what is under it; the mark is drawn in it. The panel is small, says the step and
 //! has Done, I'm stuck and Stop, and takes a click without taking the keyboard from the
 //! application the user works in. What the user answers goes back to the page as a
@@ -75,11 +78,11 @@ fn push(app: &AppHandle, detail: Value) {
 
 /// The user allowed Cedar to look at the screen: Cedar's own window goes out of the way, and
 /// the panel says that Cedar is looking.
-pub fn start(app: &AppHandle, labels: Value) {
+pub fn start(app: &AppHandle, labels: Value, display: Option<u32>) {
     let shown = update(app, |s| *s = Shown { active: true, labels, step: None });
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        if let Err(e) = mac::raise(&handle) {
+        if let Err(e) = mac::raise(&handle, display) {
             eprintln!("showing the guide: {e:#}");
             // Nothing to show steps with: say so, and the page keeps them in the conversation.
             update(&handle, |s| s.active = false);
@@ -88,6 +91,12 @@ pub fn start(app: &AppHandle, labels: Value) {
         }
         paint(&handle, &shown);
     });
+}
+
+/// Tell the page which displays there are. Called from the window's navigation handler, on
+/// the main thread, where the system lists them.
+pub fn displays(app: &AppHandle) {
+    push(app, json!({ "displays": crate::recorder::screens() }));
 }
 
 /// Show a step: its mark on the screen and its words in the panel.
@@ -214,13 +223,53 @@ mod mac {
         Ok(())
     }
 
-    fn build(app: &AppHandle) -> Result<(WebviewWindow, WebviewWindow)> {
-        if let (Some(overlay), Some(panel)) = (app.get_webview_window(OVERLAY), app.get_webview_window(PANEL)) {
-            return Ok((overlay, panel));
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Rect {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    }
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGDisplayBounds(display: u32) -> Rect;
+    }
+
+    /// Where the display to show the steps on is, in points from the main display's top left
+    /// corner: the one the user chose (by the number the system knows it by), else, or when
+    /// that one is no longer connected, the main one.
+    fn bounds(app: &AppHandle, display: Option<u32>) -> Result<Rect> {
+        // SAFETY: any number may be asked about; one that is no display gives an empty box.
+        let chosen = display.map(|id| unsafe { CGDisplayBounds(id) }).filter(|r| r.width >= 16.0 && r.height >= 16.0);
+        if let Some(chosen) = chosen {
+            return Ok(chosen);
         }
         let monitor = app.primary_monitor()?.ok_or_else(|| anyhow!("no display"))?;
         let size = monitor.size().to_logical::<f64>(monitor.scale_factor());
         let origin = monitor.position().to_logical::<f64>(monitor.scale_factor());
+        Ok(Rect { x: origin.x, y: origin.y, width: size.width, height: size.height })
+    }
+
+    /// Put the overlay over the display and the panel in its bottom right corner. The windows
+    /// are kept between guides, and the next one may be on another display.
+    fn place(overlay: &WebviewWindow, panel: &WebviewWindow, on: Rect) -> Result<()> {
+        overlay.set_size(tauri::LogicalSize::new(on.width, on.height))?;
+        overlay.set_position(tauri::LogicalPosition::new(on.x, on.y))?;
+        panel.set_position(tauri::LogicalPosition::new(
+            on.x + on.width - PANEL_SIZE.0 - PANEL_MARGIN.0,
+            on.y + on.height - PANEL_SIZE.1 - PANEL_MARGIN.1,
+        ))?;
+        Ok(())
+    }
+
+    fn build(app: &AppHandle, on: Rect) -> Result<(WebviewWindow, WebviewWindow)> {
+        if let (Some(overlay), Some(panel)) = (app.get_webview_window(OVERLAY), app.get_webview_window(PANEL)) {
+            place(&overlay, &panel, on)?;
+            return Ok((overlay, panel));
+        }
+        let (origin, size) = (tauri::LogicalPosition::new(on.x, on.y), tauri::LogicalSize::new(on.width, on.height));
         // A page in a window that isn't its application's active one is slowed down by WebKit,
         // and these never are the active one.
         let overlay = WebviewWindowBuilder::new(app, OVERLAY, WebviewUrl::App("guide-overlay.html".into()))
@@ -275,8 +324,8 @@ mod mac {
     /// regular application, and it hides itself: that hands the keyboard back to the application
     /// the user was in before, which is the one cedar should see in front. The overlay and the
     /// panel stay up through the hiding (`setCanHide: false`).
-    pub fn raise(app: &AppHandle) -> Result<()> {
-        let (overlay, panel) = build(app)?;
+    pub fn raise(app: &AppHandle, display: Option<u32>) -> Result<()> {
+        let (overlay, panel) = build(app, bounds(app, display)?)?;
         if let Ok(main) = crate::window::main_window(app) {
             let _ = main.hide();
         }
@@ -305,7 +354,7 @@ mod mac {
     use anyhow::{bail, Result};
     use tauri::AppHandle;
 
-    pub fn raise(_: &AppHandle) -> Result<()> {
+    pub fn raise(_: &AppHandle, _: Option<u32>) -> Result<()> {
         bail!("steps can't be shown on this system's screen yet")
     }
 

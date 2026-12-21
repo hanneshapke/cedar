@@ -4011,7 +4011,7 @@ async fn show_me_how_starts_a_guide_run_and_its_steps_are_answered_through_the_t
     let h = Harness::new(&[]).await;
     let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
     let cid = conv["id"].as_str().unwrap();
-    let message = json!({ "content": "WAIT how do I make a table?", "guide": true });
+    let message = json!({ "content": "WAIT how do I make a table?", "guide": true, "guide_display": 5 });
     let (status, turn) = h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(message)).await;
     assert_eq!(status, StatusCode::CREATED, "{turn}");
     let tid = turn["id"].as_str().unwrap();
@@ -4019,6 +4019,7 @@ async fn show_me_how_starts_a_guide_run_and_its_steps_are_answered_through_the_t
     // The run shows how, with the computer among its tools and no plan made up front.
     let request = h.last_run_request().1;
     assert_eq!((&request["guide"], &request["interactive"], &request["plan"]), (&json!(true), &json!(true), &json!("off")));
+    assert_eq!(request["guide_display"], 5, "on the display the user chose");
     let tools = request["tools"].as_array().unwrap();
     assert!(tools.iter().any(|t| t == "computer" || t == "*"), "{request}");
 
@@ -4036,8 +4037,9 @@ async fn show_me_how_starts_a_guide_run_and_its_steps_are_answered_through_the_t
 
     // The next message is an ordinary one again unless it says otherwise.
     h.finish(run_id, "completed", Some("ok"));
-    h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(json!({ "content": "thanks" }))).await;
-    assert!(h.last_run_request().1.get("guide").is_none());
+    h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(json!({ "content": "thanks", "guide_display": 5 }))).await;
+    let request = h.last_run_request().1;
+    assert!(request.get("guide").is_none() && request.get("guide_display").is_none(), "{request}");
 }
 
 #[tokio::test]

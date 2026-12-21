@@ -157,10 +157,13 @@ fn named(session: &ComputerSession, number: &Value) -> Result<Element> {
 
 /// A call in a run that shows the user how: look, or show one step and wait for them to do it.
 async fn guide(session: &ComputerSession, input: &Value, max_image_side: u32) -> Result<ToolOutput> {
-    let screen = session.screen().await?;
+    let screen = session.looked_at_screen(CALL_TIMEOUT).await?;
     let shown = shown_size(screen, max_image_side);
     let mut look = request(&json!({ "action": "screenshot" }), screen, shown)?;
     look["elements"] = json!(true);
+    if let Some(display) = session.display() {
+        look["display"] = json!(display);
+    }
     let said = match input["action"].as_str() {
         Some("screenshot") => None,
         Some("guide") => {
@@ -488,6 +491,10 @@ mod tests {
     impl crate::computer::Computer for Fake {
         async fn call(&self, request: &Value, _: Duration) -> Result<Value> {
             self.asked.lock().unwrap().push(request.clone());
+            // A second display, smaller than the main one.
+            if request["action"] == "info" {
+                return Ok(json!({ "screen": [1024, 768] }));
+            }
             Ok(json!({ "image": "aGk=", "media_type": "image/jpeg", "elements": [
                 { "role": "button", "label": "Save", "x": 100, "y": 200, "width": 80, "height": 24 },
                 { "role": "menu bar item", "label": "Format", "x": 300, "y": 0, "width": 60, "height": 22 },
@@ -607,6 +614,33 @@ mod tests {
         // And the list gives the elements where the model sees them.
         assert!(out.text.contains("\n1 button \"Save\" (50, 100, 40x12)"), "{}", out.text);
         assert_eq!(fake.asked.lock().unwrap()[0], json!({ "action": "screenshot", "elements": true, "width": 640, "height": 400 }));
+    }
+
+    #[tokio::test]
+    async fn a_guide_run_looks_at_the_display_its_user_chose() {
+        let fake = Arc::new(Fake::default());
+        let session = session_on(&fake, true).as_guide().on_display(Some(7));
+        let user = Arc::new(User { says: GuideAnswer::Done, shown: Default::default() });
+        session.guide_through(user.clone());
+        guide(&session, &json!({ "action": "screenshot" }), 4096).await.unwrap();
+        guide(&session, &json!({ "action": "guide", "text": "Click Save", "x": 1000, "y": 700, "width": 20, "height": 20 }), 4096)
+            .await
+            .unwrap();
+        // The display is asked about once, every look names it, and a step is placed on it.
+        assert_eq!(
+            *fake.asked.lock().unwrap(),
+            [
+                json!({ "action": "info", "display": 7 }),
+                json!({ "action": "screenshot", "elements": true, "display": 7 }),
+                json!({ "action": "screenshot", "elements": true, "display": 7 }),
+            ]
+        );
+        assert_eq!(user.shown.lock().unwrap()[0]["screen"], json!([1024, 768]));
+        // A place past that display's edge is refused, though the main one is larger.
+        let err = guide(&session, &json!({ "action": "guide", "text": "x", "x": 1100, "y": 10, "width": 20, "height": 20 }), 4096)
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("1024x768"), "{err}");
     }
 
     #[tokio::test]

@@ -141,8 +141,11 @@ impl CedarClient {
         }
         // Only when asked for: a cedar from before guide runs refuses the field, which is right,
         // since it would do the thing instead of showing how.
-        if opts.guide {
+        if let Some(display) = opts.guide {
             body["guide"] = json!(true);
+            if let Some(display) = display {
+                body["guide_display"] = json!(display);
+            }
         }
         // Only when asked for: a cedar from before private runs refuses the field, which is
         // right, since it would remember the conversation.
@@ -899,8 +902,9 @@ pub struct RunOptions<'a> {
     /// (cedar's `hold_writes`). For runs nobody answers: an agent's.
     pub hold_writes: bool,
     /// Show the user how on the computer cedar runs on instead of doing it (cedar's `guide`):
-    /// the run looks at their screen and shows one step at a time.
-    pub guide: bool,
+    /// the run looks at their screen and shows one step at a time. The inner value is the
+    /// display to look at (cedar's `guide_display`) when it is not the main one.
+    pub guide: Option<Option<u32>>,
     /// A private conversation's run (cedar's `private`): no memory, no records, no trace.
     pub private: bool,
     /// The user's language and region; `None` leaves cedar's default (or the parent's).

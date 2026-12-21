@@ -4,21 +4,22 @@
 //! button, and its box comes from the system (see [`crate::computer::Element`]).
 //!
 //! Each entry is `{role, label, x, y, width, height}` in the units the mouse is moved in, from
-//! the main display's top left corner. On a Mac this is the Accessibility API, which the
+//! the top left corner of the display that is looked at. On a Mac this is the Accessibility API, which the
 //! permission the mouse and keyboard need (Accessibility) also covers. Elsewhere the list is
 //! empty for now.
 
 use serde_json::Value;
 
-/// The elements on a screen of `screen`, at most `max` of them; empty when they can't be read.
-pub fn on_screen(screen: (u32, u32), max: usize) -> Vec<Value> {
+/// The elements on the display at `origin` (from the main display's top left corner) that is
+/// `screen` large, at most `max` of them; empty when they can't be read.
+pub fn on_screen(origin: (i32, i32), screen: (u32, u32), max: usize) -> Vec<Value> {
     #[cfg(target_os = "macos")]
     {
-        mac::on_screen(screen, max)
+        mac::on_screen(origin, screen, max)
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (screen, max);
+        let _ = (origin, screen, max);
         Vec::new()
     }
 }
@@ -265,7 +266,7 @@ mod mac {
         (!app.is_null()).then(|| Cf(app))
     }
 
-    pub fn on_screen(screen: (u32, u32), max: usize) -> Vec<Value> {
+    pub fn on_screen(origin: (i32, i32), screen: (u32, u32), max: usize) -> Vec<Value> {
         // SAFETY: takes nothing. Without the permission every call below would fail anyway;
         // this one doesn't put a dialog on the screen.
         if unsafe { AXIsProcessTrusted() } == 0 {
@@ -280,20 +281,24 @@ mod mac {
         let mut found = Vec::new();
         let mut visited = 0;
         let (width, height) = (f64::from(screen.0), f64::from(screen.1));
+        // The system says where things are from the main display's corner; the list says it
+        // from the corner of the display looked at.
+        let origin = (f64::from(origin.0), f64::from(origin.1));
+        let moved = move |f: (f64, f64, f64, f64)| (f.0 - origin.0, f.1 - origin.1, f.2, f.3);
         let on_screen = |(x, y, w, h): (f64, f64, f64, f64)| x >= 0.0 && y >= 0.0 && w >= 4.0 && h >= 4.0 && x + w <= width && y + h <= height;
 
         // The menu bar: its items, and the items of a menu that is open.
         if let Some(bar) = app.attribute("AXMenuBar") {
             let mut queue: VecDeque<(Cf, usize)> = bar.children().into_iter().map(|c| (c, 1)).collect();
-            walk(&mut queue, None, &on_screen, true, until, &mut visited, max, &mut found);
+            walk(&mut queue, None, &on_screen, &moved, true, until, &mut visited, max, &mut found);
         }
         // The window that has the keyboard, inside its own frame: what is scrolled out of
         // sight has a place too, but not one that can be pointed at.
         let window = app.attribute("AXFocusedWindow").or_else(|| app.attribute("AXMainWindow"));
         if let Some(window) = window {
-            let frame = window.frame();
+            let frame = window.frame().map(moved);
             let mut queue: VecDeque<(Cf, usize)> = window.children().into_iter().map(|c| (c, 1)).collect();
-            walk(&mut queue, frame, &on_screen, false, until, &mut visited, max, &mut found);
+            walk(&mut queue, frame, &on_screen, &moved, false, until, &mut visited, max, &mut found);
         }
         found
     }
@@ -305,6 +310,7 @@ mod mac {
         queue: &mut VecDeque<(Cf, usize)>,
         within: Option<(f64, f64, f64, f64)>,
         on_screen: &dyn Fn((f64, f64, f64, f64)) -> bool,
+        moved: &dyn Fn((f64, f64, f64, f64)) -> (f64, f64, f64, f64),
         menus: bool,
         until: Instant,
         visited: &mut usize,
@@ -317,7 +323,7 @@ mod mac {
                 return;
             }
             let role = element.string_attribute("AXRole").unwrap_or_default();
-            let frame = element.frame();
+            let frame = element.frame().map(moved);
             let visible = frame.is_some_and(|f| {
                 let (cx, cy) = (f.0 + f.2 / 2.0, f.1 + f.3 / 2.0);
                 on_screen(f) && within.is_none_or(|w| cx >= w.0 && cy >= w.1 && cx <= w.0 + w.2 && cy <= w.1 + w.3)
@@ -365,7 +371,7 @@ mod tests {
     #[test]
     #[ignore = "reads the screen of the Mac it runs on"]
     fn what_is_in_front_is_listed() {
-        let found = on_screen((10_000, 10_000), 60);
+        let found = on_screen((0, 0), (10_000, 10_000), 60);
         println!("ELEMENTS {} {}", found.len(), serde_json::Value::from(found.clone()));
         assert!(found.iter().all(|e| e["role"].is_string() && e["width"].as_i64() >= Some(4)));
     }
@@ -373,6 +379,6 @@ mod tests {
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn other_systems_list_nothing_yet() {
-        assert!(on_screen((1280, 800), 120).is_empty());
+        assert!(on_screen((0, 0), (1280, 800), 120).is_empty());
     }
 }

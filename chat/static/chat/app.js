@@ -827,7 +827,7 @@ function showApproval(view, d, at) {
   const el = cedarTrust.approval.element(spec, {
     onDecide: async (decision) => {
       // A guide turn's one question: Cedar's window steps aside before the screen is looked at.
-      if (decision !== 'deny' && cedarGuide.asks(view.started, spec)) await cedarGuide.allowing();
+      if (decision !== 'deny' && cedarGuide.asks(view.started, spec)) await cedarGuide.allowing(view.started);
       try { await api('POST', `/turns/${view.turn.id}/approvals/${encodeURIComponent(spec.id)}`, { decision }); }
       catch (e) { toast(e.message); throw e; }
       if (decision !== 'deny') view.approvalsGranted++;
@@ -1462,7 +1462,12 @@ async function sendMessage(answer) {
     const skills = typed ? cedarSkills.invoked(content) : [];
     if (skills.length) body.skills = skills;
     // "Show me how" (guide.js): Cedar shows each step on the screen, and the person does it.
-    if (typed && cedarGuide.wanted()) body.guide = true;
+    if (typed && cedarGuide.wanted()) {
+      body.guide = true;
+      // On the display the person chose, when there is more than one.
+      const display = cedarGuide.display();
+      if (display != null) body.guide_display = display;
+    }
     const turn = await api('POST', `/conversations/${conversation.id}/messages`, body);
     if (typed) {
       els.input.value = '';

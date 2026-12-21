@@ -107,6 +107,9 @@ pub struct Run {
     /// The run shows the user how to do something on their own computer and never does it for
     /// them: its `computer` tool only looks and points (see [`crate::tools::ComputerTool`]).
     pub guide: bool,
+    /// The display a guide run looks at, as the system numbers it (see `guide_display` of
+    /// [`CreateRun`]); `None` is the main one.
+    pub guide_display: Option<u32>,
     /// The user's language and region (a BCP 47 tag such as `de-CH`; see [`crate::locale`]).
     pub locale: String,
     /// The user's time zone (an IANA name such as `America/Los_Angeles`; see
@@ -152,6 +155,8 @@ pub struct NewRun {
     pub hold_writes: bool,
     /// Show the user how on their own computer; the `computer` tool only looks and points.
     pub guide: bool,
+    /// The display a guide run looks at; `None` is the main one.
+    pub guide_display: Option<u32>,
     pub locale: String,
     pub timezone: Option<String>,
     /// Import CSV and JSON attachments into record sets when the run starts.
@@ -526,6 +531,11 @@ pub struct CreateRunRequest {
     /// computer it runs on (see "Showing the user how" in the README). Absent: false; a
     /// continuation does not inherit it.
     pub guide: Option<bool>,
+    /// With `guide`: the display to look at and show the steps on, when the computer has more
+    /// than one, as the system numbers it (on a Mac its `CGDirectDisplayID`; the desktop app
+    /// lists them for the user to choose). Absent, or a display that is not connected: the
+    /// main one.
+    pub guide_display: Option<u32>,
     /// The user's language and region, a BCP 47 tag such as `de` or `fr-CH` (see
     /// [`crate::locale`]). Absent: the parent's for a continuation, else `DEFAULT_LOCALE`.
     pub locale: Option<String>,

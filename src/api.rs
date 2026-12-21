@@ -833,6 +833,8 @@ async fn create_run(
         interactive: req.interactive.unwrap_or(false),
         hold_writes: req.hold_writes.unwrap_or(false),
         guide,
+        // Which display is only a guide run's to say.
+        guide_display: req.guide_display.filter(|_| guide),
         locale,
         timezone,
         import_attachments: !private && cfg.records && req.import_attachments.unwrap_or(cfg.records_import_attachments),

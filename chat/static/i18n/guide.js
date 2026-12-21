@@ -5,6 +5,8 @@
 
 cedarI18n.add({
   en: {
+    'guide.display': "Screen to show the steps on",
+    'guide.displayMain': "{name} (main)",
     'guide.button': "Show me how",
     'guide.offerText': "Cedar looks at your screen and shows you each step. You do every step yourself.",
     'guide.what': "look at your screen to show you each step",
@@ -24,6 +26,8 @@ cedarI18n.add({
     'guide.saveNote': "Cedar can then do this itself, or show it again.",
   },
   de: {
+    'guide.display': "Bildschirm, auf dem die Schritte gezeigt werden",
+    'guide.displayMain': "{name} (Hauptbildschirm)",
     'guide.button': "Zeig mir, wie",
     'guide.offerText': "Cedar sieht auf deinen Bildschirm und zeigt dir jeden Schritt. Du machst jeden Schritt selbst.",
     'guide.what': "auf deinen Bildschirm sehen, um dir jeden Schritt zu zeigen",
@@ -43,6 +47,8 @@ cedarI18n.add({
     'guide.saveNote': "Cedar kann das dann selbst erledigen oder es dir noch einmal zeigen.",
   },
   fr: {
+    'guide.display': "Écran sur lequel montrer les étapes",
+    'guide.displayMain': "{name} (principal)",
     'guide.button': "Montrez-moi comment",
     'guide.offerText': "Cedar regarde votre écran et vous montre chaque étape. Vous faites chaque étape vous-même.",
     'guide.what': "regarder votre écran pour vous montrer chaque étape",
@@ -62,6 +68,8 @@ cedarI18n.add({
     'guide.saveNote': "Cedar pourra ensuite le faire lui-même, ou vous le montrer à nouveau.",
   },
   es: {
+    'guide.display': "Pantalla en la que se muestran los pasos",
+    'guide.displayMain': "{name} (principal)",
     'guide.button': "Muéstrame cómo",
     'guide.offerText': "Cedar mira tu pantalla y te muestra cada paso. Tú haces cada paso.",
     'guide.what': "mirar tu pantalla para mostrarte cada paso",

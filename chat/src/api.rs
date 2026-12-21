@@ -1557,6 +1557,9 @@ struct MessageBody {
     /// Show how to do it on the computer cedar runs on instead of doing it (the Cedar app's
     /// "Show me how"): the run looks at the screen and shows one step at a time. Absent: false.
     guide: Option<bool>,
+    /// With `guide`: the display to look at and show the steps on, as the Cedar app lists them
+    /// (cedar's `guide_display`). Absent: the main one.
+    guide_display: Option<u32>,
 }
 
 /// The skill names a message invokes: each a skill name as cedar takes them (lowercase letters,
@@ -1727,7 +1730,7 @@ async fn send_message(
     // Whether the model takes them is cedar's call (its registry says), relayed as it answers.
     let (attachments, infos) = clean_attachments(body.attachments.unwrap_or_default())?;
     let skills = clean_skills(body.skills)?;
-    let guide = body.guide.unwrap_or(false);
+    let guide = body.guide.unwrap_or(false).then_some(body.guide_display);
     let message = NewMessage { content: &content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills, guide };
     let turn = post_message(&state, ConversationRef::Id(&id), message).await?;
     // Should the response wait for an OK while nobody looks at the page, they are told. Not
@@ -1752,8 +1755,9 @@ pub(crate) struct NewMessage<'a> {
     pub infos: Vec<AttachmentInfo>,
     /// Skills the message invokes; empty leaves the conversation's.
     pub skills: Vec<String>,
-    /// Show how on the computer cedar runs on instead of doing it.
-    pub guide: bool,
+    /// Show how on the computer cedar runs on instead of doing it, on that display when it is
+    /// not the main one.
+    pub guide: Option<Option<u32>>,
 }
 
 /// Which conversation a message goes to: one the client named, or one already looked up.
@@ -1793,10 +1797,10 @@ pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef
     // Someone is reading along, so the run may ask: agree to its plan, approve a risky call.
     let options = |parent| RunOptions {
         attachments: Some(&attachments),
-        plan: Some(if guide { "off" } else { plan.as_deref().or(settings.plan.as_deref()).unwrap_or(DEFAULT_PLAN) }),
+        plan: Some(if guide.is_some() { "off" } else { plan.as_deref().or(settings.plan.as_deref()).unwrap_or(DEFAULT_PLAN) }),
         interactive: true,
         guide,
-        tools: Some(if guide { &guide_tools } else { &settings.tools }),
+        tools: Some(if guide.is_some() { &guide_tools } else { &settings.tools }),
         // No memory, no records and no trace for a private conversation's runs.
         private: conversation.private,
         locale: locale.as_deref().or(settings.locale.as_deref()),
@@ -1909,7 +1913,7 @@ impl RunSettings {
             plan: None,
             interactive: false,
             hold_writes: false,
-            guide: false,
+            guide: None,
             private: false,
             locale: self.locale.as_deref(),
             timezone: self.timezone.as_deref(),
