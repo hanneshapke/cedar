@@ -714,16 +714,16 @@ person can read what left and decide whether a tool should go on sending.
 
 - **What is recorded.** One row per request: the tool that sent it (`null` for what no tool
   sent: the model, speech and image providers, a webhook delivery, the tool registry, Google
-  sign-in), the API's name and host, the method and URL, the start of what was sent and of what
-  came back (4 KB each), the status or the error, when, how long it took, and the run. A call to
-  an MCP server is recorded as the tool call it is (the tool's name, arguments and result), and a
-  page the `browser` tool is sent to as its address.
+  sign-in, signing in to an MCP server), the API's name and host, the method and URL, the start
+  of what was sent and of what came back (4 KB each), the status or the error, when, how long it
+  took, and the run. A call to an MCP server is recorded as the tool call it is (the tool's name,
+  arguments and result), and a page the `browser` tool is sent to as its address.
 - **What is left out.** Headers are never recorded, so no `Authorization` header is. In URLs,
   forms and JSON, the value of any field whose name ends in `key`, `token`, `secret`, `password`,
-  `signature`, `authorization` or `credential` is replaced by `[redacted]`, and a user name and
-  password in a URL are removed. Sound, pictures and other binary bodies are recorded as their
-  type and size, and so is a model's streamed answer; a page read with `fetch_url` as the start
-  of it.
+  `signature`, `authorization` or `credential` is replaced by `[redacted]`, as are the `code` and
+  `code_verifier` an OAuth sign-in trades for its tokens, and a user name and password in a URL
+  are removed. Sound, pictures and other binary bodies are recorded as their type and size, and
+  so is a model's streamed answer; a page read with `fetch_url` as the start of it.
 - **What is not seen.** Requests to the computer cedar runs on (a local model, a local speech or
   image program) are not listed: they don't leave. Neither is what code in the sandbox (`bash`,
   `run_python`, [personal tools](#personal-tools-in-python)) sends by itself, nor what a page

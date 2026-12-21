@@ -289,11 +289,8 @@ fn endpoint(raw: Option<&str>, what: &str, allow_private: bool) -> Result<Url, S
 /// A JSON document, or None when the answer is not one (an error, or a page: some servers answer
 /// an unknown well-known URL with their home page).
 async fn json_document(http: &reqwest::Client, url: &Url) -> Result<Option<Value>, String> {
-    let resp = http
-        .get(url.as_str())
-        .header(ACCEPT, "application/json")
-        .timeout(AUTH_TIMEOUT)
-        .send()
+    let request = http.get(url.as_str()).header(ACCEPT, "application/json").timeout(AUTH_TIMEOUT);
+    let (resp, mut record) = cedar_egress::send_streamed("MCP sign-in", request)
         .await
         .map_err(|e| format!("could not read {url}: {}", super::without_url(e)))?;
     let json = resp
@@ -305,9 +302,12 @@ async fn json_document(http: &reqwest::Client, url: &Url) -> Result<Option<Value
         return Ok(None);
     }
     let body = bounded(resp).await?;
+    record.body(&body);
     Ok(serde_json::from_slice::<Value>(&body).ok().filter(Value::is_object))
 }
 
+/// The body, refused once it passes [`MAX_DOCUMENT_BYTES`]. The requests of a sign-in are recorded
+/// with `cedar_egress::send_streamed` because of it: `cedar_egress::send` reads a body whole.
 async fn bounded(resp: reqwest::Response) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     let mut s = resp.bytes_stream();
@@ -324,14 +324,12 @@ async fn bounded(resp: reqwest::Response) -> Result<Vec<u8>, String> {
 /// What the server answers a request without a token: the parameters of its challenge.
 async fn challenge(http: &reqwest::Client, server: &Url) -> HashMap<String, String> {
     let ping = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" });
-    let Ok(resp) = http
+    let request = http
         .post(server.as_str())
         .header(ACCEPT, "application/json, text/event-stream")
         .json(&ping)
-        .timeout(AUTH_TIMEOUT)
-        .send()
-        .await
-    else {
+        .timeout(AUTH_TIMEOUT);
+    let Ok((resp, _)) = cedar_egress::send_streamed("MCP sign-in", request).await else {
         return HashMap::new();
     };
     if resp.status() != StatusCode::UNAUTHORIZED {
@@ -530,14 +528,12 @@ async fn token_request(
         // A public client gives its ID alone.
         (None, _) => form.push(("client_id", client.id)),
     }
-    let resp = request
-        .form(&form)
-        .timeout(AUTH_TIMEOUT)
-        .send()
+    let (resp, mut record) = cedar_egress::send_streamed("MCP sign-in", request.form(&form).timeout(AUTH_TIMEOUT))
         .await
         .map_err(|e| TokenError::Unreachable(format!("could not reach the authorization server: {}", super::without_url(e))))?;
     let status = resp.status();
     let body = bounded(resp).await.map_err(TokenError::Unreachable)?;
+    record.body(&body);
     if !status.is_success() {
         let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
         let why = v["error_description"].as_str().or(v["error"].as_str()).map(cut).unwrap_or_else(|| cut(&String::from_utf8_lossy(&body)));

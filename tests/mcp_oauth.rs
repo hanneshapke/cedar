@@ -12,6 +12,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
 use common::*;
+use futures_util::StreamExt;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData, ListToolsResult,
     PaginatedRequestParams, ProtocolVersion, ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
@@ -1272,6 +1273,94 @@ async fn asking(authority: &Authority, metadata: Option<String>, resource: Optio
 /// origin of without running out of stack (RUSTSEC-2026-0592).
 fn nested_blob(inner: &str, depth: usize) -> String {
     format!("{}{inner}", "blob:".repeat(depth))
+}
+
+/// [`app_with`] that records requests to this computer too, where every server of a test is.
+async fn recording_app() -> TestApp {
+    let secret_key = "ab".repeat(32);
+    let env = [
+        ("CEDAR_ADMIN_KEYS", KEY_B),
+        ("CEDAR_SECRET_KEY", secret_key.as_str()),
+        ("MCP_ALLOW_PRIVATE", "on"),
+        ("EGRESS_LOG", "all"),
+    ];
+    TestApp::with_env(vec![], &env).await
+}
+
+/// What the admin's External requests show of signing in to MCP servers, once there are `want`
+/// (they are written behind the request).
+async fn sign_ins_recorded(app: &TestApp, want: usize) -> Vec<Value> {
+    let mut last = Value::Null;
+    for _ in 0..500 {
+        let (status, body) = app.get("/v1/egress", KEY_B).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let calls: Vec<Value> =
+            body["calls"].as_array().unwrap().iter().filter(|c| c["api"] == "MCP sign-in").cloned().collect();
+        if calls.len() >= want {
+            return calls;
+        }
+        last = body;
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("never {want} requests of a sign-in: {last}");
+}
+
+#[tokio::test]
+async fn what_a_sign_in_sends_is_recorded_without_its_secrets() {
+    // The secret goes in the form, which is recorded; headers never are.
+    let post = Options { refresh: true, auth_methods: Some(&["client_secret_post"]), ..Options::default() };
+    let authority = Authority::start(post).await;
+    authority.require_secret("the-client-secret");
+    let url = protected(Remote::default(), &authority).await;
+    let app = recording_app().await;
+    let client = json!({ "client_id": "cedar-test", "issuer": authority.base, "client_secret": "the-client-secret" });
+    signed_in_server_as(&app, &authority, &url, client).await;
+
+    let calls = sign_ins_recorded(&app, 4).await;
+    let mut asked: Vec<String> = calls.iter().map(|c| format!("{} {} {}", c["method"], c["url"], c["status"])).collect();
+    asked.sort();
+    let server = url.strip_suffix("/mcp").unwrap();
+    let mut wanted = [
+        format!(r#""POST" "{url}" 401"#),
+        format!(r#""GET" "{server}/.well-known/oauth-protected-resource/mcp" 200"#),
+        format!(r#""GET" "{}/.well-known/oauth-authorization-server" 200"#, authority.base),
+        format!(r#""POST" "{}/token" 200"#, authority.base),
+    ];
+    wanted.sort();
+    assert_eq!(asked, wanted);
+
+    let traded = calls.iter().find(|c| c["url"].as_str().unwrap().ends_with("/token")).unwrap();
+    let sent = traded["request"].as_str().unwrap();
+    assert!(sent.contains("grant_type=authorization_code") && sent.contains("client_id=cedar-test"), "{traded}");
+    assert!(traded["response"].as_str().unwrap().contains("Bearer"), "{traded}");
+    let form = &authority.requests()[0];
+    for secret in [form["code"].as_str(), form["code_verifier"].as_str(), "the-client-secret", "access-1", "refresh-1"] {
+        assert!(!traded.to_string().contains(secret), "{secret} is in the record: {traded}");
+    }
+}
+
+#[tokio::test]
+async fn metadata_too_large_is_refused_before_its_end_though_it_is_recorded() {
+    // More than cedar reads of a document, and no end to it.
+    let endless = || async {
+        let start = futures_util::stream::iter(vec![Ok::<_, std::io::Error>(vec![b' '; 300 * 1024])]);
+        let body = axum::body::Body::from_stream(start.chain(futures_util::stream::pending()));
+        ([(header::CONTENT_TYPE, "application/json")], body)
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let server = Router::new().route("/.well-known/oauth-authorization-server", get(endless));
+    tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
+    let authority = Authority { base, state: Arc::default(), options: Options::default() };
+    let url = asking(&authority, None, None).await;
+    let app = recording_app().await;
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    let (status, body) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body["error"]["message"].as_str().unwrap().contains("too large"), "{body}");
+    sign_ins_recorded(&app, 3).await;
 }
 
 #[tokio::test]
