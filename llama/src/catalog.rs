@@ -244,7 +244,7 @@ pub static EXPERIMENTAL: [Model; 3] = [
     Model {
         id: "muse-glimmer-1.5-30b",
         label: "Muse Glimmer 1.5 30B",
-        // llama.cpp's own conversion, made after it learned the 1.5 projector (b13556 has it).
+        // llama.cpp's own conversion, made after it learned the 1.5 projector (from b13556 on).
         // Meta's own 4-bit file is 3.5 GB smaller but names another tokenizer in its header.
         repo: "ggml-org/Muse-Glimmer-1.5-30B-GGUF",
         commit: "4d7120d7c9272fb8b6a99856c30d1a551dcbc2aa",

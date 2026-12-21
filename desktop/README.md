@@ -371,7 +371,7 @@ others of its size, and on a Mac without a Max or Ultra chip a long reply can ru
 300 seconds. In its makers' tests it does more with fewer words of thinking than the other two.
 Nobody has run it with Cedar yet, and its memory at Cedar's context has not been measured: its
 files are the size of Qwen3.6 35B-A3B's, so it is offered where that one is. llama.cpp reads its
-images from b13556, the build this version of Cedar installs.
+images from b13556 on; this version of Cedar installs b13559.
 Where Qwen3.5 122B-A10B fits, that stays the offer. The box only changes what is offered: a model
 that is installed stays until you remove it.
 
