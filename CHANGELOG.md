@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.17.3
 
 - **Unlock Cedar on another computer from the Mac and Windows app.** When the Cedar the app connects to is encrypted and restarted locked, the setup page used to say only that it "answered 423, not like a Cedar chat server", with *Open chat* greyed out. It now says the server is locked and asks for its password (or the recovery key) right there; *Unlock* opens the server, as the chat's lock screen and the phone apps do, and the chat shows once it is up. A wrong password, or too many tries, is said under the box. Connecting to a server that is locked works too.
+- **Muse Glimmer 1.5 30B as an experimental model.** Where experimental models are allowed (*Allow experimental models* in the Mac and Windows app, `--experimental` on the command line), Meta's Apache-2.0 Muse Glimmer 1.5 30B can be picked by name from 23.5 GB of GPU memory: a 24 GB card, or a Mac with 36 to 96 GB. It is a dense model, so it writes several times slower than the others of its size, its memory at Cedar's context is not measured, and it has not been run with Cedar. The pinned llama.cpp moves from b12987 to b13559, the first releases to read its images.
 
 ## 0.17.2
 
