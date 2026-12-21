@@ -1142,7 +1142,9 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Logs {
 async fn what_the_authorization_server_says_stays_on_its_log_line() {
     let logs = Logs::default();
     let subscriber = tracing_subscriber::fmt().with_writer(logs.clone()).with_ansi(false).finish();
-    let _logging = tracing::subscriber::set_default(subscriber);
+    // For the whole process, so what the other tests log comes too: with `set_default`, a log call
+    // that another test's thread makes first stays off for this one.
+    tracing::subscriber::set_global_default(subscriber).unwrap();
     let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
     let remote = Remote::default();
     let url = protected(remote.clone(), &authority).await;
@@ -1153,8 +1155,9 @@ async fn what_the_authorization_server_says_stays_on_its_log_line() {
     authority.answer_next(StatusCode::BAD_REQUEST, json!({ "error": "invalid_grant", "error_description": "expired\nWARN cedar: forged" }));
     run(&app, "search").await;
     let logged = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
-    assert!(logged.contains("sign-in has ended"), "{logged}");
-    assert!(!logged.lines().any(|l| l.starts_with("WARN cedar: forged")), "a line of the log is the authorization server's: {logged}");
+    let said: Vec<&str> = logged.lines().filter(|l| l.contains("WARN cedar: forged")).collect();
+    assert!(said.iter().any(|l| l.contains("sign-in has ended")), "{said:?}");
+    assert!(!said.iter().any(|l| l.starts_with("WARN cedar: forged")), "a line of the log is the authorization server's: {said:?}");
 }
 
 #[tokio::test]
