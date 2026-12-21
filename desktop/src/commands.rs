@@ -293,6 +293,20 @@ pub async fn connect_tailscale(app: AppHandle) -> Result<(), String> {
     app::connect_tailscale(app).await.map_err(fail)
 }
 
+/// The page's Unlock, while the chat on another computer is locked: `secret` is its password, or
+/// its recovery key (`recovery_key`). Comes back once the chat is open (and shows it), or with
+/// why it isn't.
+#[tauri::command]
+pub async fn unlock_remote(
+    app: AppHandle,
+    secret: String,
+    recovery_key: bool,
+) -> Result<(), String> {
+    app::unlock_remote(app, secret, recovery_key)
+        .await
+        .map_err(fail)
+}
+
 /// "Check now" on the setup page.
 #[tauri::command]
 pub async fn check_for_updates(app: AppHandle) -> Result<(), String> {

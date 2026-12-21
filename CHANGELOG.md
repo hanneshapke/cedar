@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Unlock Cedar on another computer from the Mac and Windows app.** When the Cedar the app connects to is encrypted and restarted locked, the setup page used to say only that it "answered 423, not like a Cedar chat server", with *Open chat* greyed out. It now says the server is locked and asks for its password (or the recovery key) right there; *Unlock* opens the server, as the chat's lock screen and the phone apps do, and the chat shows once it is up. A wrong password, or too many tries, is said under the box. Connecting to a server that is locked works too.
+
 ## 0.17.2
 
 - **Settings no longer loses changes, and is easier to find your way in.** Closing Settings in the web chat with changes that weren't saved (Tools, Models, Notifications) used to drop them without a word; it now asks, with **Save** and **Discard** in the footer, and a page with unsaved changes says so in the list on the left while you look at another. The list has a new group, **Privacy & activity** (Encryption, External requests, Feedback), each page's title now matches its name in the list (Voice, Pictures, Phone, Encryption), Advanced settings is no longer marked ADMIN since traces and the model choice are anyone's to change, and while Cedar has no model Settings opens on Models. The blue frame around the list when Settings opened is gone: the keyboard starts on the open page's entry.

@@ -225,6 +225,12 @@ function renderRemote(s) {
   } else if (r.state === 'starting_tailscale') {
     dot($('remote-dot'), 'busy');
     $('remote-text').textContent = tr('remote.startingTailscale');
+  } else if (r.state === 'locked') {
+    dot($('remote-dot'), 'warn');
+    $('remote-text').textContent = tr('remote.locked', { url: s.remote_server });
+  } else if (r.state === 'unlocking') {
+    dot($('remote-dot'), 'busy');
+    $('remote-text').textContent = tr('remote.unlocking', { url: s.remote_server });
   } else {
     dot($('remote-dot'), 'busy');
     $('remote-text').textContent = tr('remote.checking', { url: s.remote_server });
@@ -232,13 +238,56 @@ function renderRemote(s) {
   const ready = r.state === 'connected';
   $('remote-open').disabled = !ready;
   $('remote-browser').disabled = !ready;
-  const busy = r.state === 'checking' || r.state === 'starting_tailscale';
+  const busy = r.state === 'checking' || r.state === 'starting_tailscale' || r.state === 'unlocking';
   $('remote-retry').disabled = busy;
+  renderRemoteUnlock(r.state);
   // Tailscale on this computer isn't connected: starting it is the first thing to try, so it is
   // the button that stands out while it is offered.
   const offer = r.state === 'failed' && s.remote_tailscale_offer;
   $('remote-tailscale').classList.toggle('hidden', !offer);
-  $('remote-open').classList.toggle('primary', !offer);
+  // While locked, Unlock is the button that stands out.
+  $('remote-open').classList.toggle('primary', !offer && r.state !== 'locked' && r.state !== 'unlocking');
+}
+
+// The unlock form, while the other computer's Cedar is encrypted and locked. The page refreshes
+// every moment, so this only shows and hides it: what is typed stays, and the error stays until
+// the next try. The password (or the recovery key, `unlockByKey`) goes to src/remote.rs, which
+// sends it to that chat's POST /api/unlock and waits for it to open.
+let unlockByKey = false;
+let unlockSending = false;
+let remoteWasLocked = false;
+function renderRemoteUnlock(state) {
+  const show = state === 'locked' || state === 'unlocking';
+  const form = $('remote-unlock');
+  form.classList.toggle('hidden', !show);
+  if (!show) {
+    remoteWasLocked = false;
+    $('remote-unlock-error').textContent = '';
+    $('remote-secret').value = '';
+    return;
+  }
+  const busy = unlockSending || state === 'unlocking';
+  $('remote-secret').disabled = busy;
+  $('remote-unlock-submit').disabled = busy;
+  $('remote-unlock-other').disabled = busy;
+  $('remote-unlock-status').textContent = busy ? tr('remote.unlockingShort') : '';
+  // Into the box when the form first shows, so the password can just be typed.
+  if (!remoteWasLocked) {
+    remoteWasLocked = true;
+    if (!form.closest('.hidden')) $('remote-secret').focus();
+  }
+}
+
+function setUnlockMode(byKey) {
+  unlockByKey = byKey;
+  const input = $('remote-secret');
+  $('remote-secret-label').textContent = tr(byKey ? 'remote.recoveryKey' : 'remote.password');
+  $('remote-unlock-other').textContent = tr(byKey ? 'remote.usePassword' : 'remote.useKey');
+  input.type = byKey ? 'text' : 'password';
+  input.autocomplete = byKey ? 'off' : 'current-password';
+  input.value = '';
+  $('remote-unlock-error').textContent = '';
+  input.focus();
 }
 
 // The banner under the header: the one thing that is going on, from the whole status. Either
@@ -262,6 +311,8 @@ function activity(s, p) {
     if (r.state === 'failed' && s.remote_tailscale_offer) return waiting(tr('activity.remoteTailscale', { url: s.remote_server }), 'remote');
     if (r.state === 'failed') return waiting(tr('activity.remoteFailed', { url: s.remote_server }), 'remote');
     if (r.state === 'starting_tailscale') return busy(tr('remote.startingTailscale'), 'remote');
+    if (r.state === 'locked') return waiting(tr('activity.remoteLocked', { url: s.remote_server }), 'remote');
+    if (r.state === 'unlocking') return busy(tr('remote.unlocking', { url: s.remote_server }), 'remote');
     return busy(tr('remote.checking', { url: s.remote_server }), 'remote');
   }
   // Docker, and setting it up from here.
@@ -1145,6 +1196,27 @@ $('remote-retry').addEventListener('click', () => invoke('recheck').then(refresh
 $('remote-tailscale').addEventListener('click', () => {
   invoke('connect_tailscale').catch((e) => alert(e)).finally(refresh);
   setTimeout(refresh, 100);
+});
+$('remote-unlock-other').addEventListener('click', () => setUnlockMode(!unlockByKey));
+// Comes back once the chat is open (the window then shows it), or with why not: a wrong password,
+// too many tries, the server gone.
+$('remote-unlock').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const secret = $('remote-secret').value;
+  if (!secret || unlockSending) return;
+  $('remote-unlock-error').textContent = '';
+  unlockSending = true;
+  setTimeout(refresh, 100);
+  try {
+    await invoke('unlock_remote', { secret, recoveryKey: unlockByKey });
+    $('remote-secret').value = '';
+  } catch (e) {
+    $('remote-unlock-error').textContent = String(e);
+  } finally {
+    unlockSending = false;
+    await refresh();
+    if (!$('remote-unlock').classList.contains('hidden')) $('remote-secret').select();
+  }
 });
 $('remote-disconnect').addEventListener('click', () => {
   $('remote-error').textContent = '';
