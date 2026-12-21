@@ -671,9 +671,9 @@ and a model that reads images. The app's part is in `src/guide.rs`:
 - The steps are also listed in the conversation, with the same buttons, and stay there. When
   the reply is finished the windows go, Cedar comes back, and steps you did can be saved as an
   [action](../chat/README.md#actions).
-- It needs the same permissions as Cedar using the computer: **Screen & System Audio
-  Recording** to look, and **Accessibility**, which is also what lets it read the names of
-  buttons and menus so the mark lands on them.
+- It needs **Screen & System Audio Recording** to look. **Accessibility** is not needed, but
+  with it Cedar reads the names of buttons and menus, so the mark lands on them; without it
+  the model places the mark from the picture alone, which is less exact.
 
 Only the main display, and only on a Mac so far. The transparent window and the panel that
 doesn't take the keyboard use private macOS interfaces (`macOSPrivateApi` in

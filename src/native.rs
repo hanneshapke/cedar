@@ -108,16 +108,49 @@ fn screen_size(enigo: &Enigo) -> Result<(u32, u32)> {
     }
 }
 
+/// The main display, as the screenshots are taken of it.
+fn main_monitor() -> Result<xcap::Monitor> {
+    let mut monitors = xcap::Monitor::all().map_err(|e| anyhow!("the screen can't be captured: {e}"))?;
+    let main = monitors.iter().position(|m| m.is_primary().unwrap_or(false)).unwrap_or(0);
+    if monitors.is_empty() {
+        bail!("no screen was found");
+    }
+    Ok(monitors.swap_remove(main))
+}
+
+/// The size of the main display without the mouse and keyboard: for only looking, which
+/// doesn't need the permission to use them.
+fn looked_at_size() -> Result<(u32, u32)> {
+    let main = main_monitor()?;
+    match (main.width(), main.height()) {
+        (Ok(width), Ok(height)) if width >= 16 && height >= 16 => Ok((width, height)),
+        _ => bail!("the screen's size is unknown"),
+    }
+}
+
 fn info() -> Result<Value> {
     check_screen_access()?;
-    let screen = screen_size(&input()?)?;
+    let screen = match input() {
+        Ok(enigo) => screen_size(&enigo)?,
+        Err(_) => looked_at_size()?,
+    };
     Ok(json!({ "screen": [screen.0, screen.1] }))
 }
 
 fn call(request: &Value) -> Result<Value> {
     check_screen_access()?;
-    let mut enigo = input()?;
-    let screen = screen_size(&enigo)?;
+    // Only looking (all a guide run does) works without the mouse and keyboard, so without the
+    // Accessibility permission on a Mac; the reply then has no pointer and names no elements.
+    let looks = request["action"] == "screenshot";
+    let mut enigo = match input() {
+        Ok(enigo) => Some(enigo),
+        Err(_) if looks => None,
+        Err(e) => return Err(e),
+    };
+    let screen = match &enigo {
+        Some(enigo) => screen_size(enigo)?,
+        None => looked_at_size()?,
+    };
     let side = |name: &str, max: u32| -> Result<u32> {
         match &request[name] {
             Value::Null => Ok(max),
@@ -129,13 +162,21 @@ fn call(request: &Value) -> Result<Value> {
         }
     };
     let (width, height) = (side("width", screen.0)?, side("height", screen.1)?);
-    if act(&mut enigo, request, screen)? {
-        sleep(SETTLE);
+    if let Some(enigo) = enigo.as_mut() {
+        if act(enigo, request, screen)? {
+            sleep(SETTLE);
+        }
     }
     let jpeg = screenshot(width, height)?;
-    let pointer = enigo
-        .location()
-        .map_err(|e| anyhow!("the pointer's position is unknown: {e}"))?;
+    let pointer = match &enigo {
+        Some(enigo) => {
+            let at = enigo
+                .location()
+                .map_err(|e| anyhow!("the pointer's position is unknown: {e}"))?;
+            json!([at.0.max(0), at.1.max(0)])
+        }
+        None => Value::Null,
+    };
     // What is on the screen to press or type into, when asked for (see `elements`).
     let elements = if request["elements"] == true {
         elements::on_screen(screen, crate::computer::MAX_ELEMENTS)
@@ -149,7 +190,7 @@ fn call(request: &Value) -> Result<Value> {
         "width": width,
         "height": height,
         "screen": [screen.0, screen.1],
-        "pointer": [pointer.0.max(0), pointer.1.max(0)],
+        "pointer": pointer,
         "window": null,
     }))
 }
@@ -371,12 +412,7 @@ fn key(name: &str) -> Option<Key> {
 
 /// The main display as JPEG bytes, scaled to `width` x `height`.
 fn screenshot(width: u32, height: u32) -> Result<Vec<u8>> {
-    let monitors = xcap::Monitor::all().map_err(|e| anyhow!("the screen can't be captured: {e}"))?;
-    let main = monitors
-        .iter()
-        .find(|m| m.is_primary().unwrap_or(false))
-        .or(monitors.first())
-        .ok_or_else(|| anyhow!("no screen was found"))?;
+    let main = main_monitor()?;
     let shot = main
         .capture_image()
         .map_err(|e| anyhow!("the screen can't be captured: {e}"))?;
