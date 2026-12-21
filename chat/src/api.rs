@@ -1560,6 +1560,9 @@ struct MessageBody {
     /// With `guide`: the display to look at and show the steps on, as the Cedar app lists them
     /// (cedar's `guide_display`). Absent: the main one.
     guide_display: Option<u32>,
+    /// Do it on the computer cedar runs on while the user watches (the Cedar app's "Do it for
+    /// me"; cedar's `operate`). Not together with `guide`. Absent: false.
+    operate: Option<bool>,
 }
 
 /// The skill names a message invokes: each a skill name as cedar takes them (lowercase letters,
@@ -1730,7 +1733,12 @@ async fn send_message(
     // Whether the model takes them is cedar's call (its registry says), relayed as it answers.
     let (attachments, infos) = clean_attachments(body.attachments.unwrap_or_default())?;
     let skills = clean_skills(body.skills)?;
-    let guide = body.guide.unwrap_or(false).then_some(body.guide_display);
+    let guide = match (body.guide.unwrap_or(false), body.operate.unwrap_or(false)) {
+        (true, true) => return Err(AppError::BadRequest("a message asks to be shown how or to have it done, not both".into())),
+        (true, false) => Some((crate::cedar::OnScreen::Guide, body.guide_display)),
+        (false, true) => Some((crate::cedar::OnScreen::Operate, body.guide_display)),
+        (false, false) => None,
+    };
     let message = NewMessage { content: &content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills, guide };
     let turn = post_message(&state, ConversationRef::Id(&id), message).await?;
     // Should the response wait for an OK while nobody looks at the page, they are told. Not
@@ -1755,9 +1763,9 @@ pub(crate) struct NewMessage<'a> {
     pub infos: Vec<AttachmentInfo>,
     /// Skills the message invokes; empty leaves the conversation's.
     pub skills: Vec<String>,
-    /// Show how on the computer cedar runs on instead of doing it, on that display when it is
-    /// not the main one.
-    pub guide: Option<Option<u32>>,
+    /// Show how on the computer cedar runs on, or do it there while the user watches, on that
+    /// display when it is not the main one.
+    pub guide: Option<(crate::cedar::OnScreen, Option<u32>)>,
 }
 
 /// Which conversation a message goes to: one the client named, or one already looked up.
@@ -1799,7 +1807,7 @@ pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef
         attachments: Some(&attachments),
         plan: Some(if guide.is_some() { "off" } else { plan.as_deref().or(settings.plan.as_deref()).unwrap_or(DEFAULT_PLAN) }),
         interactive: true,
-        guide,
+        on_screen: guide,
         tools: Some(if guide.is_some() { &guide_tools } else { &settings.tools }),
         // No memory, no records and no trace for a private conversation's runs.
         private: conversation.private,
@@ -1913,7 +1921,7 @@ impl RunSettings {
             plan: None,
             interactive: false,
             hold_writes: false,
-            guide: None,
+            on_screen: None,
             private: false,
             locale: self.locale.as_deref(),
             timezone: self.timezone.as_deref(),

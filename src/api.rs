@@ -671,12 +671,20 @@ async fn create_run(
     let has_images = attachments.iter().any(Attachment::is_image);
     // A run that shows the user how needs someone to show it to, and a screen it can see.
     let guide = req.guide.unwrap_or(false);
-    if guide && !req.interactive.unwrap_or(false) {
+    // One that does it while they watch needs the same.
+    let operate = req.operate.unwrap_or(false);
+    if guide && operate {
         return Err(AppError::BadRequest(
-            "guide needs \"interactive\": true: the run waits for the user to do each step".into(),
+            "a run either shows how (\"guide\") or does it while the user watches (\"operate\"), not both".into(),
         ));
     }
-    if guide && !guide_supported(&state) {
+    let on_screen = guide || operate;
+    if on_screen && !req.interactive.unwrap_or(false) {
+        return Err(AppError::BadRequest(
+            "guide and operate need \"interactive\": true: the run is for a user who is at their screen".into(),
+        ));
+    }
+    if on_screen && !guide_supported(&state) {
         return Err(AppError::Conflict(
             "this server can't show how on the computer it runs on: that takes COMPUTER=on and a \
              cedar built with the native-computer feature (the desktop app's is)"
@@ -691,7 +699,7 @@ async fn create_run(
     let plan_first = crate::plan::wanted(req.plan.unwrap_or(cfg.plan), &req.prompt);
     let model = if model_auto {
         // Showing how is reading screenshots from start to end.
-        routed_model(&state.integrations.models(), has_images || guide, plan_first)?
+        routed_model(&state.integrations.models(), has_images || on_screen, plan_first)?
     } else {
         resolve_model(
             &state.integrations.models(),
@@ -700,7 +708,7 @@ async fn create_run(
             parent.as_ref(),
         )?
     };
-    if guide && !model.multimodal {
+    if on_screen && !model.multimodal {
         return Err(AppError::Conflict(
             "showing how takes a model that reads images, to see the screen (an admin registers \
              one as accepting them under Settings, or with \"multimodal\": true on PUT \
@@ -709,7 +717,7 @@ async fn create_run(
         ));
     }
     // A guide run stays on the model that reads its screenshots.
-    let model_auto = model_auto && !guide;
+    let model_auto = model_auto && !on_screen;
     // PDFs are fine for any model: they are saved in the workspace for the agent to read.
     if has_images && !model.multimodal && model_auto {
         return Err(AppError::BadRequest(
@@ -834,7 +842,8 @@ async fn create_run(
         hold_writes: req.hold_writes.unwrap_or(false),
         guide,
         // Which display is only a guide run's to say.
-        guide_display: req.guide_display.filter(|_| guide),
+        guide_display: req.guide_display.filter(|_| on_screen),
+        operate,
         locale,
         timezone,
         import_attachments: !private && cfg.records && req.import_attachments.unwrap_or(cfg.records_import_attachments),

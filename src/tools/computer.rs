@@ -119,6 +119,9 @@ impl Tool for ComputerTool {
         if session.guide() {
             return guide(session, input, ctx.max_image_side).await;
         }
+        if session.operate() {
+            return operate(session, input, ctx.max_image_side).await;
+        }
         if native && input["action"] == "open" {
             bail!("unknown action \"open\"; use {NATIVE_ACTIONS}");
         }
@@ -153,6 +156,122 @@ fn named(session: &ComputerSession, number: &Value) -> Result<Element> {
         .as_u64()
         .and_then(|n| session.element(n))
         .ok_or_else(|| anyhow!("`element` must be a number from the list under the latest screenshot; take a screenshot to see the list as it is now"))
+}
+
+/// How long an action's mark is on the screen before the action is made.
+const PREVIEW: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 700 });
+/// How far the pointer may be from where the last action left it without the user having moved
+/// it, in the screen's units.
+const POINTER_SLACK: i64 = 4;
+/// The side of the box that marks an action at a position, in the screen's units.
+const MARK_SIDE: u32 = 36;
+
+/// A call in a run that does it while the user watches. An action is marked on their screen
+/// before it is made; if they have moved the pointer since the last one, the run pauses until
+/// they say to go on, and then looks again instead of acting on a screen it hasn't seen.
+async fn operate(session: &ComputerSession, input: &Value, max_image_side: u32) -> Result<ToolOutput> {
+    if input["action"] == "open" {
+        bail!("unknown action \"open\"; use {NATIVE_ACTIONS}");
+    }
+    let screen = session.looked_at_screen(CALL_TIMEOUT).await?;
+    let shown = shown_size(screen, max_image_side);
+    let on_display = |mut request: Value| {
+        if let Some(display) = session.display() {
+            request["display"] = json!(display);
+        }
+        request
+    };
+    let element = match input.get("element").filter(|e| !e.is_null() && input["x"].is_null()) {
+        Some(number) => Some(named(session, number)?),
+        None => None,
+    };
+    let placed = at_element(session, input, screen, shown)?;
+    let mut call = on_display(request(placed.as_ref().unwrap_or(input), screen, shown)?);
+    call["elements"] = json!(true);
+    let acts = !matches!(input["action"].as_str(), Some("screenshot" | "wait"));
+    let mut took_over = false;
+    if acts {
+        if let Some(left) = session.pointer_left() {
+            let now = session.call(&on_display(json!({ "action": "pointer" })), CALL_TIMEOUT).await?;
+            took_over = match (now["pointer"][0].as_i64(), now["pointer"][1].as_i64()) {
+                (Some(x), Some(y)) => (x - left.0).abs() > POINTER_SLACK || (y - left.1).abs() > POINTER_SLACK,
+                // It is on another display now.
+                _ => true,
+            };
+        }
+    }
+    if took_over {
+        session.left_pointer(&Value::Null);
+        let paused = json!({ "kind": "paused", "text": "You moved the pointer, so Cedar paused.", "target": null, "screen": [screen.0, screen.1] });
+        if !matches!(session.show_step(paused).await?, GuideAnswer::Done) {
+            return Ok(ToolOutput {
+                text: "The user took over their computer and has not said to go on. Don't use the \
+                       computer again in this reply: say where you got to and what is left."
+                    .into(),
+                images: vec![],
+                reference: false,
+            });
+        }
+        // They may have changed what is on the screen: look again before anything is done.
+        let mut look = on_display(request(&json!({ "action": "screenshot" }), screen, shown)?);
+        look["elements"] = json!(true);
+        let reply = session.call(&look, CALL_TIMEOUT).await?;
+        let mut out = output(session, &reply, screen, shown)?;
+        out.text = format!(
+            "The user moved the pointer, so this action was NOT made; they have now said to go on. \
+             The screenshot is their screen as it is now: decide again what to do. {}",
+            out.text
+        );
+        return Ok(out);
+    }
+    if acts {
+        let target = match (&element, call["x"].as_u64(), call["y"].as_u64()) {
+            (Some(e), ..) => json!({ "x": e.x, "y": e.y, "width": e.width, "height": e.height }),
+            (None, Some(x), Some(y)) => {
+                let (x, y) = (x as u32, y as u32);
+                let (left, top) = (x.saturating_sub(MARK_SIDE / 2), y.saturating_sub(MARK_SIDE / 2));
+                json!({ "x": left, "y": top, "width": MARK_SIDE.min(screen.0 - left), "height": MARK_SIDE.min(screen.1 - top) })
+            }
+            _ => Value::Null,
+        };
+        let text = acting_text(input, element.as_ref().map(|e| e.label.as_str()));
+        session
+            .show_step(json!({ "kind": "acting", "text": text, "target": target, "screen": [screen.0, screen.1] }))
+            .await?;
+        tokio::time::sleep(PREVIEW).await;
+    }
+    let reply = session.call(&call, CALL_TIMEOUT).await?;
+    if acts {
+        session.left_pointer(&reply["pointer"]);
+    }
+    output(session, &reply, screen, shown)
+}
+
+/// What an action is called on the user's screen while it is made: "Click \"Format\"".
+fn acting_text(input: &Value, label: Option<&str>) -> String {
+    let brief = |text: &str| -> String {
+        let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if line.chars().count() > 60 { format!("{}…", line.chars().take(60).collect::<String>()) } else { line }
+    };
+    let on = label.filter(|l| !l.trim().is_empty()).map(|l| format!(" \"{}\"", brief(l))).unwrap_or_default();
+    match input["action"].as_str().unwrap_or_default() {
+        "click" => {
+            let how = match (input["button"].as_str(), input["count"].as_u64()) {
+                (Some("right"), _) => "Right-click",
+                (Some("middle"), _) => "Middle-click",
+                (_, Some(2)) => "Double-click",
+                (_, Some(3)) => "Triple-click",
+                _ => "Click",
+            };
+            format!("{how}{on}")
+        }
+        "move" => format!("Move the pointer{}", if on.is_empty() { String::new() } else { format!(" to{on}") }),
+        "drag" => "Drag".to_string(),
+        "type" => format!("Type \"{}\"", brief(input["text"].as_str().unwrap_or_default())),
+        "key" => format!("Press {}", brief(input["keys"].as_str().unwrap_or_default())),
+        "scroll" => format!("Scroll {}", input["direction"].as_str().unwrap_or("down")),
+        other => brief(other),
+    }
 }
 
 /// A call in a run that shows the user how: look, or show one step and wait for them to do it.
@@ -485,6 +604,8 @@ mod tests {
     #[derive(Default)]
     struct Fake {
         asked: std::sync::Mutex<Vec<Value>>,
+        /// Where the pointer is, when the computer says.
+        pointer: std::sync::Mutex<Value>,
     }
 
     #[async_trait]
@@ -495,7 +616,11 @@ mod tests {
             if request["action"] == "info" {
                 return Ok(json!({ "screen": [1024, 768] }));
             }
-            Ok(json!({ "image": "aGk=", "media_type": "image/jpeg", "elements": [
+            let pointer = self.pointer.lock().unwrap().clone();
+            if request["action"] == "pointer" {
+                return Ok(json!({ "pointer": pointer }));
+            }
+            Ok(json!({ "image": "aGk=", "media_type": "image/jpeg", "pointer": pointer, "elements": [
                 { "role": "button", "label": "Save", "x": 100, "y": 200, "width": 80, "height": 24 },
                 { "role": "menu bar item", "label": "Format", "x": 300, "y": 0, "width": 60, "height": 22 },
                 // Off the screen, so not listed.
@@ -614,6 +739,64 @@ mod tests {
         // And the list gives the elements where the model sees them.
         assert!(out.text.contains("\n1 button \"Save\" (50, 100, 40x12)"), "{}", out.text);
         assert_eq!(fake.asked.lock().unwrap()[0], json!({ "action": "screenshot", "elements": true, "width": 640, "height": 400 }));
+    }
+
+    #[tokio::test]
+    async fn an_operator_run_marks_each_action_first_and_pauses_when_the_user_takes_over() {
+        let fake = Arc::new(Fake::default());
+        *fake.pointer.lock().unwrap() = json!([330, 11]);
+        let session = session_on(&fake, true).as_operator();
+        let user = Arc::new(User { says: GuideAnswer::Done, shown: Default::default() });
+        session.guide_through(user.clone());
+        let actions = |fake: &Fake| -> Vec<String> {
+            fake.asked.lock().unwrap().iter().map(|r| r["action"].as_str().unwrap().to_string()).collect()
+        };
+
+        // Looking shows nothing; an action is marked where it will be made, then made.
+        operate(&session, &json!({ "action": "screenshot" }), 4096).await.unwrap();
+        assert!(user.shown.lock().unwrap().is_empty());
+        operate(&session, &json!({ "action": "click", "element": 2 }), 4096).await.unwrap();
+        assert_eq!(
+            user.shown.lock().unwrap()[0],
+            json!({ "kind": "acting", "text": "Click \"Format\"", "screen": [1280, 800],
+                    "target": { "x": 300, "y": 0, "width": 60, "height": 22 } })
+        );
+        assert_eq!(actions(&fake), ["screenshot", "click"]);
+        assert_eq!(fake.asked.lock().unwrap()[1]["x"], 330);
+
+        // The pointer is where the click left it: the next action goes ahead, marked at its place.
+        operate(&session, &json!({ "action": "click", "x": 10, "y": 790, "count": 2 }), 4096).await.unwrap();
+        assert_eq!(actions(&fake), ["screenshot", "click", "pointer", "click"]);
+        let shown = user.shown.lock().unwrap().clone();
+        assert_eq!((&shown[1]["kind"], &shown[1]["text"]), (&json!("acting"), &json!("Double-click")));
+        assert_eq!(shown[1]["target"], json!({ "x": 0, "y": 772, "width": 36, "height": 28 }));
+
+        // The user moves the pointer: the run pauses, and once they say go on it looks again
+        // instead of making the action.
+        *fake.pointer.lock().unwrap() = json!([700, 400]);
+        let out = operate(&session, &json!({ "action": "type", "text": "hello" }), 4096).await.unwrap();
+        assert!(out.text.starts_with("The user moved the pointer, so this action was NOT made"), "{}", out.text);
+        assert_eq!(user.shown.lock().unwrap()[2]["kind"], "paused");
+        assert_eq!(actions(&fake)[4..], ["pointer", "screenshot"]);
+        // Having looked, it acts again without pausing a second time.
+        operate(&session, &json!({ "action": "type", "text": "hello" }), 4096).await.unwrap();
+        assert_eq!(actions(&fake)[6..], ["type"]);
+        assert_eq!(user.shown.lock().unwrap()[3]["text"], "Type \"hello\"");
+    }
+
+    #[tokio::test]
+    async fn an_operator_run_stops_when_the_user_took_over_and_does_not_say_to_go_on() {
+        let fake = Arc::new(Fake::default());
+        *fake.pointer.lock().unwrap() = json!([5, 5]);
+        let session = session_on(&fake, true).as_operator();
+        session.guide_through(Arc::new(User { says: GuideAnswer::Unanswered, shown: Default::default() }));
+        operate(&session, &json!({ "action": "key", "keys": "Return" }), 4096).await.unwrap();
+        *fake.pointer.lock().unwrap() = Value::Null; // on another display now
+        let out = operate(&session, &json!({ "action": "key", "keys": "Return" }), 4096).await.unwrap();
+        assert!(out.text.starts_with("The user took over their computer"), "{}", out.text);
+        assert!(out.images.is_empty());
+        let asked: Vec<_> = fake.asked.lock().unwrap().iter().map(|r| r["action"].clone()).collect();
+        assert_eq!(asked, ["key", "pointer"], "nothing is done or looked at after they took over");
     }
 
     #[tokio::test]

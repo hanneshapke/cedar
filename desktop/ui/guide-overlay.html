@@ -14,6 +14,8 @@
   .badge { position: absolute; min-width: 26px; height: 26px; padding: 0 7px; box-sizing: border-box; border-radius: 13px;
            background: #e2580c; color: #fff; box-shadow: 0 0 0 2px #fff;
            font: 600 14px/26px -apple-system, system-ui, sans-serif; text-align: center; }
+  /* An action Cedar is making itself is marked in Cedar's blue, without a number. */
+  .mark.acting { border-color: #2438c8; box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff, 0 0 0 6px rgba(36, 56, 200, .25); animation: none; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff, 0 0 0 12px rgba(226, 88, 12, 0); } }
   @media (prefers-reduced-motion: reduce) { .mark { animation: none; } }
 </style>
@@ -28,7 +30,8 @@
     const target = state && state.step && state.step.target;
     if (!target) return;
     const mark = document.createElement('div');
-    mark.className = 'mark';
+    const acting = state.step.kind === 'acting';
+    mark.className = acting ? 'mark acting' : 'mark';
     const left = Math.max(0, target.x - PAD), top = Math.max(0, target.y - PAD);
     Object.assign(mark.style, {
       left: left + 'px', top: top + 'px',
@@ -43,7 +46,7 @@
       left: Math.max(2, left - 30 >= 2 ? left - 30 : left + 4) + 'px',
       top: Math.max(2, top - 30 >= 2 ? top - 14 : top + target.height + 2 * PAD + 4) + 'px',
     });
-    document.body.append(mark, badge);
+    document.body.append(...(acting ? [mark] : [mark, badge]));
   }
   window.__TAURI__.event.listen('guide', (e) => draw(e.payload))
     .then(() => window.__TAURI__.core.invoke('guide_ready'))

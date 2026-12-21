@@ -326,6 +326,7 @@ async fn deliveries_left_over_from_a_previous_process_are_made_at_startup() {
         hold_writes: false,
         guide: false,
         guide_display: None,
+        operate: false,
         locale: "en".into(),
         timezone: None,
         import_attachments: false,

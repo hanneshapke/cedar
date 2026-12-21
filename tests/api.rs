@@ -1827,6 +1827,7 @@ async fn runs_left_over_from_a_previous_process_are_failed_on_startup() {
         hold_writes: false,
         guide: false,
         guide_display: None,
+        operate: false,
         locale: "en".into(),
         timezone: None,
         import_attachments: false,

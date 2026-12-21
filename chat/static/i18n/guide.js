@@ -5,6 +5,14 @@
 
 cedarI18n.add({
   en: {
+    'operate.button': "Do it for me",
+    'operate.offerText': "Cedar does it on your screen with your mouse and keyboard while you watch. It marks each action first, and moving your pointer pauses it.",
+    'operate.what': "use your mouse and keyboard on this computer while you watch",
+    'operate.reason': "Until this reply is finished. Cedar marks each action on your screen before it makes it. Moving your pointer pauses it, and Stop ends it. Cedar is told to ask before anything that sends, buys, deletes or overwrites; it is not held to that.",
+    'operate.panel.title': "Cedar is doing this for you",
+    'operate.resume': "Go on",
+    'operate.paused': "You moved the pointer, so Cedar paused.",
+    'operate.answered.resumed': "You let Cedar go on.",
     'guide.display': "Screen to show the steps on",
     'guide.displayMain': "{name} (main)",
     'guide.button': "Show me how",
@@ -26,6 +34,14 @@ cedarI18n.add({
     'guide.saveNote': "Cedar can then do this itself, or show it again.",
   },
   de: {
+    'operate.button': "Mach es für mich",
+    'operate.offerText': "Cedar erledigt es auf deinem Bildschirm mit deiner Maus und Tastatur, während du zusiehst. Es markiert jede Aktion vorher, und wenn du den Zeiger bewegst, hält es an.",
+    'operate.what': "deine Maus und Tastatur an diesem Computer benutzen, während du zusiehst",
+    'operate.reason': "Bis diese Antwort fertig ist. Cedar markiert jede Aktion auf deinem Bildschirm, bevor es sie ausführt. Wenn du den Zeiger bewegst, hält es an, und Stopp beendet es. Cedar ist angewiesen, vor allem zu fragen, was sendet, kauft, löscht oder überschreibt; erzwungen wird das nicht.",
+    'operate.panel.title': "Cedar erledigt das für dich",
+    'operate.resume': "Weiter",
+    'operate.paused': "Du hast den Zeiger bewegt, deshalb hat Cedar angehalten.",
+    'operate.answered.resumed': "Du hast Cedar weitermachen lassen.",
     'guide.display': "Bildschirm, auf dem die Schritte gezeigt werden",
     'guide.displayMain': "{name} (Hauptbildschirm)",
     'guide.button': "Zeig mir, wie",
@@ -47,6 +63,14 @@ cedarI18n.add({
     'guide.saveNote': "Cedar kann das dann selbst erledigen oder es dir noch einmal zeigen.",
   },
   fr: {
+    'operate.button': "Faites-le pour moi",
+    'operate.offerText': "Cedar le fait sur votre écran avec votre souris et votre clavier pendant que vous regardez. Il marque chaque action avant de la faire, et bouger le pointeur le met en pause.",
+    'operate.what': "utiliser votre souris et votre clavier sur cet ordinateur pendant que vous regardez",
+    'operate.reason': "Jusqu’à la fin de cette réponse. Cedar marque chaque action sur votre écran avant de la faire. Bouger le pointeur le met en pause, et Arrêter y met fin. Cedar a pour consigne de demander avant tout ce qui envoie, achète, supprime ou écrase ; rien ne l’y oblige.",
+    'operate.panel.title': "Cedar le fait pour vous",
+    'operate.resume': "Continuer",
+    'operate.paused': "Vous avez bougé le pointeur, Cedar s’est donc mis en pause.",
+    'operate.answered.resumed': "Vous avez laissé Cedar continuer.",
     'guide.display': "Écran sur lequel montrer les étapes",
     'guide.displayMain': "{name} (principal)",
     'guide.button': "Montrez-moi comment",
@@ -68,6 +92,14 @@ cedarI18n.add({
     'guide.saveNote': "Cedar pourra ensuite le faire lui-même, ou vous le montrer à nouveau.",
   },
   es: {
+    'operate.button': "Hazlo por mí",
+    'operate.offerText': "Cedar lo hace en tu pantalla con tu mouse y tu teclado mientras miras. Marca cada acción antes de hacerla, y si mueves el puntero se pone en pausa.",
+    'operate.what': "usar tu mouse y tu teclado en esta computadora mientras miras",
+    'operate.reason': "Hasta que termine esta respuesta. Cedar marca cada acción en tu pantalla antes de hacerla. Si mueves el puntero se pone en pausa, y Detener la termina. Cedar tiene la indicación de preguntar antes de todo lo que envíe, compre, elimine o sobrescriba; nada lo obliga.",
+    'operate.panel.title': "Cedar lo está haciendo por ti",
+    'operate.resume': "Continuar",
+    'operate.paused': "Moviste el puntero, así que Cedar se puso en pausa.",
+    'operate.answered.resumed': "Dejaste que Cedar continuara.",
     'guide.display': "Pantalla en la que se muestran los pasos",
     'guide.displayMain': "{name} (principal)",
     'guide.button': "Muéstrame cómo",
@@ -89,6 +121,8 @@ cedarI18n.add({
     'guide.saveNote': "Así Cedar podrá hacerlo por su cuenta o mostrártelo de nuevo.",
   },
   'es-ES': {
+    'operate.offerText': "Cedar lo hace en tu pantalla con tu ratón y tu teclado mientras miras. Marca cada acción antes de hacerla, y si mueves el puntero se pone en pausa.",
+    'operate.what': "usar tu ratón y tu teclado en este ordenador mientras miras",
     'guide.reason': "Hasta que termine esta respuesta. Cedar no usa tu ratón ni tu teclado: tú haces cada paso.",
   },
 });

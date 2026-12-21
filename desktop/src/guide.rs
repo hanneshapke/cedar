@@ -1,5 +1,6 @@
-//! "Show me how": what the app puts on the screen while a guide run shows the user a step (see
-//! "Showing the user how" in the README). The chat page follows the run and tells the app, by
+//! "Show me how" and "Do it for me": what the app puts on the screen while a guide run shows
+//! the user a step, or an operator run makes one itself (see "Showing the user how" and "Doing
+//! it while the user watches" in the README). The chat page follows the run and tells the app, by
 //! sending the window to `/__cedar-app/guide/…` (see window.rs):
 //!
 //!     guide/displays              say which displays there are (`{displays: [{id, name, width,

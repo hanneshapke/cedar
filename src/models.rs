@@ -107,9 +107,13 @@ pub struct Run {
     /// The run shows the user how to do something on their own computer and never does it for
     /// them: its `computer` tool only looks and points (see [`crate::tools::ComputerTool`]).
     pub guide: bool,
-    /// The display a guide run looks at, as the system numbers it (see `guide_display` of
-    /// [`CreateRun`]); `None` is the main one.
+    /// The display a guide run looks at, or an operator run works on, as the system numbers it
+    /// (see `guide_display` of [`CreateRun`]); `None` is the main one.
     pub guide_display: Option<u32>,
+    /// The run works the user's own computer for them while they watch: asked once, each
+    /// action marked on the screen before it is made (see "Doing it while the user watches" in
+    /// the README).
+    pub operate: bool,
     /// The user's language and region (a BCP 47 tag such as `de-CH`; see [`crate::locale`]).
     pub locale: String,
     /// The user's time zone (an IANA name such as `America/Los_Angeles`; see
@@ -155,8 +159,10 @@ pub struct NewRun {
     pub hold_writes: bool,
     /// Show the user how on their own computer; the `computer` tool only looks and points.
     pub guide: bool,
-    /// The display a guide run looks at; `None` is the main one.
+    /// The display a guide run looks at, or an operator run works on; `None` is the main one.
     pub guide_display: Option<u32>,
+    /// Work the user's own computer for them while they watch.
+    pub operate: bool,
     pub locale: String,
     pub timezone: Option<String>,
     /// Import CSV and JSON attachments into record sets when the run starts.
@@ -536,6 +542,12 @@ pub struct CreateRunRequest {
     /// lists them for the user to choose). Absent, or a display that is not connected: the
     /// main one.
     pub guide_display: Option<u32>,
+    /// Do it on the user's own computer while they watch, instead of showing them how: the run
+    /// asks once, then uses their mouse and keyboard, marks each action on the screen before
+    /// it makes it (`guide.step` events of kind `acting`), and pauses when they move the
+    /// pointer. Needs what `guide` needs and can't be combined with it; `guide_display` says
+    /// which display. Absent: false; a continuation does not inherit it.
+    pub operate: Option<bool>,
     /// The user's language and region, a BCP 47 tag such as `de` or `fr-CH` (see
     /// [`crate::locale`]). Absent: the parent's for a continuation, else `DEFAULT_LOCALE`.
     pub locale: Option<String>,

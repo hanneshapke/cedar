@@ -298,7 +298,8 @@ pub async fn run_agent(
             };
         }
     }
-    if let Some(computer) = ctx.computer.as_ref().filter(|_| guides) {
+    let operates = ctx.computer.as_ref().is_some_and(|c| c.operate()) && tools.get("computer").is_some();
+    if let Some(computer) = ctx.computer.as_ref().filter(|_| guides || operates) {
         computer.guide_through(Arc::new(Steps {
             waits: env.waits.clone(),
             events: events.clone(),
@@ -312,6 +313,10 @@ pub async fn run_agent(
     if guides {
         note.push(' ');
         note.push_str(GUIDE_NOTE);
+    }
+    if operates {
+        note.push(' ');
+        note.push_str(OPERATE_NOTE);
     }
     // How this run hands over to its user: what waits for their OK, what is held for them.
     note.push(' ');
@@ -1302,6 +1307,15 @@ const DECLINED: &str = "The user declined this call, so it did not run. Don't tr
 const NOT_APPROVED: &str = "No one approved this call in time, so it did not run. Go on without     it, or say what you would need.";
 
 /// What a run that shows the user how is told about itself.
+const OPERATE_NOTE: &str = "The user asked you to do this on their own computer while they watch. \
+    Use the `computer` tool: look first, then one action per call, naming an `element` from the \
+    list under the screenshot whenever the thing to click is in it. Each action is marked on \
+    their screen before it is made, so keep the actions few and purposeful. They allowed this \
+    once for the whole reply: before anything that sends, buys, deletes or overwrites something, \
+    stop and ask them in your answer instead of doing it. If a call says the user took over, \
+    don't go on: say where you got to. If one of their saved actions matches the request, \
+    follow its steps.";
+
 const GUIDE_NOTE: &str = "The user asked to be shown how to do this on their own computer, not \
     to have it done for them. Use the `computer` tool: look at their screen, then show one step \
     at a time with action \"guide\" and wait for each to be done before the next. Keep steps \
@@ -1329,6 +1343,10 @@ impl crate::computer::Guide for Steps {
         let key = format!("guide:{id}");
         step["id"] = json!(id);
         step["number"] = json!(self.shown.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1);
+        if step["kind"] == "acting" {
+            self.events.emit(event::GUIDE_STEP, step.clone()).await?;
+            return Ok(GuideAnswer::Done);
+        }
         let rx = self.waits.register(self.run_id, &key);
         self.events.emit(event::GUIDE_STEP, step).await?;
         let answer = match self.waits.wait(self.run_id, &key, rx, self.timeout, &self.cancel).await {
@@ -1404,11 +1422,13 @@ async fn approve(
     // kept with the run and never saved, unlike the other rules' "always".
     if let Some(computer) = ctx.computer.as_ref().filter(|c| name == "computer" && c.native()) {
         // A run that shows the user how asks once to look: after that it only looks and points.
-        if computer.guide() {
+        // One that does it while they watch asks once too, for the whole reply.
+        if computer.guide() || computer.operate() {
             if computer.allowed() {
                 return Ok(Verdict::Go);
             }
-            return Ok(match ask(env, run, events, cancel, call_id, name, input, &approvals::guide_gate()).await? {
+            let gate = if computer.guide() { approvals::guide_gate() } else { approvals::operate_gate() };
+            return Ok(match ask(env, run, events, cancel, call_id, name, input, &gate).await? {
                 Decision::Allow | Decision::Always => {
                     computer.allow();
                     Verdict::Go

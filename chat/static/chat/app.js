@@ -823,7 +823,7 @@ async function approvePlan(view, steps) {
 function showApproval(view, d, at) {
   const spec = { id: d.id, tool: d.tool, input: d.input || {}, reason: d.reason, scope: d.scope, rule: d.rule, always: d.always, server: d.server };
   // A guide turn asks once, to look at the screen: said in the reader's language.
-  if (cedarGuide.asks(view.started, spec)) Object.assign(spec, { what: 'guide.what', reason: tr('guide.reason'), always: false });
+  if (cedarGuide.asks(view.started, spec)) Object.assign(spec, cedarGuide.asking(view.started), { always: false });
   const el = cedarTrust.approval.element(spec, {
     onDecide: async (decision) => {
       // A guide turn's one question: Cedar's window steps aside before the screen is looked at.
@@ -967,6 +967,7 @@ function applyEvent(view, event) {
         Object.assign(tool, { output: String(d.output ?? ''), is_error: Boolean(d.is_error), duration_ms: d.duration_ms, sources: d.sources });
         if (tool.is_error) tool.open = true; // a failure is worth reading
         fillStep(tool);
+        if (tool.name === 'computer') cedarGuide.acted(view.turn);
         if (tool.stepId != null) view.planEl?.cedarPlan.mark(tool.stepId, tool.is_error ? 'error' : 'done');
         view.sources = sourcesOf(view); // before the card is filled: a document cites them
         const wasHidden = tool.card.hidden;
@@ -1462,8 +1463,10 @@ async function sendMessage(answer) {
     const skills = typed ? cedarSkills.invoked(content) : [];
     if (skills.length) body.skills = skills;
     // "Show me how" (guide.js): Cedar shows each step on the screen, and the person does it.
-    if (typed && cedarGuide.wanted()) {
-      body.guide = true;
+    const onScreen = typed ? cedarGuide.wanted() : null;
+    if (onScreen) {
+      // Shown how ("guide"), or done while the person watches ("operate").
+      body[onScreen] = true;
       // On the display the person chose, when there is more than one.
       const display = cedarGuide.display();
       if (display != null) body.guide_display = display;

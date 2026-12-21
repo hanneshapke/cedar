@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <title>Cedar</title>
 <style>
-  /* The panel of "Show me how" (src/guide.rs): the step in words, and the three answers. It
+  /* The panel of "Show me how" and "Do it for me" (src/guide.rs): the step in words, and the
+     answers. While Cedar does the steps itself there is only Stop, and Go on after a pause. It
      floats over the user's application and never takes the keyboard from it, so it has no text
      field. The typefaces and colours are the setup page's (index.html). */
   @font-face { font-family: 'Instrument Sans'; font-style: normal; font-weight: 400 600; font-display: swap; src: url(fonts/instrument-sans-latin.woff2) format('woff2'); }
@@ -28,6 +29,7 @@
   button { font: inherit; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
   button:disabled { opacity: .4; }
+  button[hidden] { display: none; }
   #stop { margin-left: auto; color: var(--muted); }
 </style>
 </head>
@@ -45,7 +47,7 @@
   const { invoke } = window.__TAURI__.core;
   const $ = (id) => document.getElementById(id);
   // The words come from the chat page, in the user's language; these are for the moment before.
-  const FALLBACK = { title: 'Cedar', looking: 'Looking at your screen…', step: 'Step {n}', done: 'Done', stuck: "I'm stuck", stop: 'Stop' };
+  const FALLBACK = { mode: 'guide', title: 'Cedar', looking: 'Looking at your screen…', step: 'Step {n}', done: 'Done', stuck: "I'm stuck", stop: 'Stop', resume: 'Go on' };
   function draw(state) {
     const labels = { ...FALLBACK, ...((state && state.labels) || {}) };
     const step = state && state.step;
@@ -53,8 +55,15 @@
     $('title').textContent = labels.title;
     $('number').textContent = step ? labels.step.replace('{n}', step.number) : '';
     $('text').textContent = step ? step.text : labels.looking;
-    for (const id of ['done', 'stuck', 'stop']) $(id).textContent = labels[id];
-    $('done').disabled = $('stuck').disabled = !step;
+    // A step's kind: one the user does (none), an action Cedar is making ("acting"), or a
+    // pause after the user moved the pointer ("paused"), which waits for them to say go on.
+    const operates = labels.mode === 'operate';
+    const paused = Boolean(step) && step.kind === 'paused';
+    for (const id of ['stuck', 'stop']) $(id).textContent = labels[id];
+    $('done').textContent = paused ? labels.resume : labels.done;
+    $('done').hidden = operates && !paused;
+    $('stuck').hidden = operates;
+    $('done').disabled = $('stuck').disabled = !step || step.kind === 'acting';
   }
   for (const button of document.querySelectorAll('[data-answer]')) {
     // On the press, not the click: the panel never becomes the key window, and a press is what

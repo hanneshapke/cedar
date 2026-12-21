@@ -737,3 +737,74 @@ async fn a_guide_run_needs_someone_to_show_and_a_screen_to_see() {
     let next = app.create_run_with(KEY_A, json!({ "prompt": "thanks", "parent_id": id })).await;
     assert_eq!(next["guide"], false);
 }
+
+// -- doing it while the user watches (`operate`) ------------------------------------------------
+
+#[tokio::test]
+async fn an_operator_run_asks_once_then_marks_each_action_and_makes_it() {
+    let app = TestApp::with_env(
+        script(vec![
+            json!({ "action": "screenshot" }),
+            json!({ "action": "click", "x": 320, "y": 10 }),
+            json!({ "action": "type", "text": "hello" }),
+        ]),
+        COMPUTER_ON,
+    )
+    .await;
+    let run = app
+        .create_run_with(KEY_A, json!({ "prompt": "make the title bold", "interactive": true, "operate": true, "guide_display": 7 }))
+        .await;
+    assert_eq!((&run["operate"], &run["guide"], &run["guide_display"]), (&json!(true), &json!(false), &json!(7)));
+    let id = run["id"].as_str().unwrap().to_string();
+
+    // One card for the whole reply, which says what Cedar will do and how to stop it.
+    let asked = approval(&app, &id, 1).await;
+    let reason = asked["reason"].as_str().unwrap();
+    assert!(reason.contains("Use your mouse and keyboard") && reason.contains("Moving your pointer pauses it"), "{reason}");
+    assert!(asked["scope"].is_null(), "{asked}");
+    decide(&app, &id, &asked, "allow").await;
+
+    // The click is marked, then made. The stand-in computer's pointer is somewhere else by the
+    // next action, as if the user had moved it: the run pauses and waits for them.
+    let click = event_of(&app, &id, "guide.step", 1).await;
+    assert_eq!((&click["kind"], &click["text"], &click["number"]), (&json!("acting"), &json!("Click"), &json!(1)));
+    assert_eq!(click["target"], json!({ "x": 302, "y": 0, "width": 36, "height": 36 }));
+    let paused = event_of(&app, &id, "guide.step", 2).await;
+    assert_eq!((&paused["kind"], &paused["target"]), (&json!("paused"), &Value::Null));
+    assert_eq!(answer_step(&app, &id, &paused, json!({ "answer": "done" })).await, StatusCode::ACCEPTED);
+    app.wait_status(KEY_A, &id, "completed").await;
+
+    let events = app.events(KEY_A, &id, None).await;
+    assert_eq!(events.iter().filter(|e| e.event == "approval.required").count(), 1);
+    let started = events.iter().find(|e| e.event == "run.started").unwrap();
+    assert_eq!((&started.data["data"]["operate"], &started.data["data"]["guide_display"]), (&json!(true), &json!(7)));
+    // Only the pause was answered: an action that is shown waits for nobody.
+    assert_eq!(events.iter().filter(|e| e.event == "guide.step").count(), 2);
+    assert_eq!(events.iter().filter(|e| e.event == "guide.answered").count(), 1);
+
+    // The display was asked about once and every call was on it. After the pause the run looked
+    // again and did not type into a screen it had not seen.
+    let calls = app.computers.computer(0).requests.lock().unwrap().clone();
+    let actions: Vec<_> = calls.iter().map(|c| c["action"].as_str().unwrap()).collect();
+    assert_eq!(actions, ["info", "screenshot", "click", "pointer", "screenshot"], "{calls:?}");
+    assert!(calls.iter().all(|c| c["display"] == 7), "{calls:?}");
+    let not_made = tool_result(&app, 3);
+    assert!(not_made["content"][0]["text"].as_str().unwrap().starts_with("The user moved the pointer, so this action was NOT made"), "{not_made}");
+
+    // The model was told what kind of run this is, and has the whole tool.
+    let request = &app.llm.requests()[0];
+    assert!(request["system"].as_str().unwrap().contains("while they watch"), "{request}");
+    let tool = request["tools"].as_array().unwrap().iter().find(|t| t["name"] == "computer").unwrap();
+    assert!(tool["input_schema"]["properties"]["action"]["enum"].as_array().unwrap().contains(&json!("click")));
+}
+
+#[tokio::test]
+async fn a_run_either_shows_how_or_does_it() {
+    let app = TestApp::with_env(vec![], COMPUTER_ON).await;
+    let both = json!({ "prompt": "x", "interactive": true, "guide": true, "operate": true });
+    let (status, body) = app.json(Method::POST, "/v1/runs", Some(KEY_A), Some(both)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = app.json(Method::POST, "/v1/runs", Some(KEY_A), Some(json!({ "prompt": "x", "operate": true }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"]["message"].as_str().unwrap().contains("interactive"), "{body}");
+}

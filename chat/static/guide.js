@@ -1,13 +1,17 @@
 'use strict';
 
-// "Show me how", shared by every UI: Cedar shows the person each step on their own screen and
-// they do it themselves (cedar's guide runs; see "Showing the user how" in the README). Only in
+// "Show me how" and "Do it for me", shared by every UI. With the first, Cedar shows the person
+// each step on their own screen and they do it themselves (cedar's guide runs; see "Showing the
+// user how" in the README). With the second, Cedar does each step itself while they watch
+// (cedar's operator runs): every action is marked on the screen before it is made, moving the
+// pointer pauses it, and the panel's Stop ends it. Only in
 // the Cedar app on the computer cedar runs on (`window.__CEDAR_DESKTOP_GUIDE__`), with a cedar
 // that can look at that screen (`defaults.guide` of GET /api/settings).
 //
 // Four pieces:
 //
-//   - The "Show me how" switch in the composer: the next message starts a guide run. With more
+//   - The two switches in the composer, of which one can be on: the next message starts a
+//     guide run or an operator run. With more
 //     than one display connected, a list beside it says which one Cedar looks at and shows the
 //     steps on; the choice is remembered.
 //   - Its one approval: when the person allows Cedar to look, the app is told first, so Cedar's
@@ -46,7 +50,9 @@ const cedarGuide = (() => {
   let picker = null;     // which display, shown while there is more than one
   let displays = [];     // the displays the app listed: [{id, name, main}], the main one first
   let supported = false; // this cedar can look at this computer's screen
-  let wanted = false;    // the next message asks to be shown how
+  let wanted = false;    // the next message is followed on the screen
+  let mode = 'guide';    // how: 'guide' (the person does each step) or 'operate' (Cedar does)
+  let doIt = null;       // the "Do it for me" switch
   let appUp = false;     // the app has its panel on the screen
   const turns = new Map(); // turn id -> { steps: [{id, number, text, answer, el}], live }
   let queue = Promise.resolve();
@@ -72,13 +78,15 @@ const cedarGuide = (() => {
   }
 
   /** The panel's words: the app has no translations of its own. */
-  const labels = () => ({
-    title: tr('guide.panel.title'),
+  const labels = (operates) => ({
+    mode: operates ? 'operate' : 'guide',
+    title: tr(operates ? 'operate.panel.title' : 'guide.panel.title'),
     looking: tr('guide.panel.looking'),
     step: tr('guide.stepNumber', { n: '{n}' }),
     done: tr('guide.done'),
     stuck: tr('guide.stuck'),
     stop: tr('guide.stop'),
+    resume: tr('operate.resume'),
   });
 
   /** The display chosen earlier, if it is still connected: by its number, else by its name. */
@@ -99,8 +107,9 @@ const cedarGuide = (() => {
   function render() {
     if (!button) return;
     const on = wanted && offered();
-    button.hidden = !offered();
-    button.setAttribute('aria-pressed', String(on));
+    button.hidden = doIt.hidden = !offered();
+    button.setAttribute('aria-pressed', String(on && mode === 'guide'));
+    doIt.setAttribute('aria-pressed', String(on && mode === 'operate'));
     // Which display: only a question with more than one.
     picker.hidden = !on || displays.length < 2;
     if (picker.hidden) return;
@@ -128,7 +137,9 @@ const cedarGuide = (() => {
     step.answer = answer;
     step.el.dataset.state = answer;
     step.el.querySelector('.cedar-guide-buttons')?.remove();
-    const key = { done: 'guide.answered.done', stuck: 'guide.answered.stuck', timeout: 'guide.answered.timeout' }[answer];
+    const key = step.kind === 'paused'
+      ? { done: 'operate.answered.resumed', timeout: 'guide.answered.timeout' }[answer]
+      : { done: 'guide.answered.done', stuck: 'guide.answered.stuck', timeout: 'guide.answered.timeout' }[answer];
     if (key) step.el.append(el('div', 'cedar-guide-answer', note ? `${tr(key)} ${note}` : tr(key)));
   }
 
@@ -170,7 +181,12 @@ const cedarGuide = (() => {
   // -- what a guide turn does ----------------------------------------------------------------------
 
   /** Whether an approval card is the one question of a guide turn: may Cedar look at the screen. */
-  const asks = (started, approval) => Boolean(started?.guide) && approval?.rule === 'computer';
+  const asks = (started, approval) => Boolean(started?.guide || started?.operate) && approval?.rule === 'computer';
+
+  /** How that card says it, in the reader's language: `{what, reason}`. */
+  const asking = (started) => (started?.operate
+    ? { what: 'operate.what', reason: tr('operate.reason') }
+    : { what: 'guide.what', reason: tr('guide.reason') });
 
   /**
    * The person allowed Cedar to look: the app steps aside and shows its panel, before cedar is
@@ -180,38 +196,58 @@ const cedarGuide = (() => {
     if (!inApp()) return;
     appUp = true;
     const on = Number.isInteger(started?.guide_display) ? `&display=${started.guide_display}` : '';
-    await tell('start', 'labels', labels(), on);
+    await tell('start', 'labels', labels(Boolean(started?.operate)), on);
     await new Promise((resolve) => setTimeout(resolve, STEP_ASIDE_MS));
   }
 
   /** A step of `turn` (the data of `guide.step`): the note for the conversation. */
   function step(turn, d) {
     const entry = turnOf(turn);
-    const s = { id: d.id, number: d.number, text: String(d.text || ''), answer: null, el: el('div', 'note cedar-guide-step') };
-    s.el.dataset.state = 'pending';
+    // An operator run's steps: `acting` is an action Cedar is about to make, which nobody
+    // answers; `paused` waits for the person to say go on.
+    const kind = d.kind === 'acting' || d.kind === 'paused' ? d.kind : 'show';
+    made(entry);
+    const text = kind === 'paused' ? tr('operate.paused') : String(d.text || '');
+    const s = { id: d.id, number: d.number, kind, text, answer: null, el: el('div', 'note cedar-guide-step') };
+    s.el.dataset.state = kind === 'acting' ? 'acting' : 'pending';
     s.el.append(el('div', 'who', tr('guide.stepNumber', { n: String(d.number ?? entry.steps.length + 1) })), el('div', 'cedar-guide-text', s.text));
     if (entry.live) {
       const buttons = el('div', 'cedar-guide-buttons');
-      const done = el('button', 'primary', tr('guide.done'));
+      const done = el('button', 'primary', tr(kind === 'paused' ? 'operate.resume' : 'guide.done'));
       const stuck = el('button', 'copy-btn', tr('guide.stuck'));
       done.type = stuck.type = 'button';
       done.addEventListener('click', () => answer(turn.id, s, 'done'));
       stuck.addEventListener('click', () => answer(turn.id, s, 'stuck'));
-      buttons.append(done, stuck);
-      s.el.append(buttons);
+      buttons.append(...(kind === 'paused' ? [done] : [done, stuck]));
+      if (kind !== 'acting') s.el.append(buttons);
       // Events read back arrive together, the answer right behind its step: only a step still
       // open a moment later is put on the screen.
       setTimeout(() => {
         if (s.answer || !entry.live) return;
         // After a reload the app still has its panel up, and doesn't need telling to show it.
         appUp = inApp();
-        tell('show', 'step', { id: d.id, number: d.number, text: s.text, target: d.target || null, screen: d.screen || null });
+        tell('show', 'step', { id: d.id, number: d.number, kind, text: s.text, target: d.target || null, screen: d.screen || null });
       }, 0);
     } else {
       s.el.dataset.state = 'read';
     }
     entry.steps.push(s);
     return s.el;
+  }
+
+  /** An action that was shown has been made by now: its mark is history. */
+  function made(entry) {
+    for (const s of entry.steps) {
+      if (s.kind === 'acting' && !s.answer) { s.answer = 'made'; s.el.dataset.state = 'done'; }
+    }
+  }
+
+  /** A `computer` call of `turn` returned: the action it showed is made, and its mark goes. */
+  function acted(turn) {
+    const entry = turns.get(turn.id);
+    if (!entry || !entry.steps.some((s) => s.kind === 'acting' && !s.answer)) return;
+    made(entry);
+    if (entry.live && appUp) tell('wait');
   }
 
   /** A step was answered (the data of `guide.answered`), here or in the app's panel. */
@@ -233,11 +269,12 @@ const cedarGuide = (() => {
     if (!entry) return null;
     const live = entry.live;
     entry.live = false;
+    made(entry);
     for (const s of entry.steps) {
       if (!s.answer) { s.el.querySelector('.cedar-guide-buttons')?.remove(); s.el.dataset.state = 'read'; }
     }
     if (live && inApp()) { appUp = false; tell('end'); }
-    const did = entry.steps.filter((s) => s.answer === 'done').map((s) => s.text);
+    const did = entry.steps.filter((s) => s.kind === 'show' && s.answer === 'done').map((s) => s.text);
     if (type !== 'run.completed' || did.length < 2 || typeof cedarActions?.fromSteps !== 'function') return null;
     const offer = el('div', 'note cedar-guide-save');
     const save = el('button', 'copy-btn', tr('guide.save'));
@@ -268,12 +305,27 @@ const cedarGuide = (() => {
     const knob = el('span', 'cedar-guide-switch');
     knob.setAttribute('aria-hidden', 'true');
     button.append(knob, el('span', 'cedar-guide-label', tr('guide.button')), tip);
-    button.addEventListener('click', () => {
-      wanted = !wanted;
+    const choose = (how) => () => {
+      // One of the two, or neither: a press on the one that is on turns it off.
+      wanted = !(wanted && mode === how);
+      mode = how;
       render();
       // A display may have been connected or taken away since the page asked.
       if (wanted) tell('displays');
-    });
+    };
+    button.addEventListener('click', choose('guide'));
+    doIt = el('button', 'cedar-guide-offer');
+    doIt.type = 'button';
+    doIt.hidden = true;
+    doIt.setAttribute('aria-pressed', 'false');
+    const doTip = el('span', 'cedar-guide-tip', tr('operate.offerText'));
+    doTip.id = 'cedar-operate-tip';
+    doTip.setAttribute('role', 'tooltip');
+    doIt.setAttribute('aria-describedby', doTip.id);
+    const doKnob = el('span', 'cedar-guide-switch');
+    doKnob.setAttribute('aria-hidden', 'true');
+    doIt.append(doKnob, el('span', 'cedar-guide-label', tr('operate.button')), doTip);
+    doIt.addEventListener('click', choose('operate'));
     picker = el('select', 'cedar-guide-display');
     picker.hidden = true;
     picker.title = tr('guide.display');
@@ -283,7 +335,7 @@ const cedarGuide = (() => {
       if (!chosen) return;
       try { localStorage.setItem(DISPLAY_KEY, JSON.stringify({ id: chosen.id, name: chosen.name })); } catch { /* not kept */ }
     });
-    deps.before.before(button, picker);
+    deps.before.before(button, doIt, picker);
   }
 
   /** Ask whether this cedar can show steps; the switch appears if so. */
@@ -294,5 +346,5 @@ const cedarGuide = (() => {
     if (supported) tell('displays');
   }
 
-  return { init, start, wanted: () => wanted && offered(), display, asks, allowing, step, answered, finished };
+  return { init, start, wanted: () => (wanted && offered() ? mode : null), display, asks, asking, acted, allowing, step, answered, finished };
 })();

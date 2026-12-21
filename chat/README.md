@@ -92,6 +92,8 @@ Every interface has all of these, except where noted:
   **Done** and **I'm stuck**; you do every step yourself. It asks once whether it may look.
   The steps of a finished guide can be saved as an [action](#actions)
   (see [the app's README](../desktop/README.md#show-me-how))
+- **Do it for me**, beside it: Cedar does the steps itself on your screen while you watch. It
+  asks once, marks each action before it makes it, and pauses when you move the pointer
 - [Actions](#actions): show Cedar how to do what it couldn't, by recording your screen while you do
   it; a model writes the steps, you correct and save them, and Cedar follows them from then on,
   with a password it can type but never sees, if you store one

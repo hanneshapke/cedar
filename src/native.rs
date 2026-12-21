@@ -163,9 +163,6 @@ fn call(request: &Value) -> Result<Value> {
         return Ok(json!({ "screen": [screen.0, screen.1] }));
     }
     let looks = request["action"] == "screenshot";
-    if display.is_some() && !looks {
-        bail!("only looking can name a `display`: the mouse and keyboard work on the main one");
-    }
     let mut enigo = match input() {
         Ok(enigo) => Some(enigo),
         Err(_) if looks => None,
@@ -187,27 +184,34 @@ fn call(request: &Value) -> Result<Value> {
         }
     };
     let (width, height) = (side("width", screen.0)?, side("height", screen.1)?);
+    // Where the pointer is on the display worked on; nowhere when it is on another.
+    let pointer_now = |enigo: &Enigo| -> Result<Value> {
+        let at = enigo
+            .location()
+            .map_err(|e| anyhow!("the pointer's position is unknown: {e}"))?;
+        let (x, y) = (at.0 - origin.0, at.1 - origin.1);
+        Ok(if display.is_none() {
+            json!([x.max(0), y.max(0)])
+        } else if x >= 0 && y >= 0 && (x as u32) < screen.0 && (y as u32) < screen.1 {
+            json!([x, y])
+        } else {
+            Value::Null
+        })
+    };
+    // Only where the pointer is, without a picture: asked before an action, to see whether
+    // the user has moved it since the last one.
+    if request["action"] == "pointer" {
+        let enigo = enigo.as_ref().ok_or_else(|| anyhow!(NO_INPUT))?;
+        return Ok(json!({ "pointer": pointer_now(enigo)?, "screen": [screen.0, screen.1] }));
+    }
     if let Some(enigo) = enigo.as_mut() {
-        if act(enigo, request, screen)? {
+        if act(enigo, request, screen, origin)? {
             sleep(SETTLE);
         }
     }
     let jpeg = screenshot(&monitor, width, height)?;
     let pointer = match &enigo {
-        Some(enigo) => {
-            let at = enigo
-                .location()
-                .map_err(|e| anyhow!("the pointer's position is unknown: {e}"))?;
-            // Where the pointer is on the display looked at; nowhere when it is on another.
-            let (x, y) = (at.0 - origin.0, at.1 - origin.1);
-            if display.is_none() {
-                json!([x.max(0), y.max(0)])
-            } else if x >= 0 && y >= 0 && (x as u32) < screen.0 && (y as u32) < screen.1 {
-                json!([x, y])
-            } else {
-                Value::Null
-            }
-        }
+        Some(enigo) => pointer_now(enigo)?,
         None => Value::Null,
     };
     // What is on the screen to press or type into, when asked for (see `elements`).
@@ -233,7 +237,7 @@ fn fail(what: &str) -> impl Fn(enigo::InputError) -> anyhow::Error + '_ {
 }
 
 /// A position on the screen from the request.
-fn point(request: &Value, screen: (u32, u32), x: &str, y: &str) -> Result<(i32, i32)> {
+fn point(request: &Value, screen: (u32, u32), origin: (i32, i32), x: &str, y: &str) -> Result<(i32, i32)> {
     let within = |name: &str, max: u32| -> Result<i32> {
         request[name]
             .as_u64()
@@ -241,11 +245,12 @@ fn point(request: &Value, screen: (u32, u32), x: &str, y: &str) -> Result<(i32, 
             .map(|at| at as i32)
             .ok_or_else(|| anyhow!("`{name}` must be a whole number from 0 to {}", max - 1))
     };
-    Ok((within(x, screen.0)?, within(y, screen.1)?))
+    // Given on the display worked on; the pointer is moved among all of them.
+    Ok((within(x, screen.0)? + origin.0, within(y, screen.1)? + origin.1))
 }
 
 /// Carry out the request's action; whether the screen should get a moment to settle after it.
-fn act(enigo: &mut Enigo, request: &Value, screen: (u32, u32)) -> Result<bool> {
+fn act(enigo: &mut Enigo, request: &Value, screen: (u32, u32), origin: (i32, i32)) -> Result<bool> {
     let action = request["action"].as_str().unwrap_or_default();
     match action {
         "screenshot" => return Ok(false),
@@ -271,7 +276,7 @@ fn act(enigo: &mut Enigo, request: &Value, screen: (u32, u32)) -> Result<bool> {
                     .filter(|n| (1..=3).contains(n))
                     .ok_or_else(|| anyhow!("`count` must be a whole number from 1 to 3"))?,
             };
-            let (x, y) = point(request, screen, "x", "y")?;
+            let (x, y) = point(request, screen, origin, "x", "y")?;
             enigo.move_mouse(x, y, Coordinate::Abs).map_err(fail("moving the pointer"))?;
             for n in 0..count {
                 if n > 0 {
@@ -281,12 +286,12 @@ fn act(enigo: &mut Enigo, request: &Value, screen: (u32, u32)) -> Result<bool> {
             }
         }
         "move" => {
-            let (x, y) = point(request, screen, "x", "y")?;
+            let (x, y) = point(request, screen, origin, "x", "y")?;
             enigo.move_mouse(x, y, Coordinate::Abs).map_err(fail("moving the pointer"))?;
         }
         "drag" => {
-            let (x, y) = point(request, screen, "x", "y")?;
-            let (to_x, to_y) = point(request, screen, "to_x", "to_y")?;
+            let (x, y) = point(request, screen, origin, "x", "y")?;
+            let (to_x, to_y) = point(request, screen, origin, "to_x", "to_y")?;
             let moving = fail("the drag");
             enigo.move_mouse(x, y, Coordinate::Abs).map_err(&moving)?;
             enigo.button(Button::Left, Direction::Press).map_err(&moving)?;
@@ -349,7 +354,7 @@ fn act(enigo: &mut Enigo, request: &Value, screen: (u32, u32)) -> Result<bool> {
                     .ok_or_else(|| anyhow!("`amount` must be a whole number from 1 to {MAX_SCROLL}"))?,
             };
             if !request["x"].is_null() || !request["y"].is_null() {
-                let (x, y) = point(request, screen, "x", "y")?;
+                let (x, y) = point(request, screen, origin, "x", "y")?;
                 enigo.move_mouse(x, y, Coordinate::Abs).map_err(fail("moving the pointer"))?;
             }
             enigo.scroll(sign * amount as i32, axis).map_err(fail("scrolling"))?;
@@ -490,9 +495,11 @@ mod tests {
     #[test]
     fn positions_must_be_on_the_screen() {
         let screen = (1440, 900);
-        assert_eq!(point(&json!({ "x": 0, "y": 899 }), screen, "x", "y").unwrap(), (0, 899));
+        assert_eq!(point(&json!({ "x": 0, "y": 899 }), screen, (0, 0), "x", "y").unwrap(), (0, 899));
+        // On a display left of and above the main one, the pointer goes there.
+        assert_eq!(point(&json!({ "x": 10, "y": 20 }), screen, (-1440, -300), "x", "y").unwrap(), (-1430, -280));
         for bad in [json!({ "x": 1440, "y": 1 }), json!({ "x": -1, "y": 1 }), json!({ "x": 1 })] {
-            assert!(point(&bad, screen, "x", "y").is_err(), "{bad}");
+            assert!(point(&bad, screen, (0, 0), "x", "y").is_err(), "{bad}");
         }
     }
 }

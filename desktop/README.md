@@ -675,6 +675,12 @@ and a model that reads images. The app's part is in `src/guide.rs`:
 - The steps are also listed in the conversation, with the same buttons, and stay there. When
   the reply is finished the windows go, Cedar comes back, and steps you did can be saved as an
   [action](../chat/README.md#actions).
+- **Do it for me**, the switch beside it, is the other way round: Cedar does each step itself
+  with your mouse and keyboard while you watch (cedar's
+  [operator runs](../README.md#doing-it-while-the-user-watches)). It asks once for the whole
+  reply, marks each action in blue just before it makes it, and the panel has only **Stop**.
+  Move the pointer and it pauses, with **Go on** in the panel; it then looks at the screen
+  again before it does anything. It needs **Accessibility** as well.
 - It needs **Screen & System Audio Recording** to look. **Accessibility** is not needed, but
   with it Cedar reads the names of buttons and menus, so the mark lands on them; without it
   the model places the mark from the picture alone, which is less exact.

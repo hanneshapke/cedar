@@ -407,6 +407,23 @@ pub fn guide_gate() -> Gate {
     }
 }
 
+/// The card a run that does it while the user watches starts with: asked once for the whole
+/// reply, since a card per click would be in the way of watching. What it says about asking
+/// first is what the model is told, not something cedar can hold it to.
+pub fn operate_gate() -> Gate {
+    Gate {
+        rule: Rule::Computer,
+        reason: "Use your mouse and keyboard on this computer until this reply is finished. \
+                 Cedar sees screenshots of your screen while it does, and marks each action on \
+                 the screen before it makes it. Moving your pointer pauses it, and Stop ends it. \
+                 Cedar is told to ask you before anything that sends, buys, deletes or \
+                 overwrites; it is not held to that."
+            .into(),
+        scope: None,
+        grants: vec![],
+    }
+}
+
 /// How many `computer` calls an OK for a saved action of `steps` steps covers: room to look
 /// between steps and to try one again, and an end to it, so a run can't keep working the user's
 /// computer under one action's name.

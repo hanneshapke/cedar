@@ -4007,6 +4007,23 @@ async fn plans_and_approvals_are_answered_through_the_turn() {
 }
 
 #[tokio::test]
+async fn do_it_for_me_starts_an_operator_run() {
+    let h = Harness::new(&[]).await;
+    let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
+    let cid = conv["id"].as_str().unwrap();
+    let both = json!({ "content": "make a table", "guide": true, "operate": true });
+    let (status, _) = h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(both)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let message = json!({ "content": "make a table", "operate": true, "guide_display": 5 });
+    let (status, turn) = h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(message)).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    let request = h.last_run_request().1;
+    assert_eq!((&request["operate"], &request["guide_display"], &request["interactive"], &request["plan"]), (&json!(true), &json!(5), &json!(true), &json!("off")));
+    assert!(request.get("guide").is_none(), "{request}");
+    assert!(request["tools"].as_array().unwrap().iter().any(|t| t == "computer" || t == "*"), "{request}");
+}
+
+#[tokio::test]
 async fn show_me_how_starts_a_guide_run_and_its_steps_are_answered_through_the_turn() {
     let h = Harness::new(&[]).await;
     let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
