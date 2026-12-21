@@ -65,6 +65,8 @@ mod mac {
     use std::time::{Duration, Instant};
 
     type Ref = *const c_void;
+    /// Where something is: left, top, width, height.
+    type Frame = (f64, f64, f64, f64);
 
     #[repr(C)]
     #[derive(Default, Clone, Copy)]
@@ -205,7 +207,7 @@ mod mac {
         }
 
         /// Where the element is: left, top, width, height.
-        fn frame(&self) -> Option<(f64, f64, f64, f64)> {
+        fn frame(&self) -> Option<Frame> {
             let at = self.attribute("AXPosition")?.pair(POINT)?;
             let size = self.attribute("AXSize")?.pair(SIZE)?;
             Some((at.a, at.b, size.a, size.b))
@@ -284,8 +286,8 @@ mod mac {
         // The system says where things are from the main display's corner; the list says it
         // from the corner of the display looked at.
         let origin = (f64::from(origin.0), f64::from(origin.1));
-        let moved = move |f: (f64, f64, f64, f64)| (f.0 - origin.0, f.1 - origin.1, f.2, f.3);
-        let on_screen = |(x, y, w, h): (f64, f64, f64, f64)| x >= 0.0 && y >= 0.0 && w >= 4.0 && h >= 4.0 && x + w <= width && y + h <= height;
+        let moved = move |f: Frame| (f.0 - origin.0, f.1 - origin.1, f.2, f.3);
+        let on_screen = |(x, y, w, h): Frame| x >= 0.0 && y >= 0.0 && w >= 4.0 && h >= 4.0 && x + w <= width && y + h <= height;
 
         // The menu bar: its items, and the items of a menu that is open.
         if let Some(bar) = app.attribute("AXMenuBar") {
@@ -308,9 +310,9 @@ mod mac {
     #[allow(clippy::too_many_arguments)]
     fn walk(
         queue: &mut VecDeque<(Cf, usize)>,
-        within: Option<(f64, f64, f64, f64)>,
-        on_screen: &dyn Fn((f64, f64, f64, f64)) -> bool,
-        moved: &dyn Fn((f64, f64, f64, f64)) -> (f64, f64, f64, f64),
+        within: Option<Frame>,
+        on_screen: &dyn Fn(Frame) -> bool,
+        moved: &dyn Fn(Frame) -> Frame,
         menus: bool,
         until: Instant,
         visited: &mut usize,
