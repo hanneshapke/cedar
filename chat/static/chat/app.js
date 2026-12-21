@@ -1351,9 +1351,9 @@ function cedarDownloaded(download) {
  *  examples are swapped whole instead of typed. */
 const typewriter = (() => {
   const EXAMPLES = [
-    ['setup.task.savings.text', 'setup.task.savings.prompt'],
+    ['v3.example1.text', 'v3.example1.prompt'],
     ['v3.example2.text', 'v3.example2.prompt'],
-    ['setup.task.dinners.text', 'setup.task.dinners.prompt'],
+    ['v3.example3.text', 'v3.example3.prompt'],
   ];
   const TYPE = 38, ERASE = 16, HOLD = 2400, GAP = 450, STILL = 4200;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
