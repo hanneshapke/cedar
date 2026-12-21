@@ -10,10 +10,9 @@
 //
 // Four pieces:
 //
-//   - The two switches in the composer, of which one can be on: the next message starts a
-//     guide run or an operator run. With more
-//     than one display connected, a list beside it says which one Cedar looks at and shows the
-//     steps on; the choice is remembered.
+//   - One choice in the composer, a button with a menu: the next message is an ordinary one, a
+//     guide run or an operator run. With more than one display connected, the same menu says
+//     which one Cedar looks at and shows the steps on; that choice is remembered.
 //   - Its one approval: when the person allows Cedar to look, the app is told first, so Cedar's
 //     window is out of the way before the screen is looked at.
 //   - Each step (`guide.step`): a note in the conversation with Done and I'm stuck, and, in the
@@ -33,7 +32,7 @@
 //   api(method, path, body) -> Promise<json>   the app's /api client (sends the access token)
 //   toast(message)                             a short notice
 //   form                                       the composer <form>
-//   before                                     the element the switch goes before (the send button)
+//   before                                     the element the choice goes before (the send button)
 //   stop()                                     stop the response being written
 
 const cedarGuide = (() => {
@@ -46,13 +45,14 @@ const cedarGuide = (() => {
   /** Where the chosen display is remembered: `{id, name}`. */
   const DISPLAY_KEY = 'cedar.guide.display';
 
+  let group = null;      // the choice in the composer: its button and its menu
   let button = null;
-  let picker = null;     // which display, shown while there is more than one
+  let label = null;
+  let menu = null;
   let displays = [];     // the displays the app listed: [{id, name, main}], the main one first
   let supported = false; // this cedar can look at this computer's screen
   let wanted = false;    // the next message is followed on the screen
   let mode = 'guide';    // how: 'guide' (the person does each step) or 'operate' (Cedar does)
-  let doIt = null;       // the "Do it for me" switch
   let appUp = false;     // the app has its panel on the screen
   const turns = new Map(); // turn id -> { steps: [{id, number, text, answer, el}], live }
   let queue = Promise.resolve();
@@ -86,6 +86,7 @@ const cedarGuide = (() => {
     done: tr('guide.done'),
     stuck: tr('guide.stuck'),
     stop: tr('guide.stop'),
+    hint: tr('guide.stopHint'),
     resume: tr('operate.resume'),
   });
 
@@ -100,26 +101,98 @@ const cedarGuide = (() => {
   /** The display to look at and show the steps on, when it is not the main one. */
   function display() {
     if (displays.length < 2) return null;
-    const chosen = remembered();
-    return chosen && !chosen.main ? chosen.id : null;
+    const kept = remembered();
+    return kept && !kept.main ? kept.id : null;
+  }
+
+  /**
+   * How to go on after a question Cedar asked in a turn that was on the screen (`started` is
+   * that turn's `run.started`): the answer starts the same kind of run, on the same display.
+   */
+  function goesOn(started) {
+    if (!offered()) return null;
+    const how = started?.operate ? 'operate' : started?.guide ? 'guide' : null;
+    return how && { how, display: Number.isInteger(started.guide_display) ? started.guide_display : null };
+  }
+
+  const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
+  const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
+
+  /** What the next message is: null (an ordinary one), 'guide' or 'operate'. */
+  const chosen = () => (wanted && offered() ? mode : null);
+
+  /** The display the steps go on: the one remembered, else the main one. */
+  const shownOn = () => remembered() || displays.find((d) => d.main) || displays[0] || null;
+
+  /** A line of the menu: a name, and under it what choosing it means. */
+  function item(name, detail, checked, choose) {
+    const b = el('button', 'cedar-guide-item');
+    b.type = 'button';
+    b.setAttribute('role', 'menuitemradio');
+    b.setAttribute('aria-checked', String(checked));
+    b.insertAdjacentHTML('beforeend', TICK);
+    const words = el('span', 'cedar-guide-item-words');
+    words.append(el('span', 'cedar-guide-item-name', name));
+    if (detail) words.append(el('span', 'cedar-guide-item-detail', detail));
+    b.append(words);
+    b.addEventListener('click', choose);
+    return b;
+  }
+
+  function fillMenu() {
+    const how = chosen();
+    const set = (next) => () => {
+      wanted = next !== null;
+      if (next) mode = next;
+      close();
+      render();
+      button.focus();
+    };
+    menu.replaceChildren(
+      item(tr('guide.off'), tr('guide.offText'), how === null, set(null)),
+      item(tr('guide.button'), tr('guide.offerText'), how === 'guide', set('guide')),
+      item(tr('operate.button'), tr('operate.offerText'), how === 'operate', set('operate')),
+    );
+    // Which display: only a question with more than one.
+    if (displays.length < 2) return;
+    menu.append(el('div', 'cedar-guide-menu-title', tr('guide.display')));
+    const on = shownOn();
+    for (const d of displays) {
+      menu.append(item(d.main ? tr('guide.displayMain', { name: d.name }) : d.name, '', d === on, () => {
+        try { localStorage.setItem(DISPLAY_KEY, JSON.stringify({ id: d.id, name: d.name })); } catch { /* not kept */ }
+        close();
+        render();
+        button.focus();
+      }));
+    }
+  }
+
+  function open() {
+    fillMenu();
+    menu.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    menu.querySelector('[aria-checked="true"]')?.focus();
+    // A display may have been connected or taken away since the page asked.
+    tell('displays');
+  }
+
+  function close() {
+    if (!menu || menu.hidden) return;
+    menu.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
   }
 
   function render() {
     if (!button) return;
-    const on = wanted && offered();
-    button.hidden = doIt.hidden = !offered();
-    button.setAttribute('aria-pressed', String(on && mode === 'guide'));
-    doIt.setAttribute('aria-pressed', String(on && mode === 'operate'));
-    // Which display: only a question with more than one.
-    picker.hidden = !on || displays.length < 2;
-    if (picker.hidden) return;
-    const chosen = remembered() || displays.find((d) => d.main) || displays[0];
-    picker.replaceChildren(...displays.map((d) => {
-      const option = el('option', '', d.main ? tr('guide.displayMain', { name: d.name }) : d.name);
-      option.value = String(d.id);
-      option.selected = d === chosen;
-      return option;
-    }));
+    group.hidden = !offered();
+    if (group.hidden) { close(); return; }
+    const how = chosen();
+    button.dataset.on = String(how !== null);
+    const name = how === 'guide' ? tr('guide.button') : how === 'operate' ? tr('operate.button') : tr('guide.menu');
+    // With more than one display, the one the steps go on is said beside the choice.
+    const on = how !== null && displays.length > 1 ? shownOn() : null;
+    label.textContent = on ? `${name} · ${on.name}` : name;
+    if (!menu.hidden) fillMenu();
   }
 
   function turnOf(turn) {
@@ -288,54 +361,32 @@ const cedarGuide = (() => {
     return offer;
   }
 
-  // -- the switch ----------------------------------------------------------------------------------
+  // -- the choice in the composer -------------------------------------------------------------------
 
   function init(helpers) {
     deps = helpers;
     window.addEventListener('cedar-guide', fromApp);
     if (!deps.form || !deps.before) return;
-    button = el('button', 'cedar-guide-offer');
+    group = el('span', 'cedar-guide-group');
+    group.hidden = true;
+    button = el('button', 'cedar-guide-pick');
     button.type = 'button';
-    button.hidden = true;
-    button.setAttribute('aria-pressed', 'false');
-    const tip = el('span', 'cedar-guide-tip', tr('guide.offerText'));
-    tip.id = 'cedar-guide-tip';
-    tip.setAttribute('role', 'tooltip');
-    button.setAttribute('aria-describedby', tip.id);
-    const knob = el('span', 'cedar-guide-switch');
-    knob.setAttribute('aria-hidden', 'true');
-    button.append(knob, el('span', 'cedar-guide-label', tr('guide.button')), tip);
-    const choose = (how) => () => {
-      // One of the two, or neither: a press on the one that is on turns it off.
-      wanted = !(wanted && mode === how);
-      mode = how;
-      render();
-      // A display may have been connected or taken away since the page asked.
-      if (wanted) tell('displays');
-    };
-    button.addEventListener('click', choose('guide'));
-    doIt = el('button', 'cedar-guide-offer');
-    doIt.type = 'button';
-    doIt.hidden = true;
-    doIt.setAttribute('aria-pressed', 'false');
-    const doTip = el('span', 'cedar-guide-tip', tr('operate.offerText'));
-    doTip.id = 'cedar-operate-tip';
-    doTip.setAttribute('role', 'tooltip');
-    doIt.setAttribute('aria-describedby', doTip.id);
-    const doKnob = el('span', 'cedar-guide-switch');
-    doKnob.setAttribute('aria-hidden', 'true');
-    doIt.append(doKnob, el('span', 'cedar-guide-label', tr('operate.button')), doTip);
-    doIt.addEventListener('click', choose('operate'));
-    picker = el('select', 'cedar-guide-display');
-    picker.hidden = true;
-    picker.title = tr('guide.display');
-    picker.setAttribute('aria-label', tr('guide.display'));
-    picker.addEventListener('change', () => {
-      const chosen = displays.find((d) => String(d.id) === picker.value);
-      if (!chosen) return;
-      try { localStorage.setItem(DISPLAY_KEY, JSON.stringify({ id: chosen.id, name: chosen.name })); } catch { /* not kept */ }
-    });
-    deps.before.before(button, doIt, picker);
+    button.title = tr('guide.menuTitle');
+    button.setAttribute('aria-haspopup', 'menu');
+    button.setAttribute('aria-expanded', 'false');
+    label = el('span', 'cedar-guide-pick-label', tr('guide.menu'));
+    button.insertAdjacentHTML('beforeend', '<svg class="screen" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>');
+    button.append(label);
+    button.insertAdjacentHTML('beforeend', CHEVRON);
+    menu = el('div', 'cedar-guide-menu');
+    menu.hidden = true;
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', tr('guide.menuTitle'));
+    group.append(button, menu);
+    button.addEventListener('click', () => (menu.hidden ? open() : close()));
+    document.addEventListener('click', (e) => { if (!group.contains(e.target)) close(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { close(); button.focus(); } });
+    deps.before.before(group);
   }
 
   /** Ask whether this cedar can show steps; the switch appears if so. */
@@ -346,5 +397,5 @@ const cedarGuide = (() => {
     if (supported) tell('displays');
   }
 
-  return { init, start, wanted: () => (wanted && offered() ? mode : null), display, asks, asking, acted, allowing, step, answered, finished };
+  return { init, start, wanted: chosen, display, goesOn, asks, asking, acted, allowing, step, answered, finished };
 })();

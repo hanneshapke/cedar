@@ -655,10 +655,10 @@ On Windows the window (WebView2) records like a browser, so the app does nothing
 
 ## Show me how
 
-With **Show me how** switched on beside the send button, Cedar shows you how to do something
+With **Show me how** chosen under **On my screen**, beside the send button, Cedar shows you how to do something
 on your Mac instead of doing it: it looks at the screen, marks the next thing to click and
 says the step, and you do it (cedar's [guide runs](../README.md#showing-the-user-how)). The
-switch is there on a Mac, for the Cedar this app runs, with *Let Cedar use this computer* on
+menu is there on a Mac, for the Cedar this app runs, with *Let Cedar use this computer* on
 and a model that reads images. The app's part is in `src/guide.rs`:
 
 - Cedar asks once whether it may look at your screen. When you allow it, Cedar's window hides
@@ -668,19 +668,24 @@ and a model that reads images. The app's part is in `src/guide.rs`:
   the step and has **Done**, **I'm stuck** and **Stop**; a click on it does not take the
   keyboard away from the application you work in. Both are left out of screenshots and
   recordings, so Cedar sees your screen and not its own marks.
-- With more than one display connected, a list beside the switch names them as System
+- With more than one display connected, the same menu names them as System
   Settings does, and you choose the one Cedar looks at and shows the steps on (the main one
   unless you say; the choice is remembered). Cedar sees only that display, so have the
   application you want to be shown on it.
 - The steps are also listed in the conversation, with the same buttons, and stay there. When
   the reply is finished the windows go, Cedar comes back, and steps you did can be saved as an
   [action](../chat/README.md#actions).
-- **Do it for me**, the switch beside it, is the other way round: Cedar does each step itself
+- **Do it for me**, the other choice in the same menu, is the other way round: Cedar does each step itself
   with your mouse and keyboard while you watch (cedar's
   [operator runs](../README.md#doing-it-while-the-user-watches)). It asks once for the whole
   reply, marks each action in blue just before it makes it, and the panel has only **Stop**.
   Move the pointer and it pauses, with **Go on** in the panel; it then looks at the screen
-  again before it does anything. It needs **Accessibility** as well.
+  again before it does anything. It needs **Accessibility** as well. For something online
+  Cedar first asks whether to use your own browser, where you are signed in, or to do it
+  without your screen.
+- **Esc twice** stops either one, in whatever application you are: the app looks at the key
+  (`CGEventSourceKeyState`) while the panel is up, which needs no permission and takes no
+  press away from the application it was meant for.
 - It needs **Screen & System Audio Recording** to look. **Accessibility** is not needed, but
   with it Cedar reads the names of buttons and menus, so the mark lands on them; without it
   the model places the mark from the picture alone, which is less exact.

@@ -16,12 +16,16 @@
 //! has Done, I'm stuck and Stop, and takes a click without taking the keyboard from the
 //! application the user works in. What the user answers goes back to the page as a
 //! `cedar-guide` event (`{answer: "done" | "stuck" | "stop"}`), and the page tells cedar.
+//! Esc pressed twice quickly, in whatever application, is Stop: the way out when Cedar has the
+//! pointer and the panel is hard to reach.
 //!
 //! All of it was tried first in `spike-overlay/`, whose README says what works and why each
 //! odd-looking call below is there. Only on a Mac so far.
 
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 pub const OVERLAY: &str = "guide-overlay";
@@ -37,6 +41,81 @@ pub fn available() -> bool {
 #[derive(Default)]
 pub struct Guide {
     shown: Mutex<Shown>,
+    /// The Esc key is being watched (see [`watch_escape`]).
+    watching: AtomicBool,
+}
+
+/// Two presses of a key count as one double press when the second starts this soon after the
+/// first.
+const DOUBLE_PRESS: Duration = Duration::from_millis(500);
+/// How often the Esc key is looked at; a press lasts several times as long.
+const KEY_POLL: Duration = Duration::from_millis(15);
+
+/// Tells a double press from what a key is seen to be doing, look after look.
+#[derive(Default)]
+struct DoublePress {
+    down: bool,
+    pressed: Option<Instant>,
+}
+
+impl DoublePress {
+    /// The key is `down` (or not) at `now`: whether that completes a double press.
+    fn saw(&mut self, down: bool, now: Instant) -> bool {
+        let pressed = down && !self.down;
+        self.down = down;
+        if !pressed {
+            return false;
+        }
+        match self.pressed.take() {
+            Some(first) if now.duration_since(first) <= DOUBLE_PRESS => true,
+            _ => {
+                self.pressed = Some(now);
+                false
+            }
+        }
+    }
+}
+
+/// While a guide is up, watch the Esc key, and stop the guide when it is pressed twice. The key
+/// is looked at rather than listened for: that takes no permission, leaves every press to the
+/// application it was meant for, and works while another application has the keyboard, which
+/// is always.
+fn watch_escape(app: &AppHandle) {
+    if !cfg!(target_os = "macos") || app.state::<Guide>().watching.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut presses = DoublePress::default();
+        loop {
+            std::thread::sleep(KEY_POLL);
+            let guide = app.state::<Guide>();
+            if !guide.shown.lock().unwrap().active {
+                guide.watching.store(false, Ordering::SeqCst);
+                // A guide that started in this very moment found the watch still on.
+                if !guide.shown.lock().unwrap().active || guide.watching.swap(true, Ordering::SeqCst) {
+                    return;
+                }
+            }
+            if presses.saw(mac::escape_down(), Instant::now()) {
+                guide.watching.store(false, Ordering::SeqCst);
+                stop(&app);
+                return;
+            }
+        }
+    });
+}
+
+/// Stop, from the panel's button or the Esc key: the page stops the response, and the guide
+/// comes down here whatever becomes of that.
+fn stop(app: &AppHandle) {
+    let shown = update(app, |s| s.step = None);
+    if !shown.active {
+        return;
+    }
+    paint(app, &shown);
+    push(app, json!({ "answer": "stop", "id": null }));
+    end(app);
 }
 
 #[derive(Default, Clone)]
@@ -91,6 +170,7 @@ pub fn start(app: &AppHandle, labels: Value, display: Option<u32>) {
             return;
         }
         paint(&handle, &shown);
+        watch_escape(&handle);
     });
 }
 
@@ -141,7 +221,10 @@ pub fn guide_ready(app: AppHandle) -> Value {
 /// A button of the panel: `done`, `stuck` or `stop`.
 #[tauri::command]
 pub fn guide_answer(app: AppHandle, answer: String) {
-    if !matches!(answer.as_str(), "done" | "stuck" | "stop") {
+    if answer == "stop" {
+        return stop(&app);
+    }
+    if !matches!(answer.as_str(), "done" | "stuck") {
         return;
     }
     // The mark goes at once, before cedar looks at the screen again.
@@ -150,10 +233,6 @@ pub fn guide_answer(app: AppHandle, answer: String) {
     paint(&app, &shown);
     let id = step.as_ref().and_then(|s| s["id"].as_str()).map(String::from);
     push(&app, json!({ "answer": answer, "id": id }));
-    // Stop also takes the guide down here, whatever becomes of the page's request to stop.
-    if answer == "stop" {
-        end(&app);
-    }
 }
 
 #[cfg(target_os = "macos")]
@@ -236,6 +315,17 @@ mod mac {
     #[link(name = "CoreGraphics", kind = "framework")]
     extern "C" {
         fn CGDisplayBounds(display: u32) -> Rect;
+        fn CGEventSourceKeyState(state: i32, key: u16) -> bool;
+    }
+
+    /// Whether the Esc key is held down right now, on the keyboard itself: a press Cedar makes
+    /// for the user (an operator run may) is not one of theirs.
+    pub fn escape_down() -> bool {
+        // kCGEventSourceStateHIDSystemState, kVK_Escape
+        const HARDWARE: i32 = 1;
+        const ESCAPE: u16 = 53;
+        // SAFETY: reads the state of a key; any key may be asked about.
+        unsafe { CGEventSourceKeyState(HARDWARE, ESCAPE) }
     }
 
     /// Where the display to show the steps on is, in points from the main display's top left
@@ -360,4 +450,46 @@ mod mac {
     }
 
     pub fn lower(_: &AppHandle) {}
+
+    pub fn escape_down() -> bool {
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The key can be asked about without any permission, and nobody is pressing it in a test.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_escape_key_can_be_looked_at() {
+        assert!(!mac::escape_down());
+    }
+
+    #[test]
+    fn two_quick_presses_are_a_double_press_and_a_held_key_or_two_slow_ones_are_not() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+
+        let mut presses = DoublePress::default();
+        assert!(!presses.saw(true, at(0)));
+        assert!(!presses.saw(true, at(15)), "still the first press");
+        assert!(!presses.saw(false, at(80)));
+        assert!(presses.saw(true, at(200)));
+        // The double press is used up: a third press starts over.
+        assert!(!presses.saw(false, at(260)));
+        assert!(!presses.saw(true, at(300)));
+
+        let mut slow = DoublePress::default();
+        assert!(!slow.saw(true, at(0)));
+        assert!(!slow.saw(false, at(50)));
+        assert!(!slow.saw(true, at(700)), "too late to be the second of two");
+        assert!(!slow.saw(false, at(750)));
+        assert!(slow.saw(true, at(900)), "but it is the first of the next two");
+
+        let mut held = DoublePress::default();
+        assert!(!held.saw(true, at(0)));
+        assert!(!held.saw(true, at(2000)));
+    }
 }

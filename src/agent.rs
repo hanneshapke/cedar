@@ -1312,8 +1312,12 @@ const OPERATE_NOTE: &str = "The user asked you to do this on their own computer 
     list under the screenshot whenever the thing to click is in it. Each action is marked on \
     their screen before it is made, so keep the actions few and purposeful. They allowed this \
     once for the whole reply: before anything that sends, buys, deletes or overwrites something, \
-    stop and ask them in your answer instead of doing it. If a call says the user took over, \
-    don't go on: say where you got to. If one of their saved actions matches the request, \
+    stop and ask them in your answer instead of doing it. If the request is about something \
+    online (a website or a web app) and nothing in the conversation says where to do it, ask \
+    before you start whether to use their own browser on their screen, where they are signed in \
+    and can watch, or to do it without their screen, with your own tools for the web; ask with \
+    `ask_user` if you have it, else in your answer, and then do as they say. If a call says the \
+    user took over, don't go on: say where you got to. If one of their saved actions matches the request, \
     follow its steps.";
 
 const GUIDE_NOTE: &str = "The user asked to be shown how to do this on their own computer, not \

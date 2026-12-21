@@ -87,12 +87,12 @@ Every interface has all of these, except where noted:
   Agents page until you approve, edit or discard it
 - [Feedback](#feedback): when Cedar can't do something you asked for, it says so in a card you can
   send as feedback, which stays on this server
-- **Show me how**, in the Mac app: a switch beside the send button. Cedar looks at your screen
+- **Show me how**, in the Mac app: a choice under *On my screen* beside the send button. Cedar looks at your screen
   and shows you one step at a time, marked on the screen and listed in the conversation with
   **Done** and **I'm stuck**; you do every step yourself. It asks once whether it may look.
   The steps of a finished guide can be saved as an [action](#actions)
   (see [the app's README](../desktop/README.md#show-me-how))
-- **Do it for me**, beside it: Cedar does the steps itself on your screen while you watch. It
+- **Do it for me**, the other choice there: Cedar does the steps itself on your screen while you watch. It
   asks once, marks each action before it makes it, and pauses when you move the pointer
 - [Actions](#actions): show Cedar how to do what it couldn't, by recording your screen while you do
   it; a model writes the steps, you correct and save them, and Cedar follows them from then on,

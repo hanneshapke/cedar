@@ -19,6 +19,7 @@
          background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
   header { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
   header b { color: var(--work); font-weight: 600; }
+  #hint { margin-left: auto; white-space: nowrap; opacity: .8; }
   .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--work); }
   .looking .dot { animation: blink 1.2s ease-in-out infinite; }
   @keyframes blink { 50% { opacity: .25; } }
@@ -35,7 +36,7 @@
 </head>
 <body>
 <main id="panel" class="looking">
-  <header><span class="dot"></span><span id="title"></span><b id="number"></b></header>
+  <header><span class="dot"></span><span id="title"></span><b id="number"></b><span id="hint"></span></header>
   <div id="text" aria-live="polite"></div>
   <footer>
     <button id="done" class="primary" data-answer="done"></button>
@@ -47,12 +48,13 @@
   const { invoke } = window.__TAURI__.core;
   const $ = (id) => document.getElementById(id);
   // The words come from the chat page, in the user's language; these are for the moment before.
-  const FALLBACK = { mode: 'guide', title: 'Cedar', looking: 'Looking at your screen…', step: 'Step {n}', done: 'Done', stuck: "I'm stuck", stop: 'Stop', resume: 'Go on' };
+  const FALLBACK = { mode: 'guide', title: 'Cedar', looking: 'Looking at your screen…', step: 'Step {n}', done: 'Done', stuck: "I'm stuck", stop: 'Stop', resume: 'Go on', hint: 'Esc twice stops' };
   function draw(state) {
     const labels = { ...FALLBACK, ...((state && state.labels) || {}) };
     const step = state && state.step;
     $('panel').classList.toggle('looking', !step);
     $('title').textContent = labels.title;
+    $('hint').textContent = labels.hint;
     $('number').textContent = step ? labels.step.replace('{n}', step.number) : '';
     $('text').textContent = step ? step.text : labels.looking;
     // A step's kind: one the user does (none), an action Cedar is making ("acting"), or a

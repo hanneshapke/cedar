@@ -1,16 +1,23 @@
-/* "Show me how" (guide.js): the switch in the composer, and a step in the conversation. */
-.cedar-guide-offer { position: relative; display: inline-flex; align-items: center; gap: 8px; align-self: center; margin-right: 10px; padding: 6px 10px; border: 0; border-radius: 10px; background: none; color: var(--muted, inherit); font: inherit; font-size: 13px; cursor: pointer; }
-.cedar-guide-offer[hidden] { display: none; }
-.cedar-guide-offer:hover { background: var(--wash); }
-.cedar-guide-switch { position: relative; flex: none; width: 30px; height: 18px; border-radius: 9px; background: var(--line); transition: background .15s; }
-.cedar-guide-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--sheet); box-shadow: 0 1px 2px rgba(0, 0, 0, .2); transition: left .15s; }
-.cedar-guide-offer[aria-pressed="true"] { color: var(--accent); }
-.cedar-guide-offer[aria-pressed="true"] .cedar-guide-switch { background: var(--accent); }
-.cedar-guide-offer[aria-pressed="true"] .cedar-guide-switch::after { left: 14px; }
-.cedar-guide-tip { position: absolute; bottom: calc(100% + 10px); right: 0; z-index: 20; width: max-content; max-width: 280px; padding: 8px 11px; border-radius: 10px; background: var(--ink); color: var(--sheet); font-size: 12.5px; line-height: 1.4; text-align: left; opacity: 0; visibility: hidden; transition: opacity .15s; pointer-events: none; }
-.cedar-guide-offer:hover .cedar-guide-tip, .cedar-guide-offer:focus-visible .cedar-guide-tip { opacity: 1; visibility: visible; transition-delay: .25s; }
-.cedar-guide-display { align-self: center; max-width: 180px; margin-right: 10px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); color: inherit; font: inherit; font-size: 12.5px; }
-.cedar-guide-display[hidden] { display: none; }
+/* "Show me how" (guide.js): the choice in the composer, and a step in the conversation. */
+.cedar-guide-group { position: relative; display: inline-flex; align-items: center; flex: none; }
+.cedar-guide-group[hidden] { display: none; }
+.cedar-guide-pick { display: inline-flex; align-items: center; gap: 6px; max-width: 300px; height: 36px; padding: 0 8px 0 10px; border: 1px solid rgba(128, 128, 128, .35); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.cedar-guide-pick:hover, .cedar-guide-pick[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.cedar-guide-pick[data-on="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent, #fff); }
+.cedar-guide-pick-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cedar-guide-pick svg { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cedar-guide-pick svg.screen { width: 15px; height: 15px; stroke-width: 1.8; }
+.cedar-guide-menu { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 40; width: min(340px, calc(100vw - 32px)); max-height: min(60vh, 480px); overflow-y: auto; padding: 6px; border: 1px solid rgba(128, 128, 128, .3); border-radius: 12px; background: var(--surface, var(--sheet, Canvas)); box-shadow: 0 10px 28px rgba(0, 0, 0, .18); text-align: left; }
+.cedar-guide-menu[hidden] { display: none; }
+.cedar-guide-menu-title { margin-top: 6px; padding: 8px 10px 4px; border-top: 1px solid rgba(128, 128, 128, .2); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cedar-guide-item { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.cedar-guide-item:hover, .cedar-guide-item:focus-visible { background: rgba(128, 128, 128, .12); outline: none; }
+.cedar-guide-item[aria-checked="true"] { background: rgba(128, 128, 128, .1); }
+.cedar-guide-item .tick { width: 14px; height: 14px; margin-top: 3px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; }
+.cedar-guide-item[aria-checked="true"] .tick { visibility: visible; }
+.cedar-guide-item-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cedar-guide-item-detail { font-size: 12px; line-height: 1.4; color: var(--muted); }
+@media (max-width: 640px) { .cedar-guide-pick { max-width: 170px; } }
 
 .cedar-guide-step { border-left: 3px solid var(--accent); padding-left: 12px; }
 .cedar-guide-step[data-state="done"], .cedar-guide-step[data-state="read"] { border-left-color: var(--line); }

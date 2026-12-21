@@ -981,7 +981,7 @@ function applyEvent(view, event) {
         if (spec) {
           const answered = state.order[state.order.length - 1] !== view.turn.id;
           const n = note('clarify', escapeHtml(tr('v3.cedarAsks')), '');
-          n.lastChild.append(cedarClarify.element(spec, { answered, onSubmit: answerQuestions }));
+          n.lastChild.append(cedarClarify.element(spec, { answered, onSubmit: (text) => answerQuestions(text, view.started) }));
           placeNote(view, n, event.created_at);
           view.stepsEl = null;
         }
@@ -1422,19 +1422,19 @@ function autosize() {
 }
 
 /** Send the answers from a question form; throws if they could not be sent, so the form stays open. */
-async function answerQuestions(text) {
+async function answerQuestions(text, asked) {
   if (state.activeTurn || state.sending) {
     toast(tr('v3.waitBeforeAnswering'));
     throw new Error('busy');
   }
-  if (!(await sendMessage(text))) throw new Error('not sent');
+  if (!(await sendMessage(text, asked))) throw new Error('not sent');
 }
 
 /**
- * Send the message box's text, or `answer` (from a question form) with the box left as it is.
- * Resolves to whether the message was sent.
+ * Send the message box's text, or `answer` (from a question form) with the box left as it is;
+ * `asked` is then the `run.started` of the turn that asked. Resolves to whether the message was sent.
  */
-async function sendMessage(answer) {
+async function sendMessage(answer, asked) {
   const typed = typeof answer !== 'string';
   const content = (typed ? els.input.value : answer).trim();
   if (!content || state.sending || state.activeTurn) return false;
@@ -1463,13 +1463,13 @@ async function sendMessage(answer) {
     const skills = typed ? cedarSkills.invoked(content) : [];
     if (skills.length) body.skills = skills;
     // "Show me how" (guide.js): Cedar shows each step on the screen, and the person does it.
-    const onScreen = typed ? cedarGuide.wanted() : null;
+    // An answer to a question asked in such a turn goes on the same way, on the same display.
+    const onScreen = typed ? (cedarGuide.wanted() && { how: cedarGuide.wanted(), display: cedarGuide.display() }) : cedarGuide.goesOn(asked);
     if (onScreen) {
       // Shown how ("guide"), or done while the person watches ("operate").
-      body[onScreen] = true;
+      body[onScreen.how] = true;
       // On the display the person chose, when there is more than one.
-      const display = cedarGuide.display();
-      if (display != null) body.guide_display = display;
+      if (onScreen.display != null) body.guide_display = onScreen.display;
     }
     const turn = await api('POST', `/conversations/${conversation.id}/messages`, body);
     if (typed) {
