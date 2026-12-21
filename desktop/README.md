@@ -349,11 +349,12 @@ Under the offer is **Allow experimental models**, where one fits the GPU. Experi
 newer ones that have not been run with Cedar for long, or whose support in llama.cpp is new
 (`EXPERIMENTAL` in `llama/src/catalog.rs`). With the box ticked, the offer becomes an
 experimental model, the page says what to expect of it, and *Recommended* moves to the hosted
-provider. Where both fit, a list beside the box picks one; Inkling 2 Mini is the one it starts on.
+provider. Where several fit, a list beside the box picks one; Inkling 2 Mini is the one it starts on.
 
 | GPU memory | Experimental model | Download |
 | --- | --- | --- |
 | 21 to 80 GB (a Mac with 32 to 96 GB) | Inkling 2 Mini | 18 GB |
+| 23.5 to 80 GB (a Mac with 36 to 96 GB) | Muse Glimmer 1.5 30B | 21.5 GB |
 | 24 to 80 GB (a Mac with 36 to 96 GB) | Qwen4 35B-A3B | 33.5 GB |
 
 Inkling 2 Mini is a looped model: half of its layers run three times for each word. Its makers
@@ -364,6 +365,13 @@ it and never loads, so the model asks for little more memory than Qwen3.6 does. 
 this design for days, and its memory at Cedar's context has been measured on a CPU only (22.5 GB),
 so it is not offered on a 32 GB Mac. Inkling 2 Mini's has been worked out from its configuration,
 not measured, so it is not offered on a 20 GB card.
+Muse Glimmer 1.5 30B, from Meta, came out in December 2026 too. It is a dense model, which the
+tested list avoids: all of it works on every word, so it answers several times slower than the
+others of its size, and on a Mac without a Max or Ultra chip a long reply can run into cedar's
+300 seconds. In its makers' tests it does more with fewer words of thinking than the other two.
+Nobody has run it with Cedar yet, and its memory at Cedar's context has not been measured: its
+files are the size of Qwen3.6 35B-A3B's, so it is offered where that one is. llama.cpp reads its
+images from b13556, the build this version of Cedar installs.
 Where Qwen3.5 122B-A10B fits, that stays the offer. The box only changes what is offered: a model
 that is installed stays until you remove it.
 
