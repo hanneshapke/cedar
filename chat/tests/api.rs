@@ -2102,7 +2102,7 @@ async fn the_ui_is_served() {
         ("/i18n/egress.js", "text/javascript; charset=utf-8", "egress.title"),
         ("/i18n/skills.js", "text/javascript; charset=utf-8", "skills.title"),
         ("/guide.js", "text/javascript; charset=utf-8", "cedarGuide"),
-        ("/guide.css", "text/css; charset=utf-8", ".cedar-guide-offer"),
+        ("/guide.css", "text/css; charset=utf-8", ".cedar-guide-pick"),
         ("/i18n/guide.js", "text/javascript; charset=utf-8", "guide.button"),
         ("/memory-graph.js", "text/javascript; charset=utf-8", "cedarMemoryGraph"),
         ("/memory-graph.css", "text/css; charset=utf-8", ".cedar-mgraph"),
