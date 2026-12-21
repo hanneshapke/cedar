@@ -172,6 +172,8 @@ async fn the_chat_turns_encryption_on_follows_the_lock_and_turns_it_off() {
     assert_eq!(stack.chat(Method::POST, "/api/conversations", Some(json!({}))).await.0, 423);
     let page = stack.http.get(format!("{}/chat/", stack.chat)).send().await.unwrap();
     assert_eq!(page.status(), 200);
+    let health = stack.http.get(format!("{}/healthz", stack.chat)).send().await.unwrap();
+    assert_eq!(health.status(), 200);
     assert_eq!(stack.chat(Method::GET, "/api/vault", None).await.1["locked"], true);
     let (code, body) = stack.chat(Method::POST, "/api/unlock", Some(json!({ "password": "wrong horse battery" }))).await;
     assert_eq!((code, body["error"]["code"].as_str()), (403, Some("wrong_credential")));

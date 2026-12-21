@@ -501,6 +501,13 @@ While it is connected:
   app opens Tailscale's app (macOS and Windows) or runs `tailscale up`, waits up to 45 seconds
   for it to connect, and checks the server again. A Tailscale that is logged out is yours to
   log in.
+- When the server is encrypted and locked (it restarted, or someone locked it; see
+  [Encryption at rest](../README.md#encryption-at-rest)), it answers `423` and the page says so
+  and asks for its password, with *Use the recovery key* as the other way in. *Unlock* sends it
+  to that chat's `POST /api/unlock`, as its own lock screen and the phone apps do, waits for the
+  server to start unlocked, and shows the chat. A wrong password, or too many of them, is said
+  under the box. *Connect* takes a locked server too: its access token is checked once it is
+  unlocked, since the tokens are in the locked database.
 - Conversations, agents, memory, records, workspaces and personal tools all live on that server.
   Agents run there whether or not this computer is on.
 - The app follows that server's desktop notification stream, so its responses and agents notify

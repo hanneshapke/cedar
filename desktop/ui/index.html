@@ -280,6 +280,18 @@
     <h2><span class="dot" id="remote-dot"></span><span data-i18n="remote.title">Cedar on another computer</span></h2>
     <p id="remote-text" class="muted"></p>
     <p class="detail" id="remote-detail"></p>
+    <!-- Shown while that server is encrypted and locked (it restarted, say): its password opens it
+         from here, as the chat's lock screen and the phone apps do (see renderRemote in app.js). -->
+    <form id="remote-unlock" class="hidden" autocomplete="off">
+      <label for="remote-secret" id="remote-secret-label" data-i18n="remote.password">Password</label>
+      <input type="password" id="remote-secret" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <div class="row">
+        <button type="submit" class="primary" id="remote-unlock-submit" data-i18n="remote.unlock">Unlock</button>
+        <button type="button" id="remote-unlock-other" data-i18n="remote.useKey">Use the recovery key</button>
+        <span id="remote-unlock-status" class="muted"></span>
+      </div>
+      <p id="remote-unlock-error" class="error"></p>
+    </form>
     <div class="row">
       <!-- Offered while the server doesn't answer and Tailscale here isn't connected (see renderRemote in app.js). -->
       <button class="primary hidden" id="remote-tailscale" data-i18n="remote.startTailscale">Start Tailscale and connect</button>
