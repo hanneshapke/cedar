@@ -1048,7 +1048,7 @@ mod tests {
         assert_eq!((offer.model.as_str(), offer.experimental), ("Qwen3.6 35B-A3B", false));
         assert!(!llama.experimental);
         let fit: Vec<_> = llama.experimental_models.iter().map(|m| m.label.as_str()).collect();
-        assert_eq!(fit, ["Inkling 2 Mini", "Qwen4 35B-A3B"]);
+        assert_eq!(fit, ["Inkling 2 Mini", "Muse Glimmer 1.5 30B", "Qwen4 35B-A3B"]);
 
         // The test has no folder to save to; the setting itself is changed all the same.
         app.update_config(|c| c.llama_experimental = true).ok();
