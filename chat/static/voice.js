@@ -61,6 +61,8 @@ const cedarVoice = (() => {
   const LIVE_STRETCH = 12;
   const LIVE_KEEP = 6;
   const LIVE_TAIL = 1;
+  /** Seconds of a recording's start that the live text may miss. */
+  const LIVE_LATE = 0.3;
   /** Sound with no tenth of a second louder than this (RMS) has no speech in it to send. */
   const QUIET = 0.006;
   /** The waveform: a level every so many milliseconds, so many of them across. */
@@ -246,37 +248,54 @@ const cedarVoice = (() => {
 
   // -- while you speak ----------------------------------------------------------------------------
 
-  /** Opens the microphone's sound for the waveform and the live text. A browser that can't
-   *  still records: there is then no live text, or no waveform either. */
-  async function listen(from) {
-    const mine = { ctx: null, analyser: null, blocks: [], length: 0, rate: 0, levels: [], drawn: 0, frame: 0 };
+  /** Gets ready to hear the microphone, for the waveform and the live text. Called in the click
+   *  itself, before the microphone is asked for: the tap is then loaded by the time sound comes,
+   *  and the start of what is said is in the live text too. A browser that can't still records:
+   *  there is then no live text, or no waveform either. */
+  function hear() {
+    hush();
+    const mine = { ctx: null, ready: null, analyser: null, blocks: [], length: 0, rate: 0, levels: [], drawn: 0, frame: 0 };
     ear = mine;
     try {
       mine.ctx = new (window.AudioContext || window.webkitAudioContext)();
       mine.rate = mine.ctx.sampleRate;
+      mine.ctx.resume().catch(() => {});
+      const url = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
+      mine.ready = mine.ctx.audioWorklet.addModule(url).then(() => true, () => false).finally(() => URL.revokeObjectURL(url));
+    } catch {
+      mine.ready = Promise.resolve(false);
+    }
+    return mine;
+  }
+
+  /** The microphone is open: draws its waveform and starts the live text. */
+  async function listen(mine, from) {
+    if (ear !== mine || !mine.ctx) return;
+    try {
       const source = mine.ctx.createMediaStreamSource(from);
       mine.analyser = mine.ctx.createAnalyser();
       mine.analyser.fftSize = 1024;
       source.connect(mine.analyser);
-      mine.ctx.resume().catch(() => {});
       mine.frame = requestAnimationFrame(drawWave);
-      const url = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
-      try {
-        await mine.ctx.audioWorklet.addModule(url);
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-      if (ear !== mine) return;
+      if (!(await mine.ready) || ear !== mine) return;
       const tap = new AudioWorkletNode(mine.ctx, 'cedar-voice-tap', { channelCount: 1, channelCountMode: 'explicit' });
-      // How much was recorded before the first samples came: times below are the recording's.
-      const late = Math.max(0, (Date.now() - startedAt) / 1000);
-      mine.length = Math.round(late * mine.rate);
-      mine.blocks.push(new Float32Array(mine.length));
-      tap.port.onmessage = (e) => { mine.blocks.push(e.data); mine.length += e.data.length; };
+      tap.port.onmessage = (e) => {
+        if (!mine.blocks.length) {
+          // How much was recorded before the first samples came: times below are the
+          // recording's. Text of a recording whose start is missing would be wrong, and
+          // not only at its start, so there is no live text then; the text comes at the end.
+          const late = (Date.now() - startedAt) / 1000 - e.data.length / mine.rate;
+          if (late > LIVE_LATE) { tap.port.onmessage = null; tap.disconnect(); return; }
+          mine.length = Math.round(Math.max(0, late) * mine.rate);
+          mine.blocks.push(new Float32Array(mine.length));
+          follow(mine);
+        }
+        mine.blocks.push(e.data);
+        mine.length += e.data.length;
+      };
       source.connect(tap);
       // Only what leads to the speakers is run; the tap itself puts out silence.
       tap.connect(mine.ctx.destination);
-      follow(mine);
     } catch { /* the text comes at the end */ }
   }
 
@@ -284,6 +303,7 @@ const cedarVoice = (() => {
     if (!ear) return;
     cancelAnimationFrame(ear.frame);
     ear.ctx?.close().catch(() => {});
+    ear.ctx = null;
     ear = null;
   }
 
@@ -519,9 +539,11 @@ const cedarVoice = (() => {
     // What Cedar is saying would be recorded with the person.
     if (typeof cedarReadAloud !== 'undefined') cedarReadAloud.stop();
     discard = false;
+    const heard = hear();
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
     } catch (e) {
+      hush();
       const refused = e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
       deps.toast(refused ? tr(window.__CEDAR_DESKTOP_APP__ ? 'voice.micRefusedApp' : 'voice.micRefused') : tr('voice.noMic'));
       return;
@@ -545,7 +567,7 @@ const cedarVoice = (() => {
     phase = 'recording';
     live = null;
     place();
-    listen(stream);
+    listen(heard, stream);
     tick = setInterval(sync, 500);
     // The server writes down at most this much; stop there rather than record what is refused.
     limit = setTimeout(stop, ((status?.max_seconds || 120) - 1) * 1000);
