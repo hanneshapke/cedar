@@ -2,12 +2,12 @@
 name = "cedar-voice"
 version.workspace = true
 edition = "2021"
-description = "Speech to text for Cedar on the computer it runs on: Parakeet TDT 0.6B v3 with sherpa-onnx, installing and running them"
+description = "Speech to text and text to speech for Cedar on the computer it runs on: Parakeet TDT 0.6B v3 and Supertonic 3 with sherpa-onnx, installing and running them"
 license = "Apache-2.0"
 
-# Used by cedar-chat (Settings -> Voice). Choosing is separate from doing, as in cedar-llama:
-# release and wav only read and decide; install downloads, checks and unpacks; transcribe runs
-# the program that was installed.
+# Used by cedar (Settings -> Voice and Text to speech). Choosing is separate from doing, as in
+# cedar-llama: release and wav only read and decide; install downloads, checks and unpacks;
+# transcribe and speak run the program that was installed.
 [dependencies]
 # Downloading with a pinned size and SHA-256, continuing where an earlier try stopped.
 cedar-llama = { path = "../llama" }

@@ -31,6 +31,10 @@ Parakeet TDT 0.6B v3 (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
 by NVIDIA, licensed under CC-BY-4.0, in the ONNX conversion published at
 https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
 
+Supertonic 3 (https://huggingface.co/Supertone/supertonic-3)
+by Supertone, licensed under OpenRAIL-M, in the ONNX conversion published at
+https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11
+
 --------------------------------------------------------------------------------
 
 The following fonts are licensed under the SIL Open Font License, Version 1.1.

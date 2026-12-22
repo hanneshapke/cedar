@@ -338,6 +338,9 @@ pub fn router_with(
         .route("/images", get(get_images))
         .route("/admin/images", axum::routing::put(put_images))
         .route("/admin/images/local", axum::routing::delete(delete_local_images))
+        .route("/tts", get(get_tts))
+        .route("/admin/tts", axum::routing::put(put_tts))
+        .route("/admin/tts/local", axum::routing::delete(delete_local_tts))
         .route("/admin/integrations", get(get_integrations))
         .route("/admin/models", get(get_models))
         .route("/admin/server-models", post(list_server_models))
@@ -1951,6 +1954,39 @@ async fn delete_local_images(
     require_admin(admin)?;
     state.integrations.remove_local_images().await?;
     Ok(Json(state.integrations.images_status()))
+}
+
+/// Text to speech (see [`crate::media::tts`]): where text is read aloud, if anywhere, and in
+/// which voice. Any key may ask; the provider's key is never in the answer.
+async fn get_tts(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(state.integrations.tts_status())
+}
+
+/// Choose where text is read aloud: `{"mode": "off" | "local" | "remote", "voice"?, "base_url"?,
+/// "model"?, "api_key"?}`. `202` while the model for this computer is still being downloaded.
+async fn put_tts(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<crate::integrations::TtsSpec>,
+) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
+    require_admin(admin)?;
+    state.integrations.set_tts(body).await?;
+    let status = state.integrations.tts_status();
+    let code = match status["local"]["state"].as_str() {
+        Some("installing") => StatusCode::ACCEPTED,
+        _ => StatusCode::OK,
+    };
+    Ok((code, Json(status)))
+}
+
+/// Delete the text-to-speech model that was downloaded for this computer.
+async fn delete_local_tts(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_local_tts().await?;
+    Ok(Json(state.integrations.tts_status()))
 }
 
 /// The server-wide settings an admin can change (`GET`/`PUT /v1/admin/settings`). A field left

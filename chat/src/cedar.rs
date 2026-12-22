@@ -461,6 +461,28 @@ impl CedarClient {
         admin(self.json(self.http.delete(self.url("/admin/images/local"))).await)
     }
 
+    // -- text to speech (cedar runs it; see cedar's src/media/tts) -------------------------------
+
+    /// Where the agent has text read aloud, if anywhere.
+    pub async fn tts(&self) -> Result<Value, AppError> {
+        self.json(self.http.get(self.url("/tts"))).await
+    }
+
+    /// Chooses where, and the voice; cedar asks a provider for its models first. The status says
+    /// whether a download was started (`202`).
+    pub async fn set_tts(&self, spec: &Value) -> Result<(StatusCode, Value), AppError> {
+        let req = self.http.put(self.url("/admin/tts")).json(spec);
+        let resp = admin(self.send(req.timeout(REQUEST_TIMEOUT)).await)?;
+        let status = resp.status();
+        let body = resp.json().await.map_err(|e| AppError::BadGateway(format!("unreadable response from cedar: {e}")))?;
+        Ok((status, body))
+    }
+
+    /// Deletes the text-to-speech model downloaded for this computer.
+    pub async fn remove_local_tts(&self) -> Result<Value, AppError> {
+        admin(self.json(self.http.delete(self.url("/admin/tts/local"))).await)
+    }
+
     /// Has a dictated WAV recording written down. A recording waits its turn and the model is
     /// loaded for each, hence the long limit.
     pub async fn transcribe(&self, recording: Vec<u8>) -> Result<Value, AppError> {

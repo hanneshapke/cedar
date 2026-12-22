@@ -153,7 +153,7 @@
       times(n(['web_search']), 'v3.work.searched'),
       times(n(['fetch_url', 'download_file', 'read_file', 'read_document']), 'v3.work.read'),
       times(n(['bash', 'run_python']), 'v3.work.ran'),
-      times(n(['write_file', 'generate_pdf', 'generate_chart']), 'v3.work.wrote'),
+      times(n(['write_file', 'generate_pdf', 'generate_chart', 'generate_speech']), 'v3.work.wrote'),
       times(tools.filter((tool) => tool.is_error).length, 'v3.count.failed'),
     ].filter(Boolean);
     text.textContent = `${tr('v3.work.summary', { count: tools.length })}${parts.length ? ` · ${parts.join(', ')}` : ''}`;

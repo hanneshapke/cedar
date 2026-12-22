@@ -1,9 +1,10 @@
 'use strict';
 
 // Workspace file viewer, shared by every UI. It shows a Markdown file as rendered
-// Markdown, a PDF in the browser's own PDF viewer, and an image (see image-view.js for the kinds)
-// at full size, in a modal dialog. Each app hands over its own helpers through cedarViewer.init(),
-// so this file knows nothing about the app's internals:
+// Markdown, a PDF in the browser's own PDF viewer, an image (see image-view.js for the kinds)
+// at full size, and a sound file in the browser's own player, in a modal dialog. Each app hands
+// over its own helpers through cedarViewer.init(), so this file knows nothing about the app's
+// internals:
 //
 //   fetchFile(path)   -> Promise<Response>  an ok response for a workspace file (sends the access token)
 //   renderMarkdown(s) -> html string        the app's Markdown renderer, which escapes all text
@@ -17,7 +18,9 @@
 const cedarViewer = (() => {
   const MAX_MARKDOWN_BYTES = 2 * 1024 * 1024;
   const MAX_IMAGE_BYTES = 16 * 1024 * 1024;
-  const KINDS = [[/\.(md|markdown)$/i, 'markdown'], [/\.pdf$/i, 'pdf']];
+  const MAX_SOUND_BYTES = 200 * 1024 * 1024;
+  const SOUNDS = { mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4' };
+  const KINDS = [[/\.(md|markdown)$/i, 'markdown'], [/\.pdf$/i, 'pdf'], [/\.(mp3|wav|ogg|m4a)$/i, 'sound']];
 
   let deps = null;
   let ui = null;       // the dialog and its parts, built on first use
@@ -32,7 +35,7 @@ const cedarViewer = (() => {
   /** The image type for `path` when image-view.js is loaded and knows it, else null. */
   const imageType = (path) => (typeof cedarImages === 'undefined' ? null : cedarImages.type(path));
 
-  /** 'markdown', 'pdf', 'image', or null when the file can't be previewed. */
+  /** 'markdown', 'pdf', 'sound', 'image', or null when the file can't be previewed. */
   function kind(path) {
     if (typeof path !== 'string') return null;
     return KINDS.find(([re]) => re.test(path))?.[1] ?? (imageType(path) ? 'image' : null);
@@ -54,12 +57,13 @@ const cedarViewer = (() => {
     return b;
   }
 
-  /** A "View" button for `path`, or null when it isn't a file the viewer can show. */
-  function viewButton(path, { label = tr('files.view'), primary = false, icon } = {}) {
+  /** A "View" button ("Play" for sound) for `path`, or null when it isn't a file the viewer can show. */
+  function viewButton(path, { label, primary = false, icon } = {}) {
     if (!deps || !kind(path)) return null;
-    const b = button(label, () => open(path), icon);
+    const sound = kind(path) === 'sound';
+    const b = button(label || tr(sound ? 'files.play' : 'files.view'), () => open(path), icon);
     if (primary) b.classList.add('primary');
-    b.title = tr('files.viewPath', { path });
+    b.title = tr(sound ? 'files.playPath' : 'files.viewPath', { path });
     return b;
   }
 
@@ -177,6 +181,22 @@ const cedarViewer = (() => {
     ui.openTab.hidden = !canOpenTab() || type === 'image/svg+xml';
   }
 
+  async function showSound(res, id, name, path) {
+    const tooLarge = () => setMessage(tr('files.soundTooLarge'));
+    if (Number(res.headers.get('Content-Length')) > MAX_SOUND_BYTES) return tooLarge();
+    const bytes = await res.arrayBuffer();
+    if (id !== request) return;
+    if (bytes.byteLength > MAX_SOUND_BYTES) return tooLarge();
+    // As with an image, the type comes from the name: the browser plays it as that or not at all.
+    fileUrl = URL.createObjectURL(new Blob([bytes], { type: SOUNDS[path.split('.').pop().toLowerCase()] }));
+    const player = el('audio', 'viewer-sound');
+    player.controls = true;
+    player.setAttribute('aria-label', name);
+    player.addEventListener('error', () => { if (id === request) setMessage(tr('files.badSound')); });
+    player.src = fileUrl;
+    setBody(player, 'sound');
+  }
+
   async function showPdf(res, id, name) {
     const bytes = await res.arrayBuffer();
     if (id !== request) return;
@@ -210,6 +230,7 @@ const cedarViewer = (() => {
       const res = await deps.fetchFile(path);
       if (id !== request) return;
       if (k === 'pdf') await showPdf(res, id, name);
+      else if (k === 'sound') await showSound(res, id, name, path);
       else if (k === 'image') await showImage(res, id, name, path);
       else await showMarkdown(res, id);
     } catch (e) {

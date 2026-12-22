@@ -45,6 +45,8 @@ struct FakeCedar {
     speech: Mutex<Value>,
     /// Image generation as cedar reports it; nothing until someone chose.
     images: Mutex<Value>,
+    /// What `GET /v1/tts` answers; null is off.
+    tts: Mutex<Value>,
     /// Admin calls: (route, body).
     admin_calls: Mutex<Vec<(String, Value)>>,
     /// When set, the admin routes refuse the key, as cedar does for a key not in CEDAR_ADMIN_KEYS.
@@ -1204,6 +1206,33 @@ impl Harness {
                 "/v1/admin/images/local",
                 axum::routing::delete(|State(s): State<Shared>| async move {
                     if let Some(refused) = admin(&s, "delete_local_images", Value::Null).await {
+                        return refused;
+                    }
+                    Json(json!({ "mode": "off", "remote": null })).into_response()
+                }),
+            )
+            // Text to speech, as cedar answers it: off until an admin's PUT; the key is kept
+            // and never answered.
+            .route("/v1/tts", get(|State(s): State<Shared>| async move {
+                let status = s.tts.lock().unwrap().clone();
+                Json(if status.is_null() { json!({ "mode": "off", "remote": null }) } else { status })
+            }))
+            .route(
+                "/v1/admin/tts",
+                axum::routing::put(|State(s): State<Shared>, Json(body): Json<Value>| async move {
+                    if let Some(refused) = admin(&s, "put_tts", body.clone()).await {
+                        return refused;
+                    }
+                    let status = json!({ "mode": body["mode"], "remote": { "base_url": body["base_url"], "model": body["model"], "voice": body["voice"],
+                                         "key_saved": body["api_key"].is_string() } });
+                    *s.tts.lock().unwrap() = status.clone();
+                    Json(status).into_response()
+                }),
+            )
+            .route(
+                "/v1/admin/tts/local",
+                axum::routing::delete(|State(s): State<Shared>| async move {
+                    if let Some(refused) = admin(&s, "delete_local_tts", Value::Null).await {
                         return refused;
                     }
                     Json(json!({ "mode": "off", "remote": null })).into_response()
@@ -6396,6 +6425,30 @@ async fn where_pictures_are_made_is_chosen_by_whoever_manages_the_models() {
     assert_eq!(admin_call(&h, Method::DELETE, "/api/images/local", Some("admin"), None).await.0, StatusCode::OK);
     // A body that names no mode changes nothing.
     assert_eq!(admin_call(&h, Method::PUT, "/api/images", Some("admin"), Some(json!({ "model": "x" }))).await.0, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn where_text_is_read_aloud_is_chosen_by_whoever_manages_the_models() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin"), ("CHAT_MODELS_ACCESS", "admins")]).await;
+    // Anyone who may chat sees where text is read aloud; nobody without the access token does.
+    assert_eq!(h.json(Method::GET, "/api/tts", None).await.0, StatusCode::UNAUTHORIZED);
+    let (status, tts) = admin_call(&h, Method::GET, "/api/tts", None, None).await;
+    assert_eq!((status, tts["mode"].as_str()), (StatusCode::OK, Some("off")), "{tts}");
+    // Choosing is the admin's, as the models are here.
+    let spec = json!({ "mode": "remote", "base_url": "https://api.elevenlabs.io/v1", "model": "eleven_flash_v2_5", "voice": "abc", "api_key": "sk-1" });
+    for (method, uri, body) in [(Method::PUT, "/api/tts", Some(spec.clone())), (Method::DELETE, "/api/tts/local", None)] {
+        assert_eq!(admin_call(&h, method.clone(), uri, None, body.clone()).await.0, StatusCode::FORBIDDEN);
+        assert_eq!(admin_call(&h, method, uri, Some("wrong"), body).await.0, StatusCode::FORBIDDEN);
+    }
+    assert!(h.cedar.tts.lock().unwrap().is_null());
+    // cedar gets what the page sent, key included, and answers without it.
+    let (status, tts) = admin_call(&h, Method::PUT, "/api/tts", Some("admin"), Some(spec.clone())).await;
+    assert_eq!((status, tts["mode"].as_str(), tts["remote"]["key_saved"].as_bool()), (StatusCode::OK, Some("remote"), Some(true)), "{tts}");
+    assert!(!tts.to_string().contains("sk-1"));
+    assert!(h.cedar.admin_calls.lock().unwrap().contains(&("put_tts".to_string(), spec)));
+    assert_eq!(admin_call(&h, Method::DELETE, "/api/tts/local", Some("admin"), None).await.0, StatusCode::OK);
+    // A body that names no mode changes nothing.
+    assert_eq!(admin_call(&h, Method::PUT, "/api/tts", Some("admin"), Some(json!({ "model": "x" }))).await.0, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

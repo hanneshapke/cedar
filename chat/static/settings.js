@@ -410,7 +410,7 @@ const cedarSettings = (() => {
   const TOOL_SECTIONS = [
     { id: 'web', groups: ['web_search', 'web_fetch', 'weather', 'maps', 'recipes', 'transit', 'flights', 'stocks', 'products'] },
     { id: 'assist', groups: ['ask_user', 'follow_up', 'feedback', 'memory', 'records', 'actions', 'skills'] },
-    { id: 'computer', groups: ['browser', 'computer', 'transcription', 'image_generation'] },
+    { id: 'computer', groups: ['browser', 'computer', 'transcription', 'text_to_speech', 'image_generation'] },
     { id: 'google', groups: ['gmail', 'calendar', 'drive', 'sheets', 'slides', 'tasks'] },
     { id: 'services', groups: [] },
   ];
@@ -512,7 +512,7 @@ const cedarSettings = (() => {
         panel = el('div', 'cedar-set-connect');
         side.append(connectButton(why.connect, panel));
       } else if (why.page) {
-        // Set up on a page of its own (where recordings are written down, where pictures are made).
+        // Set up on a page of its own (where recordings are written down, text is read aloud, pictures are made).
         side.append(button(tr('settings.tools.setUp'), () => shell()?.go(why.page), 'settings-ghost cedar-set-connect-btn'));
       }
     } else if (single) {
@@ -578,7 +578,7 @@ const cedarSettings = (() => {
    *  whoever runs this Cedar can turn it on), or the Settings `page` it is set up on. */
   function missing(g) {
     const reason = g.reason || '';
-    const page = { transcription: 'voice', image_generation: 'pictures' }[g.id];
+    const page = { transcription: 'voice', text_to_speech: 'tts', image_generation: 'pictures' }[g.id];
     if (page && /^Nobody chose/.test(reason)) return { text: tr('settings.tools.notSetUp'), connect: '', page };
     if (/Google/.test(reason)) return { text: tr('settings.tools.needsGoogle'), connect: 'google' };
     if (/^Needs /.test(reason)) {

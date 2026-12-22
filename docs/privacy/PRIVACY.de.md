@@ -1,7 +1,7 @@
-<!-- translated-from: PRIVACY.md 62090d1227ca -->
+<!-- translated-from: PRIVACY.md 50cbc9654b96 -->
 # Datenschutzerklärung
 
-_Stand: 6. Dezember 2026_
+_Stand: 22. Dezember 2026_
 
 > Dies ist eine Übersetzung. Maßgeblich ist die [englische Fassung](https://github.com/hanneshapke/cedar/blob/main/PRIVACY.md).
 
@@ -24,6 +24,8 @@ Um herauszufinden, ob eine neuere Version erschienen ist, fragen die Mac- und Wi
 Nur wenn du auf *Docker für mich einrichten* oder *Tailscale für mich einrichten* klickst, lädt die Mac- und Windows-App das Installationsprogramm dieses Programms von seinem Hersteller herunter (Docker Desktop von desktop.docker.com, Tailscale von pkgs.tailscale.com) und installiert es. Wie jeder Download enthält die Anfrage nichts über dich oder deine Unterhaltungen. `scripts/cedar-stack.sh` macht unter Linux dasselbe (get.docker.com, tailscale.com), wenn du mit Ja antwortest. Für Docker und Tailscale gelten dann deren eigene Datenschutzerklärungen.
 
 Gesprochenes wird erst aufgeschrieben, wenn jemand in den Einstellungen wählt, wo. *Auf diesem Computer* lädt das Programm und das Modell herunter, die Gesprochenes aufschreiben (sherpa-onnx von PyPI, Parakeet von Hugging Face); wie bei jedem Download enthält die Anfrage nichts über dich oder deine Unterhaltungen. Was du diktierst, und jede Aufnahme, die du anhängst, damit der Agent sie aufschreibt, wird dann auf deinem eigenen cedar-Server aufgeschrieben, und keine verlässt ihn. *Ein Anbieter* ist ein Unternehmen, das du nennst und bei dem du ein Konto hast: cedar sendet diesem Anbieter dann den Ton dessen, was du diktierst, und der Aufnahmen, die der Agent aufschreibt, und sonst nichts, weder den Rest deiner Unterhaltung noch deine Dateien oder dein Gedächtnis. Was der Anbieter mit dem Ton tut, regelt seine eigene Datenschutzerklärung, nicht wir. Private Chats haben kein Mikrofon, und der Agent schreibt in ihnen keine Aufnahmen auf, solange ein Anbieter gewählt ist. Diktierte Aufnahmen werden gelöscht, sobald sie aufgeschrieben sind.
+
+Text wird erst vorgelesen, wenn jemand in den Einstellungen wählt, wo. *Auf diesem Computer* lädt das Programm und das Modell herunter, die das tun (sherpa-onnx von PyPI, Supertonic 3 von Hugging Face), wieder ein Download, der nichts über dich enthält; der Text und der Ton bleiben dann auf deinem cedar-Server. *Ein Anbieter* ist eine Firma, die du nennst und bei der du ein Konto hast: Wenn der Agent einen Text vorlesen lässt, sendet cedar diesem Anbieter den vorzulesenden Text und sonst nichts, weder den Rest deiner Unterhaltung noch deine Dateien oder dein Gedächtnis. Was der Anbieter mit dem Text macht, regelt seine eigene Datenschutzerklärung, nicht wir. Private Chats lesen nichts vor, solange ein Anbieter gewählt ist.
 
 Bilder entstehen erst, wenn jemand in den Einstellungen wählt, wo. *Auf diesem Computer* lädt das Programm und das Modell herunter, die sie erstellen (stable-diffusion.cpp von GitHub, Z-Image Turbo von Hugging Face), wieder ein Download, der nichts über dich enthält; die Beschreibungen und die Bilder bleiben dann auf deinem cedar-Server. *Ein Anbieter* ist eine Firma, die du nennst und bei der du ein Konto hast: Wenn der Agent ein Bild erstellt, sendet cedar diesem Anbieter die Beschreibung des Bildes und sonst nichts, weder deine Unterhaltung noch deine Dateien oder dein Gedächtnis. Was der Anbieter mit der Beschreibung macht, regelt seine eigene Datenschutzerklärung, nicht wir. Private Chats erstellen keine Bilder, solange ein Anbieter gewählt ist.
 

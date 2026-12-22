@@ -1,7 +1,7 @@
 //! What the media models share when an admin has them run by a provider instead of on this
 //! computer: where the choice stands ([`Mode`], [`Choice`]), the provider itself ([`Remote`]),
-//! and how it is asked whether it answers at all. Speech to text and image generation each keep
-//! their own choice, address and key.
+//! and how it is asked whether it answers at all. Speech to text, text to speech and image
+//! generation each keep their own choice, address and key.
 
 use serde::{Deserialize, Serialize};
 use std::time::Duration;

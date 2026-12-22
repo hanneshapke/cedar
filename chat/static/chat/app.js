@@ -334,6 +334,7 @@ const TOOLS = {
   write_file: { doing: 'v3.tool.writing', did: 'v3.tool.wrote', subject: (i) => i.path, icon: 'doc' },
   generate_pdf: { doing: 'v3.tool.writing', did: 'v3.tool.wrote', subject: (i) => i.path, icon: 'doc' },
   generate_chart: { doing: 'v3.tool.drawing', did: 'v3.tool.drew', subject: (i) => i.path, icon: 'chart' },
+  generate_speech: { doing: 'v3.tool.recording', did: 'v3.tool.recorded', subject: (i) => i.path, icon: 'sound' },
   weather_forecast: {
     doing: 'v3.tool.checkingWeather',
     did: 'v3.tool.checkedWeather',
@@ -378,6 +379,7 @@ const ICONS = {
   plane: '<path d="M12 2c.8 0 1.5.7 1.5 1.5V9l7.5 4.5V16l-7.5-2.5V18l2 1.5V21L12 20l-3.5 1v-1.5l2-1.5v-4.5L3 16v-2.5L10.5 9V3.5C10.5 2.7 11.2 2 12 2z"/>',
   memory: '<path d="M9.2 16.5c0-2-3.2-3.9-3.2-7.4a6 6 0 0 1 12 0c0 3.5-3.2 5.4-3.2 7.4z"/><path d="M9.4 19.2h5.2M10.5 21.7h3M12 6.1a3 3 0 0 0-3 3"/>',
   question: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 17h.01"/>',
+  sound: '<path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
   image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-9 8"/>',
   tool: '<path d="M14 4a4 4 0 0 0 5 5l-9 9a2.5 2.5 0 0 1-3.5-3.5l9-9z"/><path d="M5 19l1-1"/>',
 };
@@ -417,7 +419,7 @@ function mapSubject(input) {
 }
 
 // Tools whose `path` input is a file they write, so a finished call gets View and Download buttons.
-const FILE_TOOLS = new Set(['write_file', 'generate_pdf', 'generate_chart', 'download_file']);
+const FILE_TOOLS = new Set(['write_file', 'generate_pdf', 'generate_chart', 'generate_speech', 'download_file']);
 // Tools whose result is drawn as a widget (map-view.js and friends), which keeps state once built.
 const WIDGETS = {
   show_map: { lib: () => cedarMap, waiting: 'v3.widget.locating', count: (s) => tr('v3.count.places', { count: s.markers.length }) },
@@ -1620,6 +1622,7 @@ async function init() {
   // The microphone sits beside the send button, once voice input is on (Settings -> Voice).
   cedarVoice.init({ api, toast, authHeaders, textarea: els.input, before: els.send });
   cedarPictures.init({ toast, authHeaders });
+  cedarTts.init({ toast, authHeaders });
   // Settings -> Skills, and the slash menu of the message box (typing / lists the skills).
   cedarSkills.init({ api, toast, authHeaders, textarea: els.input });
   // Settings -> External requests: what was sent to outside APIs, and the switch per tool.
