@@ -1,4 +1,4 @@
-<!-- translated-from: PRIVACY.md 28ed7be80f1a -->
+<!-- translated-from: PRIVACY.md 4f93fc2a34d0 -->
 # Datenschutzerklärung
 
 _Stand: 22. Dezember 2026_
@@ -61,7 +61,7 @@ Die Apps fragen nach einigen Berechtigungen, die nur auf deinem Gerät und nur f
 
 - **Kamera** – um den QR-Code zu scannen, der die App mit deinem cedar-Server koppelt, und um ein Foto aufzunehmen, wenn du *Foto aufnehmen* wählst, um eines an eine Nachricht anzuhängen. Die Bilder des Scanners werden nie gespeichert oder irgendwohin gesendet; ein Foto, das du aufnimmst, geht mit der Nachricht nur an deinen eigenen cedar-Server und wird nicht in deiner Fotomediathek gespeichert.
 - **Lokales Netzwerk / Internet** – um deinen eigenen cedar-Server zu erreichen.
-- **Mikrofon** (Mac- und Windows-App, Web-Chat) – nur wenn die Spracheingabe eingeschaltet ist und du die Mikrofontaste drückst, um aufzunehmen, was du diktierst. Die Aufnahme geht an deinen eigenen cedar-Server, und an den Sprachanbieter, falls in den Einstellungen einer gewählt ist, und wird gelöscht, sobald sie aufgeschrieben ist.
+- **Mikrofon** (Mac- und Windows-App, Web-Chat) – nur wenn die Spracheingabe eingeschaltet ist und du die Mikrofontaste drückst, um aufzunehmen, was du diktierst. Die Aufnahme geht an deinen eigenen cedar-Server, und an den Sprachanbieter, falls in den Einstellungen einer gewählt ist, stückweise, während du sprichst, und einmal als Ganzes, wenn du aufhörst, und wird gelöscht, sobald sie aufgeschrieben ist.
 - **Benachrichtigungen** (Android) – um dir mitzuteilen, wenn ein Lauf fertig ist.
 
 

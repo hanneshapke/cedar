@@ -1,4 +1,4 @@
-<!-- translated-from: PRIVACY.md 28ed7be80f1a -->
+<!-- translated-from: PRIVACY.md 4f93fc2a34d0 -->
 # Politique de confidentialité
 
 _Dernière mise à jour : 22 décembre 2026_
@@ -61,7 +61,7 @@ Les applications demandent quelques autorisations, utilisées uniquement sur vot
 
 - **Appareil photo** – pour scanner le code QR qui associe l'application à votre serveur cedar, et pour prendre une photo lorsque vous choisissez *Prendre une photo* afin d'en joindre une à un message. Les images du scanner ne sont jamais stockées ni envoyées nulle part ; une photo que vous prenez va uniquement à votre propre serveur cedar, avec le message, et n'est pas enregistrée dans votre photothèque.
 - **Réseau local / Internet** – pour joindre votre propre serveur cedar.
-- **Microphone** (application Mac et Windows, chat web) – uniquement si la saisie vocale est activée et que vous appuyez sur le bouton du microphone, pour enregistrer ce que vous dictez. L'enregistrement va à votre propre serveur cedar, et au fournisseur vocal si un fournisseur a été choisi dans les réglages, et est supprimé dès qu'il est transcrit.
+- **Microphone** (application Mac et Windows, chat web) – uniquement si la saisie vocale est activée et que vous appuyez sur le bouton du microphone, pour enregistrer ce que vous dictez. L'enregistrement va à votre propre serveur cedar, et au fournisseur vocal si un fournisseur a été choisi dans les réglages, par morceaux pendant que vous parlez et une fois en entier quand vous arrêtez, et est supprimé dès qu'il est transcrit.
 - **Notifications** (Android) – pour vous prévenir quand une exécution est terminée.
 
 ## Enfants
