@@ -500,7 +500,12 @@ const cedarVoice = (() => {
     if (typeof cedarReadAloud !== 'undefined') cedarReadAloud.stop();
     discard = false;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+      // The plain microphone, without the browser's processing for calls. On a Mac that
+      // processing (echo cancellation and what comes with it) takes about a second to start
+      // and the recording is silent until it has, which costs a dictated sentence its first
+      // words. Nothing is played while recording, so there is no echo to cancel, and the
+      // speech models are made for sound as a microphone gives it.
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     } catch (e) {
       const refused = e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
       deps.toast(refused ? tr(window.__CEDAR_DESKTOP_APP__ ? 'voice.micRefusedApp' : 'voice.micRefused') : tr('voice.noMic'));
