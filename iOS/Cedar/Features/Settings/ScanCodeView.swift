@@ -48,10 +48,10 @@ struct ScanCodeView: View {
                     Text(rejected
                          ? "That is not a Cedar code. In the Mac app, open iPhone & iPad and click Show QR code."
                          : "Point the camera at the code in the Cedar Mac app (iPhone & iPad → Show QR code).")
-                        .font(.footnote)
+                        .font(.cedar(.footnote))
                         .multilineTextAlignment(.center)
                         .padding(12)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
                         .padding()
                 }
             }

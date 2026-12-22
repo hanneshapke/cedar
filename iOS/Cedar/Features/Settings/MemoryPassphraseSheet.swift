@@ -62,29 +62,32 @@ struct MemoryPassphraseSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    SecureField("Passphrase", text: $passphrase)
-                        .textContentType(isExport ? .newPassword : .password)
-                        .focused($focused)
-                    if isExport {
-                        SecureField("Passphrase Again", text: $again)
-                            .textContentType(.newPassword)
-                    }
-                } footer: {
-                    Text(intro)
-                }
-                if BackupPassphrase.canKeep {
+                Group {
                     Section {
-                        Toggle(keepLabel, isOn: $keep)
+                        SecureField("Passphrase", text: $passphrase)
+                            .textContentType(isExport ? .newPassword : .password)
+                            .focused($focused)
+                        if isExport {
+                            SecureField("Passphrase Again", text: $again)
+                                .textContentType(.newPassword)
+                        }
+                    } footer: {
+                        Text(intro)
+                    }
+                    if BackupPassphrase.canKeep {
+                        Section {
+                            Toggle(keepLabel, isOn: $keep)
+                        }
+                    }
+                    if let problem {
+                        Section {
+                            Label(problem, systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(Theme.error)
+                                .font(.cedar(.footnote))
+                        }
                     }
                 }
-                if let problem {
-                    Section {
-                        Label(problem, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.red)
-                            .font(.footnote)
-                    }
-                }
+                .listRowBackground(Theme.surface)
             }
             .scrollContentBackground(.hidden)
             .background(Theme.canvas)

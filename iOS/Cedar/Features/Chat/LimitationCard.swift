@@ -18,17 +18,17 @@ struct LimitationCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Cedar Couldn't Do This", systemImage: "hand.raised")
-                .font(.subheadline.weight(.semibold))
+                .font(.cedar(.subheadline, .semibold))
                 .foregroundStyle(Theme.accent)
             Text(verbatim: report.summary)
-                .font(.subheadline)
+                .font(.cedar(.subheadline))
                 .textSelection(.enabled)
             Text(verbatim: Self.label(for: report.category))
-                .font(.caption)
+                .font(.cedar(.caption))
                 .foregroundStyle(Theme.muted)
             if let needed = report.needed {
                 Text(verbatim: L10n.format("Would need: %@", needed))
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
             }
             if let decision {
                 decided(decision)
@@ -37,7 +37,7 @@ struct LimitationCard: View {
             }
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.error)
                     .textSelection(.enabled)
             }
@@ -64,10 +64,10 @@ struct LimitationCard: View {
         TextField("Add a note (optional)", text: $comment, axis: .vertical)
             .lineLimit(1...4)
             .textFieldStyle(.roundedBorder)
-            .font(.footnote)
+            .font(.cedar(.footnote))
             .disabled(busy)
         Text("Nothing is recorded unless you send it. Feedback stays on your server, for whoever runs it.")
-            .font(.caption)
+            .font(.cedar(.caption))
             .foregroundStyle(Theme.muted)
         HStack(spacing: 8) {
             Button("Send Feedback") { send(true) }
@@ -85,16 +85,16 @@ struct LimitationCard: View {
     private func decided(_ decision: FeedbackDecision) -> some View {
         if decision.isSent {
             Label("Sent as feedback", systemImage: "checkmark.circle.fill")
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.accent)
         } else if decision.isDismissed {
             Label("Report Dismissed", systemImage: "xmark.circle")
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
         } else {
             // A status from a newer server, as it names it.
             Text(verbatim: decision.status)
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
         }
     }

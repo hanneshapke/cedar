@@ -72,7 +72,7 @@ private struct MiniCard<Content: View>: View {
         content()
             .padding(padding)
             .frame(width: width, alignment: .leading)
-            .surfaceCard(radius: 14)
+            .surfaceCard()
     }
 }
 
@@ -82,7 +82,7 @@ private struct TextLine: View {
     var tint: Color = Theme.raised
 
     var body: some View {
-        Capsule()
+        RoundedRectangle(cornerRadius: 3)
             .fill(tint)
             .frame(width: width, height: 8)
     }
@@ -95,12 +95,11 @@ private struct Bubble: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(mine ? Theme.onAccent : Theme.ink)
+            .font(.cedar(size: 12, .medium))
+            .foregroundStyle(Theme.ink)
             .padding(.horizontal, 11)
             .padding(.vertical, 8)
-            .background(mine ? Theme.accent : Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(mine ? Color.clear : Theme.line))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
     }
 }
 
@@ -116,12 +115,12 @@ private struct ToolRow: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.accent)
                 .frame(width: 18, height: 18)
-                .background(Theme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .background(Theme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             Text(verbatim: name)
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
             Spacer(minLength: 4)
             Text(verbatim: duration)
-                .font(.system(size: 10))
+                .font(.cedar(size: 10))
                 .foregroundStyle(Theme.muted)
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 11))
@@ -137,10 +136,8 @@ private struct Tile: View {
     var size: CGFloat = 56
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+        RoundedRectangle(cornerRadius: 4, style: .continuous)
             .fill(Theme.surface)
-            .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(Theme.line))
-            .shadow(color: Theme.shadow.opacity(0.06), radius: 10, y: 4)
             .frame(width: size, height: size)
             .overlay {
                 Image(systemName: symbol)
@@ -174,7 +171,7 @@ private struct Caption: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .medium))
+            .font(.cedar(size: 11, .medium))
             .foregroundStyle(Theme.muted)
             .lineLimit(1)
     }
@@ -198,17 +195,15 @@ private struct ServerPicture: View {
                     Wire().padding(.horizontal, 6).padding(.bottom, 22).reveal(shown, 1)
                     VStack(spacing: 8) {
                         ZStack(alignment: .topTrailing) {
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
                                 .fill(Theme.surface)
-                                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.line))
-                                .shadow(color: Theme.shadow.opacity(0.08), radius: 14, y: 6)
                                 .frame(width: 78, height: 78)
                                 .overlay { CedarMark(size: 44) }
                             Image(systemName: "lock.fill")
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(Theme.onAccent)
                                 .frame(width: 24, height: 24)
-                                .background(Theme.accent, in: Circle())
+                                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 3))
                                 .offset(x: 6, y: -6)
                         }
                         Caption(text: "Your computer")
@@ -216,7 +211,7 @@ private struct ServerPicture: View {
                     .reveal(shown, 2)
                     Wire().padding(.horizontal, 6).padding(.bottom, 22).reveal(shown, 3)
                     VStack(spacing: 8) {
-                        Tile(symbol: "terminal", tint: Theme.attention)
+                        Tile(symbol: "terminal", tint: Theme.attentionFill)
                         Caption(text: "Sealed box")
                     }
                     .reveal(shown, 4)
@@ -227,7 +222,7 @@ private struct ServerPicture: View {
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(Theme.accent)
                             .frame(width: 34, height: 34)
-                            .background(Theme.accent.opacity(0.12), in: Circle())
+                            .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 3))
                             .reveal(shown, 5 + i)
                     }
                 }
@@ -254,9 +249,9 @@ private struct WorkPicture: View {
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 9, weight: .bold))
                             Text("Reasoning")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.cedar(size: 11, .semibold))
                             Text(verbatim: "· 4 s")
-                                .font(.system(size: 11))
+                                .font(.cedar(size: 11))
                         }
                         .foregroundStyle(Theme.muted)
                         .reveal(shown, 1)
@@ -272,7 +267,7 @@ private struct WorkPicture: View {
                         HStack(spacing: 5) {
                             ProgressView().controlSize(.mini)
                             Text("Working…")
-                                .font(.system(size: 10))
+                                .font(.cedar(size: 10))
                                 .foregroundStyle(Theme.muted)
                         }
                         .reveal(shown, 5)
@@ -296,12 +291,12 @@ private struct CardsPicture: View {
                         HStack(spacing: 10) {
                             Image(systemName: "sun.max.fill")
                                 .font(.system(size: 26))
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Theme.attentionFill)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(verbatim: "21°")
-                                    .font(.system(size: 22, weight: .bold))
+                                    .font(.cedar(size: 22, .bold))
                                 Text("Sunny")
-                                    .font(.system(size: 11))
+                                    .font(.cedar(size: 11))
                                     .foregroundStyle(Theme.muted)
                             }
                         }
@@ -311,7 +306,7 @@ private struct CardsPicture: View {
                         HStack(alignment: .bottom, spacing: 7) {
                             ForEach(Array([22, 34, 28, 44, 52].enumerated()), id: \.offset) { i, h in
                                 RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                    .fill(i == 4 ? Theme.attention : Theme.accent)
+                                    .fill(i == 4 ? Theme.attentionFill : Theme.accent)
                                     .frame(width: 14, height: CGFloat(h))
                             }
                         }
@@ -326,11 +321,11 @@ private struct CardsPicture: View {
                                 Image(systemName: "fork.knife")
                                     .foregroundStyle(Theme.attention)
                                 Text("Recipe")
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.cedar(size: 12, .semibold))
                             }
                             HStack(spacing: 5) {
                                 ForEach(0..<3, id: \.self) { i in
-                                    Circle().fill(Theme.accent).frame(width: 6, height: 6)
+                                    RoundedRectangle(cornerRadius: 1).fill(Theme.accent).frame(width: 8, height: 6)
                                     TextLine(width: 24)
                                     if i < 2 { Spacer(minLength: 0) }
                                 }
@@ -341,14 +336,14 @@ private struct CardsPicture: View {
                     .reveal(shown, 2)
                     MiniCard(width: 150, padding: 0) {
                         ZStack {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
                                 .fill(Theme.accent.opacity(0.1))
                             RoutePath()
                                 .stroke(Theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                                 .padding(16)
                             Image(systemName: "mappin.circle.fill")
                                 .font(.system(size: 18))
-                                .foregroundStyle(Theme.attention)
+                                .foregroundStyle(Theme.attentionFill)
                                 .offset(x: 48, y: -16)
                         }
                         .frame(height: 70)
@@ -384,13 +379,13 @@ private struct PlansPicture: View {
                             Image(systemName: "list.bullet.clipboard")
                                 .foregroundStyle(Theme.accent)
                             Text("Plan")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.cedar(size: 12, .semibold))
                             Spacer()
                             Text("Waiting for you")
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(.cedar(size: 10, .semibold))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
-                                .background(Theme.attentionWash, in: Capsule())
+                                .background(Theme.attentionWash, in: RoundedRectangle(cornerRadius: 3))
                                 .foregroundStyle(Theme.attention)
                         }
                         .reveal(shown, 0)
@@ -399,17 +394,17 @@ private struct PlansPicture: View {
                         step("Draw the chart and write it up", 3)
                         HStack(spacing: 8) {
                             Text("Go ahead")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Theme.onAccent)
+                                .font(.cedar(size: 11, .semibold))
+                                .foregroundStyle(Theme.onAttention)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
-                                .background(Theme.accent, in: Capsule())
+                                .background(Theme.attentionFill, in: RoundedRectangle(cornerRadius: 3))
                             Text("Stop")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Theme.attention)
+                                .font(.cedar(size: 11, .semibold))
+                                .foregroundStyle(Theme.ink)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
-                                .background(Theme.attentionWash, in: Capsule())
+                                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 3))
                         }
                         .padding(.top, 2)
                         .reveal(shown, 4)
@@ -418,7 +413,7 @@ private struct PlansPicture: View {
                 MiniCard(width: 270) {
                     VStack(alignment: .leading, spacing: 7) {
                         Text("Which quarters count as the last three?")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.cedar(size: 11, .semibold))
                         HStack(spacing: 8) {
                             choice("Calendar year", on: true)
                             choice("Fiscal year", on: false)
@@ -433,12 +428,12 @@ private struct PlansPicture: View {
     private func step(_ text: LocalizedStringKey, _ index: Int) -> some View {
         HStack(spacing: 7) {
             Text(verbatim: "\(index)")
-                .font(.system(size: 9, weight: .bold))
+                .font(.cedar(size: 9, .bold))
                 .foregroundStyle(Theme.accent)
                 .frame(width: 16, height: 16)
-                .background(Theme.accent.opacity(0.13), in: Circle())
+                .background(Theme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 3))
             Text(text)
-                .font(.system(size: 11))
+                .font(.cedar(size: 11))
         }
         .reveal(shown, index)
     }
@@ -449,11 +444,11 @@ private struct PlansPicture: View {
                 .font(.system(size: 12))
                 .foregroundStyle(on ? Theme.accent : Theme.muted)
             Text(text)
-                .font(.system(size: 11, weight: on ? .semibold : .regular))
+                .font(.cedar(size: 11, on ? .semibold : .regular))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Theme.raised, in: Capsule())
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 3))
     }
 }
 
@@ -470,23 +465,22 @@ private struct AgentsPicture: View {
                         .font(.system(size: 16))
                         .foregroundStyle(Theme.attention)
                         .frame(width: 32, height: 32)
-                        .background(Theme.attention.opacity(0.13), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .background(Theme.attention.opacity(0.13), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Morning briefing is ready")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.cedar(size: 12, .semibold))
                         Text("Three things changed overnight.")
-                            .font(.system(size: 11))
+                            .font(.cedar(size: 11))
                             .foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 0)
                     Text("Now")
-                        .font(.system(size: 10))
+                        .font(.cedar(size: 10))
                         .foregroundStyle(Theme.muted)
                 }
                 .padding(10)
                 .frame(width: 280)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .shadow(color: Theme.shadow.opacity(0.1), radius: 12, y: 6)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                 .reveal(shown, 0)
                 MiniCard(width: 280, padding: 6) {
                     VStack(spacing: 0) {
@@ -507,12 +501,12 @@ private struct AgentsPicture: View {
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Theme.accent)
                 .frame(width: 30, height: 30)
-                .background(Theme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(Theme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 12, weight: unread ? .semibold : .regular))
+                    .font(.cedar(size: 12, unread ? .semibold : .regular))
                 Text(when)
-                    .font(.system(size: 10))
+                    .font(.cedar(size: 10))
                     .foregroundStyle(Theme.muted)
             }
             Spacer(minLength: 0)
@@ -530,8 +524,8 @@ private struct MemoryPicture: View {
         Stage {
             VStack(spacing: 16) {
                 ZStack {
-                    Circle()
-                        .fill(Theme.accent.opacity(0.12))
+                    RoundedRectangle(cornerRadius: Theme.cardRadius)
+                        .fill(Theme.surface)
                         .frame(width: 84, height: 84)
                     Image(systemName: "lightbulb.fill")
                         .font(.system(size: 34, weight: .medium))
@@ -540,7 +534,7 @@ private struct MemoryPicture: View {
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.onAttention)
                         .frame(width: 26, height: 26)
-                        .background(Theme.attentionFill, in: Circle())
+                        .background(Theme.attentionFill, in: RoundedRectangle(cornerRadius: 3))
                         .offset(x: 32, y: 30)
                 }
                 .reveal(shown, 0)
@@ -559,7 +553,7 @@ private struct MemoryPicture: View {
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.accent)
             Text(text)
-                .font(.system(size: 12, weight: .medium))
+                .font(.cedar(size: 12, .medium))
             Spacer(minLength: 0)
             Image(systemName: "xmark")
                 .font(.system(size: 9, weight: .bold))
@@ -568,7 +562,7 @@ private struct MemoryPicture: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .frame(width: 250)
-        .surfaceCard(radius: 12)
+        .surfaceCard()
         .reveal(shown, index)
     }
 }
@@ -595,7 +589,7 @@ private struct ConnectPicture: View {
                         Image(systemName: "checkmark.circle.fill")
                         Text("Connected.")
                     }
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.cedar(size: 11, .semibold))
                     .foregroundStyle(Theme.accent)
                     .reveal(shown, 3)
                 }
@@ -606,7 +600,7 @@ private struct ConnectPicture: View {
     private func field(_ label: LocalizedStringKey, value: String, _ index: Int) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label)
-                .font(.system(size: 9))
+                .font(.cedar(size: 9))
                 .foregroundStyle(Theme.muted)
             Text(verbatim: value)
                 .font(.system(size: 12, design: .monospaced))
@@ -615,7 +609,7 @@ private struct ConnectPicture: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .frame(width: 150, alignment: .leading)
-        .surfaceCard(radius: 10)
+        .surfaceCard()
         .reveal(shown, index)
     }
 
@@ -646,7 +640,7 @@ private struct ConnectPicture: View {
                 }
             }
             .padding(6)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
         }
     }
 

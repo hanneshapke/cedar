@@ -14,7 +14,7 @@ struct OnboardingTourView: View {
                 CedarWordmark(size: 18)
                 Spacer()
                 Button("Skip") { done() }
-                    .font(.subheadline.weight(.medium))
+                    .font(.cedar(.subheadline, .medium))
                     .opacity(isLast ? 0 : 1)
                     .disabled(isLast)
             }
@@ -69,11 +69,11 @@ private struct TourPageView: View {
                 .padding(.horizontal, 12)
             VStack(spacing: 10) {
                 Text(page.title)
-                    .font(.title2.weight(.bold))
+                    .font(.cedar(.title2, .bold))
                     .foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 Text(page.text)
-                    .font(.body)
+                    .font(.cedar(.body))
                     .foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -99,7 +99,7 @@ private struct PageDots: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(0..<count, id: \.self) { i in
-                Capsule()
+                RoundedRectangle(cornerRadius: 3)
                     .fill(i == index ? Theme.accent : Theme.line)
                     .frame(width: i == index ? 22 : 7, height: 7)
                     .animation(.snappy(duration: 0.3), value: index)

@@ -86,7 +86,7 @@ struct OutcomeView: View {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
                     Text("Working on it")
-                        .font(.footnote)
+                        .font(.cedar(.footnote))
                         .foregroundStyle(Theme.muted)
                     Spacer(minLength: 4)
                     Button("Stop") { stop() }
@@ -157,22 +157,22 @@ struct OutcomeView: View {
                     Text(verbatim: agent.title).lineLimit(1)
                 }
             }
-            .font(.caption)
+            .font(.cedar(.caption))
             .foregroundStyle(Theme.muted)
             Text(verbatim: L10n.format("You asked: %@", outcome.turn.prompt))
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
                 .lineLimit(4)
                 .textSelection(.enabled)
             Text(verbatim: outcome.headline)
-                .font(.title2.bold())
+                .font(.cedar(.title2, .bold))
                 .foregroundStyle(Theme.ink)
                 .textSelection(.enabled)
             if outcome.laterTurns > 0 {
                 Text(verbatim: outcome.laterTurns == 1
                      ? L10n.string("Continued in 1 later message")
                      : L10n.format("Continued in %lld later messages", outcome.laterTurns))
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
             }
         }
@@ -194,8 +194,7 @@ struct OutcomeView: View {
     private func part<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: title)
-                .font(.caption.weight(.semibold))
-                .textCase(.uppercase)
+                .font(.cedar(.caption, .semibold))
                 .foregroundStyle(Theme.muted)
             content()
         }
@@ -205,17 +204,17 @@ struct OutcomeView: View {
     private func recordRow(_ record: AskOutcome.Record) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: record.label)
-                .font(.subheadline.weight(.medium))
+                .font(.cedar(.subheadline, .medium))
             ForEach(record.values(), id: \.self) { value in
                 Text(verbatim: value)
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
                     .lineLimit(2)
             }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCard(radius: 12)
+        .surfaceCard()
         .textSelection(.enabled)
     }
 
@@ -224,11 +223,11 @@ struct OutcomeView: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             if forgotten.contains(memory.id) {
                 Text(verbatim: L10n.format("Forgotten: %@", memory.text))
-                    .font(.subheadline)
+                    .font(.cedar(.subheadline))
                     .foregroundStyle(Theme.muted)
             } else {
                 Text(verbatim: memory.text)
-                    .font(.subheadline)
+                    .font(.cedar(.subheadline))
                     .textSelection(.enabled)
                 Spacer(minLength: 4)
                 Button("Forget") { forget(memory) }
@@ -239,7 +238,7 @@ struct OutcomeView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCard(radius: 12)
+        .surfaceCard()
     }
 
     /// How Cedar got here: the run's steps and the sources it read, folded.
@@ -264,27 +263,27 @@ struct OutcomeView: View {
                         Text(verbatim: stepLabel(step.name))
                         if step.isError {
                             Text("Failed")
-                                .font(.caption)
+                                .font(.cedar(.caption))
                                 .foregroundStyle(Theme.error)
                         }
                     }
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                 }
                 if !outcome.sources.isEmpty {
                     Text("Sources")
-                        .font(.caption.weight(.semibold))
+                        .font(.cedar(.caption, .semibold))
                         .foregroundStyle(Theme.muted)
                         .padding(.top, 6)
                     ForEach(Array(outcome.sources.enumerated()), id: \.offset) { _, source in
                         if let link = source.link {
                             Link(destination: link) {
                                 Text(verbatim: source.label)
-                                    .font(.footnote)
+                                    .font(.cedar(.footnote))
                                     .multilineTextAlignment(.leading)
                             }
                         } else {
                             Text(verbatim: source.label)
-                                .font(.footnote)
+                                .font(.cedar(.footnote))
                         }
                     }
                 }
@@ -294,9 +293,9 @@ struct OutcomeView: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text("How Cedar got here")
-                    .font(.subheadline.weight(.medium))
+                    .font(.cedar(.subheadline, .medium))
                 Text(verbatim: summary)
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
             }
         }
@@ -329,11 +328,11 @@ struct OutcomeView: View {
                         } else {
                             Image(systemName: "arrow.up")
                                 .font(.system(size: 16, weight: .bold))
-                                .foregroundStyle(canSend ? Theme.onAccent : Theme.muted)
+                                .foregroundStyle(canSend ? Theme.onAttention : Theme.muted)
                         }
                     }
                     .frame(width: 36, height: 36)
-                    .background(canSend ? Theme.accent : Theme.raised, in: Circle())
+                    .background(canSend ? Theme.attentionFill : Theme.raised, in: RoundedRectangle(cornerRadius: Theme.chipRadius))
                     .animation(.snappy(duration: 0.15), value: canSend)
                 }
                 .buttonStyle(.plain)
@@ -341,12 +340,10 @@ struct OutcomeView: View {
                 .disabled(!canSend)
             }
             .padding(5)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.line))
-            .shadow(color: Theme.shadow.opacity(0.08), radius: 16, y: 4)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             Button("Open the Whole Conversation") { open(outcome.conversation.id) }
                 .buttonStyle(.borderless)
-                .font(.footnote)
+                .font(.cedar(.footnote))
         }
         .padding(.top, 4)
     }

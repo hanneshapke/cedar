@@ -35,7 +35,7 @@ struct MemoryGraphView: View {
             if let loadError {
                 Label(loadError, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(Theme.muted)
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .padding()
             }
             if let graph {
@@ -71,12 +71,12 @@ struct MemoryGraphView: View {
     private func loaded(_ graph: MemoryGraph) -> some View {
         HStack {
             Text(verbatim: L10n.format("Memories: %lld · Links: %lld", graph.nodes.count, graph.edges.count))
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
             Spacer()
             Toggle("Include the archive", isOn: $archived)
                 .toggleStyle(.button)
-                .font(.footnote)
+                .font(.cedar(.footnote))
         }
         .padding(.horizontal)
         .padding(.vertical, 6)
@@ -105,7 +105,7 @@ struct MemoryGraphView: View {
 
     private func note(_ text: String) -> some View {
         Text(verbatim: text)
-            .font(.footnote)
+            .font(.cedar(.footnote))
             .foregroundStyle(Theme.muted)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
@@ -157,12 +157,12 @@ struct MemoryGraphView: View {
                 sample()
                 Text(verbatim: label).strikethrough(!on)
             }
-            .font(.footnote)
+            .font(.cedar(.footnote))
             .foregroundStyle(on ? Theme.ink : Theme.muted)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(Theme.surface, in: Capsule())
-            .overlay(Capsule().stroke(Theme.line))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 3))
+            .overlay(RoundedRectangle(cornerRadius: 3).stroke(Theme.line))
             .opacity(on ? 1 : 0.6)
         }
         .buttonStyle(.plain)
@@ -207,16 +207,16 @@ struct MemoryGraphView: View {
         .accessibilityElement()
         .accessibilityLabel(Text(verbatim: L10n.format("Memory graph: %lld memories, %lld links", graph.nodes.count, graph.edges.count)))
         .background(Theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line))
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.line))
         .overlay(alignment: .bottomTrailing) {
             Button {
                 stage.fit()
             } label: {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.footnote.weight(.semibold))
+                    .font(.cedar(.footnote, .semibold))
                     .frame(width: 34, height: 34)
-                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 9))
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 4))
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.ink)
@@ -237,10 +237,10 @@ struct MemoryGraphView: View {
             HStack(spacing: 6) {
                 MemoryGraphSwatch(group: MemoryGroup(of: item), palette: palette)
                 Text(verbatim: item.kindLabel)
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
                 if item.pinned {
-                    Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Theme.muted)
+                    Image(systemName: "pin.fill").font(.cedar(.caption2)).foregroundStyle(Theme.muted)
                 }
                 Spacer()
                 Button {
@@ -254,18 +254,18 @@ struct MemoryGraphView: View {
             Text(verbatim: item.text)
             if let support = item.support, support != item.text {
                 Text(verbatim: L10n.format("You said: “%@”", support))
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.muted)
                     .lineLimit(2)
             }
             if !item.topics.isEmpty {
                 Text(verbatim: item.topics.joined(separator: " · "))
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.muted)
                     .lineLimit(1)
             }
             Text(verbatim: item.detailLine)
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 18) {
@@ -286,17 +286,17 @@ struct MemoryGraphView: View {
                     }
                     Button("Delete", role: .destructive) { delete(item) }
                 }
-                .font(.subheadline)
+                .font(.cedar(.subheadline))
                 .buttonStyle(.borderless)
                 .padding(.vertical, 4)
             }
             if links.isEmpty {
                 Text("Not linked to another memory yet.")
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.muted)
             } else {
                 Text(verbatim: L10n.format("Linked to: %lld", links.count))
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
                     .padding(.top, 2)
                 ForEach(links) { link in
@@ -307,11 +307,11 @@ struct MemoryGraphView: View {
                             MemoryGraphSwatch(group: MemoryGroup(of: link.node), palette: palette)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(verbatim: link.node.text)
-                                    .font(.subheadline)
+                                    .font(.cedar(.subheadline))
                                     .foregroundStyle(Theme.ink)
                                     .lineLimit(1)
                                 Text(verbatim: reasons(link, from: item.id))
-                                    .font(.footnote)
+                                    .font(.cedar(.footnote))
                                     .foregroundStyle(Theme.muted)
                                     .lineLimit(1)
                             }
@@ -407,8 +407,8 @@ private struct MemoryGraphCanvas: View {
 
 // MARK: - Colours
 
-/// The picture's colours: three hues of the chart palette for the marks, stepped for light and
-/// dark, grey for the lines, and the theme's for the rest.
+/// The picture's colours: the first three colours of the chart palette for the marks, stepped for light
+/// and dark, grey for the lines, and the theme's for the rest.
 struct MemoryGraphPalette {
     let about: Color
     let episodes: Color
@@ -419,10 +419,10 @@ struct MemoryGraphPalette {
     let muted = Theme.muted
 
     init(dark: Bool) {
-        about = dark ? Self.rgb(0x39, 0x87, 0xE5) : Self.rgb(0x2A, 0x78, 0xD6)
-        episodes = dark ? Self.rgb(0xD9, 0x59, 0x26) : Self.rgb(0xEB, 0x68, 0x34)
+        about = dark ? Self.rgb(0xF7, 0xF6, 0xF3) : Self.rgb(0x0F, 0x14, 0x13)
+        episodes = dark ? Self.rgb(0xFF, 0x7A, 0x1A) : Self.rgb(0xFF, 0x7A, 0x1A)
         procedures = dark ? Self.rgb(0x19, 0x9E, 0x70) : Self.rgb(0x1B, 0xAF, 0x7A)
-        edge = (dark ? Self.rgb(0xAA, 0xA8, 0xA0) : Self.rgb(0x6E, 0x6C, 0x64)).opacity(0.5)
+        edge = (dark ? Self.rgb(0xA5, 0xAB, 0xA8) : Self.rgb(0x5B, 0x61, 0x5F)).opacity(0.5)
     }
 
     func color(of group: MemoryGroup) -> Color {
@@ -502,7 +502,7 @@ struct MemoryGraphScene {
         for mark in lit.filter(\.main) + lit.filter({ !$0.main }) {
             guard let name = mark.name else { continue }
             let text = context.resolve(Text(verbatim: name)
-                .font(.system(size: 11, weight: mark.main ? .semibold : .regular))
+                .font(.cedar(size: 11, mark.main ? .semibold : .regular))
                 .foregroundStyle(mark.main ? ink : muted))
             let measured = text.measure(in: CGSize(width: 400, height: 40))
             let w = Double(measured.width) + 6

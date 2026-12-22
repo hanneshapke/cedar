@@ -31,12 +31,12 @@ struct WeatherCardView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(card.placeName)
-                .font(.headline)
+                .font(.cedar(.headline))
                 .accessibilityAddTraits(.isHeader)
             let sub = [card.region, card.now?.time.map { L10n.format("%@ local time", $0) }].compactMap { $0 }
             if !sub.isEmpty {
                 Text(sub.joined(separator: " · "))
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
             }
         }
@@ -49,9 +49,9 @@ struct WeatherCardView: View {
                 if let temp = card.now?.temp {
                     HStack(alignment: .top, spacing: 1) {
                         Text(WeatherFormat.whole(temp.value))
-                            .font(.system(size: 46, weight: .light, design: .rounded))
+                            .font(.cedar(size: 46, .medium))
                         Text(temp.unit.isEmpty ? "°" : temp.unit)
-                            .font(.title3.weight(.medium))
+                            .font(.cedar(.title3, .medium))
                             .foregroundStyle(Theme.muted)
                             .padding(.top, 6)
                     }
@@ -59,7 +59,7 @@ struct WeatherCardView: View {
                 }
                 if let code = card.leadCode {
                     Text(WeatherFormat.condition(code))
-                        .font(.subheadline.weight(.medium))
+                        .font(.cedar(.subheadline, .medium))
                 }
                 let range = [
                     card.now?.feels.map { L10n.format("Feels like %@", WeatherFormat.degrees($0)) },
@@ -67,7 +67,7 @@ struct WeatherCardView: View {
                 ].compactMap { $0 }
                 if !range.isEmpty {
                     Text(range.joined(separator: " · "))
-                        .font(.caption)
+                        .font(.cedar(.caption))
                         .foregroundStyle(Theme.muted)
                 }
             }
@@ -131,28 +131,28 @@ struct WeatherCardView: View {
             } label: {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(names.name).font(.subheadline.weight(.medium))
-                        Text(names.short).font(.caption2).foregroundStyle(Theme.muted)
+                        Text(names.name).font(.cedar(.subheadline, .medium))
+                        Text(names.short).font(.cedar(.caption2)).foregroundStyle(Theme.muted)
                     }
                     .frame(width: 64, alignment: .leading)
                     WeatherIcon(code: day.code, night: false, size: 22)
                         .frame(width: 26)
                     if anyChance {
                         Text(day.chance.map { $0.value >= 10 ? WeatherFormat.amount($0, digits: 0) : "" } ?? "")
-                            .font(.caption)
+                            .font(.cedar(.caption))
                             .foregroundStyle(Color(hue: 210 / 360, saturation: 0.7, brightness: 0.75))
                             .frame(width: 38, alignment: .trailing)
                     }
                     Text(WeatherFormat.degrees(day.low))
-                        .font(.subheadline)
+                        .font(.cedar(.subheadline))
                         .foregroundStyle(Theme.muted)
                         .frame(width: 36, alignment: .trailing)
                     TemperatureBar(day: day, scale: scale, now: day.date == card.today ? card.now?.temp : nil)
                     Text(WeatherFormat.degrees(day.high))
-                        .font(.subheadline.weight(.medium))
+                        .font(.cedar(.subheadline, .medium))
                         .frame(width: 36, alignment: .leading)
                     Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
+                        .font(.cedar(.caption2, .semibold))
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
@@ -214,7 +214,7 @@ struct WeatherCardView: View {
                 Text(zone).lineLimit(1).truncationMode(.middle)
             }
         }
-        .font(.caption2)
+        .font(.cedar(.caption2))
         .foregroundStyle(Theme.muted)
     }
 }
@@ -235,19 +235,19 @@ struct StatTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(tile.label)
-                .font(.caption2)
+                .font(.cedar(.caption2))
                 .foregroundStyle(Theme.muted)
                 .lineLimit(1)
             HStack(spacing: 4) {
                 if let from = tile.windFrom, let index = WeatherCard.compass.firstIndex(of: from) {
                     // Points where the wind blows to: it comes from `from`.
                     Image(systemName: "arrow.up")
-                        .font(.caption.weight(.semibold))
+                        .font(.cedar(.caption, .semibold))
                         .rotationEffect(.degrees(Double(index) * 22.5 + 180))
                         .accessibilityHidden(true)
                 }
                 Text(tile.value)
-                    .font(.subheadline.weight(.medium))
+                    .font(.cedar(.subheadline, .medium))
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
             }
@@ -255,7 +255,7 @@ struct StatTile: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -321,8 +321,8 @@ private struct TemperatureBar: View {
                 let start = scale.fraction(low.value) * width
                 let end = scale.fraction(high.value) * width
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.raised)
-                    Capsule()
+                    RoundedRectangle(cornerRadius: 3).fill(Theme.raised)
+                    RoundedRectangle(cornerRadius: 3)
                         .fill(LinearGradient(colors: [WeatherFormat.color(celsius: low.celsius), WeatherFormat.color(celsius: high.celsius)],
                                              startPoint: .leading, endPoint: .trailing))
                         .frame(width: Swift.max(end - start, 6))
@@ -385,8 +385,8 @@ enum WeatherFormat {
 
     /// Cold blue through mild green and yellow to hot red, for a temperature in °C.
     static func color(celsius: Double) -> Color {
-        // HSL (hue, 75%, 55%) as the web draws it, in HSB.
-        Color(hue: WeatherCard.hue(celsius: celsius) / 360, saturation: 0.76, brightness: 0.89)
+        let c = WeatherCard.warmth(celsius: celsius)
+        return Color(red: c.red / 255, green: c.green / 255, blue: c.blue / 255)
     }
 
     /// Sunrise and sunset as one "Daylight" tile, or whichever one the day has.

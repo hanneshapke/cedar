@@ -42,12 +42,12 @@ struct AgentRows: View {
                                     app.open(conversationId: conversationId)
                                 } label: {
                                     Text(verbatim: origin)
-                                        .font(.footnote.weight(.medium))
+                                        .font(.cedar(.footnote, .medium))
                                 }
                                 .buttonStyle(.borderless)
                             } else {
                                 Text(verbatim: origin)
-                                    .font(.footnote.weight(.medium))
+                                    .font(.cedar(.footnote, .medium))
                                     .foregroundStyle(Theme.muted)
                             }
                         }
@@ -71,7 +71,7 @@ struct AgentRows: View {
             Section {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(Theme.muted)
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .sidebarRow()
             }
         }
@@ -128,7 +128,7 @@ struct AgentRows: View {
             } label: {
                 Label("Delete", systemImage: "trash")
             }
-            .tint(.red)
+            .tint(Theme.error)
             Button {
                 setEnabled(agent, !agent.enabled)
             } label: {
@@ -136,7 +136,7 @@ struct AgentRows: View {
                     ? Label("Pause", systemImage: "pause")
                     : Label("Resume", systemImage: "play")
             }
-            .tint(.orange)
+            .tint(Theme.muted)
             Button {
                 runNow(agent)
             } label: {
@@ -150,7 +150,7 @@ struct AgentRows: View {
             } label: {
                 Label("Edit", systemImage: "pencil")
             }
-            .tint(.blue)
+            .tint(Theme.muted)
         }
         .contextMenu {
             Button {
@@ -215,7 +215,7 @@ private struct AgentRow: View {
                 HStack(spacing: 6) {
                     Text(agent.title)
                         .lineLimit(1)
-                        .font(.body.weight(unread ? .semibold : .regular))
+                        .font(.cedar(.body, unread ? .semibold : .regular))
                         .foregroundStyle(Theme.ink)
                     Spacer(minLength: 4)
                     if unread { UnreadDot() }
@@ -232,7 +232,7 @@ private struct AgentRow: View {
                     }
                     .lineLimit(1)
                 }
-                .font(.caption)
+                .font(.cedar(.caption))
                 .foregroundStyle(Theme.muted)
             }
             .opacity(agent.enabled ? 1 : 0.7)
@@ -315,10 +315,10 @@ struct RunCauseLabel: View {
             Text(verbatim: L10n.labeled(L10n.string("Started by"), summary))
         } else if run.manual {
             Text("Run now")
-                .font(.caption2.weight(.medium))
+                .font(.cedar(.caption2, .medium))
                 .padding(.horizontal, 7)
                 .padding(.vertical, 2)
-                .background(Theme.raised, in: Capsule())
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 3))
         }
     }
 }
@@ -334,7 +334,7 @@ struct ActivityRows: View {
             Section {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(Theme.muted)
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .sidebarRow()
             }
         }
@@ -410,11 +410,11 @@ private struct ActivityRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(title)
                         .lineLimit(1)
-                        .font(.body.weight(run.unread ? .semibold : .regular))
+                        .font(.cedar(.body, run.unread ? .semibold : .regular))
                     if starred { StarMark() }
                     Spacer(minLength: 4)
                     Text(run.startedAt, format: .relative(presentation: .named, unitsStyle: .abbreviated).locale(L10n.locale))
-                        .font(.caption.weight(run.unread ? .semibold : .regular))
+                        .font(.cedar(.caption, run.unread ? .semibold : .regular))
                         .foregroundStyle(run.unread ? Theme.accent : Theme.muted)
                         .lineLimit(1)
                         .layoutPriority(1)
@@ -429,11 +429,11 @@ private struct ActivityRow: View {
                     }
                     if run.outcome == .notStarted, let error = run.error {
                         Text(error)
-                            .font(.caption2)
+                            .font(.cedar(.caption2))
                             .lineLimit(2)
                     }
                 }
-                .font(.caption)
+                .font(.cedar(.caption))
                 .foregroundStyle(Theme.muted)
             }
         }
@@ -454,27 +454,27 @@ struct RunRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            Circle()
-                .fill(Theme.accent)
-                .frame(width: 7, height: 7)
+            RoundedRectangle(cornerRadius: 2)
+                .fill(Theme.attentionFill)
+                .frame(width: 12, height: 7)
                 .padding(.top, 7)
                 .opacity(run.unread ? 1 : 0)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(run.dueAt, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute().locale(L10n.locale))
-                        .font(run.unread ? .subheadline.weight(.semibold) : .subheadline)
+                        .font(run.unread ? .cedar(.subheadline, .semibold) : .cedar(.subheadline))
                     if starred { StarMark() }
                 }
                 Group {
                     RunCauseLabel(run: run)
                     RunOutcomeLabel(outcome: run.outcome)
                 }
-                .font(.caption)
+                .font(.cedar(.caption))
                 .foregroundStyle(Theme.muted)
                 if run.outcome == .notStarted, let error = run.error {
                     Text(error)
-                        .font(.caption2)
+                        .font(.cedar(.caption2))
                         .foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 }
@@ -498,14 +498,14 @@ struct AgentBadge: View {
                 Text(title)
                     .lineLimit(1)
                 Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
+                    .font(.cedar(.caption2, .semibold))
             }
-            .font(.footnote.weight(.medium))
+            .font(.cedar(.footnote, .medium))
             .foregroundStyle(Theme.accent)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(Theme.accent.opacity(0.12), in: Capsule())
-            .contentShape(Capsule())
+            .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 3))
+            .contentShape(RoundedRectangle(cornerRadius: 3))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: L10n.labeled(L10n.string("Agent"), title)))

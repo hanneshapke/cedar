@@ -22,68 +22,73 @@ struct ContributeView: View {
     var body: some View {
         NavigationStack {
             List {
-                if let error {
-                    Section { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.muted) }
-                }
-                if let sentReceipt {
-                    Section { Text(L10n.format("Sent. Receipt %@; you can withdraw it any time under Settings → Contribute.", sentReceipt)).foregroundStyle(Theme.accent) }
-                }
-                if let preview {
-                    Section {
-                        Text(summary(preview)).font(.footnote).foregroundStyle(Theme.muted)
-                        ForEach(preview.blocked, id: \.self) { reason in
-                            Text(blockedText(reason, preview)).font(.footnote).foregroundStyle(Theme.error)
-                        }
-                        if !preview.canSend {
-                            Text("This server has no corpus to send to, so nothing can be sent from here.").font(.footnote).foregroundStyle(Theme.muted)
-                        } else if !preview.accepted {
-                            Text("Contributing is off. Read the explanation and turn it on under Settings → Contribute before sending.").font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                        Text("This is exactly what would leave your server. Read it: the values listed as stand-ins are made up for what was redacted, the same stand-in for the same thing throughout. To redact more, use the web chat.")
-                            .font(.footnote).foregroundStyle(Theme.muted)
+                Group {
+                    if let error {
+                        Section { Label(error, systemImage: "exclamationmark.triangle").font(.cedar(.footnote)).foregroundStyle(Theme.muted) }
                     }
-                    Section {
-                        Toggle("Include the model's reasoning", isOn: $reasoning)
-                        Toggle("Include the pages and files Cedar fetched", isOn: $fetched)
+                    if let sentReceipt {
+                        Section { Text(L10n.format("Sent. Receipt %@; you can withdraw it any time under Settings → Contribute.", sentReceipt)).foregroundStyle(Theme.accent) }
                     }
-                    Section {
-                        Picker("Did Cedar do what you asked?", selection: $outcome) {
-                            Text("Not said").tag(String?.none)
-                            Text("Yes").tag(String?.some("succeeded"))
-                            Text("Partly").tag(String?.some("partly"))
-                            Text("No").tag(String?.some("failed"))
-                        }
-                        TextField("What was wrong? (optional)", text: $notes, axis: .vertical).lineLimit(2...4)
-                    } header: {
-                        Text("Outcome")
-                    }
-                    ForEach(preview.turns()) { turn in
+                    if let preview {
                         Section {
-                            turnBody(turn, preview)
+                            Text(summary(preview)).font(.cedar(.footnote)).foregroundStyle(Theme.muted)
+                            ForEach(preview.blocked, id: \.self) { reason in
+                                Text(blockedText(reason, preview)).font(.cedar(.footnote)).foregroundStyle(Theme.error)
+                            }
+                            if !preview.canSend {
+                                Text("This server has no corpus to send to, so nothing can be sent from here.").font(.cedar(.footnote)).foregroundStyle(Theme.muted)
+                            } else if !preview.accepted {
+                                Text("Contributing is off. Read the explanation and turn it on under Settings → Contribute before sending.").font(.cedar(.footnote)).foregroundStyle(Theme.muted)
+                            }
+                            Text("This is exactly what would leave your server. Read it: the values listed as stand-ins are made up for what was redacted, the same stand-in for the same thing throughout. To redact more, use the web chat.")
+                                .font(.cedar(.footnote)).foregroundStyle(Theme.muted)
+                        }
+                        Section {
+                            Toggle("Include the model's reasoning", isOn: $reasoning)
+                            Toggle("Include the pages and files Cedar fetched", isOn: $fetched)
+                        }
+                        Section {
+                            Picker("Did Cedar do what you asked?", selection: $outcome) {
+                                Text("Not said").tag(String?.none)
+                                Text("Yes").tag(String?.some("succeeded"))
+                                Text("Partly").tag(String?.some("partly"))
+                                Text("No").tag(String?.some("failed"))
+                            }
+                            TextField("What was wrong? (optional)", text: $notes, axis: .vertical).lineLimit(2...4)
                         } header: {
-                            HStack {
-                                Text(verbatim: L10n.format("Turn %lld", turn.seq))
-                                Text(verbatim: "· \(turn.status) · \(turn.day)").foregroundStyle(Theme.muted)
-                                Spacer()
-                                thumb(turn, 1, "hand.thumbsup", "Good response")
-                                thumb(turn, -1, "hand.thumbsdown", "Bad response")
+                            Text("Outcome")
+                        }
+                        ForEach(preview.turns()) { turn in
+                            Section {
+                                turnBody(turn, preview)
+                            } header: {
+                                HStack {
+                                    Text(verbatim: L10n.format("Turn %lld", turn.seq))
+                                    Text(verbatim: "· \(turn.status) · \(turn.day)").foregroundStyle(Theme.muted)
+                                    Spacer()
+                                    thumb(turn, 1, "hand.thumbsup", "Good response")
+                                    thumb(turn, -1, "hand.thumbsdown", "Bad response")
+                                }
                             }
                         }
-                    }
-                    if preview.standInCount > 0 {
-                        Section {
-                            ForEach(preview.standIns.keys.sorted(), id: \.self) { kind in
-                                Text(verbatim: "\(kind): \((preview.standIns[kind] ?? []).joined(separator: ", "))")
-                                    .font(.footnote.monospaced()).foregroundStyle(Theme.muted)
+                        if preview.standInCount > 0 {
+                            Section {
+                                ForEach(preview.standIns.keys.sorted(), id: \.self) { kind in
+                                    Text(verbatim: "\(kind): \((preview.standIns[kind] ?? []).joined(separator: ", "))")
+                                        .font(.footnote.monospaced()).foregroundStyle(Theme.muted)
+                                }
+                            } header: {
+                                Text("Stand-ins in this contribution (made up, not real)")
                             }
-                        } header: {
-                            Text("Stand-ins in this contribution (made up, not real)")
                         }
+                    } else if error == nil {
+                        ProgressView().frame(maxWidth: .infinity)
                     }
-                } else if error == nil {
-                    ProgressView().frame(maxWidth: .infinity)
                 }
+                .listRowBackground(Theme.surface)
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.canvas)
             .navigationTitle("Contribute this conversation")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -152,11 +157,11 @@ struct ContributeView: View {
     @ViewBuilder
     private func turnBody(_ turn: ContributionPreview.TurnSummary, _ preview: ContributionPreview) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("You").font(.caption).foregroundStyle(Theme.muted)
+            Text("You").font(.cedar(.caption)).foregroundStyle(Theme.muted)
             Text(turn.prompt).font(.footnote.monospaced())
         }
         VStack(alignment: .leading, spacing: 4) {
-            Text("Agent").font(.caption).foregroundStyle(Theme.muted)
+            Text("Agent").font(.cedar(.caption)).foregroundStyle(Theme.muted)
             ForEach(Array(turn.toolCalls.enumerated()), id: \.offset) { _, call in
                 Text(verbatim: "\(call.name) \(call.input.prefix(300))").font(.footnote.monospaced()).foregroundStyle(Theme.muted)
             }
@@ -166,7 +171,7 @@ struct ContributeView: View {
         }
         let marked: [String] = standInsIn(turn, preview)
         if !marked.isEmpty {
-            Text(L10n.format("Stand-ins here: %@", marked.joined(separator: ", "))).font(.caption).foregroundStyle(Theme.accent)
+            Text(L10n.format("Stand-ins here: %@", marked.joined(separator: ", "))).font(.cedar(.caption)).foregroundStyle(Theme.accent)
         }
     }
 
