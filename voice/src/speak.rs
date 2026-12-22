@@ -115,8 +115,8 @@ pub fn split(text: &str, max: usize) -> Vec<String> {
                 }
             })
             .map(|(i, c)| i + c.len_utf8())
-            .last();
-        let word = || window.char_indices().filter(|(_, c)| c.is_whitespace()).map(|(i, _)| i).last();
+            .next_back();
+        let word = || window.char_indices().filter(|(_, c)| c.is_whitespace()).map(|(i, _)| i).next_back();
         let cut = sentence.or_else(word).filter(|&at| at > 0).unwrap_or(limit);
         let piece = rest[..cut].trim();
         if !piece.is_empty() {
