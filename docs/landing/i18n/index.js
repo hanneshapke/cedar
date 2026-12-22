@@ -1281,7 +1281,6 @@ cedarSite.add({
 // Encryption at rest (0.17): the hero's New pill and the band in Private by design.
 cedarSite.add({
   en: {
-    "index.hero.newLocked": "Encryption at rest: your data, locked behind your password →",
     "index.locked.eyebrow": "New · Encryption at rest",
     "index.locked.title": "Locked behind your password.<br>Even if someone takes the disk.",
     "index.locked.body": "Set a password and Cedar encrypts what it keeps: your conversations, its memory, your saved accounts and the files it works on. From then on it starts locked, and nothing runs until you open it. A stolen laptop or a copied disk gives away nothing.",
@@ -1293,7 +1292,6 @@ cedarSite.add({
     "index.locked.key.body": "A recovery key is shown once. Without it or the password, no one can open your data. Keep it somewhere safe.",
   },
   de: {
-    "index.hero.newLocked": "Verschlüsselung: deine Daten, gesperrt hinter deinem Passwort →",
     "index.locked.eyebrow": "Neu · Verschlüsselung",
     "index.locked.title": "Gesperrt hinter deinem Passwort.<br>Auch wenn jemand die Festplatte mitnimmt.",
     "index.locked.body": "Leg ein Passwort fest, und Cedar verschlüsselt, was es aufbewahrt: deine Unterhaltungen, sein Gedächtnis, deine gespeicherten Konten und die Dateien, an denen es arbeitet. Ab dann startet es gesperrt, und nichts läuft, bis du es öffnest. Ein gestohlener Laptop oder eine kopierte Festplatte verraten nichts.",
@@ -1305,7 +1303,6 @@ cedarSite.add({
     "index.locked.key.body": "Ein Wiederherstellungsschlüssel wird einmal angezeigt. Ohne ihn oder das Passwort kann niemand deine Daten öffnen. Bewahre ihn sicher auf.",
   },
   fr: {
-    "index.hero.newLocked": "Chiffrement au repos : vos données, verrouillées derrière votre mot de passe →",
     "index.locked.eyebrow": "Nouveau · Chiffrement au repos",
     "index.locked.title": "Verrouillé derrière votre mot de passe.<br>Même si quelqu’un emporte le disque.",
     "index.locked.body": "Choisissez un mot de passe et Cedar chiffre ce qu’il conserve : vos conversations, sa mémoire, vos comptes enregistrés et les fichiers sur lesquels il travaille. Dès lors, il démarre verrouillé, et rien ne tourne tant que vous ne l’ouvrez pas. Un portable volé ou un disque copié ne livrent rien.",
@@ -1317,7 +1314,6 @@ cedarSite.add({
     "index.locked.key.body": "Une clé de récupération s’affiche une seule fois. Sans elle ni le mot de passe, personne ne peut ouvrir vos données. Gardez-la en lieu sûr.",
   },
   es: {
-    "index.hero.newLocked": "Cifrado en reposo: tus datos, bloqueados tras tu contraseña →",
     "index.locked.eyebrow": "Nuevo · Cifrado en reposo",
     "index.locked.title": "Bloqueado tras tu contraseña.<br>Aunque alguien se lleve el disco.",
     "index.locked.body": "Elige una contraseña y Cedar cifra lo que guarda: tus conversaciones, su memoria, tus cuentas guardadas y los archivos con los que trabaja. Desde entonces arranca bloqueado y nada se ejecuta hasta que lo abras. Un portátil robado o un disco copiado no revelan nada.",
@@ -1327,5 +1323,68 @@ cedarSite.add({
     "index.locked.phone.body": "Desbloquea desde tu iPhone o tu teléfono Android, una vez que hayas introducido allí la contraseña.",
     "index.locked.key.title": "Solo tú tienes la llave.",
     "index.locked.key.body": "Se muestra una clave de recuperación una sola vez. Sin ella o la contraseña, nadie puede abrir tus datos. Guárdala en un lugar seguro.",
+  },
+});
+
+// "On my screen" in the Mac app: the card under "What it does" and the hero's link to it.
+cedarSite.add({
+  en: {
+    "index.hero.newScreen": "The open-source alternative to OpenAI's Skydive →",
+    "index.screen.eyebrow": "New · On my screen",
+    "index.screen.title": "The open-source alternative to OpenAI's Skydive.",
+    "index.screen.body": "OpenAI's <a href=\"https://community.openai.com/t/meet-skydive-use-your-computer-at-the-speed-of-thought/1431315\" style=\"color:#C3CCFF;text-decoration:underline\">Skydive</a> works your Mac for you from the ChatGPT app. Cedar brings that to open source. Choose <strong>Do it for me</strong>, and it clicks and types in your apps while you watch. Choose <strong>Show me how</strong>, and it points to each step while you do it yourself. The model is yours to choose: run it on your own computer, and the pictures of your screen stay there.",
+    "index.screen.p1": "It marks each action on the screen before making it",
+    "index.screen.p2": "Move your pointer and it pauses, press Esc twice and it stops",
+    "index.screen.p3": "It asks before each reply that looks at or uses your screen",
+    "index.screen.note": "In the Mac app. This is new, so keep an eye on it: Cedar is told to ask before it sends, buys, deletes or overwrites anything, but that is not enforced. Cedar is an independent project, not affiliated with OpenAI.",
+    "index.screen.more": "How it works →",
+    "index.screen.mock.title": "Cedar is doing this for you",
+    "index.screen.mock.hint": "Esc twice stops",
+    "index.screen.mock.stop": "Stop",
+  },
+  de: {
+    "index.hero.newScreen": "Die Open-Source-Alternative zu OpenAIs Skydive →",
+    "index.screen.eyebrow": "Neu · Auf meinem Bildschirm",
+    "index.screen.title": "Die Open-Source-Alternative zu OpenAIs Skydive.",
+    "index.screen.body": "OpenAIs <a href=\"https://community.openai.com/t/meet-skydive-use-your-computer-at-the-speed-of-thought/1431315\" style=\"color:#C3CCFF;text-decoration:underline\">Skydive</a> bedient deinen Mac für dich, aus der ChatGPT-App heraus. Cedar bringt das als Open Source. Wähle <strong>Mach es für mich</strong>, und Cedar klickt und tippt in deinen Programmen, während du zusiehst. Wähle <strong>Zeig mir, wie</strong>, und es zeigt auf jeden Schritt, während du ihn selbst machst. Das Modell bestimmst du: Läuft es auf deinem eigenen Computer, bleiben auch die Bilder deines Bildschirms dort.",
+    "index.screen.p1": "Markiert jede Aktion auf dem Bildschirm, bevor es sie ausführt",
+    "index.screen.p2": "Beweg den Zeiger, und es hält an; drück zweimal Esc, und es stoppt",
+    "index.screen.p3": "Fragt vor jeder Antwort, die deinen Bildschirm ansieht oder benutzt",
+    "index.screen.note": "In der Mac-App. Das ist neu, also behalte es im Auge: Cedar ist angewiesen, zu fragen, bevor es etwas sendet, kauft, löscht oder überschreibt, erzwungen wird das aber nicht. Cedar ist ein unabhängiges Projekt und nicht mit OpenAI verbunden.",
+    "index.screen.more": "So funktioniert es →",
+    "index.screen.mock.title": "Cedar erledigt das für dich",
+    "index.screen.mock.hint": "Zweimal Esc stoppt",
+    "index.screen.mock.stop": "Stopp",
+  },
+  fr: {
+    "index.hero.newScreen": "L’alternative open source à Skydive d’OpenAI →",
+    "index.screen.eyebrow": "Nouveau · Sur mon écran",
+    "index.screen.title": "L’alternative open source à Skydive d’OpenAI.",
+    "index.screen.body": "<a href=\"https://community.openai.com/t/meet-skydive-use-your-computer-at-the-speed-of-thought/1431315\" style=\"color:#C3CCFF;text-decoration:underline\">Skydive</a>, d’OpenAI, se sert de votre Mac à votre place depuis l’app ChatGPT. Cedar apporte cela à l’open source. Choisissez <strong>Faites-le pour moi</strong>, et il clique et écrit dans vos applications sous vos yeux. Choisissez <strong>Montrez-moi comment</strong>, et il indique chaque étape pendant que vous la faites vous-même. Vous choisissez le modèle : s’il tourne sur votre propre ordinateur, les images de votre écran y restent aussi.",
+    "index.screen.p1": "Il marque chaque action à l’écran avant de la faire",
+    "index.screen.p2": "Bougez le pointeur, il se met en pause ; appuyez deux fois sur Échap, il s’arrête",
+    "index.screen.p3": "Il demande avant chaque réponse qui regarde ou utilise votre écran",
+    "index.screen.note": "Dans l’app Mac. C’est nouveau, alors gardez un œil dessus : Cedar a pour consigne de demander avant d’envoyer, d’acheter, de supprimer ou d’écraser quoi que ce soit, mais rien ne l’y contraint. Cedar est un projet indépendant, sans lien avec OpenAI.",
+    "index.screen.more": "Comment ça marche →",
+    "index.screen.mock.title": "Cedar le fait pour vous",
+    "index.screen.mock.hint": "Échap deux fois pour arrêter",
+    "index.screen.mock.stop": "Arrêter",
+  },
+  es: {
+    "index.hero.newScreen": "La alternativa de código abierto a Skydive de OpenAI →",
+    "index.screen.eyebrow": "Nuevo · En mi pantalla",
+    "index.screen.title": "La alternativa de código abierto a Skydive de OpenAI.",
+    "index.screen.body": "<a href=\"https://community.openai.com/t/meet-skydive-use-your-computer-at-the-speed-of-thought/1431315\" style=\"color:#C3CCFF;text-decoration:underline\">Skydive</a>, de OpenAI, maneja tu Mac por ti desde la app de ChatGPT. Cedar lo lleva al código abierto. Elige <strong>Hazlo por mí</strong> y hace clic y escribe en tus aplicaciones mientras miras. Elige <strong>Muéstrame cómo</strong> y te señala cada paso mientras lo haces tú. El modelo lo eliges tú: si funciona en tu propia computadora, las imágenes de tu pantalla también se quedan ahí.",
+    "index.screen.p1": "Marca cada acción en la pantalla antes de hacerla",
+    "index.screen.p2": "Mueve el puntero y se pausa; pulsa Esc dos veces y se detiene",
+    "index.screen.p3": "Pregunta antes de cada respuesta que mira o usa tu pantalla",
+    "index.screen.note": "En la app para Mac. Es nuevo, así que no lo pierdas de vista: Cedar tiene instrucciones de preguntar antes de enviar, comprar, eliminar o sobrescribir algo, pero nada lo obliga. Cedar es un proyecto independiente, sin relación con OpenAI.",
+    "index.screen.more": "Cómo funciona →",
+    "index.screen.mock.title": "Cedar lo está haciendo por ti",
+    "index.screen.mock.hint": "Esc dos veces para detener",
+    "index.screen.mock.stop": "Detener",
+  },
+  'es-ES': {
+    "index.screen.body": "<a href=\"https://community.openai.com/t/meet-skydive-use-your-computer-at-the-speed-of-thought/1431315\" style=\"color:#C3CCFF;text-decoration:underline\">Skydive</a>, de OpenAI, maneja tu Mac por ti desde la app de ChatGPT. Cedar lo lleva al código abierto. Elige <strong>Hazlo por mí</strong> y hace clic y escribe en tus aplicaciones mientras miras. Elige <strong>Muéstrame cómo</strong> y te señala cada paso mientras lo haces tú. El modelo lo eliges tú: si funciona en tu propio ordenador, las imágenes de tu pantalla también se quedan ahí.",
   },
 });

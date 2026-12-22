@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.4
+
+- **Do it for me and Show me how, on your own Mac.** An open-source alternative to OpenAI's Skydive, in the Mac app: a new menu beside the send button, **On my screen**, lets Cedar work in the applications you have open. With **Do it for me** it uses your mouse and keyboard while you watch: it asks once for the whole reply, marks each action on the screen just before it makes it, and pauses when you move the pointer. With **Show me how** it only looks: it marks the next thing to click and says the step, you do it and press **Done** or **I'm stuck**, and the steps can be saved as an action. **Stop**, or Esc pressed twice in any application, ends either one. With more than one display you choose which one. It needs *Let Cedar use this computer*, a model that reads images, and macOS's Screen Recording permission, plus Accessibility for *Do it for me*. Screenshots go to the model you use, so with one that runs on your computer they stay there. It is new, so watch it while it works: Cedar is told to ask before anything that sends, buys, deletes or overwrites, but that is not enforced, and typing on the keyboard does not pause it.
+- **Guide and operator runs in the API.** `POST /v1/runs` takes `"guide": true` or `"operate": true`, with `guide_display` for the display; steps arrive as `guide.step` events and are answered on `POST /v1/runs/{id}/guide/{step_id}`. On a Mac, every run that works the computer itself now also gets a list of what can be clicked, by name, and can click an `element` instead of a position. Screenshots no longer need the Accessibility permission.
+- **The home screen's example texts are back.** Two of the examples the message box types out showed their internal names instead of the savings and dinners texts.
+
 ## 0.17.3
 
 - **Unlock Cedar on another computer from the Mac and Windows app.** When the Cedar the app connects to is encrypted and restarted locked, the setup page used to say only that it "answered 423, not like a Cedar chat server", with *Open chat* greyed out. It now says the server is locked and asks for its password (or the recovery key) right there; *Unlock* opens the server, as the chat's lock screen and the phone apps do, and the chat shows once it is up. A wrong password, or too many tries, is said under the box. Connecting to a server that is locked works too.
