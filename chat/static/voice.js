@@ -14,11 +14,9 @@
 // decoded and resampled here to what the server takes: a WAV file of 16-bit samples, 16,000 a
 // second, on one channel. Nothing of it is kept in the page afterwards.
 //
-// While you speak, a waveform in the button follows the microphone, and the text appears in the
-// box as you go. Both are made from what the recorder has so far, decoded again as it grows:
-// nothing else listens to the microphone, since a second listener (an AudioContext that runs
-// while recording) can cost the recording its first second in Safari and the Mac app.
-// The speech models take whole recordings, not a stream, so what was said so far
+// While you speak, a waveform in the button follows the microphone (an AudioWorklet hands the
+// page its samples, beside the recorder), and the text appears in the
+// box as you go. The speech models take whole recordings, not a stream, so what was said so far
 // is written down again and again, one request at a time, through the same route: always the
 // stretch since the last cut, which is made at a quiet moment once the stretch gets long, and
 // what is before the cut is not sent again until the end. When you stop, the whole recording is
@@ -64,13 +62,24 @@ const cedarVoice = (() => {
   const LIVE_STRETCH = 12;
   const LIVE_KEEP = 6;
   const LIVE_TAIL = 1;
+  /** Seconds of a recording's start that the live text may miss. */
+  const LIVE_LATE = 0.5;
   /** Sound with no tenth of a second louder than this (RMS) has no speech in it to send. */
   const QUIET = 0.006;
   /** The waveform: a level every so many milliseconds, so many of them across. */
   const WAVE_MS = 50;
   const WAVE_POINTS = 36;
-  /** How often the recorder hands over what it has, in milliseconds. */
-  const SLICE_MS = 100;
+  /** Hands the microphone's samples to the page, 2048 at a time. */
+  const TAP = `registerProcessor('cedar-voice-tap', class extends AudioWorkletProcessor {
+    constructor() { super(); this.block = new Float32Array(2048); this.at = 0; }
+    process([[channel]]) {
+      for (const v of channel || []) {
+        this.block[this.at++] = v;
+        if (this.at === this.block.length) { this.port.postMessage(this.block); this.at = 0; }
+      }
+      return true;
+    }
+  });`;
   const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>';
 
   let deps = null;
@@ -128,15 +137,26 @@ const cedarVoice = (() => {
     } finally {
       ctx.close().catch(() => {});
     }
+    return resample(decoded);
+  }
+
+  /** An AudioBuffer as 16-bit samples at 16,000 a second on one channel. */
+  async function resample(sound) {
     const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    const frames = Math.max(1, Math.ceil(decoded.duration * RATE));
+    const frames = Math.max(1, Math.ceil(sound.duration * RATE));
     // One channel out: the context mixes the recording's channels down and resamples it.
     const offline = new Offline(1, frames, RATE);
     const source = offline.createBufferSource();
-    source.buffer = decoded;
+    source.buffer = sound;
     source.connect(offline.destination);
     source.start();
-    return toPcm((await offline.startRendering()).getChannelData(0));
+    const rendered = (await offline.startRendering()).getChannelData(0);
+    const samples = new Int16Array(rendered.length);
+    for (let i = 0; i < rendered.length; i += 1) {
+      const v = Math.max(-1, Math.min(1, rendered[i]));
+      samples[i] = v < 0 ? v * 32768 : v * 32767;
+    }
+    return samples;
   }
 
   /** A WAV file of the samples: the plain 44-byte header, then the samples. */
@@ -229,62 +249,81 @@ const cedarVoice = (() => {
 
   // -- while you speak ----------------------------------------------------------------------------
 
-  /** The recording so far as samples, 16,000 a second, for the waveform and the live text:
-   *  what the recorder has handed over is decoded again whenever there is more of it. Decoding
-   *  needs no sound device. A browser that can't decode a recording that is still going on
-   *  has no waveform and no live text; the text then comes at the end. */
-  async function listen(type) {
-    const mine = { samples: new Float32Array(0), length: 0, rate: RATE, coming: [], levels: [], drawn: 0, frame: 0 };
+  /** Gets ready to hear the microphone, for the waveform and the live text. Called in the click
+   *  itself, before the microphone is asked for: the tap is then loaded by the time sound comes,
+   *  and the start of what is said is in the live text too. A browser that can't still records:
+   *  there is then no live text, or no waveform either. */
+  function hear() {
+    hush();
+    const mine = { ctx: null, ready: null, blocks: [], length: 0, rate: 0, coming: [], levels: [], drawn: 0, frame: 0 };
     ear = mine;
-    mine.frame = requestAnimationFrame(drawWave);
-    follow(mine);
-    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    let seen = 0;
-    while (ear === mine) {
-      const began = Date.now();
-      if (chunks.length > seen) {
-        seen = chunks.length;
-        try {
-          const bytes = await new Blob(chunks, { type }).arrayBuffer();
-          // Decoded at the rate the server takes; the callbacks are for older Safari.
-          const sound = await new Promise((resolve, reject) => { new Offline(1, 1, RATE).decodeAudioData(bytes, resolve, reject); });
-          if (ear !== mine) return;
-          const samples = sound.getChannelData(0);
-          // A level for the waveform per WAVE_MS of what is new.
-          const size = RATE * WAVE_MS / 1000;
-          for (let at = Math.ceil(mine.length / size) * size; at + size <= samples.length; at += size) {
-            // From a quiet room (-50 dB) to a loud voice (-8 dB), with the loud end spread out
-            // so that syllables show.
-            mine.coming.push(Math.max(0, Math.min(1, (20 * Math.log10(rms(samples.subarray(at, at + size)) + 1e-6) + 50) / 42)) ** 2);
-          }
-          if (samples.length > mine.length) { mine.samples = samples; mine.length = Math.floor(samples.length / size) * size; }
-        } catch { /* not enough of it yet, or never: see above */ }
-      }
-      // A long recording takes longer to decode, and is then decoded less often.
-      const wait = Math.max(SLICE_MS, (Date.now() - began) * 3);
-      await new Promise((resolve) => { setTimeout(resolve, wait); });
+    try {
+      mine.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      mine.rate = mine.ctx.sampleRate;
+      mine.ctx.resume().catch(() => {});
+      const url = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
+      mine.ready = mine.ctx.audioWorklet.addModule(url).then(() => true, () => false).finally(() => URL.revokeObjectURL(url));
+    } catch {
+      mine.ready = Promise.resolve(false);
     }
+    return mine;
+  }
+
+  /** The microphone is open: draws its waveform and starts the live text. */
+  async function listen(mine, from) {
+    if (ear !== mine || !mine.ctx) return;
+    try {
+      const source = mine.ctx.createMediaStreamSource(from);
+      mine.frame = requestAnimationFrame(drawWave);
+      if (!(await mine.ready) || ear !== mine) return;
+      const tap = new AudioWorkletNode(mine.ctx, 'cedar-voice-tap', { channelCount: 1, channelCountMode: 'explicit' });
+      let follows = true;
+      tap.port.onmessage = (e) => {
+        // The waveform's level: from a quiet room (-50 dB) to a loud voice (-8 dB), with the
+        // loud end spread out so that syllables show.
+        mine.coming.push(Math.max(0, Math.min(1, (20 * Math.log10(rms(e.data) + 1e-6) + 50) / 42)) ** 2);
+        if (!follows) return;
+        if (!mine.blocks.length) {
+          // How much was recorded before the first samples came: times below are the
+          // recording's. Text of a recording whose start is missing would be wrong, and
+          // not only at its start, so there is no live text then; the text comes at the end.
+          const late = (Date.now() - startedAt) / 1000 - e.data.length / mine.rate;
+          if (late > LIVE_LATE) { follows = false; return; }
+          mine.length = Math.round(Math.max(0, late) * mine.rate);
+          mine.blocks.push(new Float32Array(mine.length));
+          follow(mine);
+        }
+        mine.blocks.push(e.data);
+        mine.length += e.data.length;
+      };
+      source.connect(tap);
+      // Only what leads to the speakers is run; the tap itself puts out silence.
+      tap.connect(mine.ctx.destination);
+    } catch { /* the text comes at the end */ }
   }
 
   function hush() {
     if (!ear) return;
     cancelAnimationFrame(ear.frame);
+    ear.ctx?.close().catch(() => {});
+    ear.ctx = null;
     ear = null;
   }
 
   /** The sound between two times, in seconds. */
   function between(sound, from, to) {
-    return sound.samples.subarray(Math.round(from * sound.rate), Math.max(Math.round(from * sound.rate) + 1, Math.min(sound.length, Math.round(to * sound.rate))));
-  }
-
-  /** Samples between -1 and 1 as 16-bit ones. */
-  function toPcm(sound) {
-    const samples = new Int16Array(sound.length);
-    for (let i = 0; i < sound.length; i += 1) {
-      const v = Math.max(-1, Math.min(1, sound[i]));
-      samples[i] = v < 0 ? v * 32768 : v * 32767;
+    const first = Math.round(from * sound.rate);
+    const out = new Float32Array(Math.max(1, Math.min(sound.length, Math.round(to * sound.rate)) - first));
+    let at = 0;
+    for (const block of sound.blocks) {
+      const skip = Math.max(0, first - at);
+      if (skip < block.length && at - first < out.length) {
+        const part = block.subarray(skip, first + out.length - at);
+        out.set(part, at + skip - first);
+      }
+      at += block.length;
     }
-    return samples;
+    return out;
   }
 
   function rms(samples) {
@@ -340,7 +379,9 @@ const cedarVoice = (() => {
       let text;
       try {
         const samples = stretch.subarray(0, Math.round((cut - start) * sound.rate));
-        text = await writeDown(toWav(toPcm(samples)), mine.abort.signal);
+        const buffer = sound.ctx.createBuffer(1, samples.length, sound.rate);
+        buffer.copyToChannel(samples, 0);
+        text = await writeDown(toWav(await resample(buffer)), mine.abort.signal);
       } catch {
         return;   // stopped, or refused: the text at the end says what is wrong, if it still is
       }
@@ -366,10 +407,10 @@ const cedarVoice = (() => {
     // With reduced motion it is redrawn a few times a second and does not glide.
     if (still && time - ear.drawn < 250) return;
     const { levels, coming } = ear;
-    // The levels come a few at a time and are shown one by one, two when they pile up; with
-    // none to show, the shape waits.
+    // A level comes with each block of sound (about WAVE_MS of it) and they are shown one by
+    // one, two when they pile up; with none to show, the shape waits.
     if (time - ear.drawn >= WAVE_MS && coming.length) {
-      levels.push(...coming.splice(0, coming.length > 6 ? 2 : 1));
+      levels.push(...coming.splice(0, coming.length > 4 ? 2 : 1));
       levels.splice(0, levels.length - WAVE_POINTS - 2);
       ear.drawn = time;
     }
@@ -499,6 +540,7 @@ const cedarVoice = (() => {
     // What Cedar is saying would be recorded with the person.
     if (typeof cedarReadAloud !== 'undefined') cedarReadAloud.stop();
     discard = false;
+    const heard = hear();
     try {
       // The plain microphone, without the browser's processing for calls. On a Mac that
       // processing (echo cancellation and what comes with it) takes about a second to start
@@ -507,6 +549,7 @@ const cedarVoice = (() => {
       // speech models are made for sound as a microphone gives it.
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     } catch (e) {
+      hush();
       const refused = e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
       deps.toast(refused ? tr(window.__CEDAR_DESKTOP_APP__ ? 'voice.micRefusedApp' : 'voice.micRefused') : tr('voice.noMic'));
       return;
@@ -525,12 +568,12 @@ const cedarVoice = (() => {
     done = new Promise((resolve) => { settled = resolve; });
     mine.addEventListener('stop', () => finish(mine.mimeType, settled));
     mine.addEventListener('error', () => { discard = true; if (mine.state !== 'inactive') mine.stop(); deps.toast(tr('voice.noMic')); });
-    mine.start(SLICE_MS);
+    mine.start();
     startedAt = Date.now();
     phase = 'recording';
     live = null;
     place();
-    listen(mine.mimeType);
+    listen(heard, stream);
     tick = setInterval(sync, 500);
     // The server writes down at most this much; stop there rather than record what is refused.
     limit = setTimeout(stop, ((status?.max_seconds || 120) - 1) * 1000);

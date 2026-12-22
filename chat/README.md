@@ -1372,10 +1372,10 @@ the same route: the page has the last stretch of speech written down again and a
 at a time, and cuts it at a quiet moment once it is longer than 12 seconds. This keeps the processor
 busy while you speak. Where the sound goes to another computer, a request is made at most every
 four seconds, and only when something was said since the last; a provider that charges by the
-second is then sent a few times the length of what you dictate. If a request fails, or the browser
-can't read a recording that is still going on, there is no live text and the text still comes at
-the end. The waveform and the live text are made from the recorder's own data; nothing else
-listens to the microphone. What you edit in the box meanwhile stays as you left
+second is then sent a few times the length of what you dictate. If a request fails, or the page
+got the microphone's sound too late to have the start of what you said, there is no live text and
+the text still comes at the end. The microphone is opened without the browser's echo
+cancellation and noise suppression: on a Mac they silence the first second of a recording. What you edit in the box meanwhile stays as you left
 it, and only what you say after it is added.
 
 While it is on, the agent can use the same model, wherever it runs: a recording attached to a message (see
