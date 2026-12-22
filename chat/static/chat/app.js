@@ -1453,6 +1453,7 @@ async function sendMessage(answer, asked) {
       if (!conversation.private) state.conversations.unshift(conversation);
       await cedarSettings.beforeSend(conversation);
       history.pushState(null, '', `#/c/${conversation.id}`);
+      route();   // pushState fires no hashchange, and the pages note here which chat "Back to chat" opens
     }
     const body = { content, locale: cedarI18n.locale, timezone: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; } })() };
     if (els.model.value) body.model = els.model.value;

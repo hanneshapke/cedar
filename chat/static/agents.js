@@ -310,9 +310,11 @@ const cedarAgents = (() => {
     return { root, body, top };
   }
 
+  const ownHash = (hash) => /^#\/(agents|actions|knows)(\/|\?|$)/.test(hash || '');
+
   /** Back to the chat that was open (or a new one). */
   function leave() {
-    location.hash = lastChat && !/^#\/(agents|actions|knows)(\/|\?|$)/.test(lastChat) ? lastChat : '#/';
+    location.hash = lastChat && !ownHash(lastChat) ? lastChat : '#/';
   }
 
   function show() {
@@ -356,7 +358,7 @@ const cedarAgents = (() => {
     const m = location.hash.match(/^#\/agents(?:\/([^?]*))?(?:\?(.*))?$/);
     if (!m || !deps) {
       hide();
-      lastChat = location.hash;
+      if (!ownHash(location.hash)) lastChat = location.hash;
       return false;
     }
     const parts = (m[1] || '').split('/').filter(Boolean);
