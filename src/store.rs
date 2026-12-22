@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 const RUN_COLS: &str = "id, owner, status, prompt, system, model_id, model, reasoning, max_turns, \
     turns, final_text, stop_reason, error, input_tokens, output_tokens, parent_id, workspace_id, \
-    workspace_reused, tools, skills, plan, interactive, hold_writes, locale, timezone, callback_url, rating, import_attachments, model_auto, private, created_at, started_at, finished_at";
+    workspace_reused, tools, skills, plan, interactive, hold_writes, guide, guide_display, operate, locale, timezone, callback_url, rating, import_attachments, model_auto, private, created_at, started_at, finished_at";
 
 /// What `GET /v1/events` and the webhook worker read for a notification: the row joined with
 /// its run's final state.
@@ -85,6 +85,9 @@ fn run_from_row(r: &SqliteRow) -> Result<Run> {
         plan: PlanMode::parse(r.try_get("plan")?).unwrap_or_default(),
         interactive: r.try_get("interactive")?,
         hold_writes: r.try_get::<i64, _>("hold_writes")? != 0,
+        guide: r.try_get::<i64, _>("guide")? != 0,
+        guide_display: r.try_get::<Option<i64>, _>("guide_display")?.and_then(|d| u32::try_from(d).ok()),
+        operate: r.try_get::<i64, _>("operate")? != 0,
         locale: r.try_get("locale")?,
         timezone: r.try_get("timezone")?,
         rating: r.try_get::<Option<i64>, _>("rating")?.and_then(|v| match v { 1 => Some(Rating::Up), -1 => Some(Rating::Down), _ => None }),
@@ -434,8 +437,8 @@ impl Store {
 
         sqlx::query(
             "INSERT INTO runs (id, owner, status, prompt, system, model_id, model, reasoning, max_turns, \
-             parent_id, workspace_id, workspace_reused, tools, skills, callback_url, callback_secret, plan, interactive, hold_writes, locale, timezone, import_attachments, model_auto, private, created_at) \
-             VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             parent_id, workspace_id, workspace_reused, tools, skills, callback_url, callback_secret, plan, interactive, hold_writes, guide, guide_display, operate, locale, timezone, import_attachments, model_auto, private, created_at) \
+             VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(id.to_string())
         .bind(&new.owner)
@@ -455,6 +458,9 @@ impl Store {
         .bind(new.plan.as_str())
         .bind(new.interactive)
         .bind(new.hold_writes as i64)
+        .bind(new.guide as i64)
+        .bind(new.guide_display.map(i64::from))
+        .bind(new.operate as i64)
         .bind(&new.locale)
         .bind(&new.timezone)
         .bind(new.import_attachments as i64)
@@ -1647,6 +1653,9 @@ mod tests {
             plan: PlanMode::Off,
             interactive: false,
             hold_writes: false,
+            guide: false,
+            guide_display: None,
+            operate: false,
             locale: "en".into(),
             timezone: None,
             import_attachments: false,
@@ -2022,6 +2031,9 @@ mod tests {
             plan: PlanMode::Off,
             interactive: false,
             hold_writes: false,
+            guide: false,
+            guide_display: None,
+            operate: false,
             locale: "en".into(),
             timezone: None,
             import_attachments: false,

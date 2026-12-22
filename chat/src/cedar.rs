@@ -139,6 +139,17 @@ impl CedarClient {
         if opts.hold_writes {
             body["hold_writes"] = json!(true);
         }
+        // Only when asked for: a cedar from before guide runs refuses the field, which is right,
+        // since it would do the thing instead of showing how.
+        if let Some((how, display)) = opts.on_screen {
+            body[match how {
+                OnScreen::Guide => "guide",
+                OnScreen::Operate => "operate",
+            }] = json!(true);
+            if let Some(display) = display {
+                body["guide_display"] = json!(display);
+            }
+        }
         // Only when asked for: a cedar from before private runs refuses the field, which is
         // right, since it would remember the conversation.
         if opts.private {
@@ -734,6 +745,12 @@ impl CedarClient {
         self.json(self.http.post(self.url(&path)).json(body)).await
     }
 
+    /// Answer the step a guide run is showing: `{"answer": "done" | "stuck", "note"?}`.
+    pub async fn answer_guide_step(&self, id: Uuid, step_id: &str, body: &Value) -> Result<Value, AppError> {
+        let path = format!("/runs/{id}/guide/{}", encode_path(step_id));
+        self.json(self.http.post(self.url(&path)).json(body)).await
+    }
+
     /// The calls waiting in the user's outbox, or by `status` what became of earlier ones, or
     /// those of one run: `{held: [...]}` (cedar's `GET /v1/held`).
     pub async fn held(&self, status: Option<&str>, run_id: Option<Uuid>) -> Result<Vec<Value>, AppError> {
@@ -866,6 +883,15 @@ impl CedarClient {
     }
 }
 
+/// How a run is followed on the user's own screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnScreen {
+    /// It looks and shows one step at a time, which the user does (cedar's `guide`).
+    Guide,
+    /// It does each step itself while the user watches (cedar's `operate`).
+    Operate,
+}
+
 /// How a run is started; `None` fields leave cedar's defaults (or, for a continuation, the
 /// parent's).
 #[derive(Debug, Default, Clone, Copy)]
@@ -887,6 +913,9 @@ pub struct RunOptions<'a> {
     /// What the run would send or change in the user's accounts waits in their outbox instead
     /// (cedar's `hold_writes`). For runs nobody answers: an agent's.
     pub hold_writes: bool,
+    /// A run the user follows on the screen of the computer cedar runs on, and the display it
+    /// is on (cedar's `guide_display`) when that is not the main one.
+    pub on_screen: Option<(OnScreen, Option<u32>)>,
     /// A private conversation's run (cedar's `private`): no memory, no records, no trace.
     pub private: bool,
     /// The user's language and region; `None` leaves cedar's default (or the parent's).

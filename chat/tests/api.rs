@@ -1053,6 +1053,12 @@ impl Harness {
                     answer(s, id, format!("approvals/{aid}"), b)
                 }),
             )
+            .route(
+                "/v1/runs/{id}/guide/{sid}",
+                post(|State(s): State<Shared>, Path((id, sid)): Path<(Uuid, String)>, Json(b): Json<Value>| {
+                    answer(s, id, format!("guide/{sid}"), b)
+                }),
+            )
             .route("/v1/runs/{id}/events", get(events))
             .route("/v1/held", get(list_held))
             .route("/v1/held/{id}", get(get_held).post(decide_held))
@@ -2095,6 +2101,9 @@ async fn the_ui_is_served() {
         ("/egress.js", "text/javascript; charset=utf-8", "cedarEgress"),
         ("/i18n/egress.js", "text/javascript; charset=utf-8", "egress.title"),
         ("/i18n/skills.js", "text/javascript; charset=utf-8", "skills.title"),
+        ("/guide.js", "text/javascript; charset=utf-8", "cedarGuide"),
+        ("/guide.css", "text/css; charset=utf-8", ".cedar-guide-pick"),
+        ("/i18n/guide.js", "text/javascript; charset=utf-8", "guide.button"),
         ("/memory-graph.js", "text/javascript; charset=utf-8", "cedarMemoryGraph"),
         ("/memory-graph.css", "text/css; charset=utf-8", ".cedar-mgraph"),
         ("/settings.js", "text/javascript; charset=utf-8", "cedarSettings"),
@@ -3995,6 +4004,59 @@ async fn plans_and_approvals_are_answered_through_the_turn() {
     assert!(body["error"]["message"].as_str().unwrap().contains("not waiting"), "{body}");
     let (status, _) = h.json(Method::POST, "/api/turns/00000000-0000-0000-0000-000000000000/plan", Some(json!({ "steps": [] }))).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn do_it_for_me_starts_an_operator_run() {
+    let h = Harness::new(&[]).await;
+    let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
+    let cid = conv["id"].as_str().unwrap();
+    let both = json!({ "content": "make a table", "guide": true, "operate": true });
+    let (status, _) = h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(both)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let message = json!({ "content": "make a table", "operate": true, "guide_display": 5 });
+    let (status, turn) = h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(message)).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    let request = h.last_run_request().1;
+    assert_eq!((&request["operate"], &request["guide_display"], &request["interactive"], &request["plan"]), (&json!(true), &json!(5), &json!(true), &json!("off")));
+    assert!(request.get("guide").is_none(), "{request}");
+    assert!(request["tools"].as_array().unwrap().iter().any(|t| t == "computer" || t == "*"), "{request}");
+}
+
+#[tokio::test]
+async fn show_me_how_starts_a_guide_run_and_its_steps_are_answered_through_the_turn() {
+    let h = Harness::new(&[]).await;
+    let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
+    let cid = conv["id"].as_str().unwrap();
+    let message = json!({ "content": "WAIT how do I make a table?", "guide": true, "guide_display": 5 });
+    let (status, turn) = h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(message)).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    let tid = turn["id"].as_str().unwrap();
+    let run_id = turn["run_id"].as_str().unwrap();
+    // The run shows how, with the computer among its tools and no plan made up front.
+    let request = h.last_run_request().1;
+    assert_eq!((&request["guide"], &request["interactive"], &request["plan"]), (&json!(true), &json!(true), &json!("off")));
+    assert_eq!(request["guide_display"], 5, "on the display the user chose");
+    let tools = request["tools"].as_array().unwrap();
+    assert!(tools.iter().any(|t| t == "computer" || t == "*"), "{request}");
+
+    let stuck = json!({ "answer": "stuck", "note": "no such menu" });
+    let (status, _) = h.json(Method::POST, &format!("/api/turns/{tid}/guide/s1"), Some(json!({ "answer": "done" }))).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let (status, _) = h.json(Method::POST, &format!("/api/turns/{tid}/guide/s2"), Some(stuck.clone())).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let (status, _) = h.json(Method::POST, &format!("/api/turns/{tid}/guide/s2"), Some(json!({ "answer": "later" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        *h.cedar.answers.lock().unwrap(),
+        [("guide/s1".to_string(), json!({ "answer": "done", "note": null })), ("guide/s2".to_string(), stuck)]
+    );
+
+    // The next message is an ordinary one again unless it says otherwise.
+    h.finish(run_id, "completed", Some("ok"));
+    h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(json!({ "content": "thanks", "guide_display": 5 }))).await;
+    let request = h.last_run_request().1;
+    assert!(request.get("guide").is_none() && request.get("guide_display").is_none(), "{request}");
 }
 
 #[tokio::test]

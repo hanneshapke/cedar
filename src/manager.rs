@@ -415,7 +415,7 @@ impl Inner {
         // Nor until it first uses the computer: a desktop in a container on the conversation's
         // files, or the user's own, whichever is in force as the run starts.
         let computer: Option<Arc<ComputerSession>> = match &self.computers {
-            Some(computers) => Some(Arc::new(computers.session(run.id, run.workspace_id, run.interactive).await)),
+            Some(computers) => Some(Arc::new(computers.session(run.id, run.workspace_id, run.interactive, crate::computer::OnScreen::of(&run)).await)),
             None => None,
         };
         let child = {
@@ -496,6 +496,9 @@ impl Inner {
                     "interactive": run.interactive,
                     "hold_writes": run.hold_writes,
                     "private": run.private,
+                    "guide": run.guide,
+                    "guide_display": run.guide_display,
+                    "operate": run.operate,
                 }),
             )
             .await?;

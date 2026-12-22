@@ -30,7 +30,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The hash the elevated Docker setup checks its script against (src/winsetup.rs).
 sha2 = "0.10"
-tauri = { version = "2", features = ["tray-icon", "image-png"] }
+# `macos-private-api`: a see-through window, for the overlay of "Show me how" (src/guide.rs).
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 # The native folder picker behind the chat's Settings → Skills (src/skillsdir.rs).
 tauri-plugin-dialog = "2"
 # Checks the latest release's latest.json, verifies its signature, installs it (src/update.rs).

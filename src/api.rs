@@ -275,6 +275,7 @@ pub fn router_with(
         .route("/runs/{id}/feedback", post(run_feedback))
         .route("/runs/{id}/plan", post(answer_plan))
         .route("/runs/{id}/approvals/{approval_id}", post(decide_approval))
+        .route("/runs/{id}/guide/{step_id}", post(answer_guide_step))
         .route("/held", get(list_held))
         .route("/held/{id}", get(get_held).post(decide_held))
         .route("/runs/{id}/files", get(list_files))
@@ -668,6 +669,28 @@ async fn create_run(
     // Once private, a conversation stays so: what was said in it must not reach memory later.
     let private = req.private.unwrap_or(false) || parent.as_ref().is_some_and(|p| p.private);
     let has_images = attachments.iter().any(Attachment::is_image);
+    // A run that shows the user how needs someone to show it to, and a screen it can see.
+    let guide = req.guide.unwrap_or(false);
+    // One that does it while they watch needs the same.
+    let operate = req.operate.unwrap_or(false);
+    if guide && operate {
+        return Err(AppError::BadRequest(
+            "a run either shows how (\"guide\") or does it while the user watches (\"operate\"), not both".into(),
+        ));
+    }
+    let on_screen = guide || operate;
+    if on_screen && !req.interactive.unwrap_or(false) {
+        return Err(AppError::BadRequest(
+            "guide and operate need \"interactive\": true: the run is for a user who is at their screen".into(),
+        ));
+    }
+    if on_screen && !guide_supported(&state) {
+        return Err(AppError::Conflict(
+            "this server can't show how on the computer it runs on: that takes COMPUTER=on and a \
+             cedar built with the native-computer feature (the desktop app's is)"
+                .into(),
+        ));
+    }
     // Without a model named, and unless users choose models here, cedar chooses as the run goes
     // (see `routing`); this is the model it starts with.
     let model_auto =
@@ -675,7 +698,8 @@ async fn create_run(
     // A run that plans first starts on the biggest model.
     let plan_first = crate::plan::wanted(req.plan.unwrap_or(cfg.plan), &req.prompt);
     let model = if model_auto {
-        routed_model(&state.integrations.models(), has_images, plan_first)?
+        // Showing how is reading screenshots from start to end.
+        routed_model(&state.integrations.models(), has_images || on_screen, plan_first)?
     } else {
         resolve_model(
             &state.integrations.models(),
@@ -684,6 +708,16 @@ async fn create_run(
             parent.as_ref(),
         )?
     };
+    if on_screen && !model.multimodal {
+        return Err(AppError::Conflict(
+            "showing how takes a model that reads images, to see the screen (an admin registers \
+             one as accepting them under Settings, or with \"multimodal\": true on PUT \
+             /v1/admin/models/{id})"
+                .into(),
+        ));
+    }
+    // A guide run stays on the model that reads its screenshots.
+    let model_auto = model_auto && !on_screen;
     // PDFs are fine for any model: they are saved in the workspace for the agent to read.
     if has_images && !model.multimodal && model_auto {
         return Err(AppError::BadRequest(
@@ -806,6 +840,10 @@ async fn create_run(
         plan: req.plan.unwrap_or(cfg.plan),
         interactive: req.interactive.unwrap_or(false),
         hold_writes: req.hold_writes.unwrap_or(false),
+        guide,
+        // Which display is only a guide run's to say.
+        guide_display: req.guide_display.filter(|_| on_screen),
+        operate,
         locale,
         timezone,
         import_attachments: !private && cfg.records && req.import_attachments.unwrap_or(cfg.records_import_attachments),
@@ -1010,6 +1048,8 @@ async fn defaults(State(state): State<AppState>) -> Result<Json<serde_json::Valu
         "max_turns_cap": cfg.max_turns_cap,
         "plan": cfg.plan,
         "tool_approvals": !cfg.tool_approvals.is_empty(),
+        // Whether a run can show its user how on the computer cedar runs on (`guide`).
+        "guide": guide_supported(&state),
         "always_allow_after": cfg.always_allow_after,
         "attachments": {
             "max_count": MAX_ATTACHMENTS,
@@ -2701,6 +2741,46 @@ async fn decide_approval(
         .answer(run.id, &format!("approval:{approval_id}"), answer.clone())
     {
         return Err(AppError::Conflict("the run is not waiting for that approval".into()));
+    }
+    Ok((StatusCode::ACCEPTED, Json(answer)))
+}
+
+/// Whether a run can show its user how on the computer cedar runs on (`guide`).
+fn guide_supported(state: &AppState) -> bool {
+    state.computers.as_ref().is_some_and(|c| c.native_supported())
+}
+
+/// The longest note a user may send with "I'm stuck".
+const MAX_GUIDE_NOTE_CHARS: usize = 300;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GuideAnswer {
+    answer: String,
+    note: Option<String>,
+}
+
+/// Answer a `guide.step` event: `done` (the user did the step) or `stuck` (they couldn't, with a
+/// `note` saying why if they wrote one).
+async fn answer_guide_step(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Path((id, step_id)): Path<(String, String)>,
+    ApiJson(body): ApiJson<GuideAnswer>,
+) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
+    let run = owned_run(&state, &owner, &id).await?;
+    if !matches!(body.answer.as_str(), "done" | "stuck") {
+        return Err(AppError::BadRequest("answer must be done or stuck".into()));
+    }
+    let note: Option<String> = body
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty() && body.answer == "stuck")
+        .map(|n| n.chars().take(MAX_GUIDE_NOTE_CHARS).collect());
+    let answer = json!({ "answer": body.answer, "note": note });
+    if !state.manager.answer(run.id, &format!("guide:{step_id}"), answer.clone()) {
+        return Err(AppError::Conflict("the run is not waiting for that step".into()));
     }
     Ok((StatusCode::ACCEPTED, Json(answer)))
 }

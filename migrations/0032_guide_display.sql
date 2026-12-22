@@ -1,0 +1,1 @@
+ALTER TABLE runs ADD COLUMN guide_display INTEGER;

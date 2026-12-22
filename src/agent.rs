@@ -286,13 +286,38 @@ pub async fn run_agent(
     if ctx.skills.as_ref().is_none_or(|c| c.skills.is_empty()) {
         tool_defs.retain(|d| d["name"] != SKILL);
     }
-    // On the user's own computer the tool is described as what it is there.
+    // On the user's own computer the tool is described as what it is there: theirs to be worked
+    // for them, or, in a run that shows them how, only looked at.
+    let guides = ctx.computer.as_ref().is_some_and(|c| c.guide()) && tools.get("computer").is_some();
     if own_computer {
         for def in tool_defs.iter_mut().filter(|d| d["name"] == "computer") {
-            *def = crate::tools::ComputerTool::native_definition();
+            *def = if guides {
+                crate::tools::ComputerTool::guide_definition()
+            } else {
+                crate::tools::ComputerTool::native_definition()
+            };
         }
     }
+    let operates = ctx.computer.as_ref().is_some_and(|c| c.operate()) && tools.get("computer").is_some();
+    if let Some(computer) = ctx.computer.as_ref().filter(|_| guides || operates) {
+        computer.guide_through(Arc::new(Steps {
+            waits: env.waits.clone(),
+            events: events.clone(),
+            cancel: cancel.clone(),
+            run_id: run.id,
+            timeout: env.approval_timeout,
+            shown: Default::default(),
+        }));
+    }
     let mut note = tools.environment_note(&Reach::of(sandbox.runtime(), &env.sandbox));
+    if guides {
+        note.push(' ');
+        note.push_str(GUIDE_NOTE);
+    }
+    if operates {
+        note.push(' ');
+        note.push_str(OPERATE_NOTE);
+    }
     // How this run hands over to its user: what waits for their OK, what is held for them.
     note.push(' ');
     note.push_str(&tools.handover_note(Handover {
@@ -1281,6 +1306,71 @@ async fn propose_plan(
 const DECLINED: &str = "The user declined this call, so it did not run. Don't try it again     another way; go on without it, or say what you would need.";
 const NOT_APPROVED: &str = "No one approved this call in time, so it did not run. Go on without     it, or say what you would need.";
 
+/// What a run that shows the user how is told about itself.
+const OPERATE_NOTE: &str = "The user asked you to do this on their own computer while they watch. \
+    Use the `computer` tool: look first, then one action per call, naming an `element` from the \
+    list under the screenshot whenever the thing to click is in it. Each action is marked on \
+    their screen before it is made, so keep the actions few and purposeful. They allowed this \
+    once for the whole reply: before anything that sends, buys, deletes or overwrites something, \
+    stop and ask them in your answer instead of doing it. If the request is about something \
+    online (a website or a web app) and nothing in the conversation says where to do it, ask \
+    before you start whether to use their own browser on their screen, where they are signed in \
+    and can watch, or to do it without their screen, with your own tools for the web; ask with \
+    `ask_user` if you have it, else in your answer, and then do as they say. If a call says the \
+    user took over, don't go on: say where you got to. If one of their saved actions matches the request, \
+    follow its steps.";
+
+const GUIDE_NOTE: &str = "The user asked to be shown how to do this on their own computer, not \
+    to have it done for them. Use the `computer` tool: look at their screen, then show one step \
+    at a time with action \"guide\" and wait for each to be done before the next. Keep steps \
+    small (one click, one menu, one thing to type), say what you see when a step didn't work, \
+    and end with a short summary of what they did. If one of their saved actions matches the \
+    request, read it and show them its steps instead of carrying it out.";
+
+/// Where a guide run's steps go (see [`crate::computer::Guide`]): out as `guide.step` events,
+/// and back as what the client answers on `POST /v1/runs/{id}/guide/{step_id}`.
+struct Steps {
+    waits: Arc<Waits>,
+    events: Emitter,
+    cancel: CancellationToken,
+    run_id: uuid::Uuid,
+    timeout: Duration,
+    /// How many steps were shown so far.
+    shown: std::sync::atomic::AtomicU32,
+}
+
+#[async_trait::async_trait]
+impl crate::computer::Guide for Steps {
+    async fn step(&self, mut step: Value) -> anyhow::Result<crate::computer::GuideAnswer> {
+        use crate::computer::GuideAnswer;
+        let id = uuid::Uuid::new_v4().simple().to_string()[..12].to_string();
+        let key = format!("guide:{id}");
+        step["id"] = json!(id);
+        step["number"] = json!(self.shown.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1);
+        if step["kind"] == "acting" {
+            self.events.emit(event::GUIDE_STEP, step.clone()).await?;
+            return Ok(GuideAnswer::Done);
+        }
+        let rx = self.waits.register(self.run_id, &key);
+        self.events.emit(event::GUIDE_STEP, step).await?;
+        let answer = match self.waits.wait(self.run_id, &key, rx, self.timeout, &self.cancel).await {
+            Answer::Cancelled => anyhow::bail!("the run was stopped"),
+            Answer::TimedOut => GuideAnswer::Unanswered,
+            Answer::Given(v) if v["answer"] == "stuck" => GuideAnswer::Stuck(v["note"].as_str().map(String::from)),
+            Answer::Given(_) => GuideAnswer::Done,
+        };
+        let (said, note) = match &answer {
+            GuideAnswer::Done => ("done", None),
+            GuideAnswer::Stuck(note) => ("stuck", note.clone()),
+            GuideAnswer::Unanswered => ("timeout", None),
+        };
+        self.events
+            .emit(event::GUIDE_ANSWERED, json!({ "id": id, "answer": said, "note": note }))
+            .await?;
+        Ok(answer)
+    }
+}
+
 /// What the model reads back for a call that was held (see [`hold`]).
 const HELD_NOTE: &str = "Not done yet: this call is held in the user's outbox and is only made \
     if they approve it there. Don't make it again and don't wait for it. Go on with the rest, \
@@ -1335,6 +1425,22 @@ async fn approve(
     // The user's own computer: asked every time, until they allow the rest of this run. That is
     // kept with the run and never saved, unlike the other rules' "always".
     if let Some(computer) = ctx.computer.as_ref().filter(|c| name == "computer" && c.native()) {
+        // A run that shows the user how asks once to look: after that it only looks and points.
+        // One that does it while they watch asks once too, for the whole reply.
+        if computer.guide() || computer.operate() {
+            if computer.allowed() {
+                return Ok(Verdict::Go);
+            }
+            let gate = if computer.guide() { approvals::guide_gate() } else { approvals::operate_gate() };
+            return Ok(match ask(env, run, events, cancel, call_id, name, input, &gate).await? {
+                Decision::Allow | Decision::Always => {
+                    computer.allow();
+                    Verdict::Go
+                }
+                Decision::Timeout => Verdict::Refused(NOT_APPROVED.into()),
+                Decision::Deny => Verdict::Refused(DECLINED.into()),
+            });
+        }
         let Some(gate) = approvals::check_computer(&env.approvals, input) else {
             return Ok(Verdict::Go);
         };

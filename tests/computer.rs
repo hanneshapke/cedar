@@ -306,11 +306,16 @@ async fn readiness_includes_the_computer_image_when_it_is_on() {
 
 /// Follow a run's events until the `n`-th `approval.required` (from 1) arrives.
 async fn approval(app: &TestApp, id: &str, n: usize) -> Value {
+    event_of(app, id, "approval.required", n).await
+}
+
+/// Follow a run's events until the `n`-th of type `kind` (from 1) arrives.
+async fn event_of(app: &TestApp, id: &str, kind: &str, n: usize) -> Value {
     let mut stream = LiveStream::open(app, KEY_A, id, None).await;
     let found = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         let mut seen = 0;
         while let Some(e) = stream.next_event().await {
-            if e.data["type"] == "approval.required" {
+            if e.data["type"] == kind {
                 seen += 1;
                 if seen == n {
                     return Some(e.data["data"].clone());
@@ -320,7 +325,7 @@ async fn approval(app: &TestApp, id: &str, n: usize) -> Value {
         None
     })
     .await;
-    found.ok().flatten().unwrap_or_else(|| panic!("no approval #{n}"))
+    found.ok().flatten().unwrap_or_else(|| panic!("no {kind} #{n}"))
 }
 
 async fn decide(app: &TestApp, id: &str, approval: &Value, decision: &str) {
@@ -383,9 +388,9 @@ async fn the_users_own_computer_asks_before_every_call_until_always() {
     assert_eq!(
         *app.computers.computer(0).requests.lock().unwrap(),
         [
-            json!({ "action": "screenshot" }),
-            json!({ "action": "type", "text": "hello" }),
-            json!({ "action": "key", "keys": "ctrl+s" }),
+            json!({ "action": "screenshot", "elements": true }),
+            json!({ "action": "type", "text": "hello", "elements": true }),
+            json!({ "action": "key", "keys": "ctrl+s", "elements": true }),
         ],
         "the declined click never reached the computer"
     );
@@ -595,14 +600,15 @@ async fn a_saved_action_on_the_users_own_computer_is_asked_about_once() {
 
     let events = app.events(KEY_A, &id, None).await;
     assert_eq!(events.iter().filter(|e| e.event == "approval.required").count(), 3);
-    // The driver is not told about the action: it gets what each call's action takes.
+    // The driver is not told about the action: it gets what each call's action takes, and is
+    // asked what is on the screen.
     assert_eq!(
         *app.computers.computer(0).requests.lock().unwrap(),
         [
-            json!({ "action": "screenshot" }),
-            json!({ "action": "click", "x": 40, "y": 12, "button": "left", "count": 1 }),
-            json!({ "action": "key", "keys": "Return" }),
-            json!({ "action": "type", "text": "something else" }),
+            json!({ "action": "screenshot", "elements": true }),
+            json!({ "action": "click", "x": 40, "y": 12, "button": "left", "count": 1, "elements": true }),
+            json!({ "action": "key", "keys": "Return", "elements": true }),
+            json!({ "action": "type", "text": "something else", "elements": true }),
         ]
     );
     // The tool is offered with the parameter, and the note says to pass it.
@@ -623,4 +629,182 @@ async fn an_ok_for_a_saved_action_covers_a_bounded_number_of_calls() {
     assert!((0..calls).all(|_| session.spend_action("export")));
     assert!(!session.spend_action("export"), "then the user is asked again");
     assert!(!session.spend_action("another"));
+}
+
+// -- showing the user how (`guide`) -----------------------------------------------------------
+
+async fn answer_step(app: &TestApp, id: &str, step: &Value, body: Value) -> StatusCode {
+    let uri = format!("/v1/runs/{id}/guide/{}", step["id"].as_str().unwrap());
+    app.json(Method::POST, &uri, Some(KEY_A), Some(body)).await.0
+}
+
+#[tokio::test]
+async fn a_guide_run_asks_once_to_look_then_shows_steps_and_never_acts() {
+    // The runtime is left as it is (a container): a guide run is on the user's own computer
+    // whatever it says.
+    let app = TestApp::with_env(
+        script(vec![
+            json!({ "action": "screenshot" }),
+            json!({ "action": "guide", "text": "Click Format in the menu bar", "x": 300, "y": 0, "width": 60, "height": 22 }),
+            json!({ "action": "click", "x": 320, "y": 10 }),
+            json!({ "action": "guide", "text": "Choose Bold" }),
+        ]),
+        COMPUTER_ON,
+    )
+    .await;
+    let (_, defaults) = app.json(Method::GET, "/v1/defaults", Some(KEY_A), None).await;
+    assert_eq!(defaults["guide"], true);
+    let run = app
+        .create_run_with(KEY_A, json!({ "prompt": "show me how to make text bold", "interactive": true, "guide": true }))
+        .await;
+    assert_eq!(run["guide"], true);
+    let id = run["id"].as_str().unwrap().to_string();
+
+    // One card, which says that Cedar only looks.
+    let asked = approval(&app, &id, 1).await;
+    let reason = asked["reason"].as_str().unwrap();
+    assert!(reason.contains("It does not use your mouse or keyboard"), "{reason}");
+    assert!(asked["scope"].is_null(), "{asked}");
+    decide(&app, &id, &asked, "allow").await;
+
+    // The first step, where the model put it, waits for the user.
+    let first = event_of(&app, &id, "guide.step", 1).await;
+    assert_eq!(first["number"], 1);
+    assert_eq!(first["text"], "Click Format in the menu bar");
+    assert_eq!(first["target"], json!({ "x": 300, "y": 0, "width": 60, "height": 22 }));
+    assert_eq!(first["screen"], json!([1280, 800]));
+    assert_eq!(answer_step(&app, &id, &first, json!({ "answer": "maybe" })).await, StatusCode::BAD_REQUEST);
+    assert_eq!(answer_step(&app, &id, &first, json!({ "answer": "done" })).await, StatusCode::ACCEPTED);
+    assert_eq!(answer_step(&app, &id, &first, json!({ "answer": "done" })).await, StatusCode::CONFLICT);
+
+    // The click in between was refused; the second step is answered with "stuck".
+    let second = event_of(&app, &id, "guide.step", 2).await;
+    assert_eq!((&second["number"], &second["target"]), (&json!(2), &Value::Null));
+    let stuck = json!({ "answer": "stuck", "note": "  there is no Bold  " });
+    assert_eq!(answer_step(&app, &id, &second, stuck).await, StatusCode::ACCEPTED);
+    app.wait_status(KEY_A, &id, "completed").await;
+
+    let events = app.events(KEY_A, &id, None).await;
+    assert_eq!(events.iter().filter(|e| e.event == "approval.required").count(), 1);
+    let answered: Vec<_> = events.iter().filter(|e| e.event == "guide.answered").map(|e| e.data["data"].clone()).collect();
+    assert_eq!(answered.len(), 2);
+    assert_eq!((&answered[0]["answer"], &answered[1]["answer"], &answered[1]["note"]), (&json!("done"), &json!("stuck"), &json!("there is no Bold")));
+
+    // The computer was only ever looked at: once for the screenshot, once after each step.
+    let looks = app.computers.computer(0).requests.lock().unwrap().clone();
+    assert_eq!(looks, vec![json!({ "action": "screenshot", "elements": true }); 3]);
+    let refused = tool_result(&app, 3);
+    assert_eq!(refused["is_error"], true, "{refused}");
+    assert!(refused["content"].as_str().unwrap().contains("they do every step themselves"), "{refused}");
+    let done = tool_result(&app, 2);
+    assert!(done["content"][0]["text"].as_str().unwrap().starts_with("The user says they did this step."), "{done}");
+    let was_stuck = tool_result(&app, 4);
+    assert!(was_stuck["content"][0]["text"].as_str().unwrap().contains("stuck on this step: \"there is no Bold\""), "{was_stuck}");
+
+    // The model was offered the tool as one that shows, and told what the run is for.
+    let request = &app.llm.requests()[0];
+    let tool = request["tools"].as_array().unwrap().iter().find(|t| t["name"] == "computer").unwrap();
+    assert_eq!(tool["input_schema"]["properties"]["action"]["enum"], json!(["screenshot", "guide"]));
+    assert!(request["system"].as_str().unwrap().contains("asked to be shown how"), "{request}");
+}
+
+#[tokio::test]
+async fn a_guide_run_needs_someone_to_show_and_a_screen_to_see() {
+    let app = TestApp::with_env(vec![], COMPUTER_ON).await;
+    let (status, body) = app
+        .json(Method::POST, "/v1/runs", Some(KEY_A), Some(json!({ "prompt": "show me", "guide": true })))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"]["message"].as_str().unwrap().contains("interactive"), "{body}");
+
+    // With the computer off there is no screen to see, and the defaults say so.
+    let off = TestApp::new(vec![]).await;
+    let (_, defaults) = off.json(Method::GET, "/v1/defaults", Some(KEY_A), None).await;
+    assert_eq!(defaults["guide"], false);
+    let (status, body) = off
+        .json(Method::POST, "/v1/runs", Some(KEY_A), Some(json!({ "prompt": "show me", "guide": true, "interactive": true })))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(body["error"]["message"].as_str().unwrap().contains("COMPUTER=on"), "{body}");
+
+    // A continuation is an ordinary run again unless it says otherwise.
+    let app = TestApp::with_env(vec![Step::Reply(text("done")), Step::Reply(text("done"))], COMPUTER_ON).await;
+    let run = app
+        .create_run_with(KEY_A, json!({ "prompt": "show me", "guide": true, "interactive": true }))
+        .await;
+    let id = run["id"].as_str().unwrap().to_string();
+    app.wait_status(KEY_A, &id, "completed").await;
+    let next = app.create_run_with(KEY_A, json!({ "prompt": "thanks", "parent_id": id })).await;
+    assert_eq!(next["guide"], false);
+}
+
+// -- doing it while the user watches (`operate`) ------------------------------------------------
+
+#[tokio::test]
+async fn an_operator_run_asks_once_then_marks_each_action_and_makes_it() {
+    let app = TestApp::with_env(
+        script(vec![
+            json!({ "action": "screenshot" }),
+            json!({ "action": "click", "x": 320, "y": 10 }),
+            json!({ "action": "type", "text": "hello" }),
+        ]),
+        COMPUTER_ON,
+    )
+    .await;
+    let run = app
+        .create_run_with(KEY_A, json!({ "prompt": "make the title bold", "interactive": true, "operate": true, "guide_display": 7 }))
+        .await;
+    assert_eq!((&run["operate"], &run["guide"], &run["guide_display"]), (&json!(true), &json!(false), &json!(7)));
+    let id = run["id"].as_str().unwrap().to_string();
+
+    // One card for the whole reply, which says what Cedar will do and how to stop it.
+    let asked = approval(&app, &id, 1).await;
+    let reason = asked["reason"].as_str().unwrap();
+    assert!(reason.contains("Use your mouse and keyboard") && reason.contains("Moving your pointer pauses it"), "{reason}");
+    assert!(asked["scope"].is_null(), "{asked}");
+    decide(&app, &id, &asked, "allow").await;
+
+    // The click is marked, then made. The stand-in computer's pointer is somewhere else by the
+    // next action, as if the user had moved it: the run pauses and waits for them.
+    let click = event_of(&app, &id, "guide.step", 1).await;
+    assert_eq!((&click["kind"], &click["text"], &click["number"]), (&json!("acting"), &json!("Click"), &json!(1)));
+    assert_eq!(click["target"], json!({ "x": 302, "y": 0, "width": 36, "height": 36 }));
+    let paused = event_of(&app, &id, "guide.step", 2).await;
+    assert_eq!((&paused["kind"], &paused["target"]), (&json!("paused"), &Value::Null));
+    assert_eq!(answer_step(&app, &id, &paused, json!({ "answer": "done" })).await, StatusCode::ACCEPTED);
+    app.wait_status(KEY_A, &id, "completed").await;
+
+    let events = app.events(KEY_A, &id, None).await;
+    assert_eq!(events.iter().filter(|e| e.event == "approval.required").count(), 1);
+    let started = events.iter().find(|e| e.event == "run.started").unwrap();
+    assert_eq!((&started.data["data"]["operate"], &started.data["data"]["guide_display"]), (&json!(true), &json!(7)));
+    // Only the pause was answered: an action that is shown waits for nobody.
+    assert_eq!(events.iter().filter(|e| e.event == "guide.step").count(), 2);
+    assert_eq!(events.iter().filter(|e| e.event == "guide.answered").count(), 1);
+
+    // The display was asked about once and every call was on it. After the pause the run looked
+    // again and did not type into a screen it had not seen.
+    let calls = app.computers.computer(0).requests.lock().unwrap().clone();
+    let actions: Vec<_> = calls.iter().map(|c| c["action"].as_str().unwrap()).collect();
+    assert_eq!(actions, ["info", "screenshot", "click", "pointer", "screenshot"], "{calls:?}");
+    assert!(calls.iter().all(|c| c["display"] == 7), "{calls:?}");
+    let not_made = tool_result(&app, 3);
+    assert!(not_made["content"][0]["text"].as_str().unwrap().starts_with("The user moved the pointer, so this action was NOT made"), "{not_made}");
+
+    // The model was told what kind of run this is, and has the whole tool.
+    let request = &app.llm.requests()[0];
+    assert!(request["system"].as_str().unwrap().contains("while they watch"), "{request}");
+    let tool = request["tools"].as_array().unwrap().iter().find(|t| t["name"] == "computer").unwrap();
+    assert!(tool["input_schema"]["properties"]["action"]["enum"].as_array().unwrap().contains(&json!("click")));
+}
+
+#[tokio::test]
+async fn a_run_either_shows_how_or_does_it() {
+    let app = TestApp::with_env(vec![], COMPUTER_ON).await;
+    let both = json!({ "prompt": "x", "interactive": true, "guide": true, "operate": true });
+    let (status, body) = app.json(Method::POST, "/v1/runs", Some(KEY_A), Some(both)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = app.json(Method::POST, "/v1/runs", Some(KEY_A), Some(json!({ "prompt": "x", "operate": true }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"]["message"].as_str().unwrap().contains("interactive"), "{body}");
 }

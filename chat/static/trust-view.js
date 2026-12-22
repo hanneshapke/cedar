@@ -158,7 +158,7 @@ const cedarTrust = (() => {
    */
   function approvalElement(spec, { onDecide } = {}) {
     const kind = APPROVAL_KINDS[spec.tool] || { what: '', scope: () => null };
-    const whatKey = RULE_WHAT[spec.rule] || kind.what;
+    const whatKey = spec.what || RULE_WHAT[spec.rule] || kind.what;
     const what = whatKey ? tr(whatKey) : tr('trust.what.use', { tool: spec.tool });
     // A cedar that names the rule also says what "always" would cover; none means ask every time.
     const scope = spec.rule ? spec.scope : spec.scope || kind.scope(spec.input || {});

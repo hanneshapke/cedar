@@ -822,8 +822,12 @@ async function approvePlan(view, steps) {
 /** A risky call waits on the reader: the card with Allow once / Always / Skip. */
 function showApproval(view, d, at) {
   const spec = { id: d.id, tool: d.tool, input: d.input || {}, reason: d.reason, scope: d.scope, rule: d.rule, always: d.always, server: d.server };
+  // A guide turn asks once, to look at the screen: said in the reader's language.
+  if (cedarGuide.asks(view.started, spec)) Object.assign(spec, cedarGuide.asking(view.started), { always: false });
   const el = cedarTrust.approval.element(spec, {
     onDecide: async (decision) => {
+      // A guide turn's one question: Cedar's window steps aside before the screen is looked at.
+      if (decision !== 'deny' && cedarGuide.asks(view.started, spec)) await cedarGuide.allowing(view.started);
       try { await api('POST', `/turns/${view.turn.id}/approvals/${encodeURIComponent(spec.id)}`, { decision }); }
       catch (e) { toast(e.message); throw e; }
       if (decision !== 'deny') view.approvalsGranted++;
@@ -925,6 +929,15 @@ function applyEvent(view, event) {
       setWorking(view, tr('v3.thinking'));
       break;
     }
+    case 'guide.step':
+      placeNote(view, cedarGuide.step(view.turn, d), event.created_at);
+      view.stepsEl = null;
+      setWorking(view, tr('guide.waiting'));
+      break;
+    case 'guide.answered':
+      cedarGuide.answered(view.turn, d);
+      setWorking(view, tr('v3.thinking'));
+      break;
     case 'assistant.text': {
       view.texts.push(d.text);
       view.reasoningEl = null;
@@ -954,6 +967,7 @@ function applyEvent(view, event) {
         Object.assign(tool, { output: String(d.output ?? ''), is_error: Boolean(d.is_error), duration_ms: d.duration_ms, sources: d.sources });
         if (tool.is_error) tool.open = true; // a failure is worth reading
         fillStep(tool);
+        if (tool.name === 'computer') cedarGuide.acted(view.turn);
         if (tool.stepId != null) view.planEl?.cedarPlan.mark(tool.stepId, tool.is_error ? 'error' : 'done');
         view.sources = sourcesOf(view); // before the card is filled: a document cites them
         const wasHidden = tool.card.hidden;
@@ -967,7 +981,7 @@ function applyEvent(view, event) {
         if (spec) {
           const answered = state.order[state.order.length - 1] !== view.turn.id;
           const n = note('clarify', escapeHtml(tr('v3.cedarAsks')), '');
-          n.lastChild.append(cedarClarify.element(spec, { answered, onSubmit: answerQuestions }));
+          n.lastChild.append(cedarClarify.element(spec, { answered, onSubmit: (text) => answerQuestions(text, view.started) }));
           placeNote(view, n, event.created_at);
           view.stepsEl = null;
         }
@@ -1038,6 +1052,8 @@ function finishTurn(view, event) {
   for (const tool of view.tools) {
     if (tool.output === undefined) { Object.assign(tool, { output: '', is_error: true }); fillStep(tool); fillCard(tool); }
   }
+  const saveGuide = cedarGuide.finished(view.turn, event.type);
+  if (saveGuide) put(saveGuide);
   closeTurn(view, event, anchor, put);
   if (state.activeTurn === view) {
     state.activeTurn = null;
@@ -1406,19 +1422,19 @@ function autosize() {
 }
 
 /** Send the answers from a question form; throws if they could not be sent, so the form stays open. */
-async function answerQuestions(text) {
+async function answerQuestions(text, asked) {
   if (state.activeTurn || state.sending) {
     toast(tr('v3.waitBeforeAnswering'));
     throw new Error('busy');
   }
-  if (!(await sendMessage(text))) throw new Error('not sent');
+  if (!(await sendMessage(text, asked))) throw new Error('not sent');
 }
 
 /**
- * Send the message box's text, or `answer` (from a question form) with the box left as it is.
- * Resolves to whether the message was sent.
+ * Send the message box's text, or `answer` (from a question form) with the box left as it is;
+ * `asked` is then the `run.started` of the turn that asked. Resolves to whether the message was sent.
  */
-async function sendMessage(answer) {
+async function sendMessage(answer, asked) {
   const typed = typeof answer !== 'string';
   const content = (typed ? els.input.value : answer).trim();
   if (!content || state.sending || state.activeTurn) return false;
@@ -1446,6 +1462,15 @@ async function sendMessage(answer) {
     // `/name` words anywhere in the text invoke skills (skills.js); the text is sent as typed.
     const skills = typed ? cedarSkills.invoked(content) : [];
     if (skills.length) body.skills = skills;
+    // "Show me how" (guide.js): Cedar shows each step on the screen, and the person does it.
+    // An answer to a question asked in such a turn goes on the same way, on the same display.
+    const onScreen = typed ? (cedarGuide.wanted() && { how: cedarGuide.wanted(), display: cedarGuide.display() }) : cedarGuide.goesOn(asked);
+    if (onScreen) {
+      // Shown how ("guide"), or done while the person watches ("operate").
+      body[onScreen.how] = true;
+      // On the display the person chose, when there is more than one.
+      if (onScreen.display != null) body.guide_display = onScreen.display;
+    }
     const turn = await api('POST', `/conversations/${conversation.id}/messages`, body);
     if (typed) {
       els.input.value = '';
@@ -1601,6 +1626,7 @@ async function init() {
   cedarEgress.init({ api, toast });
   // The Private button goes after the paperclip; its note sits above the message box.
   cedarPrivate.init({ api, toast, form: els.composer, anchor: els.reasoning, before: els.input });
+  cedarGuide.init({ api, toast, form: els.composer, before: els.send, stop: stopActive });
   bindLayout();
   try { state.config = await (await fetch('/api/config')).json(); } catch { toast(tr('v3.unreachable')); }
   sendMenu = cedarModels.sendMenu({ send: els.send, modelSelect: els.model, levelSelect: els.reasoning });
@@ -1641,6 +1667,7 @@ async function init() {
   cedarSettings.start();
   cedarAgents.start();
   cedarActions.start();
+  cedarGuide.start();
   cedarStar.start();
   await loadConversations();
   route();
