@@ -139,7 +139,7 @@ a.what-title:hover { text-decoration: underline; }
 .when-detail input[type=text] { min-width: 240px; }
 .when-detail input[type=number] { width: 88px; }
 .ask-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.hint { flex: 1 1 220px; margin: 0; color: var(--muted); font-size: 13px; }
+.hint { flex: 1 1 180px; margin: 0; color: var(--muted); font-size: 13px; }
 .private { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; cursor: pointer; }
 .private input { width: 18px; height: 18px; accent-color: var(--now); }
 .primary { height: 44px; padding: 0 20px; border-radius: 22px; border: 0; background: var(--primary-bg); color: var(--primary-ink); font-weight: 600; cursor: pointer; }

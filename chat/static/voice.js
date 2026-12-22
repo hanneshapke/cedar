@@ -14,6 +14,15 @@
 // decoded and resampled here to what the server takes: a WAV file of 16-bit samples, 16,000 a
 // second, on one channel. Nothing of it is kept in the page afterwards.
 //
+// While you speak, a waveform in the button follows the microphone, and the text appears in the
+// box as you go. The speech models take whole recordings, not a stream, so what was said so far
+// is written down again and again, one request at a time, through the same route: always the
+// stretch since the last cut, which is made at a quiet moment once the stretch gets long, and
+// what is before the cut is not sent again until the end. When you stop, the whole recording is
+// written down once more and that text, which had all of the context, takes the live text's place.
+// The live text is a preview: if it fails, the text at the end still comes. Text you edit
+// meanwhile is yours: it stays as it is, and only what you say after it is added.
+//
 // The Voice page of Settings (framed by settings-shell.js, id `voice`) chooses where recordings
 // are written down, as the Pictures page (pictures.js) does for pictures: nowhere (the default),
 // on this computer (the first time downloads the model, with a progress bar), or by a provider
@@ -34,12 +43,40 @@
 //
 // The page has a second half, where the agent has text read aloud (tts.js, on the chat page
 // alone): a switch at the top of it says which half shows, and openPage() opens either.
+//
+// A page that sends the box's text awaits cedarVoice.settle() first: sent mid-sentence, the
+// message is what was said up to then.
 
 const cedarVoice = (() => {
   const ADMIN_KEY = 'cedar-chat-admin';
   const RATE = 16000;
   /** How often the Settings page asks how far the download is. */
   const POLL_MS = 1000;
+  /** The pause between two live requests here, and the least time from one to the next where
+   *  the sound goes to another computer: providers count requests (some allow 20 a minute). */
+  const LIVE_PAUSE_MS = 500;
+  const LIVE_REMOTE_MS = 4000;
+  /** Seconds: a stretch longer than this is cut, at the quietest moment that leaves at least
+   *  LIVE_KEEP before it and LIVE_TAIL after it. */
+  const LIVE_STRETCH = 12;
+  const LIVE_KEEP = 6;
+  const LIVE_TAIL = 1;
+  /** Sound with no tenth of a second louder than this (RMS) has no speech in it to send. */
+  const QUIET = 0.006;
+  /** The waveform: a level every so many milliseconds, so many of them across. */
+  const WAVE_MS = 50;
+  const WAVE_POINTS = 36;
+  /** Hands the microphone's samples to the page, 2048 at a time. */
+  const TAP = `registerProcessor('cedar-voice-tap', class extends AudioWorkletProcessor {
+    constructor() { super(); this.block = new Float32Array(2048); this.at = 0; }
+    process([[channel]]) {
+      for (const v of channel || []) {
+        this.block[this.at++] = v;
+        if (this.at === this.block.length) { this.port.postMessage(this.block); this.at = 0; }
+      }
+      return true;
+    }
+  });`;
   const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>';
 
   let deps = null;
@@ -54,6 +91,11 @@ const cedarVoice = (() => {
   let startedAt = 0;
   let tick = null;
   let limit = null;
+  let ear = null;         // the microphone's sound as it comes in, while recording (see listen)
+  let wave = null;        // the waveform's canvas
+  let region = null;      // where in the box the dictated text is (see place)
+  let live = null;        // what the live text has got to (see follow)
+  let done = null;        // resolves once the recording is written down: whether that worked
   let section = null;     // this half of the Settings page, while it is open
   let half = 'in';        // which half shows: 'in' (speech to text) | 'out' (text to speech)
   let poll = null;
@@ -85,7 +127,6 @@ const cedarVoice = (() => {
   /** The recording as 16-bit samples at 16,000 a second on one channel. */
   async function toSamples(blob) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     const ctx = new Ctx();
     let decoded;
     try {
@@ -93,11 +134,17 @@ const cedarVoice = (() => {
     } finally {
       ctx.close().catch(() => {});
     }
-    const frames = Math.max(1, Math.ceil(decoded.duration * RATE));
+    return resample(decoded);
+  }
+
+  /** An AudioBuffer as 16-bit samples at 16,000 a second on one channel. */
+  async function resample(sound) {
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const frames = Math.max(1, Math.ceil(sound.duration * RATE));
     // One channel out: the context mixes the recording's channels down and resamples it.
     const offline = new Offline(1, frames, RATE);
     const source = offline.createBufferSource();
-    source.buffer = decoded;
+    source.buffer = sound;
     source.connect(offline.destination);
     source.start();
     const rendered = (await offline.startRendering()).getChannelData(0);
@@ -130,36 +177,262 @@ const cedarVoice = (() => {
     return new Blob([buffer], { type: 'audio/wav' });
   }
 
-  async function writeDown(wav) {
+  async function writeDown(wav, signal) {
     const headers = { ...(deps.authHeaders ? deps.authHeaders() : {}), 'Content-Type': 'audio/wav' };
-    const res = await fetch('/api/voice/transcribe', { method: 'POST', headers, body: wav });
+    const res = await fetch('/api/voice/transcribe', { method: 'POST', headers, body: wav, signal });
     const data = await res.json().catch(() => null);
     if (!res.ok) throw new Error(data?.error?.message || tr('voice.requestFailed', { status: String(res.status) }));
     return String(data?.text || '');
   }
 
-  /** Puts the text where the cursor is, with a space on either side where words would touch. */
-  function insert(text) {
+  // -- the text in the box ------------------------------------------------------------------------
+
+  /** The dictated text goes where the cursor is, in place of what is selected. */
+  function place() {
     const box = deps.textarea;
-    const start = box.selectionStart ?? box.value.length;
-    const end = box.selectionEnd ?? box.value.length;
-    const before = box.value.slice(0, start);
-    const after = box.value.slice(end);
-    const lead = before && !/\s$/.test(before) ? ' ' : '';
-    const trail = after && !/^\s/.test(after) ? ' ' : '';
-    box.value = `${before}${lead}${text}${trail}${after}`;
-    const at = before.length + lead.length + text.length;
-    box.setSelectionRange(at, at);
+    const at = box.selectionStart ?? box.value.length;
+    const selected = box.value.slice(at, box.selectionEnd ?? at);
+    // `text` is what the region holds now, `was` what it held before anything was said, and
+    // `value` the whole box as it was last seen here.
+    region = { at, text: selected, was: selected, value: box.value };
+  }
+
+  /** The box changed other than by dictating: finds the region again. An edit of the dictated
+   *  text itself makes that text the person's, and only what is said after it is added. */
+  function reconcile() {
+    const now = deps.textarea.value;
+    if (!region || now === region.value) return;
+    const old = region.value;
+    const most = Math.min(old.length, now.length);
+    let head = 0;
+    while (head < most && old[head] === now[head]) head += 1;
+    let tail = 0;
+    while (tail < most - head && old[old.length - 1 - tail] === now[now.length - 1 - tail]) tail += 1;
+    const end = region.at + region.text.length;
+    const grown = now.length - old.length;
+    region.value = now;
+    if (head >= end) return;                                          // after it
+    if (old.length - tail <= region.at) { region.at += grown; return; }  // before it
+    region.at = Math.max(now.length - tail, end + grown);
+    region.text = '';
+    region.was = '';
+    if (live) Object.assign(live, { from: live.shown, start: live.shown, sent: live.shown, settled: '' });
+  }
+
+  /** Puts the text into the region, with a space on either side where words would touch. No
+   *  text puts back what was there before. */
+  function put(text) {
+    reconcile();
+    const box = deps.textarea;
+    const { at, text: old } = region;
+    const before = box.value.slice(0, at);
+    const after = box.value.slice(at + old.length);
+    const lead = text && before && !/\s$/.test(before) ? ' ' : '';
+    const trail = text && after && !/^\s/.test(after) ? ' ' : '';
+    const next = text ? `${lead}${text}${trail}` : region.was;
+    if (next === old) return;
+    // The cursor stays at the end of the text, unless the person put it elsewhere.
+    const move = (i) => (i < at ? i : i > at + old.length ? i + next.length - old.length : at + next.length - trail.length);
+    const from = move(box.selectionStart);
+    const to = move(box.selectionEnd);
+    box.value = `${before}${next}${after}`;
+    region.text = next;
+    region.value = box.value;
+    box.setSelectionRange(from, to);
     // The page's own listeners grow the box and enable Send.
     box.dispatchEvent(new Event('input', { bubbles: true }));
-    box.focus();
+    if (to === box.value.length) box.scrollTop = box.scrollHeight;
   }
+
+  // -- while you speak ----------------------------------------------------------------------------
+
+  /** Opens the microphone's sound for the waveform and the live text. A browser that can't
+   *  still records: there is then no live text, or no waveform either. */
+  async function listen(from) {
+    const mine = { ctx: null, analyser: null, blocks: [], length: 0, rate: 0, levels: [], drawn: 0, frame: 0 };
+    ear = mine;
+    try {
+      mine.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      mine.rate = mine.ctx.sampleRate;
+      const source = mine.ctx.createMediaStreamSource(from);
+      mine.analyser = mine.ctx.createAnalyser();
+      mine.analyser.fftSize = 1024;
+      source.connect(mine.analyser);
+      mine.ctx.resume().catch(() => {});
+      mine.frame = requestAnimationFrame(drawWave);
+      const url = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
+      try {
+        await mine.ctx.audioWorklet.addModule(url);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      if (ear !== mine) return;
+      const tap = new AudioWorkletNode(mine.ctx, 'cedar-voice-tap', { channelCount: 1, channelCountMode: 'explicit' });
+      // How much was recorded before the first samples came: times below are the recording's.
+      const late = Math.max(0, (Date.now() - startedAt) / 1000);
+      mine.length = Math.round(late * mine.rate);
+      mine.blocks.push(new Float32Array(mine.length));
+      tap.port.onmessage = (e) => { mine.blocks.push(e.data); mine.length += e.data.length; };
+      source.connect(tap);
+      // Only what leads to the speakers is run; the tap itself puts out silence.
+      tap.connect(mine.ctx.destination);
+      follow(mine);
+    } catch { /* the text comes at the end */ }
+  }
+
+  function hush() {
+    if (!ear) return;
+    cancelAnimationFrame(ear.frame);
+    ear.ctx?.close().catch(() => {});
+    ear = null;
+  }
+
+  /** The sound between two times, in seconds. */
+  function between(sound, from, to) {
+    const first = Math.round(from * sound.rate);
+    const out = new Float32Array(Math.max(1, Math.min(sound.length, Math.round(to * sound.rate)) - first));
+    let at = 0;
+    for (const block of sound.blocks) {
+      const skip = Math.max(0, first - at);
+      if (skip < block.length && at - first < out.length) {
+        const part = block.subarray(skip, first + out.length - at);
+        out.set(part, at + skip - first);
+      }
+      at += block.length;
+    }
+    return out;
+  }
+
+  function rms(samples) {
+    let sum = 0;
+    for (const v of samples) sum += v * v;
+    return Math.sqrt(sum / (samples.length || 1));
+  }
+
+  /** How loud each tenth of a second is. */
+  function tenths(samples, rate) {
+    const size = Math.round(rate / 10);
+    const out = [];
+    for (let i = 0; i < samples.length; i += size) out.push(rms(samples.subarray(i, i + size)));
+    return out;
+  }
+
+  /** The live text: writes down what was said so far, over and over, until the recording ends. */
+  async function follow(sound) {
+    // Times in seconds: `from` is where the dictated text begins that is not the person's own
+    // yet, `start` where the stretch begins that is still written down anew, `sent` how far the
+    // sound was sent, `shown` how far the box shows it. `settled` is the text before `start`.
+    const mine = { from: 0, start: 0, sent: 0, shown: 0, settled: '', abort: new AbortController() };
+    live = mine;
+    const pause = status?.leaves_computer ? LIVE_REMOTE_MS : LIVE_PAUSE_MS;
+    let asked = 0;
+    let settling = false;   // the text up to a cut is there, what follows it is not yet
+    for (;;) {
+      const since = status?.leaves_computer ? Date.now() - asked : 0;
+      await new Promise((resolve) => { setTimeout(resolve, Math.max(100, settling && !status?.leaves_computer ? 0 : pause - since)); });
+      if (live !== mine || phase !== 'recording') return;
+      reconcile();
+      const end = sound.length / sound.rate;
+      if (heldBack() || end - mine.sent < 0.5) continue;
+      if (Math.max(...tenths(between(sound, mine.sent, end), sound.rate)) < QUIET) {
+        // Nothing follows the cut: its text is all there is.
+        if (settling) { settling = false; mine.shown = mine.sent; put(mine.settled); }
+        continue;
+      }
+      const { from, start } = mine;
+      const stretch = between(sound, start, end);
+      let cut = end;
+      if (end - start > LIVE_STRETCH) {
+        const loud = tenths(stretch, sound.rate);
+        const last = loud.length - LIVE_TAIL * 10;
+        // After what the box shows, if there is a second to choose from: then the text up to
+        // the cut can be shown at once.
+        const fresh = Math.ceil((mine.shown - start) * 10);
+        let quietest = Math.max(LIVE_KEEP * 10, last - fresh >= 10 ? fresh : 0);
+        for (let i = quietest; i < last; i += 1) if (loud[i] < loud[quietest]) quietest = i;
+        cut = start + (quietest + 0.5) / 10;
+      }
+      asked = Date.now();
+      let text;
+      try {
+        const samples = stretch.subarray(0, Math.round((cut - start) * sound.rate));
+        const buffer = sound.ctx.createBuffer(1, samples.length, sound.rate);
+        buffer.copyToChannel(samples, 0);
+        text = await writeDown(toWav(await resample(buffer)), mine.abort.signal);
+      } catch {
+        return;   // stopped, or refused: the text at the end says what is wrong, if it still is
+      }
+      if (live !== mine || phase !== 'recording') return;
+      reconcile();
+      if (mine.from !== from) continue;   // the person took the text over meanwhile
+      mine.sent = cut;
+      const all = [mine.settled, text].filter(Boolean).join(' ');
+      settling = cut < end;
+      if (settling) { mine.start = cut; mine.settled = all; }
+      // A cut before what is shown waits for the text after it, so that words don't go and come.
+      if (cut < mine.shown) continue;
+      mine.shown = cut;
+      if (all) put(all);
+    }
+  }
+
+  /** Draws the last seconds' loudness as one continuous shape that moves to the left. */
+  function drawWave(time) {
+    if (!ear) return;
+    ear.frame = requestAnimationFrame(drawWave);
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // With reduced motion it is redrawn a few times a second and does not glide.
+    if (still && time - ear.drawn < 250) return;
+    const { levels, analyser } = ear;
+    if (time - ear.drawn >= WAVE_MS) {
+      const sound = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(sound);
+      // From a quiet room (-50 dB) to a loud voice (-8 dB), with the loud end spread out so that
+      // syllables show.
+      levels.push(Math.max(0, Math.min(1, (20 * Math.log10(rms(sound) + 1e-6) + 50) / 42)) ** 2);
+      if (levels.length > WAVE_POINTS + 2) levels.shift();
+      ear.drawn = time;
+    }
+    const scale = window.devicePixelRatio || 1;
+    const width = wave.clientWidth;
+    const height = wave.clientHeight;
+    if (!width) return;
+    if (wave.width !== Math.round(width * scale)) { wave.width = Math.round(width * scale); wave.height = Math.round(height * scale); }
+    const c = wave.getContext('2d');
+    c.setTransform(scale, 0, 0, scale, 0, 0);
+    c.clearRect(0, 0, width, height);
+    c.fillStyle = getComputedStyle(button).color;
+    const step = width / (WAVE_POINTS - 1);
+    const glide = still ? 0 : Math.min(1, (time - ear.drawn) / WAVE_MS) * step;
+    // Two points more than fit, so that both ends lie outside.
+    const points = Array.from({ length: WAVE_POINTS + 2 }, (_, i) => ({
+      x: i * step - glide, y: 0.6 + (levels[levels.length - WAVE_POINTS - 2 + i] || 0) * (height / 2 - 0.6),
+    }));
+    const side = (list, sign) => {
+      for (let i = 1; i < list.length; i += 1) {
+        const [p, q] = [list[i - 1], list[i]];
+        c.quadraticCurveTo(p.x, height / 2 + sign * p.y, (p.x + q.x) / 2, height / 2 + sign * (p.y + q.y) / 2);
+      }
+    };
+    c.beginPath();
+    c.moveTo(points[0].x, height / 2 - points[0].y);
+    side(points, -1);
+    points.reverse();
+    c.lineTo(points[0].x, height / 2 + points[0].y);
+    side(points, 1);
+    c.closePath();
+    c.fill();
+  }
+
+  // -- start and stop -----------------------------------------------------------------------------
 
   function release() {
     clearInterval(tick);
     clearTimeout(limit);
     tick = null;
     limit = null;
+    live?.abort.abort();
+    hush();
     for (const track of stream?.getTracks() || []) track.stop();
     stream = null;
     recorder = null;
@@ -182,6 +455,8 @@ const cedarVoice = (() => {
     // server lets the agent use it (attach.js; cedar refuses one otherwise).
     if (typeof cedarAttach !== 'undefined') cedarAttach.setAudio(Boolean(status?.enabled) && status?.tool !== false && !heldBack());
     if (!button) return;
+    // The chat became a private one mid-sentence: what was said is not sent.
+    if (phase === 'recording' && heldBack()) cancel();
     button.hidden = !(status?.state === 'ready' && canRecord() && !heldBack());
     button.classList.toggle('recording', phase === 'recording');
     button.classList.toggle('writing', phase === 'writing');
@@ -192,25 +467,52 @@ const cedarVoice = (() => {
     button.setAttribute('aria-label', what);
     label.textContent = phase === 'recording' ? elapsed() : phase === 'writing' ? '…' : '';
     label.hidden = phase === 'idle';
+    wave.toggleAttribute('hidden', phase !== 'recording');
   }
 
-  async function finish(type) {
+  /** The recording ended: its text, written down as a whole, takes the live text's place. */
+  async function finish(type, settled) {
     const blob = new Blob(chunks, { type });
     const dropped = discard;
     release();
-    if (dropped || !blob.size) { phase = 'idle'; sync(); return; }
-    phase = 'writing';
-    sync();
+    let worked = true;
     try {
-      const text = await writeDown(toWav(await toSamples(blob)));
-      if (text) insert(text);
-      else deps.toast(tr('voice.nothingHeard'));
+      if (dropped || !blob.size) { put(''); return; }
+      phase = 'writing';
+      sync();
+      const samples = await toSamples(blob);
+      let from;
+      let text;
+      do {
+        // What the person took over is left out, also when they do so only now.
+        from = live?.from || 0;
+        const rest = samples.subarray(Math.round(from * RATE));
+        text = rest.length ? await writeDown(toWav(rest)) : '';
+        reconcile();
+      } while (from !== (live?.from || 0));
+      put(text);
+      if (text) deps.textarea.focus();
+      else if (!from) deps.toast(tr('voice.nothingHeard'));
     } catch (e) {
+      // The live text, if any, stays.
+      worked = false;
       deps.toast(tr('voice.failed', { error: e.message }));
     } finally {
+      live = null;
+      region = null;
+      done = null;
       phase = 'idle';
       sync();
+      settled(worked);
     }
+  }
+
+  /** Before the box is sent: ends a recording and waits for its text. Resolves to whether the
+   *  box may be sent, which it may not when the recording could not be written down. */
+  async function settle() {
+    if (!done) return true;
+    stop();
+    return done;
   }
 
   async function start() {
@@ -234,11 +536,16 @@ const cedarVoice = (() => {
     chunks = [];
     const mine = recorder;
     mine.addEventListener('dataavailable', (e) => { if (e.data?.size) chunks.push(e.data); });
-    mine.addEventListener('stop', () => finish(mine.mimeType));
+    let settled;
+    done = new Promise((resolve) => { settled = resolve; });
+    mine.addEventListener('stop', () => finish(mine.mimeType, settled));
     mine.addEventListener('error', () => { discard = true; if (mine.state !== 'inactive') mine.stop(); deps.toast(tr('voice.noMic')); });
     mine.start();
     startedAt = Date.now();
     phase = 'recording';
+    live = null;
+    place();
+    listen(stream);
     tick = setInterval(sync, 500);
     // The server writes down at most this much; stop there rather than record what is refused.
     limit = setTimeout(stop, ((status?.max_seconds || 120) - 1) * 1000);
@@ -264,7 +571,11 @@ const cedarVoice = (() => {
     button.innerHTML = MIC;
     label = el('span', 'cedar-voice-time');
     label.hidden = true;
-    button.append(label);
+    wave = el('canvas', 'cedar-voice-wave');
+    wave.setAttribute('aria-hidden', 'true');
+    wave.toggleAttribute('hidden', true);
+    button.append(wave, label);
+    deps.textarea.addEventListener('input', reconcile);
     button.addEventListener('click', () => {
       if (phase === 'idle') start();
       else if (phase === 'recording') stop();
@@ -713,5 +1024,5 @@ const cedarVoice = (() => {
     else bind();
   }
 
-  return { init, refresh, toWav, openPage };
+  return { init, refresh, settle, toWav, openPage };
 })();

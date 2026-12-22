@@ -1316,9 +1316,11 @@ and the error is relayed.
 
 Off until someone chooses, in Settings → Voice, where recordings are written down: on
 this computer, or by a provider. Then a microphone button sits beside Send in the message box
-(and in Today's): press it, speak, press it again, and what you said is put into the box at the
-cursor for you to read and correct before you send it. Esc discards a recording; one may be up
-to 120 seconds long.
+(and in Today's): press it, speak, press it again. While you speak, a waveform in the button follows your voice and
+what you said appears in the box at the cursor, a few seconds behind you; when you stop, it is
+written down once more as a whole, for you to read and correct before you send it. Sending while
+you speak ends the recording and sends what was said. Esc discards a recording and its text; one
+may be up to 120 seconds long.
 
 The page has three cards:
 
@@ -1364,6 +1366,15 @@ program runs once per recording, on the processor: nothing listens on a port and
 held between recordings, at the price of loading the model each time, so the text takes a few
 seconds. One recording is written down at a time. Recordings and their text are not stored, and
 the text goes into no conversation until you send the message.
+
+The model takes whole recordings, not a stream, so the text you see while you speak comes from
+the same route: the page has the last stretch of speech written down again and again, one request
+at a time, and cuts it at a quiet moment once it is longer than 12 seconds. This keeps the processor
+busy while you speak. Where the sound goes to another computer, a request is made at most every
+four seconds, and only when something was said since the last; a provider that charges by the
+second is then sent a few times the length of what you dictate. If a request fails, the live text
+stops and the text still comes at the end. What you edit in the box meanwhile stays as you left
+it, and only what you say after it is added.
 
 While it is on, the agent can use the same model, wherever it runs: a recording attached to a message (see
 [Attachments](#attachments)), or one it finds in its files, is written down with

@@ -5,6 +5,9 @@
 .cedar-voice-btn[hidden] { display: none; }
 .cedar-voice-btn:hover { background: rgba(128, 128, 128, .12); color: inherit; }
 .cedar-voice-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* The waveform beside the microphone, drawn by voice.js in the button's colour. */
+.cedar-voice-wave { display: block; width: 60px; height: 18px; }
+.cedar-voice-wave[hidden] { display: none; }
 .cedar-voice-time { font-variant-numeric: tabular-nums; }
 /* Recording: red, with a slow pulse, so it is never on without being seen. */
 .cedar-voice-btn.recording { border-color: #c4264b; background: rgba(196, 38, 75, .1); color: #c4264b; }

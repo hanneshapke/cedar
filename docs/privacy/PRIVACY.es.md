@@ -1,4 +1,4 @@
-<!-- translated-from: PRIVACY.md 28ed7be80f1a -->
+<!-- translated-from: PRIVACY.md 4f93fc2a34d0 -->
 # Política de privacidad
 
 _Última actualización: 22 de diciembre de 2026_
@@ -61,7 +61,7 @@ Las apps piden algunos permisos, que se usan solo en tu dispositivo y solo para 
 
 - **Cámara** – para escanear el código QR que vincula la app con tu servidor de cedar, y para tomar una foto cuando eliges *Tomar foto* para adjuntarla a un mensaje. Las imágenes del escáner nunca se guardan ni se envían a ningún lado; una foto que tomas va solo a tu propio servidor de cedar, con el mensaje, y no se guarda en tu fototeca.
 - **Red local / internet** – para llegar a tu propio servidor de cedar.
-- **Micrófono** (app para Mac y Windows, chat web) – solo si la entrada de voz está activada y pulsas el botón del micrófono, para grabar lo que dictas. La grabación va a tu propio servidor de cedar, y al proveedor de voz si se eligió uno en los ajustes, y se borra en cuanto se ha transcrito.
+- **Micrófono** (app para Mac y Windows, chat web) – solo si la entrada de voz está activada y pulsas el botón del micrófono, para grabar lo que dictas. La grabación va a tu propio servidor de cedar, y al proveedor de voz si se eligió uno en los ajustes, por partes mientras hablas y una vez entera cuando terminas, y se borra en cuanto se ha transcrito.
 - **Notificaciones** (Android) – para avisarte cuando termina una ejecución.
 
 ## Menores

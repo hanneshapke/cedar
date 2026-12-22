@@ -1439,6 +1439,12 @@ async function answerQuestions(text, asked) {
  */
 async function sendMessage(answer, asked) {
   const typed = typeof answer !== 'string';
+  // Still dictating: the message is what was said up to now, once it is written down (voice.js),
+  // and it goes to the conversation it was dictated in or nowhere.
+  if (typed && !state.sending && !state.activeTurn) {
+    const here = state.loadToken;
+    if (!(await cedarVoice.settle()) || here !== state.loadToken) return false;
+  }
   const content = (typed ? els.input.value : answer).trim();
   if (!content || state.sending || state.activeTurn) return false;
   // Only skill commands, nothing asked: say so and keep the text (skills.js).
