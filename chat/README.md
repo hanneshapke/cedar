@@ -1375,7 +1375,9 @@ four seconds, and only when something was said since the last; a provider that c
 second is then sent a few times the length of what you dictate. If a request fails, the live text
 stops and the text still comes at the end. If the page got the microphone's sound too late to
 have the start of what you said, the live text begins with an ellipsis until then. The microphone is opened without the browser's echo
-cancellation and noise suppression: on a Mac they silence the first second of a recording. What you edit in the box meanwhile stays as you left
+cancellation and noise suppression: on a Mac they silence the first second of a recording. That also turns
+off its automatic gain, so the sound can be very quiet: the waveform, and what counts as speech
+worth sending, go by the microphone's own noise rather than by a fixed loudness. What you edit in the box meanwhile stays as you left
 it, and only what you say after it is added.
 
 While it is on, the agent can use the same model, wherever it runs: a recording attached to a message (see

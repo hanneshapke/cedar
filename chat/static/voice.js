@@ -66,8 +66,12 @@ const cedarVoice = (() => {
   const LIVE_LATE = 0.3;
   /** A context that has given no sound this long after the microphone opened is made anew. */
   const LIVE_DEAF_MS = 600;
-  /** Sound with no tenth of a second louder than this (RMS) has no speech in it to send. */
-  const QUIET = 0.006;
+  /** What counts as speech is measured against the microphone's own noise, since microphones
+   *  differ in loudness by a factor of thirty and more (a Mac's is quiet without the browser's
+   *  automatic gain): so many decibels above it. */
+  const SPEECH_DB = 8;
+  /** Below this there is no sound at all, only a microphone that is starting or muted. */
+  const SILENT_DB = -85;
   /** The waveform: a level every so many milliseconds, so many of them across. */
   const WAVE_MS = 50;
   const WAVE_POINTS = 36;
@@ -271,7 +275,7 @@ const cedarVoice = (() => {
    *  there is then no live text and no waveform. */
   function hear() {
     hush();
-    const mine = { ctx: null, ready: null, blocks: [], length: 0, rate: 0, missed: false, coming: [], levels: [], drawn: 0, frame: 0 };
+    const mine = { ctx: null, ready: null, blocks: [], length: 0, rate: 0, missed: false, recent: [], coming: [], levels: [], drawn: 0, frame: 0 };
     ear = mine;
     tune(mine);
     return mine;
@@ -303,9 +307,7 @@ const cedarVoice = (() => {
       let heard = false;
       tap.port.onmessage = (e) => {
         if (ear !== mine || mine.ctx !== ctx) return;
-        // The waveform's level: from a quiet room (-50 dB) to a loud voice (-8 dB), with the
-        // loud end spread out so that syllables show.
-        mine.coming.push(Math.max(0, Math.min(1, (20 * Math.log10(rms(e.data) + 1e-6) + 50) / 42)) ** 2);
+        mine.coming.push(height(mine, decibels(e.data)));
         if (!heard) {
           heard = true;
           // How much was recorded before the first samples came: times below are the
@@ -359,6 +361,36 @@ const cedarVoice = (() => {
     return Math.sqrt(sum / (samples.length || 1));
   }
 
+  function decibels(samples) {
+    return 20 * Math.log10(rms(samples) + 1e-6);
+  }
+
+  /** The noise under the sound: a level that a tenth of these stay below. Speech has gaps, so
+   *  this is not the speech itself. */
+  function noise(levels) {
+    const heard = levels.filter((db) => db > SILENT_DB).sort((a, b) => a - b);
+    return heard.length ? heard[Math.floor(heard.length / 10)] : SILENT_DB;
+  }
+
+  /** How high the waveform is for a level, 0 to 1: between the noise and the loudest of the
+   *  last seconds, with the loud end spread out so that syllables show. */
+  function height(sound, db) {
+    sound.recent.push(db);
+    if (sound.recent.length > 100) sound.recent.shift();
+    if (db <= SILENT_DB) return 0;
+    const low = noise(sound.recent) + 4;
+    // Noise alone, which varies by a few decibels, stays low.
+    const high = Math.max(low + 20, ...sound.recent);
+    return Math.max(0, Math.min(1, (db - low) / (high - low))) ** 1.5;
+  }
+
+  /** Whether something was said from `from` on, by the noise of the last ten seconds. */
+  function spoken(sound, from, to) {
+    const levels = (a) => tenths(between(sound, a, to), sound.rate).map((v) => 20 * Math.log10(v + 1e-6));
+    const loudest = Math.max(...levels(from));
+    return loudest > SILENT_DB && loudest > noise(levels(Math.max(0, Math.min(from, to - 10)))) + SPEECH_DB;
+  }
+
   /** How loud each tenth of a second is. */
   function tenths(samples, rate) {
     const size = Math.round(rate / 10);
@@ -386,7 +418,7 @@ const cedarVoice = (() => {
       reconcile();
       const end = sound.length / sound.rate;
       if (heldBack() || end - mine.sent < 0.5) continue;
-      if (Math.max(...tenths(between(sound, mine.sent, end), sound.rate)) < QUIET) {
+      if (!spoken(sound, mine.sent, end)) {
         // Nothing follows the cut: its text is all there is.
         if (settling) { settling = false; mine.shown = mine.sent; put(lead() + mine.settled); }
         continue;
