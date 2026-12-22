@@ -328,7 +328,7 @@ fn remote_sound(remote: &Remote, bytes: &[u8]) -> Result<Audio> {
         if bytes.len() < 2 || bytes.starts_with(b"{") {
             bail!("answered without sound");
         }
-        let samples = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+        let samples = bytes.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b)).collect();
         return Ok(Audio { sample_rate: ELEVENLABS_RATE, samples });
     }
     wav::parse_within(bytes, speak::MAX_PIECE_SECONDS).map_err(|e| anyhow!("answered with something other than speech: {e}"))
