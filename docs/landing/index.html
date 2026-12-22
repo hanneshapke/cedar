@@ -167,11 +167,17 @@ header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:
 .cmp{padding-bottom:clamp(90px,11vw,190px)}
 .cmp .pick{grid-column:1/-1;margin-bottom:36px}
 .cmp dl{grid-column:1/-1;margin:0;display:grid;grid-template-columns:subgrid}
-.cmp dl>div{grid-column:1/-1;display:grid;grid-template-columns:subgrid;padding-block:20px;border-top:1px solid var(--line)}
-.cmp dt{grid-column:1/4;font-weight:500}.cmp dd{margin:0;grid-column:4/8}.cmp dd+dd{grid-column:9/13;color:var(--mid)}
-.cmp dl>div:first-child{border:0;font-size:clamp(24px,2vw,32px);letter-spacing:-.03em;font-weight:500;padding-block:0 20px}.cmp dl>div:first-child dd+dd{color:inherit}
+.cmp dl>div{grid-column:1/-1;display:grid;grid-template-columns:subgrid;border-top:1px solid var(--line)}
+.cmp dt,.cmp dd{margin:0;padding-block:20px}
+.cmp dt{grid-column:1/4;font-weight:500}.cmp dd+dd{grid-column:9/13;color:var(--mid)}
+/* Cedar's answers run down one block of ink, as wide as the gaps beside them allow, so its text keeps to the grid. */
+.cmp .ours{grid-column:4/8;margin:-1px -24px 0;padding-inline:24px;border-top:1px solid #2b3230;background:var(--ink);color:#fff}
+.cmp dl>div:first-child{border:0;align-items:stretch;font-size:clamp(24px,2vw,32px);letter-spacing:-.03em;font-weight:500}.cmp dl>div:first-child dd{display:flex;align-items:center;padding-block:28px}.cmp dl>div:first-child dd+dd{color:inherit}
+.cmp dl>div:first-child .ours{margin-top:0;border:0;border-radius:var(--r) var(--r) 0 0}.cmp dl>div:last-child .ours{padding-bottom:32px;border-radius:0 0 var(--r) var(--r)}
+.cmp .ours svg{display:block;width:clamp(120px,10vw,168px);aspect-ratio:1035/205}
 .cmp>p{grid-column:4/13;margin-top:32px;font-size:14px}.cmp h4{display:none}
-@media(max-width:900px){.cmp dt,.cmp dd,.cmp dd+dd,.cmp>p{grid-column:1/-1}.cmp dl>div{row-gap:8px}.cmp dl>div:first-child{display:none}.cmp h4{display:inline;font:inherit;font-weight:600;color:var(--ink)}}
+@media(max-width:900px){.cmp dt,.cmp .ours,.cmp dd+dd,.cmp>p{grid-column:1/-1}.cmp dl>div{padding-block:20px}.cmp dt,.cmp dd{padding-block:0}.cmp dl>div:first-child{display:none}.cmp h4{display:inline;font:inherit;font-weight:600;color:var(--ink)}
+ .cmp dl>div:nth-child(n) .ours{margin:12px 0;padding:14px 16px;border:0;border-radius:var(--r)}.cmp .ours h4{color:inherit}.cmp dd+dd{padding-inline:16px}}
 /* ---------- Footer ---------- */
 .cmp .pick button{background:#fff}.cmp .pick button[aria-pressed=true]{background:var(--ink)}
 .end{position:relative;color:#fff;min-height:min(100svh,1000px);display:flex;flex-direction:column}
@@ -475,7 +481,7 @@ const MODELS = [[tr('index.model.llama.m12'), 'Gemma 4 12B'], [tr('index.model.l
 choose($('#mem'), MODELS.map(m => m[0]), i => $('#name').textContent = MODELS[i][1]);
 const TOPICS = ['where', 'how', 'ai', 'guardrails', 'data'], OTHERS = [['openclaw', 'OpenClaw'], ['openbot', 'OpenBot'], ['muse', 'Meta Muse'], ['dots', 'OpenAI Dots'], ['duet', 'Claude Duet'], ['cma', 'Claude Managed Agents']];
 choose($('#who'), OTHERS.map(o => o[1]), i => { const [id, name] = OTHERS[i], says = (who, t) => tr('index.cmp.' + who + '.' + t);
-  $('#table').innerHTML = `<div><dt></dt><dd>Cedar</dd><dd>${name}</dd></div>` + TOPICS.map(t => `<div><dt>${says('topic', t)}</dt><dd><h4>Cedar: </h4>${says('cedar', t)}</dd><dd><h4>${name}: </h4>${says(id, t)}</dd></div>`).join(''); });
+  $('#table').innerHTML = `<div><dt></dt><dd class="ours"><svg role="img" aria-label="Cedar"><use href="#logo"/></svg></dd><dd>${name}</dd></div>` + TOPICS.map(t => `<div><dt>${says('topic', t)}</dt><dd class="ours"><h4>Cedar: </h4>${says('cedar', t)}</dd><dd><h4>${name}: </h4>${says(id, t)}</dd></div>`).join(''); });
 
 /* ---------- What it does: the screen changes with the text ---------- */
 const does = $('.does'), arts = $$('article', does), shots = $$('.shot', does), stage = $('.stage>div'), small = matchMedia('(max-width:900px)');
