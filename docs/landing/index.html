@@ -188,9 +188,9 @@ header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:
 
 <header id="top"><div class="g">
 <a class="logo" href="#top" aria-label="Cedar"><svg><use href="#logo"/></svg></a>
-<nav id="nav"><a href="#does" data-i18n="index.nav.does">What it does</a><a href="#private" data-i18n="index.nav.private">Privacy</a><a href="#model" data-i18n="index.nav.models">Models</a><a href="#compare" data-i18n="index.nav.compare">Compare</a></nav>
-<a class="b" href="#apps" data-dl data-i18n="index.dl.short">Download</a>
-<button id="menu" aria-label="Menu" data-i18n-attr="aria-label:index.nav.menu" aria-expanded="false" aria-controls="nav"><span class="i">menu</span></button>
+<nav id="nav"><a href="#does" data-i18n="site.nav.does">What it does</a><a href="#private" data-i18n="site.nav.private">Privacy</a><a href="#model" data-i18n="site.nav.models">Models</a><a href="#compare" data-i18n="site.nav.compare">Compare</a></nav>
+<a class="b" href="#apps" data-dl data-i18n="site.nav.download">Download</a>
+<button id="menu" aria-label="Menu" data-i18n-attr="aria-label:site.nav.menu" aria-expanded="false" aria-controls="nav"><span class="i">menu</span></button>
 </div></header>
 
 <main>
@@ -330,7 +330,7 @@ header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:
 <canvas id="field2" aria-hidden="true" style="z-index:0"></canvas>
 <div class="g cta"><h2 data-quiet data-i18n="index.setup.title">Install Cedar. It sets up the rest.</h2>
 <aside data-quiet><p class="lead" data-i18n="index.setup.lead">Free and open source. Download it, open it, and its setup window gets everything ready, model included.</p><div class="acts"><a class="b hot" href="#apps" data-dl><span class="i">download</span><span data-dl-label>Download Cedar</span></a><a class="b" style="background:#fff;color:var(--ink)" href="install.html"><span class="i">menu_book</span><span data-i18n="index.setup.guide">Install guide</span></a></div></aside></div>
-<div class="g foot"><p data-i18n-html="index.footer.license">Apache 2.0, by <a href="https://github.com/hanneshapke">@hanneshapke</a> and contributors</p><nav><a href="https://github.com/hanneshapke/cedar">GitHub</a><a href="privacy.html" data-i18n="site.footer.privacy">Privacy</a><a href="https://github.com/hanneshapke/cedar/blob/main/README.md" data-i18n="index.footer.developers">Developers</a><span data-lang-switch></span></nav></div>
+<div class="g foot"><p data-i18n-html="site.footer.license">Apache 2.0, by <a href="https://github.com/hanneshapke">@hanneshapke</a> and contributors</p><nav><a href="https://github.com/hanneshapke/cedar">GitHub</a><a href="privacy.html" data-i18n="site.footer.privacy">Privacy</a><a href="https://github.com/hanneshapke/cedar/blob/main/README.md" data-i18n="site.footer.developers">Developers</a><span data-lang-switch></span></nav></div>
 </footer>
 
 <script>
@@ -447,8 +447,8 @@ $('#chart').innerHTML = [2740, 2790, 2815, 2850, 2870, 2930, 3080, 3105, 2904, 2
 
 const REL = 'https://github.com/hanneshapke/cedar/releases/latest';
 $('#get').innerHTML = [
-  ['laptop_mac', 'Mac', tr('index.apps.mac.sub'), tr('index.dl.short'), REL, 'dmg'],
-  ['desktop_windows', 'Windows', tr('index.apps.win.sub'), tr('index.dl.short'), REL, 'msi'],
+  ['laptop_mac', 'Mac', tr('index.apps.mac.sub'), tr('site.nav.download'), REL, 'dmg'],
+  ['desktop_windows', 'Windows', tr('index.apps.win.sub'), tr('site.nav.download'), REL, 'msi'],
   ['terminal', 'Linux', tr('index.apps.linux.sub'), tr('index.apps.linux.guide'), 'install.html?os=linux'],
   ['phone_iphone', tr('index.apps.ios.title'), tr('index.apps.phone.ios'), tr('index.apps.phone.invite'), 'https://github.com/hanneshapke/cedar/discussions/51'],
   ['android', 'Android', tr('index.apps.phone.android'), tr('index.apps.phone.apk'), REL, 'apk']
