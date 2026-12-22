@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **A new look, everywhere.** The web chat, the Mac and Windows app and the iPhone and Android apps take Cedar's new design: ink on white or stone (paper on ink in the dark), Instrument Sans throughout, flat fills with small square corners in place of outlines, pills and shadows, and a new mark and app icon. Orange now marks one thing only, what is going on or waiting on you; everything else you can press is ink, and red stays for what failed or deletes. Today draws the day in the mark's bars: ink for what is done, a long orange one for now, grey for what is ahead. What you wrote sits in a quiet box instead of a blue bubble. Charts, the memory graph and the weather, stock and shopping cards use the same colours, chosen to stay apart for colour-blind readers.
+- **A new landing page.** The website's home page follows the new design: the tour plays on the page itself, in the visitor's language and with captions, and pickers show which model fits a computer and how Cedar compares.
 
 ## 0.17.4
 

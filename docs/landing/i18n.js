@@ -14,11 +14,9 @@
 //   data-i18n-attr="title:key; alt:key"  attributes
 //   data-lang-switch                     filled with links to the three languages
 //
-// This runs before support.js boots index.html's template, so the template is read translated.
-// support.js would otherwise fetch the page's source again and swap the English template back
-// in, which index.html prevents by setting window.__resources before loading it. Text written
-// by the pages' scripts goes through tr('key', { name }). Terms and tone follow
-// docs/i18n-glossary.md: German says du, French vous.
+// index.html calls apply() itself, earlier, because it measures its text. Text written by the
+// pages' scripts goes through tr('key', { name }). Terms and tone follow docs/i18n-glossary.md:
+// German says du, French vous.
 
 const cedarSite = (() => {
   const KEY = 'cedar-site-lang';
@@ -126,8 +124,6 @@ const cedarSite = (() => {
     if (title) document.title = title;
   }
 
-  // Registered before support.js registers its own, so index.html's template is translated
-  // before it is read.
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => apply(document));
   else apply(document);
 
