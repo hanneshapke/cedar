@@ -1,14 +1,19 @@
 # Cedar: an introduction (screencast)
 
-A four-and-a-half-minute walk through Cedar: the first start, where it finds a model by itself, a
-task with a plan, the work in the sandbox, an approval, memory, the tool switches, an agent made
-from a conversation, and Today, where the day comes together and every ask has a When.
+A walk through Cedar that puts privacy first: where your data is kept, a model at home, a password
+that encrypts what Cedar keeps, and the lock screen. Then a personal task in the sandbox, an
+approval, memory and the list of what went out; an agent, Today, and "On my screen" on a Mac.
+
+> **The script is ahead of the film.** `script.md`, the narration texts and `tools/` tell the new
+> story. The films here, `captions*.srt`, `timeline*.json`, `loop/` and `youtube.md` are still the
+> ones before it (4:30, 13 scenes), and the landing page plays them. Leave those captions and
+> timelines as they are until the new film replaces them; see "Recording it again".
 
 | File | What it is |
 | --- | --- |
 | `cedar-intro.mp4` | The film: 1920×1080, 30 fps, H.264, 4:30, no sound |
 | `cedar-intro-narrated.mp4` | The same film with the English voice, background music and a subtitle track |
-| `script.md` | The script: each scene with its times, what is on screen, and the narration |
+| `script.md` | The script: each scene with its times, what is on screen, and the narration. Written by `tools/make_script.py` from `tools/narration.json`: edit that |
 | `narration-elevenlabs.txt` | The narration as one text for a text-to-speech voice |
 | `narration/NN-<scene>.txt` | The same, one file a scene, for one clip each |
 | `captions.srt` | The captions, at most two lines of 42 characters each, timed to the voice clips |
@@ -23,7 +28,13 @@ from a conversation, and Today, where the day comes together and every ask has a
 
 Cedar, its chat UI and the sandbox are the real programs, built from this branch. The Python step
 runs on the attached CSV, the chart and the PDF are made by Cedar's own tools, the approval card
-is Cedar's, and the memory, the record set and the agent are stored as shown.
+is Cedar's, and the memory, the record set and the agent are stored as shown. So is the encryption:
+Cedar encrypts its databases with the password typed in the film, restarts, is locked and unlocked.
+
+"On my screen" is a picture, not a recording. It works only in the Mac app, which a headless browser
+on Linux can't film, so `record.js` shows that section of the landing page (`docs/landing/index.html`,
+`#screen`) and presses its switch. To show the real thing, film the scene on a Mac and cut it in over
+the same seconds.
 
 The language model is not real. `tools/mock_llm.py` stands in for vLLM: it answers
 `/v1/models` and `/v1/chat/completions` and takes each reply from `tools/scenes.py`, so the take
@@ -34,7 +45,7 @@ and the report's text are that script. The figures in them are the ones the Pyth
 
 ## The voice
 
-The narration is 496 words, about three and a half minutes of speech. Each scene of the film lasts at least
+The narration is 665 words, about four and a half minutes of speech. Each scene of the film lasts at least
 as long as its narration at 150 words a minute plus a second of air, so the simple way to keep
 voice and picture together is one clip a scene:
 
@@ -58,7 +69,7 @@ voice and picture together is one clip a scene:
    `cedar-intro-narrated.mp4`. The second argument names another output; never the silent
    `cedar-intro.mp4` itself, which is what it reads.
 
-The texts spell three things the way they should be said: "V L L M", "llama C P P" and "okay".
+The texts spell some things the way they should be said: "V L L M", "A E S 256" and "okay".
 The wording as written is in `script.md`. If a clip runs longer than its scene (the times are in
 `script.md`), slow the film instead of the voice: lower `WPS` (words a second) in `tools/record.js` and
 record again.
@@ -176,7 +187,8 @@ cd docs/screencast/tools && npm install && npx playwright install chromium
 ```sh
 cargo build --release -p cedar -p cedar-chat
 docker build -t cedar-sandbox sandbox/
-docs/screencast/tools/take.sh /tmp/cedar-take       # about five minutes
+REHEARSE=1 docs/screencast/tools/take.sh /tmp/cedar-try   # optional: every step, without waiting for the voice
+docs/screencast/tools/take.sh /tmp/cedar-take       # about six minutes
 cp /tmp/cedar-take/cedar-intro.mp4 /tmp/cedar-take/rec/timeline.json docs/screencast/
 docs/screencast/tools/make_script.py                # script.md, the narration texts, captions.srt
 ```
@@ -186,6 +198,10 @@ scripted model on port 8000, cedar on 8080 and the chat on 3000 with new databas
 folder (`start.sh`), drives the chat in a headless Chromium (`record.js`), and encodes the frames
 (`encode.py`). `record.js` draws its own pointer, because a headless browser has none, and
 captures about 16 frames a second, each with its time, so the film runs in real time.
+
+After a change to the narration, `tools/make_script.py --draft` writes the script and the narration
+texts without touching the captions, which belong to the film that is here. Give it the
+`timeline.json` of a trial take to have its times in the script.
 
 To change what is said, edit `tools/narration.json`; to change what Cedar "answers", edit
 `tools/content.py` (the words) or `tools/scenes.py` (the steps); what the pointer does is in `tools/record.js`, one block a scene.

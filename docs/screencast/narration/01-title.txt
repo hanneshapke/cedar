@@ -1,1 +1,1 @@
-This is Cedar: an open source assistant that runs on your own computer, and does real work for you.
+This is Cedar: a private assistant that runs on your own computer, locks behind your password, and does real work for you.

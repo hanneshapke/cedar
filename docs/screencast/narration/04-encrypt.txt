@@ -1,0 +1,1 @@
+Now the most important step: encryption. Choose a password, and everything Cedar keeps is encrypted with A E S 256: conversations, files, memories and saved keys. You get one recovery key, shown only now. Without your password or that key, nobody can open it. Not even the people who make Cedar.

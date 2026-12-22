@@ -1,0 +1,1 @@
+Ahora, el paso más importante: el cifrado. Elige una contraseña, y todo lo que Cedar guarda queda cifrado con A E S 256: conversaciones, archivos, recuerdos y claves guardadas. Recibes una clave de recuperación, que solo se muestra ahora. Sin tu contraseña o esa clave, nadie puede abrirlo. Ni siquiera quienes hacen Cedar.
