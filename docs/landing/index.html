@@ -130,6 +130,20 @@ header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:
 .say{background:#232a28;border-radius:4px;padding:1em 1.2em;margin:0 0 1.4em 20%}
 @media(min-width:901px){.does.js article:not(.on){opacity:.35}}
 @media(max-width:900px){.does article{grid-column:1/-1;min-height:0;margin-bottom:64px}.stage{display:none}.does article .shot{position:relative;inset:auto;opacity:1;visibility:visible;transform:none;transition:none;padding:28px 20px;order:-1;border-radius:var(--r)}}
+/* ---------- On my screen (Mac) ---------- */
+.scr{padding-bottom:clamp(90px,11vw,190px);row-gap:clamp(28px,3vw,48px)}
+.scr .grad{grid-column:1/8;border-radius:var(--r);display:grid;align-content:center;justify-items:center;gap:20px;padding:clamp(36px,5vw,80px) 6%;min-height:clamp(380px,46vw,760px)}
+.scr .win{width:100%;max-width:640px}
+.scr .tell{grid-column:9/13;display:flex;flex-direction:column;gap:24px}.scr ul{display:grid;gap:28px;margin-top:auto}
+.scr li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:16px}.scr li .i{font-size:28px}
+.scr .note{grid-column:1/8}
+.lights{display:flex;gap:.4em}.lights i{width:.75em;height:.75em;border-radius:2px;background:var(--line)}
+/* What Cedar is about to press, in the colour of now. */
+.mark{outline:.22em solid var(--hot);outline-offset:.3em}
+.panel .do,.panel .how{display:flex;align-items:center;gap:.8em;padding:1.1em 1.6em}.panel svg{width:5.2em;aspect-ratio:1035/205;flex:none;margin-right:.6em}.panel .k:first-of-type{margin-left:auto}.panel span+.k{margin-left:auto}.panel .k+.k{margin-left:0}
+.panel .how,.scr.showing .panel .do{display:none}.scr.showing .panel .how{display:flex}
+@media(max-width:900px){.scr .grad,.scr .tell,.scr .note{grid-column:1/-1}.scr ul{margin-top:12px}}
+@media(max-width:600px){.scr .grad{padding-inline:4%}.scr .win{--w:36!important}.panel svg{display:none}}
 /* ---------- Private ---------- */
 .dark{background:var(--ink);color:var(--soft)}.dark .dim{color:#a5aba8}
 .priv{padding-block:clamp(80px,9vw,160px);row-gap:clamp(48px,7vw,120px)}
@@ -306,6 +320,28 @@ header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:
 </div>
 </section>
 
+<section id="screen">
+<div class="g intro"><h2 data-i18n="index.screen.title">On your Mac, it can take the mouse.</h2><p class="lead" data-i18n="index.screen.lead">Ask for something in the apps you already have open. Cedar does it in front of you, or shows you where to click.</p></div>
+<div class="g scr" id="scr">
+<div class="grad" data-grad="35,0"><div class="win" style="--w:46"><div>
+<div class="bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><b data-i18n="index.screen.mock.file">October expenses</b><span class="k" style="margin-left:auto"><span data-i18n="index.screen.mock.filter">Filter</span></span><span class="k mark"><span class="i">ios_share</span><span data-i18n="index.screen.mock.export">Export</span></span></div>
+<div class="rows"><div><span data-i18n="index.screen.mock.r1">Groceries</span><span>412</span></div><div><span data-i18n="index.screen.mock.r2">Electricity</span><span>96</span></div><div><span data-i18n="index.screen.mock.r3">Train tickets</span><span>148</span></div><div><span data-i18n="index.screen.mock.r4">Phone</span><span>29</span></div></div>
+</div></div>
+<div class="win night panel" style="--w:46"><div>
+<div class="do"><svg aria-hidden="true"><use href="#logo"/></svg><span><b data-i18n="index.screen.mock.doing">Cedar is doing this for you</b><br><small data-i18n="index.screen.mock.hint">Esc twice stops</small></span><span class="k"><span data-i18n="index.screen.mock.stop">Stop</span></span></div>
+<div class="how"><svg aria-hidden="true"><use href="#logo"/></svg><span><b data-i18n="index.screen.mock.step">Click Export</b><br><small data-i18n="index.screen.mock.showing">Cedar is showing you how</small></span><span class="k"><span data-i18n="index.screen.mock.stuck">I'm stuck</span></span><span class="k hot"><span data-i18n="index.screen.mock.done">Done</span></span></div>
+</div></div></div>
+<div class="tell"><div class="pick" id="mode" role="group" aria-label="On my screen" data-i18n-attr="aria-label:index.screen.modes"></div>
+<p class="lead" id="modeText" aria-live="polite"></p>
+<ul>
+<li><span class="i">front_hand</span><div><h3 data-i18n="index.screen.p1.title">Asks first, every time</h3><p class="dim" data-i18n="index.screen.p1.body">Off until you turn it on. Then it asks before each reply that looks at or uses your screen.</p></div></li>
+<li><span class="i">pause</span><div><h3 data-i18n="index.screen.p2.title">You stop it any time</h3><p class="dim" data-i18n="index.screen.p2.body">Move your pointer and it pauses. Press Esc twice and it stops.</p></div></li>
+<li><span class="i">home</span><div><h3 data-i18n="index.screen.p3.title">Your screen can stay home</h3><p class="dim" data-i18n="index.screen.p3.body">The pictures go only to the model you use. Run one on your Mac, and they stay there.</p></div></li>
+</ul></div>
+<p class="dim note" data-i18n="index.screen.note">Mac only, in the Cedar app, with a model that reads images. It is new, so keep an eye on it: Cedar is told to ask before it sends, buys, deletes or overwrites anything, but that is not enforced.</p>
+</div>
+</section>
+
 <section id="model">
 <div class="g intro"><h2 data-i18n="index.model.title">Pick the brain it thinks with.</h2><p class="lead" data-i18n="index.model.lead">Cedar isn't tied to one AI company. Run a model at home or rent one, and switch per conversation.</p></div>
 <div class="g mod">
@@ -344,7 +380,7 @@ header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:
 </section>
 
 <section id="compare" style="background:var(--soft)">
-<div class="g intro"><h2 data-i18n="index.cmp.title">How Cedar compares.</h2><p class="lead" data-i18n="index.cmp.lead">Pick Cedar when the assistant should never touch the rest of your computer and your data should stay home.</p></div>
+<div class="g intro"><h2 data-i18n="index.cmp.title">How Cedar compares.</h2><p class="lead" data-i18n="index.cmp.lead">Pick Cedar when the assistant should stay out of the rest of your computer unless you invite it in, and your data should stay home.</p></div>
 <div class="g cmp"><div class="pick" id="who" role="group" aria-label="Compare Cedar with" data-i18n-attr="aria-label:index.cmp.groupLabel"></div><dl id="table"></dl>
 <p class="dim" data-i18n="index.cmp.sources">Details from each project's README, website, documentation or announcement and press coverage, September to November 2026. Corrections welcome.</p></div>
 </section>
@@ -500,6 +536,9 @@ choose($('#mem'), MODELS.map(m => m[0]), i => $('#name').textContent = MODELS[i]
 const TOPICS = ['where', 'how', 'ai', 'guardrails', 'data'], OTHERS = [['openclaw', 'OpenClaw'], ['openbot', 'OpenBot'], ['muse', 'Meta Muse'], ['dots', 'OpenAI Dots'], ['duet', 'Claude Duet'], ['cma', 'Claude Managed Agents']];
 choose($('#who'), OTHERS.map(o => o[1]), i => { const [id, name] = OTHERS[i], says = (who, t) => tr('index.cmp.' + who + '.' + t);
   $('#table').innerHTML = `<div><dt></dt><dd class="ours"><svg role="img" aria-label="Cedar"><use href="#logo"/></svg></dd><dd>${name}</dd></div>` + TOPICS.map(t => `<div><dt>${says('topic', t)}</dt><dd class="ours"><h4>Cedar: </h4>${says('cedar', t)}</dd><dd><h4>${name}: </h4>${says(id, t)}</dd></div>`).join(''); });
+
+/* ---------- On my screen: Cedar does it, or shows how ---------- */
+choose($('#mode'), [tr('index.screen.do'), tr('index.screen.show')], i => { $('#scr').classList.toggle('showing', i === 1); $('#modeText').textContent = i ? tr('index.screen.show.body') : tr('index.screen.do.body'); });
 
 /* ---------- What it does: the screen changes with the text ---------- */
 const does = $('.does'), arts = $$('article', does), shots = $$('.shot', does), stage = $('.stage>div'), small = matchMedia('(max-width:900px)');
