@@ -9,7 +9,7 @@ use super::{shell_quote, stderr_text, Tool, ToolContext};
 use crate::media::tts::{is_elevenlabs, valid_voice, Mode, Request, Tts, MAX_TEXT_CHARS, MAX_VOICE_CHARS};
 use anyhow::{anyhow, bail, Context, Result};
 use async_trait::async_trait;
-use cedar_voice::release::{TTS_LANGUAGES, TTS_VOICE_NAMES};
+use cedar_voice::release::{TTS_LANGUAGES, TTS_VOICE_NAMES, TTS_VOICE_STYLES};
 use cedar_voice::wav;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -73,8 +73,9 @@ impl GenerateSpeech {
         );
         let default = tts.default_voice();
         let voice = if installed {
+            let styles: Vec<String> = TTS_VOICE_NAMES.iter().zip(TTS_VOICE_STYLES).map(|(name, style)| format!("{name} {style}")).collect();
             json!({ "type": "string", "enum": TTS_VOICE_NAMES,
-                    "description": format!("The voice: F1 to F5 are female, M1 to M5 male. Default {}.", default.unwrap_or_default()) })
+                    "description": format!("The voice, F female and M male: {}. Default {}.", styles.join("; "), default.unwrap_or_default()) })
         } else {
             let kind = match remote {
                 Some(remote) if is_elevenlabs(remote) => "The voice, by its ElevenLabs voice ID (not its name)",

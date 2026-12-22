@@ -1230,6 +1230,18 @@ impl Harness {
                 }),
             )
             .route(
+                "/v1/tts/speak",
+                post(|State(s): State<Shared>, Json(body): Json<Value>| async move {
+                    if s.tts.lock().unwrap()["mode"] != "remote" {
+                        return cedar_error(StatusCode::CONFLICT, "conflict", "text to speech is not turned on");
+                    }
+                    if body["voice"] == "gone" {
+                        return cedar_error(StatusCode::BAD_GATEWAY, "bad_gateway", "no such voice");
+                    }
+                    ([("content-type", "audio/wav"), ("x-speech-pieces", "3")], format!("RIFF {body}")).into_response()
+                }),
+            )
+            .route(
                 "/v1/admin/tts/local",
                 axum::routing::delete(|State(s): State<Shared>| async move {
                     if let Some(refused) = admin(&s, "delete_local_tts", Value::Null).await {
@@ -6446,6 +6458,18 @@ async fn where_text_is_read_aloud_is_chosen_by_whoever_manages_the_models() {
     assert_eq!((status, tts["mode"].as_str(), tts["remote"]["key_saved"].as_bool()), (StatusCode::OK, Some("remote"), Some(true)), "{tts}");
     assert!(!tts.to_string().contains("sk-1"));
     assert!(h.cedar.admin_calls.lock().unwrap().contains(&("put_tts".to_string(), spec)));
+    // Anyone who may chat has a text read aloud, a piece at a time.
+    let speak = |body: Value, token: &str| {
+        let request = Request::post("/api/tts/speak").header("authorization", format!("Bearer {token}")).header("content-type", "application/json");
+        h.app.clone().oneshot(request.body(Body::from(body.to_string())).unwrap())
+    };
+    assert_eq!(speak(json!({ "text": "Hi." }), "wrong").await.unwrap().status(), StatusCode::UNAUTHORIZED);
+    let answer = speak(json!({ "text": "Hi.", "piece": 1 }), "access").await.unwrap();
+    assert_eq!((answer.status(), answer.headers()["x-speech-pieces"].to_str().unwrap()), (StatusCode::OK, "3"));
+    assert_eq!(answer.headers()["content-type"], "audio/wav");
+    let bytes = axum::body::to_bytes(answer.into_body(), 1 << 20).await.unwrap();
+    assert_eq!(bytes, format!("RIFF {}", json!({ "text": "Hi.", "piece": 1 })));
+    assert_eq!(speak(json!({ "text": "Hi.", "voice": "gone" }), "access").await.unwrap().status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(admin_call(&h, Method::DELETE, "/api/tts/local", Some("admin"), None).await.0, StatusCode::OK);
     // A body that names no mode changes nothing.
     assert_eq!(admin_call(&h, Method::PUT, "/api/tts", Some("admin"), Some(json!({ "model": "x" }))).await.0, StatusCode::BAD_REQUEST);

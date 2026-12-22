@@ -214,6 +214,8 @@ const cedarVoice = (() => {
   }
 
   async function start() {
+    // What Cedar is saying would be recorded with the person.
+    if (typeof cedarReadAloud !== 'undefined') cedarReadAloud.stop();
     discard = false;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });

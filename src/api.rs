@@ -339,6 +339,7 @@ pub fn router_with(
         .route("/admin/images", axum::routing::put(put_images))
         .route("/admin/images/local", axum::routing::delete(delete_local_images))
         .route("/tts", get(get_tts))
+        .route("/tts/speak", post(speak_piece))
         .route("/admin/tts", axum::routing::put(put_tts))
         .route("/admin/tts/local", axum::routing::delete(delete_local_tts))
         .route("/admin/integrations", get(get_integrations))
@@ -1960,6 +1961,35 @@ async fn delete_local_images(
 /// which voice. Any key may ask; the provider's key is never in the answer.
 async fn get_tts(State(state): State<AppState>) -> Json<serde_json::Value> {
     Json(state.integrations.tts_status())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SpeakBody {
+    text: String,
+    /// Which piece of the text to read, from 0.
+    #[serde(default)]
+    piece: usize,
+    voice: Option<String>,
+    language: Option<String>,
+}
+
+/// Read a piece of a text to a person: `{"text", "piece"?, "voice"?, "language"?}`. The answer is
+/// a WAV file of that piece, with the number of pieces in `x-speech-pieces`. Neither the text nor
+/// the sound is stored or logged.
+async fn speak_piece(State(state): State<AppState>, ApiJson(body): ApiJson<SpeakBody>) -> Result<Response, AppError> {
+    use crate::media::tts::{Refusal, Request};
+    if !state.cfg.speech_generation {
+        return Err(AppError::Conflict("text to speech is turned off on this server".into()));
+    }
+    let request = Request { text: body.text, voice: body.voice, language: body.language };
+    let (audio, pieces) = state.integrations.media().tts.speak_piece(&request, body.piece).await.map_err(|e| match e {
+        Refusal::NotReady(why) => AppError::Conflict(why.into()),
+        Refusal::Request(why) => AppError::BadRequest(why),
+        Refusal::Failed(why) => AppError::BadGateway(why),
+    })?;
+    let headers = [("content-type", "audio/wav".to_string()), ("cache-control", "no-store".into()), ("x-speech-pieces", pieces.to_string())];
+    Ok((headers, cedar_voice::wav::encode(&audio)).into_response())
 }
 
 /// Choose where text is read aloud: `{"mode": "off" | "local" | "remote", "voice"?, "base_url"?,

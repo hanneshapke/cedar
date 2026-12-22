@@ -5,7 +5,9 @@
 
 use super::{require_models_access, ApiJson, Scoped};
 use crate::error::AppError;
-use axum::http::{HeaderMap, StatusCode};
+use axum::body::Body;
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::Value;
 
@@ -24,6 +26,20 @@ pub async fn put(Scoped(state): Scoped, headers: HeaderMap, ApiJson(body): ApiJs
     }
     let (code, status) = state.cedar.set_tts(&body).await?;
     Ok((code, Json(status)))
+}
+
+/// Reads a piece of a text to the person: `{"text", "piece"?, "voice"?, "language"?}`, answered with
+/// a WAV file and the number of pieces in `x-speech-pieces`. Anyone who may chat may ask.
+pub async fn speak(Scoped(state): Scoped, ApiJson(body): ApiJson<Value>) -> Result<Response, AppError> {
+    let upstream = state.cedar.speak(&body).await?;
+    let mut headers = HeaderMap::new();
+    for name in ["content-type", "content-length", "x-speech-pieces"] {
+        if let Some(value) = upstream.headers().get(name) {
+            headers.insert(name, value.clone());
+        }
+    }
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok((headers, Body::from_stream(upstream.bytes_stream())).into_response())
 }
 
 /// Deletes the text-to-speech model that was downloaded for this computer.

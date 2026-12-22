@@ -171,6 +171,12 @@ pub const TTS_LANGUAGES: [&str; 31] = [
 ];
 /// The model's voices, five female and five male, in the order the program numbers them.
 pub const TTS_VOICE_NAMES: [&str; 10] = ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"];
+/// How each of [`TTS_VOICE_NAMES`] sounds, shortened from Supertone's own description of them
+/// (docs/voices.md of github.com/supertone-inc/supertonic-py).
+pub const TTS_VOICE_STYLES: [&str; 10] = [
+    "calm, slightly low", "bright, cheerful", "clear, announcer-like", "crisp, confident", "kind, gentle",
+    "lively, upbeat", "deep, serious", "polished, authoritative", "soft, friendly", "warm, soothing",
+];
 
 pub const TTS_DURATION: &str = "duration_predictor.int8.onnx";
 pub const TTS_TEXT_ENCODER: &str = "text_encoder.int8.onnx";

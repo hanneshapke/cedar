@@ -1,5 +1,6 @@
-//! Text to speech: a text read aloud into a sound file, for the agent's `generate_speech`. Off
-//! until an admin chooses where it is done (`PUT /v1/admin/tts`):
+//! Text to speech: a text read aloud into a sound file, for the agent's `generate_speech`, or for
+//! a person who has an answer read to them ([`Tts::speak_piece`]). Off until an admin chooses where it is
+//! done (`PUT /v1/admin/tts`):
 //!
 //! - **on this computer** ([`Mode::Local`]): Supertone's Supertonic 3, which cedar downloads and
 //!   runs here (see [`local`]), or a program the server's owner names. The text never leaves the
@@ -14,7 +15,9 @@
 //! server's, and its default voice with it. It is kept in the `settings` table, the provider's key
 //! encrypted with the other saved credentials. Neither the text nor the sound is logged here.
 
+pub mod language;
 pub mod local;
+mod spoken;
 
 pub use crate::media::provider::{Choice, Mode, Remote};
 use crate::media::provider::{error_text, root_cause};
@@ -39,6 +42,10 @@ const MAX_SOUND_BYTES: usize = 128 << 20;
 /// The longest text read aloud into one file: about seven minutes of English.
 pub const MAX_TEXT_CHARS: usize = 6000;
 pub const MAX_VOICE_CHARS: usize = 100;
+/// The longest answer read to a person, and how much of it at a time: about 20 seconds of speech,
+/// so that the first is heard soon and little is made in vain when they stop it.
+pub const MAX_ANSWER_CHARS: usize = 60_000;
+const ANSWER_PIECE_CHARS: usize = 300;
 
 /// The voice of a server that speaks OpenAI's API when none was named: OpenAI's own first one,
 /// which most others know too. The API does without a voice nowhere.
@@ -79,6 +86,18 @@ pub struct Spoken {
     pub audio: Audio,
     /// What made it, for the tool's answer: the model, the voice, and where it ran.
     pub made_by: String,
+}
+
+/// Why a piece of an answer is not read aloud.
+#[derive(Debug, thiserror::Error)]
+pub enum Refusal {
+    /// Not turned on, or still downloading.
+    #[error("{0}")]
+    NotReady(&'static str),
+    #[error("{0}")]
+    Request(String),
+    #[error("{0}")]
+    Failed(String),
 }
 
 /// The server's text to speech.
@@ -156,7 +175,11 @@ impl Tts {
     pub async fn speak(&self, request: &Request) -> Result<Spoken> {
         let choice = self.choice();
         let voice = request.voice.clone().or_else(|| self.default_voice());
-        let pieces = speak::split(&request.text, speak::PIECE_CHARS);
+        let text = match self.is_installed_model() {
+            true => spoken::write_out(&request.text, request.language.as_deref()),
+            false => request.text.as_str().into(),
+        };
+        let pieces = speak::split(&text, speak::PIECE_CHARS);
         if pieces.is_empty() {
             bail!("there is nothing to read aloud");
         }
@@ -180,6 +203,36 @@ impl Tts {
         };
         let audio = speak::join(sounds).ok_or_else(|| anyhow!("the parts of the speech don't fit together"))?;
         Ok(Spoken { audio, made_by })
+    }
+
+    /// Reads the `index`th piece of an answer to a person, and says how many pieces it has. Whoever
+    /// plays it asks for the next one while they listen, with the same text: nothing is kept here.
+    pub async fn speak_piece(&self, request: &Request, index: usize) -> Result<(Audio, usize), Refusal> {
+        if request.text.chars().count() > MAX_ANSWER_CHARS {
+            return Err(Refusal::Request(format!("text is longer than {MAX_ANSWER_CHARS} characters")));
+        }
+        if request.voice.as_deref().is_some_and(|v| !valid_voice(v)) {
+            return Err(Refusal::Request("voice is malformed".into()));
+        }
+        let mut pieces = speak::split(&request.text, ANSWER_PIECE_CHARS);
+        let count = pieces.len();
+        if index >= count {
+            return Err(Refusal::Request("text has no such piece".into()));
+        }
+        if !self.offered() {
+            return Err(Refusal::NotReady("text to speech is not turned on"));
+        }
+        if self.choice().mode == Mode::Local && self.local.installing() {
+            return Err(Refusal::NotReady("the text-to-speech model is still being downloaded"));
+        }
+        // Told from the whole text: one piece may be only a name and a number.
+        let language = request.language.clone().or_else(|| language::detect(&request.text).map(str::to_string));
+        if self.is_installed_model() {
+            check_known(request.voice.as_deref(), language.as_deref()).map_err(|e| Refusal::Request(e.to_string()))?;
+        }
+        let piece = Request { text: pieces.swap_remove(index), voice: request.voice.clone(), language };
+        let spoken = self.speak(&piece).await.map_err(|e| Refusal::Failed(e.to_string()))?;
+        Ok((spoken.audio, count))
     }
 
     /// Asks a provider for its models before it is saved, to learn whether it answers and takes

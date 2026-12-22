@@ -1054,6 +1054,7 @@ function finishTurn(view, event) {
   for (const tool of view.tools) {
     if (tool.output === undefined) { Object.assign(tool, { output: '', is_error: true }); fillStep(tool); fillCard(tool); }
   }
+  if (event.type === 'run.completed') cedarReadAloud.attach(view.textNotes[view.textNotes.length - 1]);
   const saveGuide = cedarGuide.finished(view.turn, event.type);
   if (saveGuide) put(saveGuide);
   closeTurn(view, event, anchor, put);
@@ -1622,6 +1623,8 @@ async function init() {
   // The microphone sits beside the send button, once voice input is on (Settings -> Voice).
   cedarVoice.init({ api, toast, authHeaders, textarea: els.input, before: els.send });
   cedarPictures.init({ toast, authHeaders });
+  // Read aloud under an answer, once text to speech is on (Settings -> Voice).
+  cedarReadAloud.init({ toast, authHeaders });
   cedarTts.init({ toast, authHeaders });
   // Settings -> Skills, and the slash menu of the message box (typing / lists the skills).
   cedarSkills.init({ api, toast, authHeaders, textarea: els.input });

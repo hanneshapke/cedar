@@ -94,6 +94,11 @@ impl Local {
         self.supported() && self.lock().enabled
     }
 
+    /// Whether its download is under way.
+    pub fn installing(&self) -> bool {
+        self.lock().installing.is_some()
+    }
+
     /// The `local` part of `GET /v1/tts`.
     pub fn status(&self) -> Value {
         let custom = self.custom();

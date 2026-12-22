@@ -114,6 +114,7 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `POST /v1/speech/transcribe` | Write down a dictated recording. The body is a WAV file (16-bit PCM, at most two minutes); the answer is `{"text"}`, empty for silence. `409` while speech to text is off or still downloading, `502` when the speech program or the provider failed. |
 | `PUT /v1/admin/speech`, `DELETE /v1/admin/speech` | Admin: choose where recordings are written down, `{"mode": "off" \| "local" \| "remote", "base_url"?, "model"?, "api_key"?}` as for pictures (`{"enabled": true \| false}`, as older clients send it, is `local` or `off`). A provider is asked for its models before anything is saved; `202` when choosing `local` starts a download. `DELETE` removes what was downloaded for this computer (and turns speech to text off if that was the choice). |
 | `GET /v1/tts` | [Text to speech](#speech-and-pictures): `{mode, tool, storage, remote, local, voice, private_runs}`, as `/v1/images`. `voice` is the one used when the agent names none; `remote` also has the `voice` saved for it, and `local` the `voices` there are. |
+| `POST /v1/tts/speak` | Read a text to a person, a piece at a time: `{"text", "piece"?, "voice"?, "language"?}` with up to 60,000 characters. The answer is a WAV file of piece `piece` (from 0; about 20 seconds each), with the number of pieces in the `x-speech-pieces` header. Without `language`, the model on this computer goes by the language the text is in. `409` while text to speech is off or still downloading, `502` when the program or the provider failed. |
 | `PUT /v1/admin/tts` | Admin: choose where text is read aloud, `{"mode": "off" \| "local" \| "remote", "voice"?, "base_url"?, "model"?, "api_key"?}`. A provider is asked for its models before anything is saved. An empty `voice` goes back to the place's own first one. `202` when choosing `local` starts a download. |
 | `DELETE /v1/admin/tts/local` | Admin: delete the text-to-speech model that was downloaded for this computer (and turn `local` off). |
 | `GET /v1/images` | [Image generation](#speech-and-pictures): `{mode, tool, storage, remote, local, private_runs}`. `mode` is `off`, `local` or `remote`; `remote` is `{base_url, model, host, key_saved, leaves_computer}` (never the key); `local` is the state of the model for this computer, shaped like `/v1/speech`. |
@@ -1287,7 +1288,9 @@ Text to speech in the chat UI):
   provider elsewhere is chosen.
 
 A long text is read in pieces of up to 1,500 characters, cut at the ends of sentences, which cedar
-joins into one file. cedar writes the WAV itself; an MP3 or Ogg file is made from it by `ffmpeg`
+joins into one file. Clients read answers to a person with `POST /v1/tts/speak`, which works
+wherever `generate_speech` does. The model on this computer slurs German years, numbers from
+1,000 on and German and French clock times, so cedar writes those out in words for it. cedar writes the WAV itself; an MP3 or Ogg file is made from it by `ffmpeg`
 in the sandbox. Neither the text nor the sound is logged. `SPEECH_GENERATION=off` removes the
 tool.
 

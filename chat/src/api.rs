@@ -188,6 +188,8 @@ const LOCK_CSS: &str = include_str!("../static/lock.css");
 const PICTURES_JS: &str = include_str!("../static/pictures.js");
 /// The Text to speech half of Settings' Voice page: where the agent has text read aloud.
 const TTS_JS: &str = include_str!("../static/tts.js");
+/// Read aloud under an answer, and the samples of the voices in Settings.
+const READ_ALOUD_JS: &str = include_str!("../static/read-aloud.js");
 /// Voice input: the microphone button of the message boxes and the Voice page of Settings;
 /// every page with a message box loads it.
 /// Agent skills: Settings -> Skills and the message box's slash commands.
@@ -497,6 +499,7 @@ pub fn router(state: AppState) -> Router {
         .route("/images", get(images::get).put(images::put))
         .route("/images/local", axum::routing::delete(images::remove_local))
         .route("/tts", get(tts::get).put(tts::put))
+        .route("/tts/speak", post(tts::speak))
         .route("/tts/local", axum::routing::delete(tts::remove_local))
         .route("/voice", get(voice::get).put(voice::put).delete(voice::remove))
         .route("/voice/transcribe", post(voice::transcribe).layer(DefaultBodyLimit::max(voice::MAX_RECORDING_BYTES)))
@@ -625,6 +628,7 @@ pub(crate) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/voice.js", get(|| async { asset(JS, VOICE_JS) }))
         .route("/pictures.js", get(|| async { asset(JS, PICTURES_JS) }))
         .route("/tts.js", get(|| async { asset(JS, TTS_JS) }))
+        .route("/read-aloud.js", get(|| async { asset(JS, READ_ALOUD_JS) }))
         .route("/voice.css", get(|| async { asset(CSS, VOICE_CSS) }))
         .route("/agents.js", get(|| async { asset(JS, AGENTS_JS) }))
         .route("/agents.css", get(|| async { asset(CSS, AGENTS_CSS) }))

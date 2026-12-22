@@ -478,6 +478,22 @@ impl CedarClient {
         Ok((status, body))
     }
 
+    /// Has a piece of a text read aloud. It waits its turn and the model is loaded for each, hence
+    /// the long limit.
+    pub async fn speak(&self, body: &Value) -> Result<reqwest::Response, AppError> {
+        let req = self.http.post(self.url("/tts/speak")).json(body).timeout(TRANSCRIBE_TIMEOUT);
+        let resp = req.bearer_auth(&self.api_key).send().await.map_err(|e| AppError::BadGateway(format!("could not reach cedar: {e}")))?;
+        if resp.status() == StatusCode::BAD_GATEWAY {
+            // The speech program or the provider failed; cedar says why, for the person.
+            let body: Value = resp.json().await.unwrap_or(Value::Null);
+            return Err(AppError::Unavailable(body["error"]["message"].as_str().unwrap_or("the text could not be read aloud").to_string()));
+        }
+        if !resp.status().is_success() {
+            return Err(upstream_error(resp).await);
+        }
+        Ok(resp)
+    }
+
     /// Deletes the text-to-speech model downloaded for this computer.
     pub async fn remove_local_tts(&self) -> Result<Value, AppError> {
         admin(self.json(self.http.delete(self.url("/admin/tts/local"))).await)

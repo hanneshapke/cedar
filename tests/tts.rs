@@ -155,6 +155,7 @@ async fn it_can_be_kept_from_the_agent() {
     let app = TestApp::with_env(vec![], &[("SPEECH_GENERATION", "off"), ("CEDAR_ADMIN_KEYS", KEY_B), ("CEDAR_SECRET_KEY", SECRET_KEY)]).await;
     assert_eq!(app.get("/v1/tts", KEY_A).await.1["tool"], false);
     assert_eq!(choose(&app, json!({ "mode": "local" })).await.0, StatusCode::CONFLICT);
+    assert_eq!(app.json(Method::POST, "/v1/tts/speak", Some(KEY_A), Some(json!({ "text": "Hi." }))).await.0, StatusCode::CONFLICT);
     let (_, catalog) = app.get("/v1/tools", KEY_A).await;
     assert_eq!(group(&catalog, "text_to_speech")["reason"], "Turned off on the server (SPEECH_GENERATION=off)");
 }
@@ -228,6 +229,48 @@ async fn the_agent_reads_a_text_aloud() {
     assert!(result.to_string().contains("(402 Payment Required): out of credit"), "{result}");
     let files = sandbox.files.lock().unwrap();
     assert!(!files.contains_key("again.mp3") && !files.contains_key("broke.wav"));
+}
+
+#[tokio::test]
+async fn an_answer_is_read_to_a_person_piece_by_piece() {
+    let (address, provider) = provider().await;
+    let app = TestApp::with_env(vec![], ENV).await;
+    let speak = |body: Value| {
+        let request = axum::http::Request::post("/v1/tts/speak")
+            .header("authorization", format!("Bearer {KEY_A}"))
+            .header("content-type", "application/json")
+            .body(axum::body::Body::from(body.to_string()))
+            .unwrap();
+        tower::ServiceExt::oneshot(app.router.clone(), request)
+    };
+    let long = "All work and no play. ".repeat(20);
+    assert_eq!(app.json(Method::POST, "/v1/tts/speak", None, Some(json!({ "text": "Hi." }))).await.0, StatusCode::UNAUTHORIZED);
+    // Off: nothing is read.
+    assert_eq!(speak(json!({ "text": "Hi." })).await.unwrap().status(), StatusCode::CONFLICT);
+
+    let spec = json!({ "mode": "remote", "base_url": address, "model": "tts-1", "voice": "nova", "api_key": "sk-right" });
+    assert_eq!(choose(&app, spec).await.0, StatusCode::OK);
+    *provider.answer.lock().unwrap() = Some(sound(2));
+    let mut read = Vec::new();
+    for piece in 0..2 {
+        let answer = speak(json!({ "text": long, "piece": piece })).await.unwrap();
+        assert_eq!(answer.status(), StatusCode::OK);
+        assert_eq!((&answer.headers()["content-type"], &answer.headers()["x-speech-pieces"]), (&"audio/wav".parse().unwrap(), &"2".parse().unwrap()));
+        let bytes = axum::body::to_bytes(answer.into_body(), 1 << 20).await.unwrap();
+        assert_eq!(wav::parse_within(&bytes, 60).unwrap().seconds(), 2.0);
+        let asked = provider.asked.lock().unwrap().last().unwrap().clone();
+        assert_eq!(asked.1["voice"], "nova");
+        read.push(asked.1["input"].as_str().unwrap().to_string());
+    }
+    assert_eq!(read.join(" "), long.trim());
+    // Another voice, as a sample of it is asked for.
+    assert_eq!(speak(json!({ "text": "Hi.", "voice": "onyx" })).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(provider.asked.lock().unwrap().last().unwrap().1["voice"], "onyx");
+    for bad in [json!({ "text": "Hi.", "piece": 1 }), json!({ "text": "  " }), json!({ "text": "Hi.", "voice": "--output" }), json!({ "text": "a".repeat(60_001) })] {
+        assert_eq!(speak(bad).await.unwrap().status(), StatusCode::BAD_REQUEST);
+    }
+    *provider.answer.lock().unwrap() = None;
+    assert_eq!(speak(json!({ "text": "Hi." })).await.unwrap().status(), StatusCode::BAD_GATEWAY);
 }
 
 #[tokio::test]

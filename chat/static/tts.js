@@ -9,6 +9,7 @@
 // It works as the Pictures page (pictures.js) does, and what both say in the same words is in that
 // page's catalog (i18n/pictures.js). The providers offered are the `tts_providers` of
 // /model-servers.json; any other address that speaks OpenAI's audio API can be typed.
+// The samples of the voices are played by read-aloud.js, which this also tells when text can be read.
 //
 // The chat page hands over its helpers through cedarTts.init({ toast, authHeaders }), and voice.js
 // calls render(section) when Settings opens.
@@ -60,6 +61,7 @@ const cedarTts = (() => {
 
   async function refresh() {
     try { status = await call('GET', ''); } catch { status = null; }
+    cedarReadAloud.sync(status);
     return status;
   }
 
@@ -144,7 +146,7 @@ const cedarTts = (() => {
     if (chosen && Array.isArray(local.voices)) {
       const pick = el('select');
       for (const name of local.voices) {
-        pick.append(new Option(tr(name.startsWith('F') ? 'tts.voice.female' : 'tts.voice.male', { n: name.slice(1) }), name));
+        pick.append(new Option(voiceName(name), name));
       }
       pick.value = local.voice || local.voices[0];
       pick.addEventListener('change', async () => {
@@ -152,9 +154,10 @@ const cedarTts = (() => {
         try { status = await choose('local', { voice: pick.value }); } catch (e) { deps.toast(e.message); }
         draw();
       });
-      const fields = el('div', 'cedar-set-fields');
-      fields.append(field(tr('tts.voice'), pick));
-      parts.push(fields);
+      const row = el('div', 'cedar-tts-voice');
+      row.append(field(tr('tts.voice'), pick));
+      if (local.state === 'ready') row.append(sample(() => pick.value));
+      parts.push(row);
     }
     if (!local.custom) {
       const lines = [tr('tts.local.note.private'), tr('tts.local.note.speed', { size: megabytes(local.download_bytes || 0) })];
@@ -241,6 +244,8 @@ const cedarTts = (() => {
       link.rel = 'noopener noreferrer';
       bar.append(link);
     }
+    // The voice typed, with the provider that is saved: another one has to be saved first.
+    if (chosen && form.base_url === saved.base_url) bar.append(sample(() => form.voice || known?.voice));
     parts.push(bar);
 
     const host = hostOf(form.base_url) || tr('pictures.remote.theProvider');
@@ -250,7 +255,25 @@ const cedarTts = (() => {
     return parts;
   }
 
+  /** "Female 1: calm, slightly low", from how the model's authors describe it. */
+  function voiceName(name) {
+    const style = `tts.voice.${name}`;
+    const who = tr(name.startsWith('F') ? 'tts.voice.female' : 'tts.voice.male', { n: name.slice(1) });
+    const how = tr(style);
+    return how === style ? who : tr('tts.voice.named', { who, how });
+  }
+
+  /** A button that says a sentence, in the page's language, in the voice `voice()` names. */
+  function sample(voice) {
+    return cedarReadAloud.button(tr('tts.sample'), () => {
+      const request = { text: tr('tts.sample.text'), language: cedarI18n.locale.slice(0, 2) };
+      const name = voice();
+      return name ? { ...request, voice: name } : request;
+    }, 'copy-btn');
+  }
+
   function draw() {
+    cedarReadAloud.sync(status);
     if (!section) return;
     clearTimeout(poll);
     poll = null;
