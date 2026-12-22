@@ -14,6 +14,7 @@
 <script src="./i18n/common.js"></script>
 <script src="./i18n/index.js"></script>
 <script src="./version.js"></script>
+<script src="./cedar-background.js" defer></script>
 <style>
 /* Palette: white, ink and the logo's orange. Everything else is a neutral drawn from the ink. */
 :root{color-scheme:light;--paper:#fff;--soft:#f7f6f3;--ink:#0f1413;--mid:#5b615f;--line:#dfe0dc;--hot:#ff7a1a;--r:4px;--display:clamp(40px,5.8vw,100px);--title:clamp(34px,4.05vw,70px);--sub:clamp(26px,2.2vw,38px);--pad:clamp(16px,2.6vw,44px)}
@@ -46,8 +47,9 @@ header .g{height:100%;align-items:center}
 nav{grid-column:4/13;grid-row:1;justify-self:end;display:flex;align-items:center;gap:28px;font-size:16px;margin-right:var(--dl,136px)}nav a{text-decoration:none;white-space:nowrap}nav a:hover{text-decoration:underline}
 header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:0 16px;font-size:16px;white-space:nowrap}
 #menu{display:none}
+/* Their moving background, and the footer's gradient, are drawn by cedar-background.js. */
+.hero,.end{touch-action:pan-y}
 .hero{position:relative;height:min(86svh,1040px);min-height:600px;overflow:hidden}
-.hero>canvas,.end>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
 .hero .g{position:relative;height:100%;align-items:end;align-content:end;padding-bottom:clamp(28px,3.4vw,56px);pointer-events:none}
 .hero a{pointer-events:auto}
 .hero h1{grid-column:1/9;max-width:9.4em}
@@ -198,7 +200,7 @@ header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:
  .cmp dl>div:nth-child(n) .ours{margin:12px 0;padding:14px 16px;border:0;border-radius:var(--r)}.cmp .ours h4{color:inherit}.cmp dd+dd{padding-inline:16px}}
 /* ---------- Footer ---------- */
 .cmp .pick button{background:#fff}.cmp .pick button[aria-pressed=true]{background:var(--ink)}
-.end{position:relative;color:#fff;min-height:min(100svh,1000px);display:flex;flex-direction:column}
+.end{position:relative;background:var(--ink);color:#fff;min-height:min(100svh,1000px);display:flex;flex-direction:column}
 .end .g{width:100%;position:relative;align-items:end;pointer-events:none}.end a{pointer-events:auto}
 .end .cta{flex:1;align-content:end;padding-block:160px 72px;row-gap:28px}
 .end h2{grid-column:1/9;font-size:var(--display);max-width:9em}.end aside{grid-column:9/13;display:grid;gap:26px}
@@ -218,8 +220,7 @@ header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:
 </div></header>
 
 <main>
-<section class="hero">
-<canvas id="field" aria-hidden="true"></canvas>
+<section class="hero" data-cedar-background="hero">
 <div class="g">
 <h1 data-quiet data-i18n="index.hero.title">Your private assistant. Runs at home, opens only for you.</h1>
 <aside data-quiet>
@@ -386,17 +387,15 @@ header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:
 </section>
 </main>
 
-<footer class="end grad" data-grad="57,.25,e">
-<canvas id="field2" aria-hidden="true" style="z-index:0"></canvas>
+<footer class="end" data-cedar-background="footer">
 <div class="g cta"><h2 data-quiet data-i18n="index.setup.title">Install Cedar. It sets up the rest.</h2>
 <aside data-quiet><p class="lead" data-i18n="index.setup.lead">Free and open source. Download it, open it, and its setup window gets everything ready, model included.</p><div class="acts"><a class="b hot" href="#apps" data-dl><span class="i">download</span><span data-dl-label>Download Cedar</span></a><a class="b" style="background:#fff;color:var(--ink)" href="install.html"><span class="i">menu_book</span><span data-i18n="index.setup.guide">Install guide</span></a></div></aside></div>
-<div class="g foot"><p data-i18n-html="site.footer.license">Apache 2.0, by <a href="https://github.com/hanneshapke">@hanneshapke</a> and contributors</p><nav><a href="https://github.com/hanneshapke/cedar">GitHub</a><a href="privacy.html" data-i18n="site.footer.privacy">Privacy</a><a href="https://github.com/hanneshapke/cedar/blob/main/README.md" data-i18n="site.footer.developers">Developers</a><span data-lang-switch></span></nav></div>
+<div class="g foot"><p data-quiet data-i18n-html="site.footer.license">Apache 2.0, by <a href="https://github.com/hanneshapke">@hanneshapke</a> and contributors</p><nav data-quiet><a href="https://github.com/hanneshapke/cedar">GitHub</a><a href="privacy.html" data-i18n="site.footer.privacy">Privacy</a><a href="https://github.com/hanneshapke/cedar/blob/main/README.md" data-i18n="site.footer.developers">Developers</a><span data-lang-switch></span></nav></div>
 </footer>
 
 <script>
 {
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 /* ---------- Language: before anything is measured, since the text sets the sizes ---------- */
 cedarSite.apply(document);
@@ -435,71 +434,6 @@ function gradient(box) {
     for (let c = 0; c < 3; c++) im.data[k * 4 + c] = C[i][c] + (C[i + 1][c] - C[i][c]) * u; im.data[k * 4 + 3] = 255; });
   ctx.putImageData(im, 0, 0);
   $(':scope>canvas.bg', box)?.remove(); cv.className = 'bg'; cv.setAttribute('aria-hidden', 'true'); box.prepend(cv);
-}
-
-/* ---------- The interactive field of characters behind the hero and the footer ---------- */
-function field(canvas, P) {
-  const ctx = canvas.getContext('2d'), host = canvas.parentElement, glyphs = [...'·:+=*#%@'], n = glyphs.length;
-  const mouse = {x: 0, y: 0, tx: 0, ty: 0, on: false, gain: 0};
-  let W, H, dpr, cols, rows, energy, seed, quiet, atlas, tile, drops = [], last = 0, clock = 0, idle = 0, live = false, begun = false;
-  function build() {
-    dpr = Math.min(devicePixelRatio || 1, 2); W = canvas.clientWidth; H = canvas.clientHeight;
-    canvas.width = W * dpr; canvas.height = H * dpr;
-    cols = Math.ceil(W / P.cell) + 1; rows = Math.ceil(H / P.cell) + 1;
-    energy = new Float32Array(cols * rows); seed = Float32Array.from(energy, () => Math.random());
-    // The characters calm down behind the text, so it stays readable.
-    const o = canvas.getBoundingClientRect(), R = $$('[data-quiet]', host).map(e => { const r = e.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top]; });
-    quiet = energy.map((_, k) => { const x = k % cols * P.cell, y = Math.floor(k / cols) * P.cell;
-      return R.reduce((m, r) => Math.min(m, .3 + .7 * Math.min(1, Math.hypot(Math.max(r[0] - x, 0, x - r[2]), Math.max(r[1] - y, 0, y - r[3])) / 90)), 1); });
-    tile = Math.ceil(P.cell * 1.5 * dpr); atlas = document.createElement('canvas'); atlas.width = tile * n; atlas.height = tile * 2;
-    const a = atlas.getContext('2d'); a.font = `500 ${P.cell * .88 * dpr}px "DM Mono", ui-monospace, monospace`; a.textAlign = 'center'; a.textBaseline = 'middle';
-    [P.ink, P.hot].forEach((c, r) => { a.fillStyle = c; glyphs.forEach((g, i) => a.fillText(g, tile * (i + .5), tile * (r + .5))); });
-  }
-  const noise = (x, y, t) => (Math.sin(x * .011 + t * .9) + Math.sin(y * .014 - t * .7) + Math.sin((x + y) * .008 + t * .5) + Math.sin((x - y) * .019 - t * 1.1)) / 4;
-  const bell = v => Math.exp(-v * v), drop = (x, y, power, intro) => drops.push({x, y, power, intro, age: 0, r: 0});
-  function frame(now) {
-    if (!live) return;
-    const dt = Math.max(0, Math.min((now - last) / 1000 || 0, .05)), reach = Math.hypot(W, H); last = now; clock += dt; idle += dt;
-    // Without a pointer, a quiet drop falls now and then.
-    if (idle > 7 && !calm.matches) { idle = 0; drop(W * (.25 + Math.random() * .6), H * (.15 + Math.random() * .4), .6); }
-    drops.forEach(d => { d.age += dt; d.r = P.speed * Math.pow(d.age, .88); }); drops = drops.filter(d => d.r < reach + 400);
-    const intro = drops.find(d => d.intro), ready = mouse.on && (!intro || intro.r > Math.hypot(mouse.tx - intro.x, mouse.ty - intro.y) + 160);
-    mouse.gain += ((ready ? 1 : 0) - mouse.gain) * (1 - Math.exp(-dt * 5));
-    const follow = 1 - Math.exp(-dt * 11); mouse.x += (mouse.tx - mouse.x) * follow; mouse.y += (mouse.ty - mouse.y) * follow;
-    const fade = Math.exp(-dt / P.trail * 2.2), attack = 1 - Math.exp(-dt * 16), width = 46, gap = 105;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    for (let j = 0, k = 0; j < rows; j++) for (let i = 0; i < cols; i++, k++) {
-      const x = i * P.cell, y = j * P.cell, s = seed[k], nz = noise(x, y, clock) * .55; let px = 0, py = 0, wave = 0;
-      for (const d of drops) {
-        const dx = x - d.x, dy = y - d.y, dist = Math.hypot(dx, dy) || 1, q = dist + nz * 75 - d.r;
-        if (q > width * 2.5 || q < -gap * 2 - width * 2.5) continue;
-        const v = (bell(q / width) + .5 * bell((q + gap) / width) + .22 * bell((q + gap * 2) / width)) * Math.exp(-d.r / reach * 1.3) * d.power;
-        wave += v; px += dx / dist * v * P.cell * .7; py += dy / dist * v * P.cell * .7;
-      }
-      let e = energy[k] * fade;
-      if (mouse.gain > .01) { const m = Math.hypot(x - mouse.x, y - mouse.y) / (P.radius * (1 + nz * 1.5));
-        if (m < 1) { const aim = Math.pow(1 - m, .8) * mouse.gain; if (aim > e) e += (aim - e) * attack; } }
-      energy[k] = e;
-      const v = Math.min(1, Math.max(wave, e) * (.65 + s * .55)), alpha = (P.rest * (.5 + s * .5 + nz * .6) + v * .95) * quiet[k];
-      if (alpha < .012) continue;
-      const g = Math.min(n - 1, Math.floor(v * n)), size = tile * (.8 + v * .35);
-      ctx.globalAlpha = Math.min(1, alpha);
-      ctx.drawImage(atlas, g * tile, v > .72 ? tile : 0, tile, tile, (x + px) * dpr - size / 2, (y + py) * dpr - size / 2, size, size);
-    }
-    requestAnimationFrame(frame);
-  }
-  const at = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  const move = e => { const [x, y] = at(e); if (!mouse.on) { mouse.x = x; mouse.y = y; } mouse.tx = x; mouse.ty = y; mouse.on = true; idle = 0; };
-  host.addEventListener('pointermove', move);
-  host.addEventListener('pointerdown', e => { move(e); if (!calm.matches && !e.target.closest('a')) drop(...at(e), .75); });
-  host.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') mouse.on = false; });
-  host.addEventListener('pointercancel', () => mouse.on = false); host.addEventListener('pointerleave', () => mouse.on = false);
-  build(); document.fonts?.load('500 16px "DM Mono"').then(build, () => {});
-  const size = new ResizeObserver(() => { if (canvas.clientWidth !== W || canvas.clientHeight !== H) build(); }); size.observe(canvas);
-  // Runs only while it is on screen.
-  const seen = new IntersectionObserver(([e]) => { const was = live; live = e.isIntersecting;
-    if (live && !begun && !calm.matches) { begun = true; drop(W * P.at[0], H * P.at[1], 1.25, true); }
-    if (live && !was) { last = performance.now(); requestAnimationFrame(frame); } }, {threshold: .05}); seen.observe(canvas);
 }
 
 /* ---------- Content ---------- */
@@ -583,8 +517,6 @@ const head = $('header'), bar = () => head.classList.toggle('on', $('h1').getBou
 const menu = $('#menu'), flip = o => { head.classList.toggle('open', o); menu.setAttribute('aria-expanded', o); $('.i', menu).textContent = o ? 'close' : 'menu'; };
 menu.addEventListener('click', () => flip(!head.classList.contains('open'))); $('#nav').addEventListener('click', () => flip(false));
 
-field($('#field'), {cell: 16, radius: 130, trail: .7, speed: 480, rest: .1, ink: '#141a18', hot: '#ff7a1a', at: [.5, .42]});
-field($('#field2'), {cell: 16, radius: 130, trail: .7, speed: 480, rest: .12, ink: '#f7f6f3', hot: '#ffb67f', at: [.5, .35]});
 }
 </script>
 </body>
