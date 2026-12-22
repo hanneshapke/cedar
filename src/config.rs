@@ -490,6 +490,16 @@ pub struct Config {
     /// is run with `--prompt`, `--width`, `--height`, `--output` (a PNG file to write) and,
     /// when one is asked for, `--seed`. Nothing is downloaded then.
     pub image_command: Option<std::path::PathBuf>,
+    /// Whether the agent may read text aloud (`SPEECH_GENERATION`), once an admin chose where it
+    /// is done (see [`crate::media::tts`]).
+    pub speech_generation: bool,
+    /// Where the text-to-speech model for this computer is downloaded to (`TTS_DIR`): a `tts`
+    /// folder beside the database unless set.
+    pub tts_dir: std::path::PathBuf,
+    /// A program of the owner's own that reads text aloud on this computer (`TTS_COMMAND`): it
+    /// gets the text on its standard input and is run with `--output` (a WAV file to write) and,
+    /// where one is asked for, `--voice` and `--language`. Nothing is downloaded then.
+    pub tts_command: Option<std::path::PathBuf>,
     pub weather: bool,
     /// Open-Meteo forecast endpoint; overridable for a self-hosted instance or so tests can mock it.
     pub weather_base_url: String,
@@ -943,6 +953,18 @@ impl Config {
                     )
                 }),
             image_command: get("IMAGE_COMMAND")
+                .map(|p| std::path::PathBuf::from(p.trim()))
+                .filter(|p| !p.as_os_str().is_empty()),
+            speech_generation: flag("SPEECH_GENERATION", true)?,
+            tts_dir: get("TTS_DIR")
+                .map(|d| std::path::PathBuf::from(d.trim()))
+                .unwrap_or_else(|| {
+                    crate::media::speech::dir_beside(
+                        &get("DATABASE_URL").unwrap_or_else(|| "sqlite://cedar.db".into()),
+                        "tts",
+                    )
+                }),
+            tts_command: get("TTS_COMMAND")
                 .map(|p| std::path::PathBuf::from(p.trim()))
                 .filter(|p| !p.as_os_str().is_empty()),
             weather: flag("WEATHER", true)?,

@@ -3,12 +3,15 @@
 //! rights; everything goes under one folder the caller names:
 //!
 //! ```text
-//! <root>/runtime/<release>-<platform>/   sherpa-onnx-offline and the libraries it loads
-//! <root>/models/<model>/                 the model's four files
+//! <root>/runtime/<release>-<platform>/   the job's program and the libraries it loads
+//! <root>/models/<model>/                 the model's files
 //! <root>/downloads/                      wheels on their way, removed once unpacked
 //! ```
+//!
+//! Writing speech down and speaking (see [`Job`]) are installed under a root of their own each, so
+//! either can be removed without the other.
 
-use crate::release::{Asset, Manifest, Platform, DECODER, ENCODER, JOINER, MODEL_ID, TOKENS};
+use crate::release::{Asset, Job, Manifest, Platform, DECODER, ENCODER, JOINER, TOKENS};
 pub use cedar_llama::install::{Error, Event};
 use cedar_llama::install::{fetch, have, need_space};
 use std::path::{Path, PathBuf};
@@ -26,11 +29,11 @@ pub fn runtime_dir(root: &Path, manifest: &Manifest, platform: Platform) -> Path
 
 /// The program of the pinned release, if that release is installed.
 pub fn installed_runtime(root: &Path, manifest: &Manifest, platform: Platform) -> Option<PathBuf> {
-    let exe = runtime_dir(root, manifest, platform).join(platform.exe());
+    let exe = runtime_dir(root, manifest, platform).join(platform.exe(manifest.job));
     exe.is_file().then_some(exe)
 }
 
-/// The model on the disk: what the program is given.
+/// The speech-to-text model on the disk: what the program is given.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelFiles {
     pub encoder: PathBuf,
@@ -39,36 +42,38 @@ pub struct ModelFiles {
     pub tokens: PathBuf,
 }
 
-/// The folder the model's files are kept in.
-pub fn model_dir(root: &Path) -> PathBuf {
-    root.join("models").join(MODEL_ID)
-}
-
-fn model_files(root: &Path) -> ModelFiles {
-    let dir = model_dir(root);
-    ModelFiles {
-        encoder: dir.join(ENCODER),
-        decoder: dir.join(DECODER),
-        joiner: dir.join(JOINER),
-        tokens: dir.join(TOKENS),
+impl ModelFiles {
+    /// The files in the folder they are kept in.
+    pub fn in_dir(dir: &Path) -> Self {
+        Self {
+            encoder: dir.join(ENCODER),
+            decoder: dir.join(DECODER),
+            joiner: dir.join(JOINER),
+            tokens: dir.join(TOKENS),
+        }
     }
 }
 
-/// The model's files, if all of them are fully downloaded. A file has its name only once its
-/// hash was checked, so the size is all that is looked at here.
-pub fn installed_model(root: &Path, manifest: &Manifest) -> Option<ModelFiles> {
-    let dir = model_dir(root);
+/// The folder the files of a job's model are kept in.
+pub fn model_dir(root: &Path, job: Job) -> PathBuf {
+    root.join("models").join(job.model_id())
+}
+
+/// The model's folder, if all of its files are fully downloaded. A file has its name only once
+/// its hash was checked, so the size is all that is looked at here.
+pub fn installed_model(root: &Path, manifest: &Manifest) -> Option<PathBuf> {
+    let dir = model_dir(root, manifest.job);
     let whole = |file: &Asset| {
         std::fs::metadata(dir.join(&file.name)).is_ok_and(|m| m.is_file() && m.len() == file.size)
     };
-    manifest.model().iter().all(whole).then(|| model_files(root))
+    manifest.model().iter().all(whole).then_some(dir)
 }
 
 /// Takes out of a wheel what Cedar runs, into `dir`, flat: the one program from the programs'
 /// wheel (which holds some forty), the libraries from the other. On Linux and macOS the
 /// program looks for its libraries in its own folder; on Windows that is where they are looked
 /// for anyway. Nothing else of the wheel is written, and nothing outside `dir`.
-pub fn unpack(wheel: &Path, dir: &Path, platform: Platform) -> Result<(), Error> {
+pub fn unpack(wheel: &Path, dir: &Path, platform: Platform, job: Job) -> Result<(), Error> {
     let bad = |e: &dyn std::fmt::Display| Error::Unpack(format!("{}: {e}", wheel.display()));
     std::fs::create_dir_all(dir).map_err(|e| io("creating", dir, e))?;
     let file = std::fs::File::open(wheel).map_err(|e| io("opening", wheel, e))?;
@@ -82,7 +87,7 @@ pub fn unpack(wheel: &Path, dir: &Path, platform: Platform) -> Result<(), Error>
         let name = path.rsplit('/').next().unwrap_or_default().to_string();
         // The program is in `<name>.data/data/bin/` (`Scripts/` on Windows); the libraries are
         // in `sherpa_onnx/lib/`. The Windows wheel repeats them in `Scripts/`, which is skipped.
-        let program = name == platform.exe() && path.contains(".data/data/");
+        let program = name == platform.exe(job) && path.contains(".data/data/");
         let library = path.starts_with("sherpa_onnx/lib/") && platform.is_library(&name);
         if !(program || library) || name.is_empty() {
             continue;
@@ -172,12 +177,13 @@ pub async fn install_runtime(
     let staging = dir.with_extension("tmp");
     let unpacked = {
         let staging = staging.clone();
+        let job = manifest.job;
         let wheels: Vec<PathBuf> = files.iter().map(|(_, dest)| dest.clone()).collect();
         tokio::task::spawn_blocking(move || {
             let _ = std::fs::remove_dir_all(&staging);
             wheels
                 .iter()
-                .try_for_each(|wheel| unpack(wheel, &staging, platform))
+                .try_for_each(|wheel| unpack(wheel, &staging, platform, job))
         })
         .await
         .map_err(|e| Error::Io(e.to_string()))?
@@ -191,12 +197,12 @@ pub async fn install_runtime(
             .flatten()
             .any(|e| platform.is_library(&e.file_name().to_string_lossy()))
     });
-    if !staging.join(platform.exe()).is_file() || !libraries {
+    if !staging.join(platform.exe(manifest.job)).is_file() || !libraries {
         let _ = tokio::fs::remove_dir_all(&staging).await;
         return Err(Error::Unpack(format!(
             "sherpa-onnx {} has no {} or none of its libraries",
             manifest.runtime,
-            platform.exe()
+            platform.exe(manifest.job)
         )));
     }
     let _ = tokio::fs::remove_dir_all(&dir).await;
@@ -213,17 +219,17 @@ pub async fn install_runtime(
             }
         }
     }
-    Ok(dir.join(platform.exe()))
+    Ok(dir.join(platform.exe(manifest.job)))
 }
 
-/// Downloads the model into its folder under `root` and says where its files are.
+/// Downloads the model into its folder under `root` and says where that is.
 pub async fn install_model(
     manifest: &Manifest,
     root: &Path,
     cancel: &CancellationToken,
     on_event: impl Fn(Event),
-) -> Result<ModelFiles, Error> {
-    let dir = model_dir(root);
+) -> Result<PathBuf, Error> {
+    let dir = model_dir(root, manifest.job);
     let files: Vec<(Asset, PathBuf)> = manifest
         .model()
         .iter()
@@ -238,7 +244,7 @@ pub async fn install_model(
         need_space(&dir, total - on_disk)?;
     }
     fetch_all(&files, cancel, &on_event).await?;
-    Ok(model_files(root))
+    Ok(dir)
 }
 
 /// Deletes everything that was installed or half downloaded. A folder that is not there is fine.
@@ -257,6 +263,7 @@ pub async fn remove(root: &Path) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::release::MODEL_ID;
     use sha2::{Digest, Sha256};
     use std::io::Write;
     use std::sync::Arc;
@@ -432,8 +439,8 @@ mod tests {
         std::fs::write(&a, &bin).unwrap();
         std::fs::write(&b, &core).unwrap();
         let out = dir.join("out");
-        unpack(&a, &out, platform).unwrap();
-        unpack(&b, &out, platform).unwrap();
+        unpack(&a, &out, platform, Job::Transcribe).unwrap();
+        unpack(&b, &out, platform, Job::Transcribe).unwrap();
         let mut names: Vec<String> = std::fs::read_dir(&out)
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -441,6 +448,25 @@ mod tests {
         names.sort();
         assert_eq!(names, ["onnxruntime.dll", "sherpa-onnx-offline.exe"]);
         assert_eq!(std::fs::read(out.join("onnxruntime.dll")).unwrap(), b"onnx");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn each_job_gets_its_own_program() {
+        let platform = Platform::LinuxX64;
+        let bin = zip_of(&[
+            ("sherpa_onnx_bin-9.9.9.data/data/bin/sherpa-onnx-offline", b"writes down"),
+            ("sherpa_onnx_bin-9.9.9.data/data/bin/sherpa-onnx-offline-tts", b"speaks"),
+            ("sherpa_onnx_bin-9.9.9.data/data/bin/sherpa-onnx-offline-tts-play", b"plays"),
+        ]);
+        let dir = temp("jobs");
+        let wheel = dir.join("bin.whl");
+        std::fs::write(&wheel, &bin).unwrap();
+        let out = dir.join("out");
+        unpack(&wheel, &out, platform, Job::Speak).unwrap();
+        let names: Vec<_> = std::fs::read_dir(&out).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(names, ["sherpa-onnx-offline-tts"]);
+        assert_eq!(std::fs::read(out.join("sherpa-onnx-offline-tts")).unwrap(), b"speaks");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -476,9 +502,11 @@ mod tests {
         let cancel = CancellationToken::new();
         let got = install_model(&manifest, &root, &cancel, |_| {}).await.unwrap();
         let dir = root.join("models").join(MODEL_ID);
-        assert_eq!(got.encoder, dir.join(ENCODER));
-        assert_eq!(got.tokens, dir.join(TOKENS));
-        assert_eq!(std::fs::read(&got.joiner).unwrap(), b"the joiner");
+        assert_eq!(got, dir);
+        let files = ModelFiles::in_dir(&got);
+        assert_eq!(files.encoder, dir.join(ENCODER));
+        assert_eq!(files.tokens, dir.join(TOKENS));
+        assert_eq!(std::fs::read(&files.joiner).unwrap(), b"the joiner");
         assert_eq!(installed_model(&root, &manifest), Some(got));
         assert_eq!(asked.lock().unwrap().len(), 4);
         assert!(asked.lock().unwrap().iter().all(|p| p.starts_with("/owner/repo/resolve/abc/")));

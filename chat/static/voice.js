@@ -31,6 +31,9 @@
 //   textarea                                   the message box the text goes into
 //   before                                     the element the microphone button goes before
 //   className                                  the page's own class for the button, beside ours
+//
+// The page has a second half, where the agent has text read aloud (tts.js, on the chat page
+// alone): a switch at the top of it says which half shows, and openPage() opens either.
 
 const cedarVoice = (() => {
   const ADMIN_KEY = 'cedar-chat-admin';
@@ -51,7 +54,8 @@ const cedarVoice = (() => {
   let startedAt = 0;
   let tick = null;
   let limit = null;
-  let section = null;     // the Settings page, while it is open
+  let section = null;     // this half of the Settings page, while it is open
+  let half = 'in';        // which half shows: 'in' (speech to text) | 'out' (text to speech)
   let poll = null;
   let providers = [];     // /model-servers.json's speech_providers
   let presets = [];       // and its speech_presets: speech servers people run themselves
@@ -210,6 +214,8 @@ const cedarVoice = (() => {
   }
 
   async function start() {
+    // What Cedar is saying would be recorded with the person.
+    if (typeof cedarReadAloud !== 'undefined') cedarReadAloud.stop();
     discard = false;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
@@ -615,8 +621,47 @@ const cedarVoice = (() => {
     shell()?.refresh('voice');
   }
 
-  async function renderPage(sectionEl) {
-    section = sectionEl;
+  /** Shows one half of the page and marks it in the switch. */
+  function showHalf(which) {
+    half = which;
+    const page = document.getElementById('voice-section');
+    for (const part of page?.querySelectorAll('[data-half]') || []) part.hidden = part.dataset.half !== which;
+    for (const b of page?.querySelectorAll('[data-shows]') || []) b.setAttribute('aria-checked', String(b.dataset.shows === which));
+  }
+
+  /** Opens the page at one half: 'in' (speech to text) or 'out' (text to speech). */
+  function openPage(which) {
+    showHalf(which);
+    shell()?.go('voice');
+  }
+
+  /** The switch between the two halves. */
+  function halves() {
+    const bar = el('div', 'cedar-notify-seg cedar-voice-halves');
+    bar.setAttribute('role', 'radiogroup');
+    bar.setAttribute('aria-label', tr('voice.label'));
+    for (const [which, text] of [['in', tr('voice.half.in')], ['out', tr('tts.label')]]) {
+      const b = el('button', 'cedar-notify-seg-item', text);
+      b.type = 'button';
+      b.dataset.shows = which;
+      b.setAttribute('role', 'radio');
+      b.addEventListener('click', () => showHalf(which));
+      bar.append(b);
+    }
+    return bar;
+  }
+
+  async function renderPage(page) {
+    section = page;
+    if (typeof cedarTts !== 'undefined') {
+      section = el('div', 'cedar-voice-half');
+      section.dataset.half = 'in';
+      const out = el('div', 'cedar-voice-half');
+      out.dataset.half = 'out';
+      page.replaceChildren(halves(), section, out);
+      showHalf(half);
+      cedarTts.render(out);
+    }
     forms.hosted = null;
     forms.own = null;
     section.replaceChildren(el('p', 'cedar-set-note', tr('voice.checking')));
@@ -633,6 +678,8 @@ const cedarVoice = (() => {
     if (status.state === 'ready') return status.mode ? tr('voice.summary.local') : tr('voice.state.on');
     if (status.state === 'installing') return { text: tr('voice.state.installing'), kind: '' };
     if (status.state === 'failed') return { text: tr('voice.state.failed'), kind: 'warn' };
+    // Nobody dictates, but text may be read aloud: the page is not off then.
+    if (typeof cedarTts !== 'undefined' && cedarTts.summary()) return cedarTts.summary();
     return { text: tr('voice.state.off'), kind: '' };
   }
 
@@ -666,5 +713,5 @@ const cedarVoice = (() => {
     else bind();
   }
 
-  return { init, refresh, toWav };
+  return { init, refresh, toWav, openPage };
 })();

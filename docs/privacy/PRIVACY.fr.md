@@ -1,7 +1,7 @@
-<!-- translated-from: PRIVACY.md 62090d1227ca -->
+<!-- translated-from: PRIVACY.md 28ed7be80f1a -->
 # Politique de confidentialité
 
-_Dernière mise à jour : 6 décembre 2026_
+_Dernière mise à jour : 22 décembre 2026_
 
 > Ceci est une traduction. Seule la [version anglaise](https://github.com/hanneshapke/cedar/blob/main/PRIVACY.md) fait foi.
 
@@ -24,6 +24,8 @@ Pour savoir si une nouvelle version est sortie, l'application Mac et Windows et 
 Uniquement lorsque vous cliquez sur *Configurer Docker pour moi* ou *Configurer Tailscale pour moi*, l'application Mac et Windows télécharge le programme d'installation de ce logiciel auprès de son éditeur (Docker Desktop depuis desktop.docker.com, Tailscale depuis pkgs.tailscale.com) et l'installe. Comme tout téléchargement, la requête ne contient rien sur vous ni sur vos conversations. `scripts/cedar-stack.sh` fait de même sous Linux (get.docker.com, tailscale.com) lorsque vous répondez oui. Docker et Tailscale sont ensuite régis par leurs propres politiques de confidentialité.
 
 La parole n'est transcrite qu'une fois que quelqu'un a choisi, dans les réglages, où. *Sur cet ordinateur* télécharge le programme et le modèle qui transcrivent la parole (sherpa-onnx depuis PyPI, Parakeet depuis Hugging Face) ; comme pour tout téléchargement, la requête ne contient rien sur vous ni sur vos conversations. Ce que vous dictez, et tout enregistrement que vous joignez pour que l'agent le transcrive, est alors transcrit sur votre propre serveur cedar, et aucun ne le quitte. *Un fournisseur* est une entreprise que vous indiquez et chez qui vous avez un compte : cedar envoie alors à ce fournisseur le son de ce que vous dictez et des enregistrements que l'agent transcrit, et rien d'autre, ni le reste de votre conversation, ni vos fichiers, ni votre mémoire. Ce que le fournisseur fait du son relève de sa propre politique de confidentialité, pas de la nôtre. Les discussions privées n'ont pas de micro, et l'agent n'y transcrit aucun enregistrement, tant qu'un fournisseur est choisi. Les enregistrements dictés sont supprimés dès qu'ils sont transcrits.
+
+Un texte n'est lu à voix haute qu'une fois que quelqu'un a choisi, dans les réglages, où. *Sur cet ordinateur* télécharge le programme et le modèle qui le font (sherpa-onnx depuis PyPI, Supertonic 3 depuis Hugging Face), là encore un téléchargement qui ne contient rien sur vous ; le texte et le son restent alors sur votre serveur cedar. *Un fournisseur* est une entreprise que vous indiquez et chez qui vous avez un compte : lorsque l'agent fait lire un texte, ou que vous vous faites lire une réponse, cedar envoie à ce fournisseur le texte à lire et rien d'autre, ni le reste de votre conversation, ni vos fichiers, ni votre mémoire. Ce que le fournisseur fait du texte relève de sa propre politique de confidentialité, pas de nous. Les conversations privées ne lisent rien à voix haute tant qu'un fournisseur est choisi.
 
 Les images ne sont créées qu'une fois que quelqu'un a choisi, dans les réglages, où. *Sur cet ordinateur* télécharge le programme et le modèle qui les créent (stable-diffusion.cpp depuis GitHub, Z-Image Turbo depuis Hugging Face), là encore un téléchargement qui ne contient rien sur vous ; les descriptions et les images restent alors sur votre serveur cedar. *Un fournisseur* est une entreprise que vous indiquez et chez qui vous avez un compte : lorsque l'agent crée une image, cedar envoie à ce fournisseur la description de l'image et rien d'autre, ni votre conversation, ni vos fichiers, ni votre mémoire. Ce que le fournisseur fait de la description relève de sa propre politique de confidentialité, pas de nous. Les conversations privées ne créent pas d'images tant qu'un fournisseur est choisi.
 

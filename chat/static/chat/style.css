@@ -235,6 +235,8 @@ dialog p code { padding: 1px 4px; border-radius: 3px; background: var(--wash); f
 .viewer-body.pdf { padding: 0; overflow: hidden; }
 .viewer-pdf { display: block; width: 100%; height: 100%; border: 0; background: var(--sheet); }
 .viewer-body.image { display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
+.viewer-body.sound { display: flex; align-items: center; justify-content: center; padding: 32px 16px; }
+.viewer-sound { width: min(520px, 100%); }
 .viewer-image { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
 .viewer-message { color: var(--muted); font-size: 13.5px; }
 @media (max-width: 640px) {

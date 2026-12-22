@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: December 6, 2026_
+_Last updated: December 22, 2026_
 
 **cedar does not collect any data. Period.**
 
@@ -21,6 +21,8 @@ To find out whether a newer version is out, the Mac and Windows app and the web 
 Only when you click *Set up Docker for me* or *Set up Tailscale for me*, the Mac and Windows app downloads that program's installer from its maker (Docker Desktop from desktop.docker.com, Tailscale from pkgs.tailscale.com) and installs it. Like any download, the request carries nothing about you or your conversations. `scripts/cedar-stack.sh` does the same on Linux (get.docker.com, tailscale.com) when you answer yes. Docker and Tailscale are then governed by their own privacy policies.
 
 Speech is written down only once someone chooses, in Settings, where. *On this computer* downloads the program and the model that write speech down (sherpa-onnx from PyPI, Parakeet from Hugging Face); like any download, the request carries nothing about you or your conversations. What you dictate, and any recording you attach for the agent to write down, is then written down on your own cedar server, and none leaves it. *A provider* is a company you name and have an account with: cedar then sends that provider the sound of what you dictate and of the recordings the agent writes down, and nothing else, not the rest of your conversation, your files or your memory. What the provider does with the sound is governed by its own privacy policy, not by us. Private chats have no microphone, and the agent writes no recordings down in them, while a provider is chosen. Dictated recordings are deleted as soon as they are written down.
+
+Text is read aloud only once someone chooses, in Settings, where. *On this computer* downloads the program and the model that do it (sherpa-onnx from PyPI, Supertonic 3 from Hugging Face), again a download that carries nothing about you; the text and the sound then stay on your cedar server. *A provider* is a company you name and have an account with: when the agent has a text read aloud, or you have an answer read to you, cedar sends that provider the text to be read, and nothing else, not the rest of your conversation, your files or your memory. What the provider does with the text is governed by its own privacy policy, not by us. Private chats read nothing aloud while a provider is chosen.
 
 Pictures are made only once someone chooses, in Settings, where. *On this computer* downloads the program and the model that make them (stable-diffusion.cpp from GitHub, Z-Image Turbo from Hugging Face), again a download that carries nothing about you; the descriptions and the pictures then stay on your cedar server. *A provider* is a company you name and have an account with: when the agent makes a picture, cedar sends that provider the description of the picture, and nothing else, not your conversation, your files or your memory. What the provider does with the description is governed by its own privacy policy, not by us. Private chats make no pictures while a provider is chosen.
 

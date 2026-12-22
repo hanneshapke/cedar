@@ -21,3 +21,21 @@
 .cedar-voice-notes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 details.cedar-set-install > p { margin: 8px 0 0; }
 details.cedar-set-install a { color: var(--accent); }
+
+/* The Voice page's two halves (speech to text, text to speech) and the switch between them. */
+.cedar-voice-halves { align-self: flex-start; }
+.cedar-voice-half { display: flex; flex-direction: column; gap: inherit; }
+.cedar-voice-half[hidden] { display: none; }
+
+/* Read aloud (read-aloud.js): under an answer, and the samples of the voices in Settings. */
+.cedar-read-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.cedar-read-btn { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
+.cedar-read-answer { display: none; margin: 8px 0 0 -8px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.cedar-read-answer:hover, .cedar-read-answer:focus-visible, .cedar-read-answer:not([data-state="idle"]) { background: var(--wash); color: var(--ink); }
+body.cedar-can-read .cedar-read-answer { display: inline-flex; }
+body.cedar-read-leaves.cedar-private .cedar-read-answer { display: none; }
+@media (pointer: coarse) { .cedar-read-answer { min-height: 44px; } }
+/* The voice of the model on this computer, with its sample beside it. */
+.cedar-tts-voice { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.cedar-tts-voice .cedar-set-field { flex: 0 1 340px; min-width: 0; }
+.cedar-tts-voice .cedar-read-btn { align-self: flex-end; height: 38px; padding: 0 14px; font-size: 13px; }

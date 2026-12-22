@@ -1,21 +1,27 @@
 #!/usr/bin/env bash
-# Pins what Cedar installs for voice input: downloads the sherpa-onnx wheels of one release from
-# PyPI and the files of the Parakeet model at one commit from Hugging Face, and writes their
-# sizes and SHA-256 hashes to voice/assets.txt, which cedar-voice compiles in.
+# Pins what Cedar installs for voice input and output: downloads the sherpa-onnx wheels of one
+# release from PyPI and the files of the Parakeet and Supertonic models at one commit each from
+# Hugging Face, and writes their sizes and SHA-256 hashes to voice/assets.txt (sherpa-onnx and
+# Parakeet) and voice/tts-assets.txt (Supertonic), which cedar-voice compiles in.
 #
 #   scripts/update-voice-manifest.sh 2.0.3
-#   scripts/update-voice-manifest.sh 2.0.3 <model commit>
+#   scripts/update-voice-manifest.sh 2.0.3 <Parakeet commit> <Supertonic commit>
 #
-# Without a commit, the model stays at the one voice/assets.txt has. Needs curl and python3.
+# Without a commit, a model stays at the one its file has. Needs curl and python3.
 # Releases: https://pypi.org/project/sherpa-onnx-bin/#history
 # Commits:  https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/commits/main
+#           https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/commits/main
 set -euo pipefail
 
-version=${1:?usage: update-voice-manifest.sh <sherpa-onnx release, like 2.0.3> [model commit]}
+version=${1:?usage: update-voice-manifest.sh <sherpa-onnx release, like 2.0.3> [Parakeet commit] [Supertonic commit]}
 out="$(cd "$(dirname "$0")/.." && pwd)/voice/assets.txt"
 repo=csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
 commit=${2:-$(awk '$1 == "model" { print $3 }' "$out")}
 [ -n "$commit" ] || { echo "no model commit given, and none in $out" >&2; exit 1; }
+tts_out="$(dirname "$out")/tts-assets.txt"
+tts_repo=csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11
+tts_commit=${3:-$(awk '$1 == "model" { print $3 }' "$tts_out" 2> /dev/null || true)}
+[ -n "$tts_commit" ] || { echo "no Supertonic commit given, and none in $tts_out" >&2; exit 1; }
 
 # Keep both lists in step with voice/src/release.rs (a test there checks the manifest).
 platforms=(
@@ -26,6 +32,7 @@ platforms=(
   win_amd64
 )
 files=(encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt)
+tts_files=(duration_predictor.int8.onnx text_encoder.int8.onnx vector_estimator.int8.onnx vocoder.int8.onnx tts.json unicode_indexer.bin voice.bin)
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -77,5 +84,17 @@ for name in "${files[@]}"; do
   echo "$name $(pin "https://huggingface.co/$repo/resolve/$commit/$name")" >> "$tmp/assets.txt"
 done
 
+{
+  echo "# Written by scripts/update-voice-manifest.sh; do not edit by hand."
+  echo "# The model Cedar installs to speak, run by the sherpa-onnx release of assets.txt: its Hugging"
+  echo "# Face repository and commit, then a line per file of it: name, bytes, SHA-256."
+  echo "model $tts_repo $tts_commit"
+} > "$tmp/tts-assets.txt"
+for name in "${tts_files[@]}"; do
+  echo "Downloading $name" >&2
+  echo "$name $(pin "https://huggingface.co/$tts_repo/resolve/$tts_commit/$name")" >> "$tmp/tts-assets.txt"
+done
+
 mv "$tmp/assets.txt" "$out"
-echo "Wrote $out" >&2
+mv "$tmp/tts-assets.txt" "$tts_out"
+echo "Wrote $out and $tts_out" >&2

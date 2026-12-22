@@ -27,6 +27,7 @@ use crate::mcp::http_client;
 use crate::media::images;
 use crate::media::provider::{Choice, Mode, Remote};
 use crate::media::speech;
+use crate::media::tts;
 use crate::media::Media;
 use crate::models::{ModelEntry, Price};
 use crate::secrets::{self, SecretStore};
@@ -90,7 +91,7 @@ pub struct Integrations {
     /// The registry as last loaded, in picker order. Kept here so every run creation reads it
     /// without a query.
     models: ArcSwap<Vec<ModelEntry>>,
-    /// Speech to text and image generation: what is turned on, and what runs it.
+    /// Speech to text, text to speech and image generation: what is turned on, and what runs it.
     media: Media,
 }
 
@@ -177,6 +178,24 @@ pub struct ImagesSpec {
     pub api_key: Option<String>,
 }
 
+/// What an admin sends to choose where text is read aloud (`PUT /v1/admin/tts`).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TtsSpec {
+    /// `off`, `local` (on this computer) or `remote` (a provider).
+    pub mode: Mode,
+    /// The voice used when the agent names none, by the name the chosen place has for it (at
+    /// ElevenLabs, a voice's ID). Absent keeps the saved one, while the provider's host stays the
+    /// same; empty goes back to the place's own first one.
+    pub voice: Option<String>,
+    /// The provider's API: `https://api.elevenlabs.io/v1`. Absent keeps the saved one.
+    pub base_url: Option<String>,
+    /// The speech model's name at the provider. Absent keeps the saved one.
+    pub model: Option<String>,
+    /// Absent keeps the saved key while the provider's host stays the same; empty removes it.
+    pub api_key: Option<String>,
+}
+
 /// What an admin sends to see which models a server lists before registering one
 /// (`POST /v1/admin/server-models`).
 #[derive(Debug, Default, Deserialize)]
@@ -246,7 +265,7 @@ impl Integrations {
         self.models.load().iter().find(|m| m.is_default).cloned()
     }
 
-    /// The server's speech and image models.
+    /// The server's speech and image models (see [`crate::media`]).
     pub fn media(&self) -> &Media {
         &self.media
     }
@@ -483,6 +502,116 @@ impl Integrations {
         Ok(())
     }
 
+    /// Text to speech as the clients' settings pages show it. Never includes the key.
+    pub fn tts_status(&self) -> Value {
+        let tts = &self.media.tts;
+        let choice = tts.choice();
+        let voices = tts.voices();
+        let remote = choice.remote.as_ref().map(|r| {
+            json!({ "base_url": r.base_url, "model": r.model, "host": r.host(), "voice": voices.remote,
+                    "key_saved": r.api_key.is_some(), "leaves_computer": !r.is_loopback() })
+        });
+        let mut local = tts.local.status();
+        local["voice"] = json!(voices.local);
+        json!({
+            "mode": choice.mode,
+            // Whether the agent may read text aloud at all (`SPEECH_GENERATION`).
+            "tool": self.cfg.speech_generation,
+            // Whether a provider's key can be saved (`CEDAR_SECRET_KEY`).
+            "storage": self.secrets.is_some(),
+            "remote": remote,
+            "local": local,
+            // The voice that speaks when the agent names none.
+            "voice": tts.default_voice(),
+            "private_runs": !tts.leaves_computer(),
+        })
+    }
+
+    /// Choose where text is read aloud, and in which voice: nowhere, on this computer, or by a
+    /// provider, whose address and key are checked first by asking it for its models.
+    /// `generate_speech` is offered or withdrawn with it.
+    pub async fn set_tts(&self, spec: TtsSpec) -> Result<(), AppError> {
+        if !self.cfg.speech_generation {
+            return Err(AppError::Conflict(
+                "text to speech is turned off in the server's environment (SPEECH_GENERATION=off)".into(),
+            ));
+        }
+        let _guard = self.changing.lock().await;
+        let tts = &self.media.tts;
+        let saved = tts.choice();
+        let (remote, key_change) = provider_from(
+            &saved,
+            spec.base_url.as_deref(),
+            spec.model.as_deref(),
+            spec.api_key.as_deref(),
+            "the speech model's name at the provider",
+        )?;
+        let mut voices = (*tts.voices()).clone();
+        if saved.remote.as_ref().map(Remote::host) != remote.as_ref().map(Remote::host) {
+            // Another provider doesn't know the last one's voices.
+            voices.remote = None;
+        }
+        if let Some(voice) = spec.voice.as_deref().map(str::trim) {
+            let voice = (!voice.is_empty()).then(|| voice.to_string());
+            if voice.as_deref().is_some_and(|v| !tts::valid_voice(v)) {
+                return Err(AppError::BadRequest("voice is malformed".into()));
+            }
+            match spec.mode {
+                Mode::Off => return Err(AppError::BadRequest("a voice is chosen together with mode local or remote".into())),
+                Mode::Local => {
+                    let names = cedar_voice::release::TTS_VOICE_NAMES;
+                    if let Some(v) = voice.as_deref().filter(|v| !tts.local.custom() && !names.contains(v)) {
+                        return Err(AppError::BadRequest(format!("there is no voice {v:?}; use one of {}", names.join(", "))));
+                    }
+                    voices.local = voice;
+                }
+                Mode::Remote => voices.remote = voice,
+            }
+        }
+        match spec.mode {
+            Mode::Off => {}
+            Mode::Local => {
+                if !tts.local.supported() {
+                    return Err(AppError::Conflict(tts.local.unsupported_reason()));
+                }
+            }
+            Mode::Remote => {
+                let Some(remote) = &remote else {
+                    return Err(AppError::BadRequest(
+                        "a provider needs base_url and model (and api_key, where it asks for one)".into(),
+                    ));
+                };
+                if saved.remote.as_ref() != Some(remote) || saved.mode != Mode::Remote {
+                    tts.check_remote(remote).await.map_err(AppError::BadRequest)?;
+                }
+            }
+        }
+        self.save_provider_choice(tts::SETTING, secrets::TTS_API_KEY, spec.mode, &remote, key_change).await?;
+        self.store.set_setting(tts::VOICES_SETTING, Some(&json!(voices))).await?;
+        // An admin asking for the model here tries a download again that failed before.
+        tts.local.set_enabled(spec.mode == Mode::Local, true);
+        self.reload().await?;
+        tracing::info!(mode = ?spec.mode, host = %remote.as_ref().map(Remote::host).unwrap_or_default(), "text to speech was set");
+        Ok(())
+    }
+
+    /// Delete the text-to-speech model that was downloaded for this computer; reading aloud here
+    /// is then off (a provider, if chosen, stays).
+    pub async fn remove_local_tts(&self) -> Result<(), AppError> {
+        let _guard = self.changing.lock().await;
+        let tts = &self.media.tts;
+        let saved = tts.choice();
+        if saved.mode == Mode::Local {
+            self.save_provider_choice(tts::SETTING, secrets::TTS_API_KEY, Mode::Off, &saved.remote, None).await?;
+        }
+        tts.local
+            .remove()
+            .await
+            .map_err(|e| AppError::Internal(anyhow!("removing the text-to-speech model: {e}")))?;
+        self.reload().await?;
+        Ok(())
+    }
+
     /// The current tool set, shared with the agent.
     pub fn tools(&self) -> Arc<ArcSwap<ToolSet>> {
         self.tools.clone()
@@ -496,6 +625,16 @@ impl Integrations {
         // The model for this computer is on while it is the choice; what it lacks is downloaded.
         self.media.images.local.set_enabled(images.mode == Mode::Local, false);
         self.media.images.set_choice(images);
+        let tts = self.saved_provider_choice(tts::SETTING, secrets::TTS_API_KEY).await.unwrap_or_default();
+        let voices = match self.store.setting(tts::VOICES_SETTING).await {
+            Ok(saved) => saved.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default(),
+            Err(e) => {
+                tracing::warn!(error = %format!("{e:#}"), "ignoring the saved voices");
+                tts::Voices::default()
+            }
+        };
+        self.media.tts.local.set_enabled(tts.mode == Mode::Local, false);
+        self.media.tts.set_choice(tts, voices);
         // Speech to text from before providers is on this computer when `state.json` says so.
         let speech = &self.media.speech;
         let local = speech.local.wanted();
@@ -1220,6 +1359,14 @@ impl Integrations {
                     "Nobody chose where pictures are made (Settings, Pictures)".to_string()
                 } else {
                     off("IMAGE_GENERATION")
+                },
+            ),
+            (
+                crate::tools::SPEECH_GROUP,
+                if cfg.speech_generation {
+                    "Nobody chose where text is read aloud (Settings, Voice)".to_string()
+                } else {
+                    off("SPEECH_GENERATION")
                 },
             ),
             ("gmail", google("gmail", "GMAIL")),

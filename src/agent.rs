@@ -213,25 +213,26 @@ pub async fn run_agent(
     }
     // A private run keeps nothing about the user: it gets no memory or records tools, and with
     // them goes everything below that reads or writes either.
-    // Nor does it describe pictures or send recordings to a provider: `generate_image` and
-    // `transcribe_audio` are its only while they run on this computer.
+    // Nor does it describe pictures, send recordings or have text read aloud by a provider:
+    // `generate_image`, `transcribe_audio` and `generate_speech` are its only while they run on
+    // this computer.
     let media = env.integrations.media();
-    let kept_private: &[&str] = if run.private {
-        crate::tools::private_without(media.images.leaves_computer(), media.speech.leaves_computer())
+    let kept_private: Vec<&'static str> = if run.private {
+        crate::tools::private_without(media.images.leaves_computer(), media.speech.leaves_computer(), media.tts.leaves_computer())
     } else {
-        &[]
+        vec![]
     };
     let allow = narrowed.as_deref().or(created.tools.as_deref());
     // Which of the admin's MCP tools the requests carry, and `mcp_search` for the others, when
     // all of them would take too much of the window (see `crate::mcp::budget`).
     // What the owner switched off (Settings -> External requests), whatever the run selects.
     let tools_off = env.store.tools_off(&run.owner).await?;
-    let mcp_plan = plan_mcp(&tool_set, &tool_set.select(allow).without(kept_private).without_tools(&tools_off), &budget, run, created.tools.as_deref(), &messages);
+    let mcp_plan = plan_mcp(&tool_set, &tool_set.select(allow).without(&kept_private).without_tools(&tools_off), &budget, run, created.tools.as_deref(), &messages);
     let tool_set = match &mcp_plan.search {
         Some(search) => Arc::new(tool_set.with_mcp_search(search.clone())),
         None => tool_set,
     };
-    let tools = tool_set.select(allow).without(kept_private).without_tools(&tools_off);
+    let tools = tool_set.select(allow).without(&kept_private).without_tools(&tools_off);
     // Looked up now, so an admin's change since the run was created applies. A model that reads
     // no images gets no tool that answers with one, and none of the screenshots an earlier run
     // of the conversation took on another model.

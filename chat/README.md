@@ -1382,6 +1382,29 @@ read (the server says so when it starts with one set). Set `VOICE_DIR` and `VOIC
 cedar instead, and move the old `voice` folder there, or turn voice input on again to download
 it anew.
 
+### Text to speech
+
+Off until someone chooses, in Settings → Voice → Text to speech, where text is read aloud. Then
+every finished answer has a **Read aloud** button, which starts within seconds however long the
+answer is and leaves out code, tables and source numbers (`read-aloud.js`); pressing it again
+stops it. And the agent has a `generate_speech` tool: asked for a voice-over, a spoken summary or how a word is
+pronounced, it saves an MP3, WAV or Ogg file in the conversation's files, which the Play button
+on its card plays. There are two places to choose from:
+
+- **On this computer.** cedar downloads
+  [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (Supertone, OpenRAIL-M) and
+  [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), about 180 MB, pinned by size and SHA-256
+  (`voice/tts-assets.txt`, `scripts/update-voice-manifest.sh`). It speaks 31 languages in ten
+  voices, one of which the page sets as the usual one: each with a word on how it sounds, and a
+  sample to listen to. It needs no graphics card. The text and
+  the sound stay on the computer.
+- **A provider.** The page lists ElevenLabs and OpenAI, and takes any other address that speaks
+  OpenAI's audio API. **The text to be read aloud is sent to the provider**, and nothing else.
+  The key is kept as for [pictures](#pictures), and [private chats](#private-chats) read nothing
+  aloud while a provider is chosen.
+
+Choosing is for whoever may manage the models (`CHAT_MODELS_ACCESS`).
+
 ### Pictures
 
 Off until someone chooses, in Settings → Pictures, where pictures are made. Then the agent has a
@@ -1597,6 +1620,10 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `PUT /api/voice` | Choose where recordings are written down: `{"mode": "off" \| "local" \| "remote", "base_url"?, "model"?, "api_key"?}`, or `{"enabled": true \| false}` (this computer, or off) as the apps send it. `local` starts the download if it is not there yet (202 until it is); a provider is asked for its models first (400 if it refuses). For whoever may manage the models (`CHAT_MODELS_ACCESS`) |
 | `DELETE /api/voice` | Delete what was downloaded for this computer (and turn voice input off, if that was the choice). Same access |
 | `POST /api/voice/transcribe` | The body is a WAV recording (16-bit PCM or 32-bit float, 8 to 48 kHz, at most 120 seconds; 16 kHz mono is what the model takes, so send that). Returns `{text}`, empty for silence. 409 unless the state is `ready`, 400 for a recording it cannot read, 503 if the speech program or the provider failed. Any user |
+| `GET /api/tts` | [Text to speech](#text-to-speech): where the agent has text read aloud, relayed from cedar's `GET /v1/tts`: `{mode, tool, storage, remote, local, voice, private_runs}`. Any user |
+| `POST /api/tts/speak` | Read a text to the person, a piece at a time, relayed to cedar's `POST /v1/tts/speak`: `{"text", "piece"?, "voice"?, "language"?}`, answered with a WAV file and the number of pieces in `x-speech-pieces`. Any user |
+| `PUT /api/tts` | Choose it: `{"mode": "off" \| "local" \| "remote", "voice"?, "base_url"?, "model"?, "api_key"?}`. The key is passed to cedar and comes back in no answer. 202 while the model for this computer downloads. For whoever may manage the models (`CHAT_MODELS_ACCESS`) |
+| `DELETE /api/tts/local` | Delete the text-to-speech model downloaded for this computer. Same access |
 | `GET /api/images` | [Pictures](#pictures): where the agent's pictures are made, relayed from cedar's `GET /v1/images`: `{mode, tool, storage, remote, local, private_runs}`. Any user |
 | `PUT /api/images` | Choose it: `{"mode": "off" \| "local" \| "remote", "base_url"?, "model"?, "api_key"?}`. The key is passed to cedar and comes back in no answer. 202 while the model for this computer downloads. For whoever may manage the models (`CHAT_MODELS_ACCESS`) |
 | `DELETE /api/images/local` | Delete the image model downloaded for this computer. Same access |
