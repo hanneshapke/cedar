@@ -302,6 +302,7 @@ async fn a_private_run_sends_no_text_to_a_provider() {
 
 // -- on this computer ----------------------------------------------------------------------------
 
+#[cfg(unix)]
 fn tts_dir(name: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("cedar-tts-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
