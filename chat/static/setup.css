@@ -7,11 +7,19 @@
 .cedar-setup-brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; letter-spacing: -.01em; }
 .cedar-setup-brand img { width: 22px; height: 22px; }
 .cedar-setup-body { display: flex; flex-direction: column; gap: 18px; width: min(560px, 100% - 40px); margin: auto; padding: 24px 0 72px; }
-.cedar-setup-title { margin: 0; font: 500 38px/1.06 var(--sans); letter-spacing: -.035em; text-wrap: balance; outline: none; }
+.cedar-setup-title { margin: 0; font: 500 38px/1.06 var(--sans); letter-spacing: -.035em; text-wrap: balance; white-space: pre-line; outline: none; }
 .cedar-setup-lead { margin: -6px 0 0; font-size: 16px; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
 .cedar-setup-model { margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); font-weight: 500; overflow-wrap: anywhere; }
 .cedar-setup-spinner { width: 22px; height: 22px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: cedar-setup-spin .8s linear infinite; }
 @keyframes cedar-setup-spin { to { transform: rotate(360deg); } }
+
+.cedar-setup-points { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.cedar-setup-points li { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 14px 0 14px 34px; border-top: 1px solid var(--line); font-size: 14.5px; line-height: 1.5; color: var(--muted); }
+/* Bars, as in the mark and on Today. */
+.cedar-setup-points li::before { content: ""; position: absolute; left: 0; top: 21px; width: 10px; height: 8px; border-radius: 2px; background: var(--ink); }
+.cedar-setup-points li:nth-child(2)::before { width: 20px; }
+.cedar-setup-points li:nth-child(3)::before { width: 14px; }
+.cedar-setup-points strong { font-weight: 600; font-size: 15px; color: var(--ink); }
 
 .cedar-setup-cards { display: flex; flex-direction: column; gap: 10px; }
 .cedar-setup-card { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 14px 16px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); text-align: left; font-size: 14px; line-height: 1.45; color: var(--muted); }

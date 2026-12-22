@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The feature tour a new install sees once, after picking a language: seven pages, each a
+/// The feature tour a new install sees once, after picking a language: seven pages, how it stays private first, each a
 /// picture of the app doing the thing, a title and two lines. Swipe or Continue; Skip ends it
 /// early. Settings → About shows it again.
 struct OnboardingTourView: View {
@@ -116,25 +116,27 @@ struct TourPage {
     let text: LocalizedStringKey
     let illustration: TourIllustration
 
+    /// Privacy first (where things are kept, the encryption, asking, the memory), then what Cedar
+    /// does with it.
     static let all: [TourPage] = [
         TourPage(title: "Your assistant, on your own computer",
-                 text: "Cedar runs on a computer you choose. This app talks to it; your keys, files and conversations never leave that computer.",
+                 text: "Cedar runs on a computer you choose, and keeps your conversations, files and keys there. No account, no Cedar cloud.",
                  illustration: .server),
+        TourPage(title: "Encrypted, and you hold the key",
+                 text: "Set a password and Cedar encrypts what it keeps with AES-256. It starts locked, and opens here with Face ID or Touch ID.",
+                 illustration: .lock),
+        TourPage(title: "It asks before it acts",
+                 text: "Cedar works in a sealed box, apart from the rest of your computer. For anything big or risky it waits for your go-ahead.",
+                 illustration: .plans),
+        TourPage(title: "It remembers, privately",
+                 text: "What Cedar learns about you is kept on your computer, with everything else. See all of it, and delete any of it.",
+                 illustration: .memory),
         TourPage(title: "Watch it work",
                  text: "Replies stream in as Cedar thinks, searches the web, works with your files and reads your mail. Every step is there to open.",
                  illustration: .work),
-        TourPage(title: "Answers as cards",
-                 text: "Weather, charts, recipes, routes, flights, stocks and products come as native cards you can tap, not walls of text.",
-                 illustration: .cards),
-        TourPage(title: "You stay in charge",
-                 text: "For bigger requests Cedar lays out a plan and waits for your go-ahead, and asks when something is unclear.",
-                 illustration: .plans),
         TourPage(title: "Agents that work on their own",
                  text: "Set up an agent that runs on a schedule, when something changes, or when mail arrives. A push tells you when it has something, and the result is here.",
                  illustration: .agents),
-        TourPage(title: "It remembers, privately",
-                 text: "Your name, preferences and projects carry across conversations. See everything Cedar remembers and delete any of it.",
-                 illustration: .memory),
         TourPage(title: "Connect to your Cedar",
                  text: "Scan the QR code under Settings → Phone in the chat on your computer, or the one the Cedar desktop app shows. That is the whole setup.",
                  illustration: .connect),

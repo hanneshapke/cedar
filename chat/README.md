@@ -36,7 +36,8 @@ bookmarked conversation.
 ### The first start
 
 Cedar can't answer without a model, so a browser that opens a Cedar with none registered gets a
-setup page instead of a message box that can't send (`setup.js`). It asks cedar whether a model
+setup page instead of a message box that can't send (`setup.js`). Its first page says what stays
+private: where things are kept, that a password encrypts them, that Cedar asks first. It then asks cedar whether a model
 server already runs on its computer (Ollama, LM Studio and the other presets of
 `model-servers.json`) and offers what it finds with one click; otherwise it offers the desktop
 app's own download, a hosted provider (pick it, paste a key) or the address of a server elsewhere.

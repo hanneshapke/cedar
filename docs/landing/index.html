@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Cedar · your own assistant, at home</title>
-<meta name="description" data-i18n-attr="content:index.meta" content="A free, open source assistant that runs on your own computer. Give it a task: it plans the work, does it in a sealed box and shows you where every answer came from.">
+<title>Cedar · your private assistant, at home</title>
+<meta name="description" data-i18n-attr="content:index.meta" content="A free, open source assistant that runs on your own computer and encrypts what it keeps behind your password. It works in a sealed box and asks before anything risky.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
@@ -138,7 +138,11 @@ header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:
 .priv .win{width:100%;max-width:520px}
 .priv ul{grid-column:9/13;display:grid;gap:36px;align-content:space-between}
 .priv li{display:grid;gap:12px}.priv li .i{color:var(--hot);font-size:28px}
-@media(max-width:900px){.priv .grad,.priv ul{grid-column:1/-1}.priv li{grid-template-columns:28px minmax(0,1fr)}}
+.safe{padding-top:0}
+.safe .say2{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:end;row-gap:24px}.safe .say2 h2{grid-column:1/8}.safe .say2 .lead{grid-column:8/13}
+.safe ul{grid-column:1/5;order:1}.safe .grad{grid-column:6/13;order:2}.safe .note{grid-column:1/-1;order:3;max-width:46em}
+.pw{display:flex;align-items:center;gap:.5em;margin-top:1.4em;padding:1em;border-radius:3px;background:var(--soft)}.pw i{width:.5em;height:.5em;border-radius:1px;background:var(--ink)}
+@media(max-width:900px){.safe .say2 h2,.safe .say2 .lead,.safe .grad,.safe ul{grid-column:1/-1}.priv .grad,.priv ul{grid-column:1/-1}.priv li{grid-template-columns:28px minmax(0,1fr)}}
 /* ---------- Models ---------- */
 .mod{padding-bottom:clamp(90px,11vw,190px);row-gap:64px}
 .mod>div{display:flex;flex-direction:column;gap:18px}.mod h3{font-size:clamp(24px,2vw,32px);letter-spacing:-.03em}
@@ -194,7 +198,7 @@ header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:
 
 <header id="top"><div class="g">
 <a class="logo" href="#top" aria-label="Cedar"><svg><use href="#logo"/></svg></a>
-<nav id="nav"><a href="#does" data-i18n="site.nav.does">What it does</a><a href="#private" data-i18n="site.nav.private">Privacy</a><a href="#model" data-i18n="site.nav.models">Models</a><a href="#compare" data-i18n="site.nav.compare">Compare</a></nav>
+<nav id="nav"><a href="#private" data-i18n="site.nav.private">Privacy</a><a href="#does" data-i18n="site.nav.does">What it does</a><a href="#model" data-i18n="site.nav.models">Models</a><a href="#compare" data-i18n="site.nav.compare">Compare</a></nav>
 <a class="b" href="#apps" data-dl data-i18n="site.nav.download">Download</a>
 <button id="menu" aria-label="Menu" data-i18n-attr="aria-label:site.nav.menu" aria-expanded="false" aria-controls="nav"><span class="i">menu</span></button>
 </div></header>
@@ -203,9 +207,9 @@ header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:
 <section class="hero">
 <canvas id="field" aria-hidden="true"></canvas>
 <div class="g">
-<h1 data-quiet data-i18n="index.hero.title">Your own assistant. Runs at home, answers to you.</h1>
+<h1 data-quiet data-i18n="index.hero.title">Your private assistant. Runs at home, opens only for you.</h1>
 <aside data-quiet>
-<p class="lead" data-i18n="index.hero.lead">Give Cedar a task: research, documents, trips, your finances. It plans the work, does it in a sealed box, and shows you where every answer came from.</p>
+<p class="lead" data-i18n="index.hero.lead">Cedar keeps your conversations, files and memory on your own computer, encrypted once you set a password. Give it research, documents, trips or your finances: it works in a sealed box and asks before anything risky.</p>
 <div class="acts"><a class="b" href="#apps" data-dl><span class="i">download</span><span data-dl-label>Download Cedar</span></a></div>
 </aside>
 </div>
@@ -218,6 +222,34 @@ header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:
 <div class="ctl" id="ctl"><button id="pp" aria-label="Pause" data-i18n-attr="aria-label:index.tour.pause"><span class="i">pause</span></button><input id="seek" type="range" min="0" max="270" step="0.1" value="0" aria-label="Position in the video" data-i18n-attr="aria-label:index.tour.seek"><span id="time">0:00 / 4:30</span><button id="cc" aria-label="Captions" data-i18n-attr="aria-label:index.tour.captions" aria-pressed="false"><span class="i">closed_caption</span></button><button id="mute" aria-label="Mute" data-i18n-attr="aria-label:index.tour.mute"><span class="i">volume_up</span></button><button id="full" aria-label="Full screen" data-i18n-attr="aria-label:index.tour.full"><span class="i">fullscreen</span></button></div>
 <p class="oops" id="oops" hidden><span data-i18n="index.tour.oops">The video could not load here.</span> <a href="https://youtu.be/srpE51kwSV4" data-i18n-attr="href:index.tour.url" data-i18n="index.tour.youtube">Watch it on YouTube</a></p>
 </div></div></section>
+
+<section id="private" class="dark"><div class="g priv">
+<h2 data-i18n-html="index.private.title">Your assistant.<br>Your machine.<br>Your data.</h2>
+<div class="grad" data-grad="56,0,d"><div class="win" style="--w:38"><div>
+<div class="p"><span class="i" style="font-size:2em">front_hand</span><p class="big" style="margin:1em 0 .4em" data-i18n="index.private.mock.ask">Let curl connect to example.com?</p><small data-i18n="index.private.mock.note">This conversation has no network unless you allow one.</small></div>
+<div class="rows"><div><span class="k" data-i18n="index.private.mock.deny">Deny</span><span class="k hot" data-i18n="index.private.mock.allow">Allow once</span></div></div>
+</div></div></div>
+<ul>
+<li><span class="i">home</span><div><h3 data-i18n="index.private.local.title">Stays on your machine</h3><p class="dim" data-i18n="index.private.local.body">Your conversations and your files, and the model too when you run it at home. No account, no Cedar cloud.</p></div></li>
+<li><span class="i">inventory_2</span><div><h3 data-i18n="index.private.box.title">Each chat in a sealed box</h3><p class="dim" data-i18n="index.private.box.body">It can't see your documents, your photos or the internet unless you allow it.</p></div></li>
+<li><span class="i">front_hand</span><div><h3 data-i18n="index.private.ask.title">Asks before anything risky</h3><p class="dim" data-i18n="index.private.ask.body">Sending an email, downloading, deleting: you approve once, always or never.</p></div></li>
+<li><span class="i">receipt_long</span><div><h3 data-i18n="index.private.log.title">Shows you what went out</h3><p class="dim" data-i18n="index.private.log.body">Every request to an outside service is on record: which tool sent it, where to, and what it said.</p></div></li>
+</ul>
+</div>
+<div class="g priv safe" id="encryption">
+<div class="say2"><h2 data-i18n-html="index.locked.title">Encrypted.<br>Only you hold the key.</h2><p class="lead" data-i18n="index.locked.body">Set a password and Cedar encrypts what it keeps: your conversations, its memory, your saved accounts and the files it works on. From then on it starts locked, and nothing runs until you open it.</p></div>
+<ul>
+<li><span class="i">lock</span><div><h3 data-i18n="index.locked.disk.title">AES-256 on disk</h3><p class="dim" data-i18n="index.locked.disk.body">The database is encrypted, and each task's files are sealed between runs. A laptop stolen while it is off gives nothing away.</p></div></li>
+<li><span class="i">fingerprint</span><div><h3 data-i18n="index.locked.phone.title">Face ID and fingerprint</h3><p class="dim" data-i18n="index.locked.phone.body">Unlock from your iPhone or Android phone, once you've entered the password there.</p></div></li>
+<li><span class="i">key</span><div><h3 data-i18n="index.locked.key.title">One recovery key, shown once</h3><p class="dim" data-i18n="index.locked.key.body">Without it or the password, no one can open your data. Not even us.</p></div></li>
+</ul>
+<div class="grad" data-grad="3,.1"><div class="win" style="--w:38"><div>
+<div class="p"><span class="i" style="font-size:2em">lock</span><p class="big" style="margin:1em 0 .4em" data-i18n="index.locked.mock.title">Cedar is locked</p><small data-i18n="index.locked.mock.lead">Everything Cedar keeps is encrypted. Enter the password to open it.</small><div class="pw" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<div class="rows"><div><small data-i18n="index.locked.mock.key">Use the recovery key</small><span class="k hot" data-i18n="index.locked.mock.unlock">Unlock</span></div></div>
+</div></div></div>
+<p class="dim note" data-i18n="index.locked.note">Encryption covers what Cedar keeps on disk. If you rent a model, its provider still sees what each conversation sends it.</p>
+</div>
+</section>
 
 <section aria-label="Cedar at work" data-i18n-attr="aria-label:index.today.label" class="grad show" data-grad="3,.1">
 <div class="win" style="--w:84"><div>
@@ -273,20 +305,6 @@ header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:
 </div></div>
 </div>
 </section>
-
-<section id="private" class="dark"><div class="g priv">
-<h2 data-i18n-html="index.private.title">Your assistant.<br>Your machine.<br>Your data.</h2>
-<div class="grad" data-grad="56,0,d"><div class="win" style="--w:38"><div>
-<div class="p"><span class="i" style="font-size:2em">front_hand</span><p class="big" style="margin:1em 0 .4em" data-i18n="index.private.mock.ask">Let curl connect to example.com?</p><small data-i18n="index.private.mock.note">This conversation has no network unless you allow one.</small></div>
-<div class="rows"><div><span class="k" data-i18n="index.private.mock.deny">Deny</span><span class="k hot" data-i18n="index.private.mock.allow">Allow once</span></div></div>
-</div></div></div>
-<ul>
-<li><span class="i">home</span><div><h3 data-i18n="index.private.local.title">Stays on your machine</h3><p class="dim" data-i18n="index.private.local.body">The model, your conversations and your files. No account, no cloud.</p></div></li>
-<li><span class="i">inventory_2</span><div><h3 data-i18n="index.private.box.title">Each chat in a sealed box</h3><p class="dim" data-i18n="index.private.box.body">It can't see your documents, your photos or the internet unless you allow it.</p></div></li>
-<li><span class="i">front_hand</span><div><h3 data-i18n="index.private.ask.title">Asks before anything risky</h3><p class="dim" data-i18n="index.private.ask.body">Sending an email, downloading, deleting: you approve once, always or never.</p></div></li>
-<li><span class="i">lock</span><div><h3 data-i18n="index.locked.title">Locked behind your password</h3><p class="dim" data-i18n="index.locked.body">Set one and Cedar encrypts what it keeps with AES-256. A stolen laptop gives away nothing.</p></div></li>
-</ul>
-</div></section>
 
 <section id="model">
 <div class="g intro"><h2 data-i18n="index.model.title">Pick the brain it thinks with.</h2><p class="lead" data-i18n="index.model.lead">Cedar isn't tied to one AI company. Run a model at home or rent one, and switch per conversation.</p></div>

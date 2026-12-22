@@ -4,7 +4,7 @@ import SwiftUI
 /// theme's shapes and SF Symbols so they match the real thing in both appearances and need no
 /// image assets. Each is laid out on a 320 × 250 stage and scaled to the room it gets.
 enum TourIllustration: CaseIterable {
-    case server, work, cards, plans, agents, memory, connect
+    case server, lock, work, plans, agents, memory, connect
 
     /// Whether the elements are shown (they fade and rise in, one after another, when a page
     /// comes up).
@@ -13,7 +13,7 @@ enum TourIllustration: CaseIterable {
         switch self {
         case .server: ServerPicture(shown: shown)
         case .work: WorkPicture(shown: shown)
-        case .cards: CardsPicture(shown: shown)
+        case .lock: LockPicture(shown: shown)
         case .plans: PlansPicture(shown: shown)
         case .agents: AgentsPicture(shown: shown)
         case .memory: MemoryPicture(shown: shown)
@@ -279,90 +279,66 @@ private struct WorkPicture: View {
     }
 }
 
-/// Four of the native cards: the weather, a chart, a recipe and a route.
-private struct CardsPicture: View {
+/// Cedar's lock screen, over what it keeps: every line of it unreadable until it is opened.
+private struct LockPicture: View {
     let shown: Bool
 
     var body: some View {
         Stage {
-            VStack(spacing: 10) {
-                HStack(spacing: 10) {
-                    MiniCard(width: 150) {
-                        HStack(spacing: 10) {
-                            Image(systemName: "sun.max.fill")
-                                .font(.system(size: 26))
-                                .foregroundStyle(Theme.attentionFill)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: "21°")
-                                    .font(.cedar(size: 22, .bold))
-                                Text("Sunny")
-                                    .font(.cedar(size: 11))
-                                    .foregroundStyle(Theme.muted)
-                            }
+            VStack(spacing: 8) {
+                MiniCard(width: 250) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Theme.accent)
+                            Text("Cedar is locked")
+                                .font(.cedar(size: 13, .semibold))
                         }
-                    }
-                    .reveal(shown, 0)
-                    MiniCard(width: 150) {
-                        HStack(alignment: .bottom, spacing: 7) {
-                            ForEach(Array([22, 34, 28, 44, 52].enumerated()), id: \.offset) { i, h in
-                                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                    .fill(i == 4 ? Theme.attentionFill : Theme.accent)
-                                    .frame(width: 14, height: CGFloat(h))
+                        HStack(spacing: 5) {
+                            ForEach(0..<9, id: \.self) { _ in
+                                RoundedRectangle(cornerRadius: 1).fill(Theme.accent).frame(width: 6, height: 6)
                             }
+                            Spacer(minLength: 0)
                         }
-                        .frame(height: 52, alignment: .bottom)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 11)
+                        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 3))
+                        Text("Unlock")
+                            .font(.cedar(size: 11, .semibold))
+                            .foregroundStyle(Theme.onAttention)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Theme.attentionFill, in: RoundedRectangle(cornerRadius: 3))
                     }
-                    .reveal(shown, 1)
                 }
-                HStack(spacing: 10) {
-                    MiniCard(width: 150) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "fork.knife")
-                                    .foregroundStyle(Theme.attention)
-                                Text("Recipe")
-                                    .font(.cedar(size: 12, .semibold))
-                            }
-                            HStack(spacing: 5) {
-                                ForEach(0..<3, id: \.self) { i in
-                                    RoundedRectangle(cornerRadius: 1).fill(Theme.accent).frame(width: 8, height: 6)
-                                    TextLine(width: 24)
-                                    if i < 2 { Spacer(minLength: 0) }
-                                }
-                            }
-                            TextLine(width: 100)
-                        }
-                    }
-                    .reveal(shown, 2)
-                    MiniCard(width: 150, padding: 0) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(Theme.accent.opacity(0.1))
-                            RoutePath()
-                                .stroke(Theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                                .padding(16)
-                            Image(systemName: "mappin.circle.fill")
-                                .font(.system(size: 18))
-                                .foregroundStyle(Theme.attentionFill)
-                                .offset(x: 48, y: -16)
-                        }
-                        .frame(height: 70)
-                    }
-                    .reveal(shown, 3)
-                }
+                .reveal(shown, 0)
+                row("bubble.left", "9f3c a81e 07d2 5b6e", 1)
+                row("lightbulb", "c4e0 1d97 f25a 38b1", 2)
+                row("doc.text", "6a02 e7cd 914f b03d", 3)
             }
         }
     }
 
-    private struct RoutePath: Shape {
-        func path(in rect: CGRect) -> Path {
-            var path = Path()
-            path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
-            path.addCurve(to: CGPoint(x: rect.maxX, y: rect.minY),
-                          control1: CGPoint(x: rect.minX + rect.width * 0.2, y: rect.minY),
-                          control2: CGPoint(x: rect.maxX - rect.width * 0.2, y: rect.maxY))
-            return path
+    private func row(_ symbol: String, _ cipher: String, _ index: Int) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 14)
+            Text(verbatim: cipher)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(Theme.muted)
+            Spacer(minLength: 0)
+            Image(systemName: "lock.fill")
+                .font(.system(size: 9))
+                .foregroundStyle(Theme.muted)
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(width: 250)
+        .surfaceCard()
+        .reveal(shown, index)
     }
 }
 

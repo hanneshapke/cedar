@@ -95,7 +95,8 @@ The same as the iOS app:
 - The conversation's workspace files from the folder button in the chat's top bar, with their
   sizes: images and PDFs open in a viewer (pinch to zoom, share), Markdown is rendered as in the
   chat, and anything else is handed to an app on the phone that shows it, all with sharing
-- A feature tour on first launch, after the language: seven pages that show what Cedar does, each
+- A feature tour on first launch, after the language: seven pages, first how it stays private
+  (kept on your computer, encrypted, asks first), then what it does, each
   a picture of the app drawn from the theme (`ui/OnboardingTour.kt`, `ui/TourIllustrations.kt`);
   Settings → About shows it again
 - Cards drawn natively: charts (legend that hides series, touch to read values, the data as a

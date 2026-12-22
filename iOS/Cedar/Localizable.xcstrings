@@ -3552,28 +3552,6 @@
         }
       }
     },
-    "Answers as cards" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Antworten als Karten"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Respuestas en tarjetas"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Des réponses en cartes"
-          }
-        }
-      }
-    },
     "Any agent that isn't paused can be started from the Shortcuts app this way, whatever else starts it. This kind is for one that nothing else starts." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5360,30 +5338,30 @@
         }
       }
     },
-    "Cedar runs on a computer you choose. This app talks to it; your keys, files and conversations never leave that computer." : {
+    "Cedar runs on a computer you choose, and keeps your conversations, files and keys there. No account, no Cedar cloud." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cedar läuft auf einem Computer deiner Wahl. Diese App spricht mit ihm; deine Schlüssel, Dateien und Unterhaltungen verlassen diesen Computer nie."
+            "value" : "Cedar läuft auf einem Computer deiner Wahl und bewahrt deine Unterhaltungen, Dateien und Schlüssel dort auf. Kein Konto, keine Cedar-Cloud."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cedar funciona en la computadora que tú elijas. Esta app habla con él; tus claves, archivos y conversaciones nunca salen de esa computadora."
+            "value" : "Cedar funciona en la computadora que tú elijas y guarda ahí tus conversaciones, archivos y claves. Sin cuenta, sin nube de Cedar."
           }
         },
         "es-ES" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cedar funciona en el ordenador que tú elijas. Esta app habla con él; tus claves, archivos y conversaciones nunca salen de ese ordenador."
+            "value" : "Cedar funciona en el ordenador que tú elijas y guarda ahí tus conversaciones, archivos y claves. Sin cuenta, sin nube de Cedar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cedar tourne sur l'ordinateur de votre choix. Cette app communique avec lui ; vos clés, fichiers et conversations ne quittent jamais cet ordinateur."
+            "value" : "Cedar tourne sur l’ordinateur de votre choix et y conserve vos conversations, vos fichiers et vos clés. Pas de compte, pas de cloud Cedar."
           }
         }
       }
@@ -5639,6 +5617,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cedar redémarrera verrouillé et demandera ce mot de passe à chaque démarrage. Sans le mot de passe ni la clé de récupération, personne ne peut récupérer les données."
+          }
+        }
+      }
+    },
+    "Cedar works in a sealed box, apart from the rest of your computer. For anything big or risky it waits for your go-ahead." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar arbeitet in einer abgeschotteten Box, getrennt vom Rest deines Computers. Bei allem Großen oder Riskanten wartet es auf dein Okay."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar trabaja en una caja sellada, separada del resto de tu computadora. Para todo lo grande o arriesgado, espera tu visto bueno."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar trabaja en una caja sellada, separada del resto de tu ordenador. Para todo lo grande o arriesgado, espera tu visto bueno."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar travaille dans une boîte scellée, à l’écart du reste de votre ordinateur. Pour tout ce qui est important ou risqué, il attend votre feu vert."
           }
         }
       }
@@ -8144,6 +8150,28 @@
         }
       }
     },
+    "Encrypted, and you hold the key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschlüsselt, und du hast den Schlüssel"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cifrado, y tú tienes la llave"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiffré, et vous avez la clé"
+          }
+        }
+      }
+    },
     "Encryption" : {
       "localizations" : {
         "de" : {
@@ -9309,28 +9337,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pour surveiller autre chose (un prix, une page, vos données), créez un agent sous Agents."
-          }
-        }
-      }
-    },
-    "For bigger requests Cedar lays out a plan and waits for your go-ahead, and asks when something is unclear." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bei größeren Aufgaben legt Cedar einen Plan vor und wartet auf dein Okay, und fragt nach, wenn etwas unklar ist."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para las peticiones más grandes, Cedar presenta un plan y espera tu visto bueno, y pregunta cuando algo no está claro."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pour les demandes plus importantes, Cedar présente un plan et attend votre feu vert, et pose une question quand quelque chose n’est pas clair."
           }
         }
       }
@@ -10782,6 +10788,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Entrée, en JSON"
+          }
+        }
+      }
+    },
+    "It asks before it acts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es fragt, bevor es handelt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pregunta antes de actuar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il demande avant d’agir"
           }
         }
       }
@@ -18405,6 +18433,28 @@
         }
       }
     },
+    "Set a password and Cedar encrypts what it keeps with AES-256. It starts locked, and opens here with Face ID or Touch ID." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leg ein Passwort fest, und Cedar verschlüsselt mit AES-256, was es aufbewahrt. Es startet gesperrt und öffnet sich hier mit Face ID oder Touch ID."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una contraseña y Cedar cifra con AES-256 lo que guarda. Arranca bloqueado y se abre aquí con Face ID o Touch ID."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez un mot de passe et Cedar chiffre en AES-256 ce qu’il conserve. Il démarre verrouillé et s’ouvre ici avec Face ID ou Touch ID."
+          }
+        }
+      }
+    },
     "Set Up" : {
       "localizations" : {
         "de" : {
@@ -19453,28 +19503,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tous les dimanches"
-          }
-        }
-      }
-    },
-    "Sunny" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sonnig"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Soleado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ensoleillé"
           }
         }
       }
@@ -22771,28 +22799,6 @@
         }
       }
     },
-    "Weather, charts, recipes, routes, flights, stocks and products come as native cards you can tap, not walls of text." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wetter, Diagramme, Rezepte, Routen, Flüge, Aktien und Produkte kommen als native Karten zum Antippen, nicht als Textwüste."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El tiempo, gráficos, recetas, rutas, vuelos, acciones y productos llegan como tarjetas nativas que puedes tocar, no como muros de texto."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Météo, graphiques, recettes, itinéraires, vols, actions et produits arrivent sous forme de cartes natives à toucher, pas de murs de texte."
-          }
-        }
-      }
-    },
     "Web address" : {
       "localizations" : {
         "de" : {
@@ -23015,6 +23021,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce que Cedar conserve"
+          }
+        }
+      }
+    },
+    "What Cedar learns about you is kept on your computer, with everything else. See all of it, and delete any of it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was Cedar über dich lernt, bleibt wie alles andere auf deinem Computer. Sieh dir alles an und lösche, was du willst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que Cedar aprende sobre ti se guarda en tu computadora, con todo lo demás. Míralo todo y borra lo que quieras."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que Cedar aprende sobre ti se guarda en tu ordenador, con todo lo demás. Míralo todo y borra lo que quieras."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que Cedar apprend sur vous est conservé sur votre ordinateur, avec tout le reste. Voyez tout, et supprimez ce que vous voulez."
           }
         }
       }
@@ -24426,28 +24460,6 @@
         }
       }
     },
-    "You stay in charge" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du behältst die Kontrolle"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tú tienes el control"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vous gardez la main"
-          }
-        }
-      }
-    },
     "Your Cedar" : {
       "localizations" : {
         "de" : {
@@ -24753,28 +24765,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vos vols"
-          }
-        }
-      }
-    },
-    "Your name, preferences and projects carry across conversations. See everything Cedar remembers and delete any of it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Name, deine Vorlieben und Projekte bleiben über Unterhaltungen hinweg erhalten. Sieh alles, was Cedar sich merkt, und lösche, was du willst."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu nombre, tus preferencias y tus proyectos pasan de una conversación a otra. Mira todo lo que Cedar recuerda y borra lo que quieras."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre nom, vos préférences et vos projets passent d’une conversation à l’autre. Voyez tout ce que Cedar retient et supprimez ce que vous voulez."
           }
         }
       }
