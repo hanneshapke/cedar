@@ -1317,9 +1317,11 @@ and the error is relayed.
 
 Off until someone chooses, in Settings → Voice, where recordings are written down: on
 this computer, or by a provider. Then a microphone button sits beside Send in the message box
-(and in Today's): press it, speak, press it again, and what you said is put into the box at the
-cursor for you to read and correct before you send it. Esc discards a recording; one may be up
-to 120 seconds long.
+(and in Today's): press it, speak, press it again. While you speak, a waveform in the button follows your voice and
+what you said appears in the box at the cursor, a few seconds behind you; when you stop, it is
+written down once more as a whole, for you to read and correct before you send it. Sending while
+you speak ends the recording and sends what was said. Esc discards a recording and its text; one
+may be up to 120 seconds long.
 
 The page has three cards:
 
@@ -1366,6 +1368,19 @@ held between recordings, at the price of loading the model each time, so the tex
 seconds. One recording is written down at a time. Recordings and their text are not stored, and
 the text goes into no conversation until you send the message.
 
+The model takes whole recordings, not a stream, so the text you see while you speak comes from
+the same route: the page has the last stretch of speech written down again and again, one request
+at a time, and cuts it at a quiet moment once it is longer than 12 seconds. This keeps the processor
+busy while you speak. Where the sound goes to another computer, a request is made at most every
+four seconds, and only when something was said since the last; a provider that charges by the
+second is then sent a few times the length of what you dictate. If a request fails, the live text
+stops and the text still comes at the end. If the page got the microphone's sound too late to
+have the start of what you said, the live text begins with an ellipsis until then. The microphone is opened without the browser's echo
+cancellation and noise suppression: on a Mac they silence the first second of a recording. That also turns
+off its automatic gain, so the sound can be very quiet: the waveform, and what counts as speech
+worth sending, go by the microphone's own noise rather than by a fixed loudness. What you edit in the box meanwhile stays as you left
+it, and only what you say after it is added.
+
 While it is on, the agent can use the same model, wherever it runs: a recording attached to a message (see
 [Attachments](#attachments)), or one it finds in its files, is written down with
 `transcribe_audio`, up to two hours of it. The model can mishear, numbers and names above all.
@@ -1382,6 +1397,29 @@ model itself, and the settings were `CHAT_VOICE_DIR` and `CHAT_VOICE_COMMAND`; t
 read (the server says so when it starts with one set). Set `VOICE_DIR` and `VOICE_COMMAND` for
 cedar instead, and move the old `voice` folder there, or turn voice input on again to download
 it anew.
+
+### Text to speech
+
+Off until someone chooses, in Settings → Voice → Text to speech, where text is read aloud. Then
+every finished answer has a **Read aloud** button, which starts within seconds however long the
+answer is and leaves out code, tables and source numbers (`read-aloud.js`); pressing it again
+stops it. And the agent has a `generate_speech` tool: asked for a voice-over, a spoken summary or how a word is
+pronounced, it saves an MP3, WAV or Ogg file in the conversation's files, which the Play button
+on its card plays. There are two places to choose from:
+
+- **On this computer.** cedar downloads
+  [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (Supertone, OpenRAIL-M) and
+  [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), about 180 MB, pinned by size and SHA-256
+  (`voice/tts-assets.txt`, `scripts/update-voice-manifest.sh`). It speaks 31 languages in ten
+  voices, one of which the page sets as the usual one: each with a word on how it sounds, and a
+  sample to listen to. It needs no graphics card. The text and
+  the sound stay on the computer.
+- **A provider.** The page lists ElevenLabs and OpenAI, and takes any other address that speaks
+  OpenAI's audio API. **The text to be read aloud is sent to the provider**, and nothing else.
+  The key is kept as for [pictures](#pictures), and [private chats](#private-chats) read nothing
+  aloud while a provider is chosen.
+
+Choosing is for whoever may manage the models (`CHAT_MODELS_ACCESS`).
 
 ### Pictures
 
@@ -1598,6 +1636,10 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `PUT /api/voice` | Choose where recordings are written down: `{"mode": "off" \| "local" \| "remote", "base_url"?, "model"?, "api_key"?}`, or `{"enabled": true \| false}` (this computer, or off) as the apps send it. `local` starts the download if it is not there yet (202 until it is); a provider is asked for its models first (400 if it refuses). For whoever may manage the models (`CHAT_MODELS_ACCESS`) |
 | `DELETE /api/voice` | Delete what was downloaded for this computer (and turn voice input off, if that was the choice). Same access |
 | `POST /api/voice/transcribe` | The body is a WAV recording (16-bit PCM or 32-bit float, 8 to 48 kHz, at most 120 seconds; 16 kHz mono is what the model takes, so send that). Returns `{text}`, empty for silence. 409 unless the state is `ready`, 400 for a recording it cannot read, 503 if the speech program or the provider failed. Any user |
+| `GET /api/tts` | [Text to speech](#text-to-speech): where the agent has text read aloud, relayed from cedar's `GET /v1/tts`: `{mode, tool, storage, remote, local, voice, private_runs}`. Any user |
+| `POST /api/tts/speak` | Read a text to the person, a piece at a time, relayed to cedar's `POST /v1/tts/speak`: `{"text", "piece"?, "voice"?, "language"?}`, answered with a WAV file and the number of pieces in `x-speech-pieces`. Any user |
+| `PUT /api/tts` | Choose it: `{"mode": "off" \| "local" \| "remote", "voice"?, "base_url"?, "model"?, "api_key"?}`. The key is passed to cedar and comes back in no answer. 202 while the model for this computer downloads. For whoever may manage the models (`CHAT_MODELS_ACCESS`) |
+| `DELETE /api/tts/local` | Delete the text-to-speech model downloaded for this computer. Same access |
 | `GET /api/images` | [Pictures](#pictures): where the agent's pictures are made, relayed from cedar's `GET /v1/images`: `{mode, tool, storage, remote, local, private_runs}`. Any user |
 | `PUT /api/images` | Choose it: `{"mode": "off" \| "local" \| "remote", "base_url"?, "model"?, "api_key"?}`. The key is passed to cedar and comes back in no answer. 202 while the model for this computer downloads. For whoever may manage the models (`CHAT_MODELS_ACCESS`) |
 | `DELETE /api/images/local` | Delete the image model downloaded for this computer. Same access |

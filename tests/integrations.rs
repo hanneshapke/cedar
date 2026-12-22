@@ -223,7 +223,7 @@ async fn the_catalog_lists_every_group_and_why_some_are_missing() {
             "skills",
             "browser",
             "computer",
-            "transcription", "image_generation",
+            "transcription", "image_generation", "text_to_speech",
             "gmail",
             "calendar",
             "drive",

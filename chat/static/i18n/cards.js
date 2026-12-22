@@ -361,6 +361,8 @@ cedarI18n.add({
     'trust.sandbox.approvals': { one: '{count} approval by you', other: '{count} approvals by you' },
 
     // file-viewer.js
+    'files.play': 'Play',
+    'files.playPath': 'Play {path}',
     'files.view': 'View',
     'files.viewPath': 'View {path}',
     'files.openTab': 'Open in new tab',
@@ -374,6 +376,8 @@ cedarI18n.add({
     'files.empty': 'This file is empty.',
     'files.imageTooLarge': 'This image is too large to preview. Download it instead.',
     'files.badImage': 'This file is not a valid image. You can still download it.',
+    'files.soundTooLarge': 'This recording is too large to play here. Download it instead.',
+    'files.badSound': 'This file can’t be played here. You can still download it.',
     'files.badPdf': 'This file is not a valid PDF. You can still download it.',
     'files.pdfTitle': 'PDF: {name}',
     'files.loading': 'Loading…',
@@ -864,6 +868,8 @@ cedarI18n.add({
     'trust.sandbox.approvals': { one: '{count} Freigabe durch dich', other: '{count} Freigaben durch dich' },
 
     // file-viewer.js
+    'files.play': 'Abspielen',
+    'files.playPath': '{path} abspielen',
     'files.view': 'Ansehen',
     'files.viewPath': '{path} ansehen',
     'files.openTab': 'In neuem Tab öffnen',
@@ -877,6 +883,8 @@ cedarI18n.add({
     'files.empty': 'Diese Datei ist leer.',
     'files.imageTooLarge': 'Dieses Bild ist zu groß für eine Vorschau. Lade es stattdessen herunter.',
     'files.badImage': 'Diese Datei ist kein gültiges Bild. Du kannst sie trotzdem herunterladen.',
+    'files.soundTooLarge': 'Diese Aufnahme ist zu groß, um sie hier abzuspielen. Lade sie stattdessen herunter.',
+    'files.badSound': 'Diese Datei kann hier nicht abgespielt werden. Du kannst sie trotzdem herunterladen.',
     'files.badPdf': 'Diese Datei ist kein gültiges PDF. Du kannst sie trotzdem herunterladen.',
     'files.pdfTitle': 'PDF: {name}',
     'files.loading': 'Wird geladen…',
@@ -1367,6 +1375,8 @@ cedarI18n.add({
     'trust.sandbox.approvals': { one: '{count} approbation de votre part', other: '{count} approbations de votre part' },
 
     // file-viewer.js
+    'files.play': 'Écouter',
+    'files.playPath': 'Écouter {path}',
     'files.view': 'Afficher',
     'files.viewPath': 'Afficher {path}',
     'files.openTab': 'Ouvrir dans un nouvel onglet',
@@ -1380,6 +1390,8 @@ cedarI18n.add({
     'files.empty': 'Ce fichier est vide.',
     'files.imageTooLarge': 'Cette image est trop volumineuse pour être prévisualisée. Téléchargez-la plutôt.',
     'files.badImage': 'Ce fichier n’est pas une image valide. Vous pouvez tout de même le télécharger.',
+    'files.soundTooLarge': 'Cet enregistrement est trop volumineux pour être écouté ici. Téléchargez-le plutôt.',
+    'files.badSound': 'Ce fichier ne peut pas être lu ici. Vous pouvez tout de même le télécharger.',
     'files.badPdf': 'Ce fichier n’est pas un PDF valide. Vous pouvez tout de même le télécharger.',
     'files.pdfTitle': 'PDF : {name}',
     'files.loading': 'Chargement…',
@@ -1870,6 +1882,8 @@ cedarI18n.add({
     'trust.sandbox.approvals': { one: '{count} aprobación tuya', other: '{count} aprobaciones tuyas' },
 
     // file-viewer.js
+    'files.play': 'Reproducir',
+    'files.playPath': 'Reproducir {path}',
     'files.view': 'Ver',
     'files.viewPath': 'Ver {path}',
     'files.openTab': 'Abrir en una pestaña nueva',
@@ -1883,6 +1897,8 @@ cedarI18n.add({
     'files.empty': 'Este archivo está vacío.',
     'files.imageTooLarge': 'Esta imagen es demasiado grande para la vista previa. Descárgala.',
     'files.badImage': 'Este archivo no es una imagen válida. Aun así, puedes descargarlo.',
+    'files.soundTooLarge': 'Esta grabación es demasiado grande para reproducirla aquí. Descárgala.',
+    'files.badSound': 'Este archivo no se puede reproducir aquí. Aun así, puedes descargarlo.',
     'files.badPdf': 'Este archivo no es un PDF válido. Aun así, puedes descargarlo.',
     'files.pdfTitle': 'PDF: {name}',
     'files.loading': 'Cargando…',

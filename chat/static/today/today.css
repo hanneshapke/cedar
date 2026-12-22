@@ -146,7 +146,7 @@ a.what-title:hover { text-decoration: underline; text-underline-offset: 3px; }
 .when-detail input[type=text] { min-width: 240px; font-weight: 400; }
 .when-detail input[type=number] { width: 88px; }
 .ask-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.hint { flex: 1 1 220px; margin: 0; color: var(--muted); font-size: 13px; }
+.hint { flex: 1 1 180px; margin: 0; color: var(--muted); font-size: 13px; }
 /* Off the record: the system's switch. */
 .private { display: inline-flex; align-items: center; gap: 10px; min-height: 37px; cursor: pointer; }
 .private input { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 44px; height: 22px; margin: 0; border-radius: 3px; background: var(--ahead); cursor: pointer; transition: background .15s; }

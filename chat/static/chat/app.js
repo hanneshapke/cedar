@@ -334,6 +334,7 @@ const TOOLS = {
   write_file: { doing: 'v3.tool.writing', did: 'v3.tool.wrote', subject: (i) => i.path, icon: 'doc' },
   generate_pdf: { doing: 'v3.tool.writing', did: 'v3.tool.wrote', subject: (i) => i.path, icon: 'doc' },
   generate_chart: { doing: 'v3.tool.drawing', did: 'v3.tool.drew', subject: (i) => i.path, icon: 'chart' },
+  generate_speech: { doing: 'v3.tool.recording', did: 'v3.tool.recorded', subject: (i) => i.path, icon: 'sound' },
   weather_forecast: {
     doing: 'v3.tool.checkingWeather',
     did: 'v3.tool.checkedWeather',
@@ -378,6 +379,7 @@ const ICONS = {
   plane: '<path fill="currentColor" stroke="none" d="M6.39 22.88V19.6L9.56 17.4V14.34L1.12 17.69V13.83L9.56 7.97V3.56Q9.56 2.55 10.27 1.83Q10.99 1.12 12 1.12Q13.01 1.12 13.74 1.83Q14.46 2.55 14.46 3.56V7.97L22.88 13.83V17.69L14.46 14.34V17.4L17.63 19.6V22.88L12 21.21Z"/>',
   memory: '<path fill="currentColor" stroke="none" d="M9.8 20.65H14.2Q14.24 21.64 13.6 22.3Q12.96 22.96 12 22.96Q11.04 22.96 10.4 22.3Q9.76 21.64 9.8 20.65ZM7.61 19.99V17.34H16.39V19.99ZM7.98 16.68Q6.01 15.55 4.83 13.6Q3.65 11.64 3.65 9.33Q3.65 5.86 6.1 3.43Q8.54 .99 12 .99Q15.46 .99 17.9 3.43Q20.35 5.86 20.35 9.33Q20.35 11.64 19.17 13.6Q17.99 15.55 16.02 16.68Z"/>',
   question: '<path fill="currentColor" stroke="none" d="M11.93 18.47Q12.56 18.47 13.01 18.02Q13.46 17.58 13.46 16.94Q13.46 16.3 13.02 15.86Q12.57 15.42 11.94 15.42Q11.3 15.42 10.85 15.86Q10.4 16.3 10.4 16.94Q10.4 17.57 10.85 18.02Q11.29 18.47 11.93 18.47ZM10.71 14.32H13.19Q13.19 13.42 13.36 12.89Q13.53 12.35 14.5 11.42Q15.14 10.83 15.53 10.19Q15.92 9.54 15.92 8.63Q15.92 7.08 14.8 6.28Q13.67 5.48 12.11 5.48Q10.47 5.48 9.46 6.34Q8.44 7.21 8.08 8.46L10.29 9.33Q10.36 8.89 10.76 8.31Q11.17 7.74 12.08 7.74Q12.75 7.74 13.1 8.12Q13.46 8.49 13.46 8.92Q13.46 9.39 13.15 9.81Q12.84 10.24 12.43 10.58Q11.23 11.65 10.97 12.17Q10.71 12.69 10.71 14.32ZM12 22.88Q9.74 22.88 7.75 22.03Q5.76 21.18 4.29 19.71Q2.82 18.24 1.97 16.25Q1.12 14.26 1.12 12Q1.12 9.73 1.97 7.74Q2.83 5.75 4.3 4.28Q5.77 2.8 7.76 1.96Q9.74 1.12 12 1.12Q14.27 1.12 16.26 1.96Q18.25 2.8 19.72 4.28Q21.2 5.75 22.04 7.74Q22.88 9.74 22.88 12Q22.88 14.27 22.04 16.25Q21.2 18.23 19.72 19.7Q18.25 21.17 16.26 22.03Q14.27 22.88 12 22.88Z"/>',
+  sound: '<path fill="currentColor" stroke="none" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>',
   image: '<path fill="currentColor" stroke="none" d="M5.51 17.41H18.49L14.29 11.75L11.25 15.84L8.96 12.79ZM2.24 21.76V2.24H21.76V21.76Z"/>',
   tool: '<path fill="currentColor" stroke="none" d="M17.84 22.1 10.87 15.06Q10.44 15.21 9.94 15.28Q9.45 15.35 8.91 15.35Q6.19 15.35 4.29 13.43Q2.38 11.5 2.38 8.78Q2.38 7.7 2.71 6.72Q3.03 5.75 3.6 4.93L7.41 8.75L8.87 7.29L5.02 3.48Q5.81 2.92 6.82 2.59Q7.83 2.26 8.91 2.26Q11.64 2.26 13.56 4.16Q15.47 6.06 15.47 8.78Q15.47 9.28 15.4 9.77Q15.34 10.26 15.19 10.75L22.18 17.69Z"/>',
 };
@@ -417,7 +419,7 @@ function mapSubject(input) {
 }
 
 // Tools whose `path` input is a file they write, so a finished call gets View and Download buttons.
-const FILE_TOOLS = new Set(['write_file', 'generate_pdf', 'generate_chart', 'download_file']);
+const FILE_TOOLS = new Set(['write_file', 'generate_pdf', 'generate_chart', 'generate_speech', 'download_file']);
 // Tools whose result is drawn as a widget (map-view.js and friends), which keeps state once built.
 const WIDGETS = {
   show_map: { lib: () => cedarMap, waiting: 'v3.widget.locating', count: (s) => tr('v3.count.places', { count: s.markers.length }) },
@@ -1052,6 +1054,7 @@ function finishTurn(view, event) {
   for (const tool of view.tools) {
     if (tool.output === undefined) { Object.assign(tool, { output: '', is_error: true }); fillStep(tool); fillCard(tool); }
   }
+  if (event.type === 'run.completed') cedarReadAloud.attach(view.textNotes[view.textNotes.length - 1]);
   const saveGuide = cedarGuide.finished(view.turn, event.type);
   if (saveGuide) put(saveGuide);
   closeTurn(view, event, anchor, put);
@@ -1436,6 +1439,12 @@ async function answerQuestions(text, asked) {
  */
 async function sendMessage(answer, asked) {
   const typed = typeof answer !== 'string';
+  // Still dictating: the message is what was said up to now, once it is written down (voice.js),
+  // and it goes to the conversation it was dictated in or nowhere.
+  if (typed && !state.sending && !state.activeTurn) {
+    const here = state.loadToken;
+    if (!(await cedarVoice.settle()) || here !== state.loadToken) return false;
+  }
   const content = (typed ? els.input.value : answer).trim();
   if (!content || state.sending || state.activeTurn) return false;
   // Only skill commands, nothing asked: say so and keep the text (skills.js).
@@ -1621,6 +1630,9 @@ async function init() {
   // The microphone sits beside the send button, once voice input is on (Settings -> Voice).
   cedarVoice.init({ api, toast, authHeaders, textarea: els.input, before: els.send });
   cedarPictures.init({ toast, authHeaders });
+  // Read aloud under an answer, once text to speech is on (Settings -> Voice).
+  cedarReadAloud.init({ toast, authHeaders });
+  cedarTts.init({ toast, authHeaders });
   // Settings -> Skills, and the slash menu of the message box (typing / lists the skills).
   cedarSkills.init({ api, toast, authHeaders, textarea: els.input });
   // Settings -> External requests: what was sent to outside APIs, and the switch per tool.

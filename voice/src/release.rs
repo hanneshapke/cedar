@@ -1,15 +1,52 @@
-//! What Cedar installs for voice input, pinned: a release of sherpa-onnx (the program that runs
-//! the model) and the files of Parakeet TDT 0.6B v3. `assets.txt` names the address or name, the
-//! size and the SHA-256 of every file, so what gets installed changes only with Cedar itself
-//! (see `scripts/update-voice-manifest.sh`).
+//! What Cedar installs to write speech down and to speak, pinned: a release of sherpa-onnx (whose
+//! programs run the models), the files of Parakeet TDT 0.6B v3 and those of Supertonic 3.
+//! `assets.txt` (sherpa-onnx and Parakeet) and `tts-assets.txt` (Supertonic) name the address or
+//! name, the size and the SHA-256 of every file, so what gets installed changes only with Cedar
+//! itself (see `scripts/update-voice-manifest.sh`).
 //!
 //! sherpa-onnx comes from PyPI, as two wheels per kind of computer: `sherpa-onnx-bin` holds its
 //! command-line programs, `sherpa-onnx-core` the libraries they load (ONNX Runtime among them).
 //! A wheel is a zip archive; no Python is involved. The model is the 8-bit export of NVIDIA's
-//! Parakeet TDT 0.6B v3 that the sherpa-onnx project keeps on Hugging Face, pinned to a commit.
+//! Parakeet TDT 0.6B v3 that the sherpa-onnx project keeps on Hugging Face, pinned to a commit;
+//! Supertonic 3 likewise.
 
 pub use cedar_llama::release::Asset;
 use serde::Serialize;
+
+/// What an install is for: each job has a program of sherpa-onnx, a model, and a folder of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Job {
+    /// Speech to text, with Parakeet.
+    Transcribe,
+    /// Text to speech, with Supertonic.
+    Speak,
+}
+
+impl Job {
+    /// The name the model's folder carries on the disk.
+    pub fn model_id(self) -> &'static str {
+        match self {
+            Self::Transcribe => MODEL_ID,
+            Self::Speak => TTS_MODEL_ID,
+        }
+    }
+
+    /// The files the program can't do without.
+    pub fn model_files(self) -> &'static [&'static str] {
+        match self {
+            Self::Transcribe => &[ENCODER, DECODER, JOINER, TOKENS],
+            Self::Speak => &[
+                TTS_DURATION,
+                TTS_TEXT_ENCODER,
+                TTS_VECTOR_ESTIMATOR,
+                TTS_VOCODER,
+                TTS_CONFIG,
+                TTS_INDEXER,
+                TTS_VOICES,
+            ],
+        }
+    }
+}
 
 /// A kind of computer sherpa-onnx is published for and Cedar installs it on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -74,12 +111,13 @@ impl Platform {
         self == Self::WindowsX64
     }
 
-    /// The program that writes down one recording, as it is named inside the wheel.
-    pub fn exe(self) -> &'static str {
-        if self.windows() {
-            "sherpa-onnx-offline.exe"
-        } else {
-            "sherpa-onnx-offline"
+    /// The program that does a job, as it is named inside the wheel.
+    pub fn exe(self, job: Job) -> &'static str {
+        match (job, self.windows()) {
+            (Job::Transcribe, false) => "sherpa-onnx-offline",
+            (Job::Transcribe, true) => "sherpa-onnx-offline.exe",
+            (Job::Speak, false) => "sherpa-onnx-offline-tts",
+            (Job::Speak, true) => "sherpa-onnx-offline-tts.exe",
         }
     }
 
@@ -120,9 +158,38 @@ pub const DECODER: &str = "decoder.int8.onnx";
 pub const JOINER: &str = "joiner.int8.onnx";
 pub const TOKENS: &str = "tokens.txt";
 
-/// The pinned release of sherpa-onnx and the pinned model.
+/// The model Cedar installs to speak. Its weights are under OpenRAIL-M, which allows commercial
+/// use and forbids some harmful ones.
+pub const TTS_MODEL_ID: &str = "supertonic-3-int8";
+pub const TTS_MODEL_LABEL: &str = "Supertonic 3";
+pub const TTS_MODEL_LICENSE: &str = "OpenRAIL-M";
+pub const TTS_MODEL_AUTHOR: &str = "Supertone";
+/// The languages the model speaks. It has to be told which one a text is in.
+pub const TTS_LANGUAGES: [&str; 31] = [
+    "ar", "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hi", "hr", "hu", "id", "it",
+    "ja", "ko", "lt", "lv", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "tr", "uk", "vi",
+];
+/// The model's voices, five female and five male, in the order the program numbers them.
+pub const TTS_VOICE_NAMES: [&str; 10] = ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"];
+/// How each of [`TTS_VOICE_NAMES`] sounds, shortened from Supertone's own description of them
+/// (docs/voices.md of github.com/supertone-inc/supertonic-py).
+pub const TTS_VOICE_STYLES: [&str; 10] = [
+    "calm, slightly low", "bright, cheerful", "clear, announcer-like", "crisp, confident", "kind, gentle",
+    "lively, upbeat", "deep, serious", "polished, authoritative", "soft, friendly", "warm, soothing",
+];
+
+pub const TTS_DURATION: &str = "duration_predictor.int8.onnx";
+pub const TTS_TEXT_ENCODER: &str = "text_encoder.int8.onnx";
+pub const TTS_VECTOR_ESTIMATOR: &str = "vector_estimator.int8.onnx";
+pub const TTS_VOCODER: &str = "vocoder.int8.onnx";
+pub const TTS_CONFIG: &str = "tts.json";
+pub const TTS_INDEXER: &str = "unicode_indexer.bin";
+pub const TTS_VOICES: &str = "voice.bin";
+
+/// The pinned release of sherpa-onnx and the pinned model for one job.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifest {
+    pub job: Job,
     /// The sherpa-onnx release, like `2.0.3`.
     pub runtime: String,
     wheels: Vec<Asset>,
@@ -147,15 +214,32 @@ fn sized(name: &str, size: &str, sha256: &str) -> Result<(u64, String), String> 
 }
 
 impl Manifest {
-    /// What this version of Cedar installs.
+    /// What this version of Cedar installs to write speech down.
     pub fn pinned() -> Self {
         Self::parse(include_str!("../assets.txt")).expect("voice/assets.txt is checked by a test")
+    }
+
+    /// What this version of Cedar installs to speak: the same release of sherpa-onnx, with the
+    /// model of `tts-assets.txt`.
+    pub fn pinned_speaking() -> Self {
+        let runtime: String = include_str!("../assets.txt")
+            .lines()
+            .take_while(|l| !l.starts_with("model "))
+            .flat_map(|l| [l, "\n"])
+            .collect();
+        Self::parse_for(Job::Speak, &(runtime + include_str!("../tts-assets.txt")))
+            .expect("voice/tts-assets.txt is checked by a test")
+    }
+
+    /// [`Manifest::parse_for`] writing speech down.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        Self::parse_for(Job::Transcribe, text)
     }
 
     /// Reads `assets.txt`: `#` comments, a `runtime <version>` line followed by
     /// `<https address> <bytes> <sha256>` lines, and a `model <repository> <commit>` line
     /// followed by `<file> <bytes> <sha256>` lines.
-    pub fn parse(text: &str) -> Result<Self, String> {
+    pub fn parse_for(job: Job, text: &str) -> Result<Self, String> {
         let mut runtime = None;
         let mut model = None;
         let mut wheels = Vec::new();
@@ -199,12 +283,13 @@ impl Manifest {
             }
         }
         let (repo, commit) = model.ok_or("no model line")?;
-        for needed in [ENCODER, DECODER, JOINER, TOKENS] {
-            if !files.iter().any(|f| f.name == needed) {
+        for needed in job.model_files() {
+            if !files.iter().any(|f| f.name == *needed) {
                 return Err(format!("the model lacks {needed}"));
             }
         }
         Ok(Self {
+            job,
             runtime: runtime.ok_or("no runtime line")?,
             wheels,
             repo,
@@ -275,8 +360,10 @@ mod tests {
             Platform::WindowsX64.wheels("2.0.3")[0],
             "sherpa_onnx_bin-2.0.3-py3-none-win_amd64.whl"
         );
-        assert_eq!(Platform::WindowsX64.exe(), "sherpa-onnx-offline.exe");
-        assert_eq!(Platform::MacosArm64.exe(), "sherpa-onnx-offline");
+        assert_eq!(Platform::WindowsX64.exe(Job::Transcribe), "sherpa-onnx-offline.exe");
+        assert_eq!(Platform::MacosArm64.exe(Job::Transcribe), "sherpa-onnx-offline");
+        assert_eq!(Platform::WindowsX64.exe(Job::Speak), "sherpa-onnx-offline-tts.exe");
+        assert_eq!(Platform::LinuxX64.exe(Job::Speak), "sherpa-onnx-offline-tts");
         assert!(Platform::LinuxX64.is_library("libonnxruntime.so"));
         assert!(Platform::LinuxX64.is_library("libonnxruntime.so.1.23.2"));
         assert!(Platform::MacosArm64.is_library("libonnxruntime.dylib"));
@@ -317,6 +404,24 @@ mod tests {
         // About 700 MB: what the Settings page says before the download.
         let size = manifest.download_size(Platform::LinuxX64).unwrap();
         assert!((650_000_000..800_000_000).contains(&size), "{size}");
+    }
+
+    #[test]
+    fn the_pinned_manifest_for_speaking() {
+        let manifest = Manifest::pinned_speaking();
+        // The same sherpa-onnx as for writing speech down.
+        assert_eq!(manifest.runtime, Manifest::pinned().runtime);
+        assert_eq!(manifest.job, Job::Speak);
+        assert_eq!(manifest.commit.len(), 40);
+        assert_eq!(manifest.model().len(), Job::Speak.model_files().len());
+        for platform in Platform::ALL {
+            assert_eq!(manifest.wheels(platform), Manifest::pinned().wheels(platform));
+            // About 170 to 185 MB.
+            let size = manifest.download_size(platform).unwrap();
+            assert!((160_000_000..200_000_000).contains(&size), "{platform:?}: {size}");
+        }
+        // One model's files are not taken for the other's.
+        assert!(Manifest::parse_for(Job::Speak, include_str!("../assets.txt")).is_err());
     }
 
     #[test]

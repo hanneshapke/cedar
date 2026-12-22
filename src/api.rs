@@ -338,6 +338,10 @@ pub fn router_with(
         .route("/images", get(get_images))
         .route("/admin/images", axum::routing::put(put_images))
         .route("/admin/images/local", axum::routing::delete(delete_local_images))
+        .route("/tts", get(get_tts))
+        .route("/tts/speak", post(speak_piece))
+        .route("/admin/tts", axum::routing::put(put_tts))
+        .route("/admin/tts/local", axum::routing::delete(delete_local_tts))
         .route("/admin/integrations", get(get_integrations))
         .route("/admin/models", get(get_models))
         .route("/admin/server-models", post(list_server_models))
@@ -1951,6 +1955,68 @@ async fn delete_local_images(
     require_admin(admin)?;
     state.integrations.remove_local_images().await?;
     Ok(Json(state.integrations.images_status()))
+}
+
+/// Text to speech (see [`crate::media::tts`]): where text is read aloud, if anywhere, and in
+/// which voice. Any key may ask; the provider's key is never in the answer.
+async fn get_tts(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(state.integrations.tts_status())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SpeakBody {
+    text: String,
+    /// Which piece of the text to read, from 0.
+    #[serde(default)]
+    piece: usize,
+    voice: Option<String>,
+    language: Option<String>,
+}
+
+/// Read a piece of a text to a person: `{"text", "piece"?, "voice"?, "language"?}`. The answer is
+/// a WAV file of that piece, with the number of pieces in `x-speech-pieces`. Neither the text nor
+/// the sound is stored or logged.
+async fn speak_piece(State(state): State<AppState>, ApiJson(body): ApiJson<SpeakBody>) -> Result<Response, AppError> {
+    use crate::media::tts::{Refusal, Request};
+    if !state.cfg.speech_generation {
+        return Err(AppError::Conflict("text to speech is turned off on this server".into()));
+    }
+    let request = Request { text: body.text, voice: body.voice, language: body.language };
+    let (audio, pieces) = state.integrations.media().tts.speak_piece(&request, body.piece).await.map_err(|e| match e {
+        Refusal::NotReady(why) => AppError::Conflict(why.into()),
+        Refusal::Request(why) => AppError::BadRequest(why),
+        Refusal::Failed(why) => AppError::BadGateway(why),
+    })?;
+    let headers = [("content-type", "audio/wav".to_string()), ("cache-control", "no-store".into()), ("x-speech-pieces", pieces.to_string())];
+    Ok((headers, cedar_voice::wav::encode(&audio)).into_response())
+}
+
+/// Choose where text is read aloud: `{"mode": "off" | "local" | "remote", "voice"?, "base_url"?,
+/// "model"?, "api_key"?}`. `202` while the model for this computer is still being downloaded.
+async fn put_tts(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<crate::integrations::TtsSpec>,
+) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
+    require_admin(admin)?;
+    state.integrations.set_tts(body).await?;
+    let status = state.integrations.tts_status();
+    let code = match status["local"]["state"].as_str() {
+        Some("installing") => StatusCode::ACCEPTED,
+        _ => StatusCode::OK,
+    };
+    Ok((code, Json(status)))
+}
+
+/// Delete the text-to-speech model that was downloaded for this computer.
+async fn delete_local_tts(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_local_tts().await?;
+    Ok(Json(state.integrations.tts_status()))
 }
 
 /// The server-wide settings an admin can change (`GET`/`PUT /v1/admin/settings`). A field left

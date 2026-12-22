@@ -452,6 +452,8 @@ function withSkills(content) {
 async function ask(e) {
   e.preventDefault();
   if (state.sending) return;
+  // Still dictating: what is asked is what was said up to now, once it is written down (voice.js).
+  if (!(await cedarVoice.settle()) || state.sending) return;
   const content = $('ask-input').value.trim();
   const error = $('ask-error');
   error.hidden = true;

@@ -10,6 +10,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
+use tokio::io::AsyncWriteExt;
 
 /// How long one recording may take before the program is ended: loading the model, and writing
 /// down two minutes of speech on a slow processor.
@@ -37,7 +38,7 @@ pub enum Error {
     Start(std::io::Error),
     /// The program ended with an error; the text is the end of what it printed.
     Failed(String),
-    TimedOut,
+    TimedOut(Duration),
     Io(std::io::Error),
 }
 
@@ -47,10 +48,10 @@ impl fmt::Display for Error {
             Self::Audio(e) => write!(f, "{e}"),
             Self::Start(e) => write!(f, "the speech program could not be started: {e}"),
             Self::Failed(why) => write!(f, "the speech program failed: {why}"),
-            Self::TimedOut => write!(
+            Self::TimedOut(limit) => write!(
                 f,
                 "the speech program took longer than {} seconds",
-                TIMEOUT.as_secs()
+                limit.as_secs()
             ),
             Self::Io(e) => write!(f, "{e}"),
         }
@@ -59,7 +60,7 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-fn flag(name: &str, path: &Path) -> OsString {
+pub(crate) fn flag(name: &str, path: &Path) -> OsString {
     let mut arg = OsString::from(format!("--{name}="));
     arg.push(path);
     arg
@@ -111,7 +112,7 @@ fn tail(output: &[u8]) -> String {
 }
 
 /// Removes the recording's folder when the request is over, however it ends.
-struct Scratch(PathBuf);
+pub(crate) struct Scratch(pub(crate) PathBuf);
 
 impl Drop for Scratch {
     fn drop(&mut self) {
@@ -135,8 +136,15 @@ async fn run(engine: &Engine, recordings: &[PathBuf], timeout: Duration) -> Resu
             command
         }
     };
+    let stdout = output(&mut command, None, timeout).await?;
+    Ok(String::from_utf8_lossy(&stdout).into_owned())
+}
+
+/// Runs a program to its end, with `input` on its standard input, and gives back what it
+/// printed. It is ended when it takes longer than `timeout`, or when the caller goes away.
+pub(crate) async fn output(command: &mut tokio::process::Command, input: Option<&[u8]>, timeout: Duration) -> Result<Vec<u8>, Error> {
     command
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         // Ended with the request: a page that was closed, or the time limit below.
@@ -144,9 +152,19 @@ async fn run(engine: &Engine, recordings: &[PathBuf], timeout: Duration) -> Resu
     // CREATE_NO_WINDOW: under the desktop app on Windows, no console flashes up.
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
-    let child = command.spawn().map_err(Error::Start)?;
-    let output = match tokio::time::timeout(timeout, child.wait_with_output()).await {
-        Err(_) => return Err(Error::TimedOut),
+    let mut child = command.spawn().map_err(Error::Start)?;
+    let stdin = child.stdin.take();
+    let work = async {
+        let write = async {
+            if let (Some(mut stdin), Some(input)) = (stdin, input) {
+                // A program that doesn't read all of it says so by how it ends.
+                let _ = stdin.write_all(input).await;
+            }
+        };
+        tokio::join!(write, child.wait_with_output()).1
+    };
+    let output = match tokio::time::timeout(timeout, work).await {
+        Err(_) => return Err(Error::TimedOut(timeout)),
         Ok(Err(e)) => return Err(Error::Io(e)),
         Ok(Ok(output)) => output,
     };
@@ -159,11 +177,11 @@ async fn run(engine: &Engine, recordings: &[PathBuf], timeout: Duration) -> Resu
         };
         return Err(Error::Failed(tail(said)));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(output.stdout)
 }
 
 /// A folder of its own under `scratch`, readable by this user only.
-async fn scratch_dir(scratch: &Path, id: &str) -> Result<Scratch, Error> {
+pub(crate) async fn scratch_dir(scratch: &Path, id: &str) -> Result<Scratch, Error> {
     let dir = Scratch(scratch.join(id));
     tokio::fs::create_dir_all(&dir.0).await.map_err(Error::Io)?;
     #[cfg(unix)]
