@@ -156,7 +156,9 @@ mod tests {
                 .collect()
         };
         let asked = line(Some("m2"), Some("de"));
-        assert_eq!(asked[0], "--supertonic-duration-predictor=/data/tts/models/m/duration_predictor.int8.onnx");
+        // Joined as the system does it: with a backslash on Windows.
+        let predictor = Path::new("/data/tts/models/m").join("duration_predictor.int8.onnx");
+        assert_eq!(asked[0], format!("--supertonic-duration-predictor={}", predictor.display()));
         assert_eq!(
             asked[7..],
             ["--lang=de", "--sid=6", "--num-steps=8", "--num-threads=4", "--output-filename=/tmp/a b/speech.wav", "--", "--sid=3"]
