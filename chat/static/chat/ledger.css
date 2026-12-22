@@ -128,7 +128,7 @@
 /* In the bar, buttons are borderless icons; New keeps its frame. */
 .menu-details { display: flex; flex-direction: column; gap: 3px; margin: 6px 0; padding: 8px 10px; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); font-size: 12px; color: var(--muted); }
 .menu-label { font-weight: 600; color: var(--ink-2); }
-.menu-cost { font-family: var(--mono); } .menu-cost:empty { display: none; }
+.menu-cost { font-variant-numeric: tabular-nums; } .menu-cost:empty { display: none; }
 .when:empty { display: none; }
 .menu-details + .menu-item { margin-top: 0; }
 
@@ -191,17 +191,17 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
 .note.cedar { color: var(--ink); }
 .note.cedar .md { max-width: 38em; }
 .note.error { padding: 8px 12px; border-radius: 4px; background: var(--error-wash); color: var(--error); }
-.note.usage { font-size: 12px; color: var(--faint); font-family: var(--mono); }
+.note.usage { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
 
 /* The work: one row per tool call, folded under a one-line summary once the run is over; while
    it runs the rows are open so the reader sees each step land. Each row jumps to its card. */
 .work { display: flex; flex-direction: column; gap: 6px; }
-.work-sum { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); font-size: 13px; color: var(--ink-2); text-align: left; }
-.work-sum:hover { background: var(--wash); }
+.work-sum { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 10px; border: 0; border-radius: 4px; background: var(--wash); font-size: 13px; color: var(--ink-2); text-align: left; }
+.work-sum:hover { background: var(--line); }
 .work-sum .work-toggle { color: var(--muted); }
 .work-sum .work-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .work:not(.open):not(.live) .steps { display: none; }
-.work.live .work-sum { border-color: var(--warn-line); background: var(--warn-wash); color: var(--warn); }
+.work.live .work-sum { color: var(--ink); }
 .steps { display: flex; flex-direction: column; gap: 1px; margin: 0 0 0 4px; }
 .step { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; padding: 4px 8px 4px 6px; margin-left: -6px; border: 0; border-radius: 3px; background: none; color: var(--muted); font-size: 13px; text-align: left; line-height: 1.4; }
 .step .i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 3px; background: var(--line-soft); color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
@@ -247,7 +247,7 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
 .turn-sources:empty { display: none; }
 .turn-sources .label { margin-top: 4px; }
 .turn-sources .cedar-source { padding: 10px 12px; border-radius: 4px; background: var(--sheet); border: 1px solid var(--line); }
-.turn-sources .files { display: flex; flex-direction: column; gap: 2px; font: 12px var(--mono); color: var(--ink-2); }
+.turn-sources .files { display: flex; flex-direction: column; gap: 2px; font: 12px var(--sans); color: var(--ink-2); }
 .turn-sources .files button { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .turn-sources .files button:hover { color: var(--accent); }
 .turn-sources .sandbox { padding: 10px 12px; border-radius: 4px; border: 1px dashed var(--slot-line); font-size: 12px; color: var(--muted); line-height: 1.45; }
@@ -255,7 +255,7 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
 .turn + .turn .turn-head { margin-top: 0; }
 .turn-head .n { white-space: nowrap; font-weight: 600; font-size: 11px; color: var(--ink-2); }
 .turn-head .q { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.turn-head .t { margin-left: auto; font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+.turn-head .t { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 11px; white-space: nowrap; }
 
 @container (max-width: 820px) { .turn-grid { grid-template-columns: minmax(0, 1fr); } .turn-sources { position: static; } }
 

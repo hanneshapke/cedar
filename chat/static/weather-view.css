@@ -1,16 +1,14 @@
 /* The weather card for the weather_forecast tool (see weather-view.js), shared by every UI. Like
-   the other cards it only relies on --accent and --muted, which every UI defines, and uses
-   translucent tints so it reads in the light and dark themes alike. The sky (data-sky, data-night)
-   tints the top of the card. */
+   the other cards it only relies on --accent and --muted, which every UI defines, and reads
+   in the light and dark themes alike. The sun is orange; everything else is ink and stone. */
 
 .cedar-weather {
   --cw-line: var(--line, #dfe0dc);
   --cw-soft: var(--wash, #f7f6f3);
   --cw-muted: var(--muted, #5b615f);
-  --cw-sky: rgba(128, 128, 128, .06);
-  --cw-sun: #f2a516;
-  --cw-rain: #3d8bd9;
-  --cw-snow: #7fb2e5;
+  --cw-sun: #ff7a1a;
+  --cw-rain: var(--muted, #5b615f);
+  --cw-snow: #a5aba8;
   container-type: inline-size;
   margin: 12px 0;
   border: 1px solid var(--line, #dfe0dc);
@@ -22,20 +20,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.cedar-weather[data-sky="clear"] { --cw-sky: rgba(242, 165, 22, .16); }
-.cedar-weather[data-sky="partly"] { --cw-sky: rgba(242, 190, 80, .12); }
-.cedar-weather[data-sky="cloud"],
-.cedar-weather[data-sky="fog"] { --cw-sky: rgba(128, 140, 160, .14); }
-.cedar-weather[data-sky="rain"] { --cw-sky: rgba(61, 139, 217, .15); }
-.cedar-weather[data-sky="snow"] { --cw-sky: rgba(127, 178, 229, .18); }
-.cedar-weather[data-sky="storm"] { --cw-sky: rgba(110, 90, 170, .18); }
-.cedar-weather[data-night] { --cw-sky: rgba(70, 80, 160, .18); }
-
 /* ---- now ---- */
 
 .cw-top {
   padding: 14px 16px 12px;
-  background: linear-gradient(180deg, var(--cw-sky), transparent);
 }
 
 .cw-name {
@@ -70,7 +58,9 @@
 
 .cw-temp {
   font-size: 46px;
-  font-weight: 300;
+  font-weight: 500;
+  letter-spacing: -.04em;
+  font-variant-numeric: normal;
   line-height: 1;
   letter-spacing: -.02em;
 }
@@ -124,7 +114,7 @@
 
 .cw-icon .cw-i-sun { fill: var(--cw-sun); stroke: var(--cw-sun); }
 .cw-icon .cw-i-ray { stroke: var(--cw-sun); }
-.cw-icon .cw-i-moon { fill: rgba(200, 200, 235, .35); stroke: #8f96d6; }
+.cw-icon .cw-i-moon { fill: var(--cw-soft); stroke: var(--cw-muted); }
 .cw-icon .cw-i-cloud { fill: var(--paper, var(--bg, Canvas)); fill-opacity: .9; }
 .cw-icon .cw-i-rain { stroke: var(--cw-rain); }
 .cw-icon .cw-i-snow { stroke: var(--cw-snow); }

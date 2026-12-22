@@ -34,7 +34,7 @@ a { color: var(--accent); }
 .ghost.icon { justify-content: center; width: 40px; padding: 0; }
 .ghost svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 .ghost:hover { background: var(--ink); color: var(--on-ink); }
-.ghost.icon:hover { background: var(--wash); color: var(--ink); }
+.ghost.icon:hover { background: var(--line); color: var(--ink); }
 .ghost.danger:hover { color: var(--error); border-color: var(--error-line); }
 .ghost[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
 #stop { background: var(--signal); color: var(--on-signal); }
@@ -43,7 +43,7 @@ a { color: var(--accent); }
 
 .top .ghost.icon { width: 40px; height: 40px; border-color: transparent; background: none; color: var(--ink); }
 .top .ghost.icon svg { width: 20px; height: 20px; }
-.top .ghost.icon:hover, .top .ghost.icon[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
+.top .ghost.icon:hover, .top .ghost.icon[aria-expanded="true"] { background: var(--line); color: var(--ink); }
 .top .ghost.quiet { width: 32px; height: 32px; color: var(--faint); }
 .top .ghost.quiet svg { width: 16px; height: 16px; }
 .top #new-chat { height: 40px; padding: 0 16px; background: var(--primary-bg); color: var(--primary-ink); }
@@ -65,7 +65,7 @@ a { color: var(--accent); }
 
 .step:hover { background: var(--wash); color: var(--ink); }
 .step .what { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.step .ms { font-family: var(--mono); font-size: 11px; color: var(--faint); }
+.step .ms { font-variant-numeric: tabular-nums; font-size: 11px; color: var(--faint); }
 .step.running .ms { color: var(--warn); }
 
 .note.clarify .cedar-clarify { margin: 2px 0 0; font-size: 13px; }
@@ -92,7 +92,7 @@ a { color: var(--accent); }
 .card-head .ttl { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; color: var(--ink); }
 .card-head .ttl code { font-family: var(--mono); font-size: 13px; font-weight: 400; }
 .card-head .ttl a { color: inherit; text-decoration: none; } .card-head .ttl a:hover { text-decoration: underline; }
-.card-head .meta { display: flex; align-items: center; gap: 6px; flex: none; font-family: var(--mono); font-size: 12px; color: var(--faint); white-space: nowrap; }
+.card-head .meta { display: flex; align-items: center; gap: 6px; flex: none; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--faint); white-space: nowrap; }
 .card-head .acts { display: flex; flex: none; gap: 4px; }
 .card-head .acts .copy-btn { border: 0; background: var(--wash); color: var(--ink); font-size: 14px; font-weight: 500; height: 36px; padding: 0 12px; border-radius: 4px; }
 .card-head .acts .copy-btn:hover { background: var(--ink); color: var(--on-ink); }
@@ -208,7 +208,7 @@ dialog p code { padding: 1px 4px; border-radius: 3px; background: var(--wash); f
 .files-list .empty-list { padding: 12px 8px; }
 .file-row { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 3px; }
 .file-row:hover { background: var(--wash); }
-.file-row .path { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; font: 13px var(--mono); }
+.file-row .path { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; font: 13px var(--sans); }
 .file-row .path bdi { direction: ltr; unicode-bidi: isolate; }
 .file-row .size { flex-shrink: 0; font-size: 12px; color: var(--faint); white-space: nowrap; }
 .file-row .copy-btn { flex-shrink: 0; }

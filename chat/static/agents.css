@@ -48,7 +48,7 @@
 
 /* -- runs: an agent's history, and the activity feed ------------------------------------------ */
 
-.cedar-ag-chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 4px; border: 1px solid var(--line, #dfe0dc); font-size: 12px; line-height: 1.5; color: var(--muted); white-space: nowrap; }
+.cedar-ag-chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 4px; border: 0; font-size: 12px; line-height: 1.5; color: var(--muted); white-space: nowrap; background: var(--wash, #f7f6f3); }
 .cedar-ag-chip.ok { color: var(--accent); border-color: var(--accent); }
 .cedar-ag-chip.live { color: var(--accent); }
 .cedar-ag-chip.err { color: #c4264b; border-color: rgba(182, 61, 43, .5); }
@@ -74,8 +74,8 @@
 .cedar-ag-facts { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 12px; font-size: 14px; }
 .cedar-ag-facts .cedar-ag-sub { font-size: 14px; }
 .cedar-ag-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
-.cedar-ag-page .cedar-ag-actions .copy-btn, .cedar-ag-page .cedar-ag-box .copy-btn, .cedar-ag-page .cedar-ag-run .copy-btn, .cedar-ag-page .cedar-ag-inline .copy-btn { padding: 4px 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--sheet); color: var(--ink); font-size: 13px; cursor: pointer; }
-.cedar-ag-page .copy-btn:hover { background: var(--wash); }
+.cedar-ag-page .cedar-ag-actions .copy-btn, .cedar-ag-page .cedar-ag-box .copy-btn, .cedar-ag-page .cedar-ag-run .copy-btn, .cedar-ag-page .cedar-ag-inline .copy-btn { padding: 4px 10px; border: 1px solid transparent; border-radius: 3px; background: var(--wash); color: var(--ink); font-size: 13px; cursor: pointer; }
+.cedar-ag-page .copy-btn:hover { background: var(--ink); color: var(--on-ink); }
 .cedar-ag-page .copy-btn:disabled { opacity: .5; cursor: default; }
 .cedar-ag-page .primary { cursor: pointer; }
 /* "New agent" is a link (it has an address), drawn as each UI draws its main button. */
@@ -147,7 +147,7 @@
 .cedar-ag-try-result { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .cedar-ag-try-result b { font-weight: 600; }
 .cedar-ag-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
-.cedar-ag-form-actions .copy-btn { padding: 8px 14px; border: 1px solid var(--line); border-radius: 3px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.cedar-ag-form-actions .copy-btn { padding: 8px 14px; border: 1px solid transparent; border-radius: 3px; background: var(--wash); color: var(--ink); font: inherit; cursor: pointer; }
 
 /* -- the link in the sidebar, and the badge on a run's conversation --------------------------- */
 
@@ -155,7 +155,7 @@
 .cedar-ag-nav:hover { background: var(--wash); }
 .cedar-ag-nav svg { color: var(--muted); }
 .cedar-ag-nav-name { flex: 1; min-width: 0; }
-.cedar-ag-count { font: 12px var(--mono, ui-monospace, monospace); color: var(--muted); }
+.cedar-ag-count { font: 12px var(--sans); color: var(--muted); }
 .cedar-ag-count:empty { display: none; }
 .cedar-ag-nav .cedar-ag-dot[hidden] { display: none; }
 .cedar-ag-badge { display: inline-flex; align-items: center; gap: 5px; max-width: 220px; padding: 1px 8px; border-radius: 4px; border: 1px solid var(--accent); color: var(--accent); font-size: 12px; white-space: nowrap; text-decoration: none; }

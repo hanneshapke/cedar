@@ -44,7 +44,7 @@
 .settings-nav-heading { padding: 0 10px 4px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
 .settings-nav-group:last-child { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
 .settings-nav-name { display: flex; align-items: baseline; gap: 8px; }
-.settings-nav-tag { font: 10.5px var(--mono); color: var(--muted); letter-spacing: .02em; } .settings-nav-tag:empty { display: none; }
+.settings-nav-tag { font: 11px var(--sans); color: var(--muted); letter-spacing: .02em; } .settings-nav-tag:empty { display: none; }
 .settings-nav-tag.on { color: var(--accent); }
 .settings-nav-note { margin: 6px 0 0; padding: 0 10px; font-size: 12px; line-height: 1.45; color: var(--muted); }
 
@@ -76,9 +76,9 @@
 .cedar-set-status.error { color: var(--error, #c4264b); }
 
 /* shared small parts */
-.settings-eyebrow { font: 500 11px var(--mono); color: var(--ink); }
-.settings-ghost { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); color: var(--ink); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-.settings-ghost:hover { background: var(--wash); }
+.settings-eyebrow { font: 500 13px var(--sans); color: var(--ink); }
+.settings-ghost { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid transparent; border-radius: 4px; background: var(--wash); color: var(--ink); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.settings-ghost:hover { background: var(--ink); color: var(--on-ink); }
 .settings-ghost:disabled { opacity: .5; cursor: default; }
 .settings-link { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; }
 .settings-link:hover { color: var(--ink); }
@@ -113,17 +113,17 @@
 .cedar-set-field :focus, .cedar-set-unlock input:focus, .cedar-set-inline input:focus, .settings-input:focus { border-color: var(--accent); }
 .cedar-set-note { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
 .cedar-set-error { margin: 0; padding: 8px 10px; border-radius: 4px; background: var(--error-wash, rgba(200, 60, 40, .1)); color: var(--error, #c4264b); font-size: 13px; }
-.cedar-set-warn, .cedar-set-warn-text { color: #b0662a; }
-@media (prefers-color-scheme: dark) { .cedar-set-warn, .cedar-set-warn-text { color: #e2a66a; } }
+.cedar-set-warn, .cedar-set-warn-text { color: var(--muted); }
+@media (prefers-color-scheme: dark) { .cedar-set-warn, .cedar-set-warn-text { color: var(--muted); } }
 .cedar-set-badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 4px; border: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--muted); white-space: nowrap; }
 .cedar-set-badge.ok { color: var(--accent); border-color: var(--accent); }
-.cedar-set-badge.warn { color: #b0662a; border-color: #b0662a; }
-@media (prefers-color-scheme: dark) { .cedar-set-badge.warn { color: #e2a66a; border-color: #e2a66a; } }
+.cedar-set-badge.warn { color: var(--muted); border-color: var(--muted); }
+@media (prefers-color-scheme: dark) { .cedar-set-badge.warn { color: var(--muted); border-color: var(--muted); } }
 .cedar-set-check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-size: 14px; }
 .cedar-set-check input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); }
 .cedar-set-check > span { display: flex; flex-direction: column; min-width: 0; }
 .cedar-set-check small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.cedar-set-check.small { align-items: center; gap: 8px; font-size: 13px; font-family: var(--mono); }
+.cedar-set-check.small { align-items: center; gap: 8px; font-size: 13px; font-family: var(--sans); }
 .cedar-set-check.small input { margin: 0; }
 .cedar-set-check.plain { font-family: inherit; }
 .cedar-set-check .cedar-set-warn { margin-left: 4px; font-family: var(--sans); font-size: 12px; }
@@ -147,29 +147,29 @@
 
 .cedar-set-tools { display: flex; flex-direction: column; }
 .cedar-set-always { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; color: var(--muted); }
-.cedar-set-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.cedar-set-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
 /* What isn't set up yet: the switch is dimmed, the name and the way to connect it are not. */
 /* The Tools page's headings, and under each the line that folds away what is off for everyone. */
 .cedar-set-group-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; padding: 22px 0 8px; border-bottom: 1px solid var(--line-soft); }
 .cedar-set-offlist { border-bottom: 1px solid var(--line-soft); }
 .cedar-set-offlist > summary { padding: 10px 0; font-size: 13px; color: var(--muted); cursor: pointer; }
 .cedar-set-offlist .cedar-set-row { border-bottom: 0; border-top: 1px solid var(--line-soft); }
-.cedar-set-offlist .cedar-set-row { grid-template-columns: 30px auto minmax(0, 1fr); }
+.cedar-set-offlist .cedar-set-row { grid-template-columns: 44px auto minmax(0, 1fr); }
 .cedar-set-offlist .cedar-set-row-side { justify-content: flex-end; white-space: normal; }
 .cedar-set-row.unavailable .cedar-set-switch { opacity: .45; }
 .cedar-set-row.unavailable .cedar-set-row-name { color: var(--muted); }
 .cedar-set-row-side { display: flex; align-items: center; gap: 10px; }
 .cedar-set-connect-btn { padding: 3px 10px; font-size: 13px; }
-.cedar-set-connect { margin: 0 0 4px 44px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper, transparent); }
+.cedar-set-connect { margin: 0 0 4px 58px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper, transparent); }
 .cedar-set-connect > .cedar-set-note { margin-top: 0; }
 .cedar-set-connect .cedar-set-integration { border: 0; padding: 0; }
 .cedar-set-row-main { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .cedar-set-row-name { font-weight: 500; font-size: 14px; white-space: nowrap; }
-.cedar-set-row-sub { font: 12px var(--mono); color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cedar-set-row-sub { font: 12px var(--sans); color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cedar-set-row-sub .settings-link { font: inherit; }
 .cedar-set-row-side { font-size: 13px; color: var(--muted); white-space: nowrap; text-align: right; }
-.cedar-set-row-side.warn { color: #b0662a; }
-@media (prefers-color-scheme: dark) { .cedar-set-row-side.warn { color: #e2a66a; } }
+.cedar-set-row-side.warn { color: var(--muted); }
+@media (prefers-color-scheme: dark) { .cedar-set-row-side.warn { color: var(--muted); } }
 .cedar-set-switch { position: relative; flex: none; width: 44px; height: 22px; padding: 0; border: 0; border-radius: 3px; background: var(--switch-off, var(--line)); cursor: pointer; transition: background .15s; }
 .cedar-set-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 2px; background: var(--switch-knob, var(--sheet)); transition: left .15s, background .15s; }
 .cedar-set-switch[aria-checked="true"] { background: var(--signal); }
@@ -186,7 +186,7 @@
 .cedar-set-install-code { position: relative; }
 .cedar-set-install pre { margin: 0; padding: 8px 10px; padding-right: 64px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); color: var(--ink); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .cedar-set-install-code .copy-btn { position: absolute; top: 4px; right: 4px; padding: 2px 8px; font-size: 12px; }
-.cedar-set-single-list { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px 44px; }
+.cedar-set-single-list { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px 58px; }
 .cedar-set-single-list[hidden] { display: none; }
 
 /* -- the Model & prompt page ----------------------------------------------------------------- */
@@ -237,12 +237,12 @@
 .cedar-set-steps { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); line-height: 1.5; }
 .cedar-set-steps a { color: var(--accent); }
 .cedar-set-integration-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
-/* A card's buttons, all one size. .primary is the card's main action: cobalt, as what a person can
+/* A card's buttons, all one size. .primary is the card's main action: ink, as what a person can
    act on, but outlined, since a view has one filled button (a form's, such as a provider's). */
-.cedar-set-integration .copy-btn { box-sizing: border-box; min-height: 30px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--sheet); color: var(--ink); font-size: 13px; font-weight: 500; line-height: 1.3; white-space: nowrap; cursor: pointer; }
-.cedar-set-integration .copy-btn:hover { background: var(--wash); }
-.cedar-set-integration .copy-btn.primary { border-color: var(--accent-line); color: var(--accent); }
-.cedar-set-integration .copy-btn.primary:hover { background: var(--accent-wash); }
+.cedar-set-integration .copy-btn { box-sizing: border-box; min-height: 30px; padding: 5px 12px; border: 1px solid transparent; border-radius: 3px; background: var(--wash); color: var(--ink); font-size: 13px; font-weight: 500; line-height: 1.3; white-space: nowrap; cursor: pointer; }
+.cedar-set-integration .copy-btn:hover { background: var(--ink); color: var(--on-ink); }
+.cedar-set-integration .copy-btn.primary { background: var(--primary-bg); color: var(--primary-ink); }
+.cedar-set-integration .copy-btn.primary:hover { background: var(--signal); color: var(--on-signal); }
 .cedar-set-integration .copy-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cedar-set-integration .copy-btn:disabled { opacity: .5; cursor: default; }
 /* More specific than the .cedar-set-inline rule below, which would otherwise center the children. */
@@ -299,8 +299,8 @@
 .cedar-pair-acts { display: flex; gap: 8px; }
 /* Each UI's .copy-btn is a bare text button (it sits inside rows elsewhere); here it stands beside
    Show QR code as a button of its own, the same height. */
-.cedar-pair-acts .copy-btn { padding: 7px 15px; border: 1px solid var(--line); border-radius: 3px; background: var(--sheet); color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
-.cedar-pair-acts .copy-btn:hover { background: var(--wash); }
+.cedar-pair-acts .copy-btn { padding: 7px 15px; border: 1px solid transparent; border-radius: 3px; background: var(--wash); color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
+.cedar-pair-acts .copy-btn:hover { background: var(--ink); color: var(--on-ink); }
 /* Black on white whatever the theme, so cameras read it. */
 .cedar-pair-qr { display: flex; flex-direction: column; gap: 8px; }
 .cedar-pair-qr[hidden] { display: none; }
@@ -349,9 +349,9 @@
 
 /* Settings → Records: a set's rows, shown on request. */
 .cedar-rec-meta { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
-.cedar-rec-cols { font: 12px var(--mono); color: var(--muted); word-break: break-word; }
+.cedar-rec-cols { font: 12px var(--sans); color: var(--muted); word-break: break-word; }
 .cedar-rec-rows { grid-column: 1 / -1; width: 100%; overflow: auto; max-height: 320px; border: 1px solid var(--line); border-radius: 4px; }
-.cedar-rec-table { border-collapse: collapse; width: 100%; font: 12px var(--mono); }
+.cedar-rec-table { border-collapse: collapse; width: 100%; font: 12px var(--sans); }
 .cedar-rec-table th, .cedar-rec-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
 .cedar-rec-table th { position: sticky; top: 0; background: var(--sheet); color: var(--muted); font-weight: 500; }
 .cedar-rec-table tr:last-child td { border-bottom: 0; }
@@ -376,14 +376,14 @@
 .cedar-set-integration-main .cedar-mcp-where code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
 .cedar-mcp-where span { flex: none; padding-left: .5em; font-size: 12px; }
 .cedar-set-integration-main small.cedar-mcp-counts { font-variant-numeric: tabular-nums; }
-.cedar-mcp-counts.waiting { color: #b0662a; }
-@media (prefers-color-scheme: dark) { .cedar-mcp-counts.waiting { color: #e2a66a; } }
+.cedar-mcp-counts.waiting { color: var(--muted); }
+@media (prefers-color-scheme: dark) { .cedar-mcp-counts.waiting { color: var(--muted); } }
 .cedar-mcp-status { display: inline-flex; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; line-height: 1.6; color: var(--muted); white-space: nowrap; }
 .cedar-mcp-status.ready, .cedar-mcp-status.approved { color: var(--accent); border-color: var(--accent); }
-.cedar-mcp-status.pending { color: #b0662a; border-color: #b0662a; }
+.cedar-mcp-status.pending { color: var(--muted); border-color: var(--muted); }
 .cedar-mcp-status.blocked, .cedar-mcp-status.unreachable, .cedar-mcp-status.unauthorized, .cedar-mcp-status.open_breaker { color: var(--error, #b3261e); border-color: var(--error, #b3261e); }
 .cedar-mcp-status.gone { text-decoration: line-through; }
-@media (prefers-color-scheme: dark) { .cedar-mcp-status.pending { color: #e2a66a; border-color: #e2a66a; } }
+@media (prefers-color-scheme: dark) { .cedar-mcp-status.pending { color: var(--muted); border-color: var(--muted); } }
 /* The filled button, the height of the bordered ones beside it. */
 .settings-page .primary.cedar-mcp-btn { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: 4px; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .settings-page .primary.cedar-mcp-btn:disabled { opacity: .5; cursor: default; }
@@ -419,8 +419,8 @@
 .cedar-mcp-head > span:not(.cedar-mcp-status) { font-size: 13px; color: var(--muted); }
 .cedar-mcp-head > .cedar-mcp-status { margin-left: auto; }
 .cedar-mcp-head small { font-size: 12px; color: var(--muted); }
-.cedar-mcp-tool .copy-btn { box-sizing: border-box; min-height: 30px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--sheet); color: var(--ink); font-size: 13px; font-weight: 500; line-height: 1.3; white-space: nowrap; cursor: pointer; }
-.cedar-mcp-tool .copy-btn:hover { background: var(--wash); }
+.cedar-mcp-tool .copy-btn { box-sizing: border-box; min-height: 30px; padding: 5px 12px; border: 1px solid transparent; border-radius: 3px; background: var(--wash); color: var(--ink); font-size: 13px; font-weight: 500; line-height: 1.3; white-space: nowrap; cursor: pointer; }
+.cedar-mcp-tool .copy-btn:hover { background: var(--ink); color: var(--on-ink); }
 .cedar-mcp-tool .primary { min-height: 30px; padding: 5px 14px; border-radius: 3px; font-size: 13px; cursor: pointer; }
 .cedar-mcp-tool .cedar-set-inline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 0; }
 .cedar-mcp-tool .cedar-set-inline select { width: auto; min-height: 30px; padding: 5px 30px 5px 10px; border: 1px solid var(--line); border-radius: 3px; background-color: var(--sheet); color: var(--ink); font: inherit; font-size: 13px; }
@@ -449,8 +449,8 @@
 
 /* Settings → External requests: what was sent to outside APIs. */
 .cedar-egress-bar { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
-.cedar-egress-warn { color: #b0662a; }
-@media (prefers-color-scheme: dark) { .cedar-egress-warn { color: #e2a66a; } }
+.cedar-egress-warn { color: var(--muted); }
+@media (prefers-color-scheme: dark) { .cedar-egress-warn { color: var(--muted); } }
 .cedar-egress-rows { width: 100%; overflow: auto; max-height: 60vh; border: 1px solid var(--line); border-radius: 4px; margin-bottom: 10px; }
 .cedar-egress-table { border-collapse: collapse; width: 100%; font-size: 13px; table-layout: fixed; }
 .cedar-egress-table th, .cedar-egress-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow: hidden; }
@@ -471,9 +471,9 @@
 .cedar-egress-when { white-space: normal; font-variant-numeric: tabular-nums; color: var(--muted); }
 .cedar-egress-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .cedar-egress-actions .copy-btn { white-space: nowrap; }
-.cedar-egress-actions .copy-btn { border: 1px solid var(--line); }
+.cedar-egress-actions .copy-btn { border: 1px solid transparent; background: var(--wash); }
 .cedar-egress-actions .copy-btn.danger:hover, .cedar-egress-bar .copy-btn.danger:hover { color: var(--error); border-color: var(--error-line); }
-.cedar-egress-bar .copy-btn { border: 1px solid var(--line); }
+.cedar-egress-bar .copy-btn { border: 1px solid transparent; background: var(--wash); }
 .cedar-egress-row td { border-bottom: 1px solid var(--line); }
 .cedar-egress-details td { background: var(--wash); }
 .cedar-egress-part + .cedar-egress-part { margin-top: 8px; }
@@ -490,5 +490,5 @@
   .cedar-egress-when div { display: inline; margin-right: 6px; }
   .cedar-egress-details td { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 4px 4px; padding: 8px 10px; }
 }
-.cedar-set-row-off { display: block; color: #b0662a; }
-@media (prefers-color-scheme: dark) { .cedar-set-row-off { color: #e2a66a; } }
+.cedar-set-row-off { display: block; color: var(--muted); }
+@media (prefers-color-scheme: dark) { .cedar-set-row-off { color: var(--muted); } }

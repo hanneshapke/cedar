@@ -16,8 +16,8 @@ form:has(> .cedar-skill-menu) { position: relative; }
 .cedar-skill-folder-actions { flex: none; display: flex; align-items: center; gap: 8px; }
 /* Each UI's .copy-btn is a bare text button; here Open folder and Choose / Change folder… stand
    beside the .primary as buttons of their own, the same height (8px 16px, less the border). */
-.cedar-skill-folder-actions .copy-btn, .cedar-skill-toolbar .copy-btn, .cedar-skill-form-actions .copy-btn { padding: 7px 15px; border: 1px solid var(--line); border-radius: 3px; background: var(--sheet); color: var(--ink); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; }
-.cedar-skill-folder-actions .copy-btn:hover, .cedar-skill-toolbar .copy-btn:hover, .cedar-skill-form-actions .copy-btn:hover { background: var(--wash); }
+.cedar-skill-folder-actions .copy-btn, .cedar-skill-toolbar .copy-btn, .cedar-skill-form-actions .copy-btn { padding: 7px 15px; border: 1px solid transparent; border-radius: 3px; background: var(--wash); color: var(--ink); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.cedar-skill-folder-actions .copy-btn:hover, .cedar-skill-toolbar .copy-btn:hover, .cedar-skill-form-actions .copy-btn:hover { background: var(--ink); color: var(--on-ink); }
 .cedar-skill-folder-actions button:focus-visible, .cedar-skill-toolbar button:focus-visible, .cedar-skill-form-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cedar-skill-folder-actions button:disabled, .cedar-skill-form-actions button:disabled { opacity: .5; cursor: default; }
 .cedar-skill-folder-actions .primary, .cedar-skill-form-actions .primary { font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; }
@@ -48,7 +48,7 @@ form:has(> .cedar-skill-menu) { position: relative; }
 .cedar-skill-main .cedar-set-row-name { font-family: var(--mono); }
 .cedar-skill-desc { margin: 2px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
 .cedar-skill-more { font-size: 13px; }
-.cedar-skill-text { margin: 0 0 10px 44px; max-height: 320px; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cedar-skill-text { margin: 0 0 10px 58px; max-height: 320px; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .cedar-skill-left { margin-top: 12px; font-size: 13px; color: var(--muted); }
 .cedar-skill-left summary { cursor: pointer; }
 .cedar-skill-left ul { margin: 6px 0 0; padding-left: 18px; }

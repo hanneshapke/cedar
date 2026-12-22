@@ -5,7 +5,7 @@
 .cedar-attach-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .cedar-attach-row { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; flex-basis: 100%; margin-bottom: 8px; }
-.cedar-attach-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 6px 3px 3px; border: 1px solid var(--line, #dfe0dc); border-radius: 4px; background: var(--wash, #f7f6f3); font-size: 12px; line-height: 1.3; }
+.cedar-attach-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 6px 3px 3px; border: 0; border-radius: 4px; background: var(--wash, #f7f6f3); font-size: 12px; line-height: 1.3; }
 .cedar-attach-thumb { width: 28px; height: 28px; border-radius: 3px; object-fit: cover; }
 .cedar-attach-kind { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 3px; background: var(--line, #dfe0dc); color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .04em; }
 .cedar-attach-name { max-width: 180px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

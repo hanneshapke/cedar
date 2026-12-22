@@ -1,7 +1,7 @@
 /* Voice input (voice.js), shared by every page with a message box. Like attach.css it relies
    only on --accent and --muted plus translucent greys, so it reads the same in either theme. */
 
-.cedar-voice-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--line, #dfe0dc); border-radius: 4px; background: none; color: var(--muted); font: inherit; font-size: 12px; line-height: 1; cursor: pointer; }
+.cedar-voice-btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid transparent; border-radius: 4px; background: var(--wash); color: var(--muted); font: inherit; font-size: 12px; line-height: 1; cursor: pointer; }
 .cedar-voice-btn[hidden] { display: none; }
 .cedar-voice-btn:hover { background: var(--wash, #f7f6f3); color: inherit; }
 .cedar-voice-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

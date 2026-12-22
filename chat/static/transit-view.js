@@ -264,7 +264,7 @@ const cedarTransit = (() => {
     const map = L.map(canvas, { scrollWheelZoom: false });
     map.setView([spec.from.latitude, spec.from.longitude], 12);
     cedarMap.tiles(L).addTo(map).once('tileerror', tilesFailed);
-    const accent = getComputedStyle(canvas).getPropertyValue('--accent').trim() || '#2438c8';
+    const accent = getComputedStyle(canvas).getPropertyValue('--accent').trim() || '#0f1413';
     const routes = L.layerGroup().addTo(map);
     const a = [spec.from.latitude, spec.from.longitude]; const b = [spec.to.latitude, spec.to.longitude];
     L.marker(a, { icon: endPin(L, 'A', 'start'), title: spec.from.label, alt: spec.from.label }).addTo(map);
@@ -282,7 +282,7 @@ const cedarTransit = (() => {
         L.polyline([a, b], { color: accent, weight: 3, opacity: 0.7, dashArray: '2 8' }).addTo(routes);
       }
       for (const line of drawn) {
-        const c = line.walk ? '#6f6d66' : line.color || accent;
+        const c = line.walk ? '#5b615f' : line.color || accent;
         // A white casing under each line keeps it legible on any tile.
         L.polyline(line.points, { color: '#fff', weight: line.walk ? 6 : 8, opacity: 0.9 }).addTo(routes);
         L.polyline(line.points, { color: c, weight: line.walk ? 3 : 5, opacity: 1, dashArray: line.walk ? '1 7' : null, lineCap: 'round' }).addTo(routes);

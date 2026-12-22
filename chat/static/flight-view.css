@@ -8,9 +8,9 @@
   --fl-soft: var(--wash, #f7f6f3);
   --fl-muted: var(--muted, #5b615f);
   --fl-accent: var(--accent, #0f1413);
-  --fl-good: #1d7a3e;
-  --fl-warn: #a35a00;
-  --fl-bad: #b23a2e;
+  --fl-good: #0f1413;
+  --fl-warn: #4a1d06;
+  --fl-bad: #c4264b;
   --fl-on-accent: #fff;
   container-type: inline-size;
   margin: 12px 0;
@@ -24,9 +24,9 @@
 
 @media (prefers-color-scheme: dark) {
   .cedar-flights {
-    --fl-good: #5fc77f;
-    --fl-warn: #e0a046;
-    --fl-bad: #ef7676;
+    --fl-good: #f7f6f3;
+    --fl-warn: #ffb67f;
+    --fl-bad: #ff8fa6;
     /* Dark themes use a light accent: dark text on it reads better than white. */
     --fl-on-accent: #0f1413;
   }

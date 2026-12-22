@@ -1,7 +1,8 @@
 /* The chart card for the generate_chart tool (see chart-view.js), shared by every UI. Like the
    stock card it relies only on --accent and --muted from the page and uses translucent greys for
-   edges. The series take the categorical palette in a fixed order, the same eight hues as the
-   stock card, stepped for light and dark; a ninth series and later, and a pie's "Other", are a
+   edges. The series take the categorical palette in a fixed order, ink and
+   orange first and then hues that stay apart from them, stepped for light and dark (the stock card
+   takes the same order); a ninth series and later, and a pie's "Other", are a
    neutral grey. Text never wears a series color: values and labels stay in the text colors. */
 
 .cedar-chart {
@@ -11,15 +12,15 @@
   --ch-muted: var(--muted, #5b615f);
   --ch-accent: var(--accent, #0f1413);
   --ch-surface: #ffffff;
-  --ch-s1: #2a78d6;
-  --ch-s2: #eb6834;
+  --ch-s1: #0f1413;
+  --ch-s2: #ff7a1a;
   --ch-s3: #1baf7a;
-  --ch-s4: #eda100;
+  --ch-s4: #2a78d6;
   --ch-s5: #e87ba4;
-  --ch-s6: #008300;
-  --ch-s7: #6250d6;
+  --ch-s6: #eda100;
+  --ch-s7: #4a3aa7;
   --ch-s8: #e34948;
-  --ch-so: #a3a19a;
+  --ch-so: #a5aba8;
   container-type: inline-size;
   margin: 12px 0;
   border: 1px solid var(--line, #dfe0dc);
@@ -33,15 +34,15 @@
 @media (prefers-color-scheme: dark) {
   .cedar-chart {
     --ch-surface: #0f1413;
-    --ch-s1: #3987e5;
-    --ch-s2: #d95926;
+    --ch-s1: #f7f6f3;
+    --ch-s2: #ff7a1a;
     --ch-s3: #199e70;
-    --ch-s4: #c98500;
+    --ch-s4: #3987e5;
     --ch-s5: #d55181;
-    --ch-s6: #008300;
-    --ch-s7: #9085e9;
+    --ch-s6: #c98500;
+    --ch-s7: #b9b1f5;
     --ch-s8: #e66767;
-    --ch-so: #6f6d66;
+    --ch-so: #5b615f;
   }
 }
 

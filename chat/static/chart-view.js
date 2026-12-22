@@ -54,7 +54,7 @@ const cedarChart = (() => {
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   const slotClass = (slot) => (slot < SLOTS ? `s${slot + 1}` : 'so');
   /** The colors a series may ask for by name (`"color": "red"`), as palette slots. */
-  const COLOR_SLOTS = { blue: 0, orange: 1, green: 2, yellow: 3, pink: 4, purple: 6, red: 7 };
+  const COLOR_SLOTS = { blue: 3, orange: 1, green: 2, yellow: 5, pink: 4, purple: 6, red: 7 };
   /** A series' color class: the color it named, else its place in the palette. */
   const toneClass = (s) => slotClass(s.tone ?? s.slot);
 

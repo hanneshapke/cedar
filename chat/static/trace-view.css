@@ -7,10 +7,10 @@
 
 .trace-btn { display: none; }
 :root[data-expert] .trace-btn {
-  display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 1px 7px;
-  border: 1px solid var(--line, #dfe0dc); border-radius: 4px; background: none;
-  color: var(--muted, #5b615f); font: 500 11px/1.6 var(--mono, ui-monospace, monospace);
-  letter-spacing: .02em; vertical-align: middle; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 7px;
+  border: 0; border-radius: 3px; background: var(--sheet, #fff);
+  color: var(--muted, #5b615f); font: 500 12px/1.5 var(--sans);
+  vertical-align: middle; cursor: pointer;
 }
 :root[data-expert] .trace-btn:hover { border-color: var(--accent, #0f1413); color: var(--accent, #0f1413); }
 /* Claude style puts it beside the message bubble rather than in a header line. */
@@ -87,7 +87,7 @@
 .cedar-trace-title { font-weight: 600; }
 .cedar-trace .mono { font-family: var(--tr-mono); }
 .cedar-trace-grow { flex: 1; }
-.cedar-trace-time { min-width: 56px; text-align: right; font: 500 12px var(--tr-mono); }
+.cedar-trace-time { min-width: 56px; text-align: right; font: 500 12px var(--sans); }
 .cedar-trace-ellipsis { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cedar-trace-note { margin: 6px 0 10px; color: var(--tr-muted); }
 .cedar-trace-note.warn { color: var(--tr-warn); }
@@ -132,7 +132,7 @@
 .cedar-trace-msg.fresh { border-left-color: var(--tr-accent); }
 .cedar-trace-msg-head { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
 .cedar-trace-block { margin: 2px 0; }
-.cedar-trace-label { color: var(--tr-muted); font: 12px var(--tr-mono); }
+.cedar-trace-label { color: var(--tr-muted); font: 12px var(--sans); }
 
 @media (max-width: 640px) {
   .cedar-trace { width: 100vw; height: 100dvh; border-radius: 0; }

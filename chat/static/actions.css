@@ -16,7 +16,7 @@
 .cedar-act-dot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: #d03b2c; animation: cedar-act-pulse 1.4s ease-in-out infinite; }
 @keyframes cedar-act-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .cedar-act-dot { animation: none; } }
-.cedar-act-time { margin-left: auto; color: var(--muted); font: 13px var(--mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; }
+.cedar-act-time { margin-left: auto; color: var(--muted); font: 13px var(--sans); font-variant-numeric: tabular-nums; }
 .cedar-act-progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .cedar-act-writing { display: flex; flex-direction: column; gap: 12px; max-width: 640px; }
 .cedar-act-wait { display: flex; align-items: center; gap: 10px; }
@@ -39,7 +39,7 @@
 .cedar-act-secret-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 .cedar-act-secret-head .cedar-ag-icon { width: 26px; height: 26px; }
 .cedar-act-secret-head code, .cedar-act-page .cedar-ag-meta code { padding: 1px 6px; border-radius: 3px; background: var(--wash, #f7f6f3); font: 12px var(--mono, ui-monospace, monospace); }
-.cedar-act-secret-head .copy-btn { margin-left: auto; padding: 3px 9px; border: 1px solid var(--line); border-radius: 3px; background: none; color: var(--ink); font-size: 13px; cursor: pointer; }
+.cedar-act-secret-head .copy-btn { margin-left: auto; padding: 3px 9px; border: 1px solid transparent; border-radius: 3px; background: var(--wash); color: var(--ink); font-size: 13px; cursor: pointer; }
 .cedar-act-page .cedar-ag-inline .copy-btn { align-self: flex-start; }
 .cedar-act-page .cedar-ag-form-actions .cedar-act-danger { margin-right: auto; color: #c4264b; }
 @media (prefers-color-scheme: dark) { .cedar-act-page .cedar-ag-form-actions .cedar-act-danger { color: #ff8fa6; } }
@@ -57,10 +57,10 @@
    expert mode). Quiet until pointed at; hidden where the server keeps no actions. */
 .cedar-act-how { display: none; }
 :root[data-actions] .cedar-act-how {
-  display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 1px 7px;
-  border: 1px solid var(--line, #dfe0dc); border-radius: 4px; background: none;
-  color: var(--muted, #5b615f); font: 500 11px/1.6 var(--mono, ui-monospace, monospace);
-  letter-spacing: .02em; vertical-align: middle; white-space: nowrap; cursor: pointer; opacity: .75;
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 7px;
+  border: 0; border-radius: 3px; background: var(--sheet, #fff);
+  color: var(--muted, #5b615f); font: 500 12px/1.5 var(--sans);
+  vertical-align: middle; white-space: nowrap; cursor: pointer; opacity: .75;
 }
 :root[data-actions] .cedar-act-how:hover, :root[data-actions] .cedar-act-how:focus-visible { border-color: var(--accent, #0f1413); color: var(--accent, #0f1413); opacity: 1; }
 :root[data-actions] .user-msg > .cedar-act-how { align-self: center; margin: 0 8px 0 0; }

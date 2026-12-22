@@ -9,15 +9,15 @@
   --pr-muted: var(--muted, #5b615f);
   --pr-accent: var(--accent, #0f1413);
   --pr-surface: #fff;
-  --pr-star: #e8a317;
-  --pr-ok: #1f8a3b;
-  --pr-sale: #c03232;
-  --pr-excellent: #0f9d58;
-  --pr-good: #3f9a3f;
-  --pr-mixed: #e39b12;
-  --pr-poor: #d03b3b;
-  --pr-few: #8a8782;
-  --pr-none: #8a8782;
+  --pr-star: #ff7a1a;
+  --pr-ok: #0f1413;
+  --pr-sale: #0f1413;
+  --pr-excellent: #0f1413;
+  --pr-good: #4b5350;
+  --pr-mixed: #a5aba8;
+  --pr-poor: #c4264b;
+  --pr-few: #a5aba8;
+  --pr-none: #a5aba8;
   container-type: inline-size;
   margin: 12px 0;
   border: 1px solid var(--line, #dfe0dc);
@@ -31,12 +31,13 @@
 @media (prefers-color-scheme: dark) {
   .cedar-products {
     --pr-surface: #0f1413;
-    --pr-star: #f0b429;
-    --pr-ok: #4fc46b;
-    --pr-sale: #ef7676;
-    --pr-good: #5cbf5c;
-    --pr-mixed: #f0b429;
-    --pr-poor: #ef7676;
+    --pr-star: #ff7a1a;
+    --pr-excellent: #f7f6f3;
+    --pr-ok: #f7f6f3;
+    --pr-sale: #f7f6f3;
+    --pr-good: #dfe0dc;
+    --pr-mixed: #5b615f;
+    --pr-poor: #ff8fa6;
   }
 }
 
@@ -216,7 +217,7 @@
   font-size: 12px;
   font-weight: 650;
   white-space: nowrap;
-  color: #fff;
+  color: var(--pr-surface);
   background: var(--pr-v, var(--pr-few));
 }
 
@@ -227,7 +228,7 @@
 
 .cedar-products-verdict.excellent { --pr-v: var(--pr-excellent); }
 .cedar-products-verdict.good { --pr-v: var(--pr-good); }
-.cedar-products-verdict.mixed { --pr-v: var(--pr-mixed); }
+.cedar-products-verdict.mixed { --pr-v: var(--pr-mixed); color: var(--ink, #0f1413); }
 .cedar-products-verdict.poor { --pr-v: var(--pr-poor); }
 .cedar-products-verdict.few,
 .cedar-products-verdict.none {

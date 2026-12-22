@@ -11,18 +11,19 @@
   --sk-muted: var(--muted, #5b615f);
   --sk-accent: var(--accent, #0f1413);
   --sk-surface: #ffffff;
-  --sk-s0: #898781;
-  --sk-s1: #2a78d6;
-  --sk-s2: #eb6834;
+  --sk-s0: #a5aba8;
+  --sk-s1: #0f1413;
+  --sk-s2: #ff7a1a;
   --sk-s3: #1baf7a;
-  --sk-s4: #eda100;
+  --sk-s4: #2a78d6;
   --sk-s5: #e87ba4;
-  --sk-s6: #6250d6;
-  --sk-up: #006300;
-  --sk-down: #c03232;
-  --sk-buy: #0ca30c;
-  --sk-hold: #fab219;
-  --sk-sell: #d03b3b;
+  --sk-s6: #4a3aa7;
+  --sk-up: #0f1413;
+  --sk-down: #c4264b;
+  --sk-buy: #0f1413;
+  --sk-hold: #a5aba8;
+  --sk-hold-ink: #0f1413;
+  --sk-sell: #c4264b;
   container-type: inline-size;
   margin: 12px 0;
   border: 1px solid var(--line, #dfe0dc);
@@ -36,16 +37,23 @@
 @media (prefers-color-scheme: dark) {
   .cedar-stocks {
     --sk-surface: #0f1413;
-    --sk-s1: #3987e5;
-    --sk-s2: #d95926;
+    --sk-s1: #f7f6f3;
+    --sk-s2: #ff7a1a;
     --sk-s3: #199e70;
-    --sk-s4: #c98500;
+    --sk-s4: #3987e5;
     --sk-s5: #d55181;
-    --sk-s6: #9085e9;
-    --sk-up: #3fbf3f;
-    --sk-down: #ef7676;
+    --sk-s6: #b9b1f5;
+    --sk-up: #f7f6f3;
+    --sk-buy: #f7f6f3;
+    --sk-hold: #5b615f;
+    --sk-hold-ink: #f7f6f3;
+    --sk-sell: #ff8fa6;
+    --sk-down: #ff8fa6;
   }
 }
+
+/* The page's own bar is .top too. */
+.cedar-stocks .top { padding: 0; border: 0; background: none; }
 
 .cedar-stocks button {
   font: inherit;
@@ -139,9 +147,9 @@
   white-space: nowrap;
 }
 
-.cedar-stocks-call.buy { background: var(--sk-buy); color: #fff; }
-.cedar-stocks-call.hold { background: var(--sk-hold); color: #2a2100; }
-.cedar-stocks-call.sell { background: var(--sk-sell); color: #fff; }
+.cedar-stocks-call.buy { background: var(--sk-buy); color: var(--sk-surface); }
+.cedar-stocks-call.hold { background: var(--sk-hold); color: var(--sk-hold-ink); }
+.cedar-stocks-call.sell { background: var(--sk-sell); color: var(--sk-surface); }
 
 .cedar-stocks-call.small {
   gap: 2px;

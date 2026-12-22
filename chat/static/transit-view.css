@@ -73,11 +73,13 @@
 }
 
 .cedar-pin.start {
-  background: #2f7d4f;
+  background: #0f1413;
+  color: #fff;
 }
 
 .cedar-pin.end {
-  background: #b23a2e;
+  background: #ff7a1a;
+  color: #0f1413;
 }
 
 /* The options: one button per way to go, the chosen one marked by an accent edge. */

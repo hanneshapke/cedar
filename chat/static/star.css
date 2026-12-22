@@ -13,7 +13,7 @@
 .cedar-star-side[hidden] { display: none; }
 .cedar-star-side-head { display: flex; align-items: center; justify-content: space-between; padding: 0 10px; }
 .cedar-star-side-head > :first-child { padding: 0; }
-.cedar-star-count { font: 12px var(--mono); color: var(--muted); }
+.cedar-star-count { font: 12px var(--sans); color: var(--muted); }
 .cedar-star-links { display: flex; flex-direction: column; gap: 1px; overflow-y: auto; }
 .cedar-star-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 10px; border-radius: 3px; color: var(--ink-2); font-size: 13px; text-decoration: none; }
 .cedar-star-link:hover { background: var(--wash); }

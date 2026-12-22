@@ -1,18 +1,18 @@
 /* Memory as a network (see memory-graph.js), in Settings → Memory, shared by every UI. It draws
    with the variables each UI defines (--sheet, --ink, --muted, --line, --wash, --accent). The
-   three kinds of mark take three hues of the chart card's palette, stepped for light and dark and
+   three kinds of mark take the first three colours of the chart card's palette, stepped for light and dark and
    apart for colour-blind readers too, and each has its own shape, so colour never stands alone.
    Lines are grey; what tells them apart is how they are drawn. Text stays in the text colours. */
 
 .cedar-mgraph {
-  --mg-about: #2a78d6;
-  --mg-episodes: #eb6834;
+  --mg-about: #0f1413;
+  --mg-episodes: #ff7a1a;
   --mg-procedures: #1baf7a;
   --mg-surface: var(--sheet, #fff);
   --mg-ink: var(--ink, #0f1413);
   --mg-muted: var(--muted, #5b615f);
   --mg-line: var(--line, #dfe0dc);
-  --mg-edge: rgba(110, 108, 100, .5);
+  --mg-edge: rgba(91, 97, 95, .5);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -20,10 +20,10 @@
 
 @media (prefers-color-scheme: dark) {
   .cedar-mgraph {
-    --mg-about: #3987e5;
-    --mg-episodes: #d95926;
+    --mg-about: #f7f6f3;
+    --mg-episodes: #ff7a1a;
     --mg-procedures: #199e70;
-    --mg-edge: rgba(170, 168, 160, .5);
+    --mg-edge: rgba(165, 171, 168, .5);
   }
 }
 

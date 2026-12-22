@@ -14,5 +14,5 @@
 .cedar-followup-note { flex: 1 1 220px; color: var(--muted); font-size: 13px; }
 .cedar-followup-done { flex: 1; color: var(--accent); font-weight: 500; }
 .cedar-followup-foot .copy-btn, .cedar-followup-foot .primary { padding: 5px 12px; border-radius: 3px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
-.cedar-followup-foot .copy-btn { border: 1px solid var(--line); background: none; color: var(--ink); }
+.cedar-followup-foot .copy-btn { border: 1px solid transparent; background: var(--wash); color: var(--ink); }
 .cedar-followup-foot button:disabled { opacity: .5; cursor: default; }

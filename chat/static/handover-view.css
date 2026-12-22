@@ -8,9 +8,9 @@
 .cedar-held { border-color: var(--line, #dfe0dc); background: var(--sheet); }
 .cedar-held.settled { background: var(--sheet); }
 .cedar-handover-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.cedar-handover-label { font: 500 11px var(--mono, ui-monospace, monospace); color: var(--muted); }
+.cedar-handover-label { font: 500 11px var(--sans); color: var(--muted); }
 .cedar-held:not(.settled) .cedar-handover-label { color: var(--warn, #4a1d06); }
-.cedar-handover-chip { padding: 1px 8px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink-2, var(--muted)); font-size: 12px; overflow-wrap: anywhere; }
+.cedar-handover-chip { padding: 1px 8px; border: 0; border-radius: 4px; color: var(--ink-2, var(--muted)); font-size: 12px; overflow-wrap: anywhere; background: var(--wash, #f7f6f3); }
 .cedar-handover-body { font-size: 14px; overflow-wrap: anywhere; }
 .cedar-handover-sub { color: var(--ink-2, var(--muted)); overflow-wrap: anywhere; }
 .cedar-handover-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -20,13 +20,13 @@
 @media (prefers-color-scheme: dark) { .cedar-handover-error { color: #ff8fa6; } }
 .cedar-handover-foot .copy-btn, .cedar-handover-foot .primary, .cedar-feedback-row .copy-btn { padding: 5px 12px; border-radius: 3px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
 .cedar-feedback-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.cedar-handover-foot .copy-btn, .cedar-feedback-row .copy-btn { border: 1px solid var(--line); background: none; color: var(--ink); }
+.cedar-handover-foot .copy-btn, .cedar-feedback-row .copy-btn { border: 1px solid transparent; background: var(--wash); color: var(--ink); }
 .cedar-handover-foot button:disabled { opacity: .5; cursor: default; }
 .cedar-handover-input { width: 100%; box-sizing: border-box; padding: 6px 9px; border: 1px solid var(--line); border-radius: 3px; background: var(--sheet); color: var(--ink); font: inherit; font-size: 13px; resize: vertical; }
 .cedar-handover-what > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .cedar-handover-fields { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .cedar-handover-field { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: start; }
-.cedar-handover-field-name { padding-top: 2px; color: var(--muted); font: 12px var(--mono, ui-monospace, monospace); overflow-wrap: anywhere; }
+.cedar-handover-field-name { padding-top: 2px; color: var(--muted); font: 12px var(--sans); overflow-wrap: anywhere; }
 .cedar-handover-field-value { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
 @media (max-width: 520px) { .cedar-handover-field { grid-template-columns: 1fr; gap: 2px; } }
 

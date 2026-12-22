@@ -237,8 +237,6 @@ const LEAFLET_CSS: &str = include_str!("../static/vendor/leaflet/leaflet.css");
 /// here so the pages load no fonts from another host. `fonts.css` holds their `@font-face` rules.
 const FONTS_CSS: &str = include_str!("../static/fonts/fonts.css");
 const FONTS: &[(&str, &[u8])] = &[
-    ("bricolage-grotesque-latin-ext.woff2", include_bytes!("../static/fonts/bricolage-grotesque-latin-ext.woff2")),
-    ("bricolage-grotesque-latin.woff2", include_bytes!("../static/fonts/bricolage-grotesque-latin.woff2")),
     ("instrument-sans-italic-latin-ext.woff2", include_bytes!("../static/fonts/instrument-sans-italic-latin-ext.woff2")),
     ("instrument-sans-italic-latin.woff2", include_bytes!("../static/fonts/instrument-sans-italic-latin.woff2")),
     ("instrument-sans-latin-ext.woff2", include_bytes!("../static/fonts/instrument-sans-latin-ext.woff2")),
