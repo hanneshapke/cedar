@@ -5,11 +5,11 @@
    neutral grey. Text never wears a series color: values and labels stay in the text colors. */
 
 .cedar-chart {
-  --ch-line: rgba(128, 128, 128, .26);
-  --ch-grid: rgba(128, 128, 128, .16);
-  --ch-soft: rgba(128, 128, 128, .07);
-  --ch-muted: var(--muted, #5c6380);
-  --ch-accent: var(--accent, #2438c8);
+  --ch-line: var(--line, #dfe0dc);
+  --ch-grid: var(--line, #dfe0dc);
+  --ch-soft: var(--wash, #f7f6f3);
+  --ch-muted: var(--muted, #5b615f);
+  --ch-accent: var(--accent, #0f1413);
   --ch-surface: #ffffff;
   --ch-s1: #2a78d6;
   --ch-s2: #eb6834;
@@ -22,17 +22,17 @@
   --ch-so: #a3a19a;
   container-type: inline-size;
   margin: 12px 0;
-  border: 1px solid rgba(128, 128, 128, .32);
-  border-radius: 12px;
+  border: 1px solid var(--line, #dfe0dc);
+  border-radius: 4px;
   overflow: hidden;
-  background: rgba(128, 128, 128, .04);
-  font-size: 13.5px;
+  background: var(--sheet, transparent);
+  font-size: 14px;
   line-height: 1.45;
 }
 
 @media (prefers-color-scheme: dark) {
   .cedar-chart {
-    --ch-surface: #14172a;
+    --ch-surface: #0f1413;
     --ch-s1: #3987e5;
     --ch-s2: #d95926;
     --ch-s3: #199e70;
@@ -96,7 +96,7 @@
   flex: none;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: 4px;
   background: color-mix(in srgb, var(--ch-accent) 14%, transparent);
   color: var(--ch-accent);
 }
@@ -140,9 +140,9 @@
   min-height: 28px;
   padding: 2px 9px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 4px;
   background: none;
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -168,12 +168,12 @@
 }
 
 .cedar-chart-svg:focus { outline: none; }
-.cedar-chart-svg:focus-visible { outline: 2px solid var(--ch-accent); outline-offset: 2px; border-radius: 6px; }
+.cedar-chart-svg:focus-visible { outline: 2px solid var(--ch-accent); outline-offset: 2px; border-radius: 3px; }
 
 .cedar-chart-svg .grid line { stroke: var(--ch-grid); stroke-width: 1; }
 .cedar-chart-svg .grid line.zero,
 .cedar-chart-svg .grid line.base { stroke: var(--ch-line); stroke-width: 1.2; }
-.cedar-chart-svg text { fill: var(--ch-muted); font-size: 11.5px; }
+.cedar-chart-svg text { fill: var(--ch-muted); font-size: 12px; }
 .cedar-chart-svg .axis-title { font-size: 12px; font-weight: 600; }
 .cedar-chart-svg .end-label { fill: currentColor; font-size: 12px; font-weight: 600; }
 
@@ -232,7 +232,7 @@
   max-width: 260px;
   padding: 7px 10px;
   border: 1px solid var(--ch-line);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--ch-surface);
   box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
   font-size: 12px;
@@ -306,7 +306,7 @@
   gap: 10px;
   align-items: center;
   padding: 5px 8px;
-  border-radius: 6px;
+  border-radius: 3px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -346,7 +346,7 @@
   margin-top: 6px;
   overflow: auto;
   border: 1px solid var(--ch-grid);
-  border-radius: 8px;
+  border-radius: 4px;
 }
 
 .cedar-chart-data table {
@@ -386,12 +386,12 @@
 
 .cedar-chart-report {
   margin: 4px 0 12px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .cedar-chart-report summary {
   cursor: pointer;
-  color: var(--muted, #5c6380);
+  color: var(--muted, #5b615f);
   font-weight: 600;
 }
 
@@ -400,9 +400,9 @@
   margin: 6px 0 0;
   padding: 10px 12px;
   overflow: auto;
-  border: 1px solid rgba(128, 128, 128, .2);
-  border-radius: 8px;
-  background: rgba(128, 128, 128, .05);
+  border: 1px solid var(--line, #dfe0dc);
+  border-radius: 4px;
+  background: var(--sheet, transparent);
   font-size: 12px;
   line-height: 1.5;
   white-space: pre-wrap;

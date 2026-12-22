@@ -5,8 +5,8 @@
    UI defines, so it reads in the light and dark themes alike. */
 
 .cedar-act-stage { display: flex; flex-direction: column; gap: 14px; }
-.cedar-act-hint { color: var(--muted); font-size: 12.5px; font-weight: 400; }
-.cedar-act-notes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.cedar-act-hint { color: var(--muted); font-size: 13px; font-weight: 400; }
+.cedar-act-notes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; line-height: 1.45; }
 .cedar-act-page a.copy-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .cedar-act-page .cedar-ag-form-actions { flex-wrap: wrap; }
 
@@ -25,21 +25,21 @@
 
 /* -- what was recorded -------------------------------------------------------------------------- */
 
-.cedar-act-video { width: 100%; max-height: 360px; border-radius: 8px; background: #000; }
-.cedar-act-strip-label { margin-top: 4px; color: var(--muted); font-size: 12.5px; }
+.cedar-act-video { width: 100%; max-height: 360px; border-radius: 4px; background: #000; }
+.cedar-act-strip-label { margin-top: 4px; color: var(--muted); font-size: 13px; }
 .cedar-act-strip { display: flex; gap: 6px; padding-bottom: 6px; overflow-x: auto; }
-.cedar-act-strip img { height: 72px; flex: none; border: 1px solid var(--line); border-radius: 6px; background: var(--wash); }
+.cedar-act-strip img { height: 72px; flex: none; border: 1px solid var(--line); border-radius: 3px; background: var(--wash); }
 
 /* -- the form ----------------------------------------------------------------------------------- */
 
 .cedar-ag-field textarea.cedar-act-steps { min-height: 180px; }
 .cedar-act-secrets { display: flex; flex-direction: column; gap: 12px; }
 .cedar-act-secrets:empty { display: none; }
-.cedar-act-secret { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); }
+.cedar-act-secret { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); }
 .cedar-act-secret-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 .cedar-act-secret-head .cedar-ag-icon { width: 26px; height: 26px; }
-.cedar-act-secret-head code, .cedar-act-page .cedar-ag-meta code { padding: 1px 6px; border-radius: 5px; background: rgba(128, 128, 128, .12); font: 12px var(--mono, ui-monospace, monospace); }
-.cedar-act-secret-head .copy-btn { margin-left: auto; padding: 3px 9px; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--ink); font-size: 12.5px; cursor: pointer; }
+.cedar-act-secret-head code, .cedar-act-page .cedar-ag-meta code { padding: 1px 6px; border-radius: 3px; background: var(--wash, #f7f6f3); font: 12px var(--mono, ui-monospace, monospace); }
+.cedar-act-secret-head .copy-btn { margin-left: auto; padding: 3px 9px; border: 1px solid var(--line); border-radius: 3px; background: none; color: var(--ink); font-size: 13px; cursor: pointer; }
 .cedar-act-page .cedar-ag-inline .copy-btn { align-self: flex-start; }
 .cedar-act-page .cedar-ag-form-actions .cedar-act-danger { margin-right: auto; color: #c4264b; }
 @media (prefers-color-scheme: dark) { .cedar-act-page .cedar-ag-form-actions .cedar-act-danger { color: #ff8fa6; } }
@@ -51,18 +51,18 @@
    say (it can't record here, no model can watch) sits back in the page's grey. */
 .cedar-ag-field textarea.cedar-act-goal { min-height: 0; border-color: var(--line); background: var(--sheet); }
 .cedar-ag-field textarea.cedar-act-goal:focus { border-color: var(--accent); }
-.cedar-ag-box.cedar-act-notice { border-color: rgba(128, 128, 128, .4); background: rgba(128, 128, 128, .07); color: var(--ink-2); }
+.cedar-ag-box.cedar-act-notice { border-color: var(--line, #dfe0dc); background: var(--wash, #f7f6f3); color: var(--ink-2); }
 
 /* "Show Cedar how" on every exchange, beside the person's message (and the run's details, in
    expert mode). Quiet until pointed at; hidden where the server keeps no actions. */
 .cedar-act-how { display: none; }
 :root[data-actions] .cedar-act-how {
   display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 1px 7px;
-  border: 1px solid rgba(128, 128, 128, .35); border-radius: 999px; background: none;
-  color: var(--muted, #5c6380); font: 500 11px/1.6 var(--mono, ui-monospace, monospace);
+  border: 1px solid var(--line, #dfe0dc); border-radius: 4px; background: none;
+  color: var(--muted, #5b615f); font: 500 11px/1.6 var(--mono, ui-monospace, monospace);
   letter-spacing: .02em; vertical-align: middle; white-space: nowrap; cursor: pointer; opacity: .75;
 }
-:root[data-actions] .cedar-act-how:hover, :root[data-actions] .cedar-act-how:focus-visible { border-color: var(--accent, #2438c8); color: var(--accent, #2438c8); opacity: 1; }
+:root[data-actions] .cedar-act-how:hover, :root[data-actions] .cedar-act-how:focus-visible { border-color: var(--accent, #0f1413); color: var(--accent, #0f1413); opacity: 1; }
 :root[data-actions] .user-msg > .cedar-act-how { align-self: center; margin: 0 8px 0 0; }
 .cedar-act-how svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
@@ -73,5 +73,5 @@
 /* The pictures of a recording kept with an action. */
 .cedar-act-pictures { display: flex; flex-wrap: wrap; gap: 12px; }
 .cedar-act-picture { margin: 0; width: 220px; display: flex; flex-direction: column; gap: 6px; }
-.cedar-act-picture img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--wash); }
+.cedar-act-picture img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 3px; background: var(--wash); }
 .cedar-act-picture figcaption { font-size: 0.85em; overflow-wrap: anywhere; }

@@ -4,10 +4,10 @@
 
 .cedar-trip {
   margin: 12px 0;
-  border: 1px solid rgba(128, 128, 128, .32);
-  border-radius: 10px;
+  border: 1px solid var(--line, #dfe0dc);
+  border-radius: 4px;
   overflow: hidden;
-  background: rgba(128, 128, 128, .06);
+  background: var(--sheet, transparent);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -24,7 +24,7 @@
 .cedar-trip-sub {
   margin-top: 1px;
   font-size: 12px;
-  color: var(--muted, #5c6380);
+  color: var(--muted, #5b615f);
   overflow-wrap: anywhere;
 }
 
@@ -45,18 +45,18 @@
   gap: 10px;
   align-items: flex-start;
   padding: 9px 12px;
-  border-top: 1px solid rgba(128, 128, 128, .2);
-  background: color-mix(in srgb, var(--accent, #2438c8) 12%, transparent);
+  border-top: 1px solid var(--line, #dfe0dc);
+  background: color-mix(in srgb, var(--accent, #0f1413) 12%, transparent);
 }
 
 .cedar-trip-rec .cedar-trip-mode {
-  background: var(--accent, #2438c8);
+  background: var(--accent, #0f1413);
   color: var(--on-accent, #fff);
 }
 
 .cedar-trip-reason {
   margin-top: 1px;
-  color: var(--muted, #5c6380);
+  color: var(--muted, #5b615f);
 }
 
 .cedar-trip-frame {
@@ -83,7 +83,7 @@
 /* The options: one button per way to go, the chosen one marked by an accent edge. */
 .cedar-trip-options {
   display: grid;
-  border-top: 1px solid rgba(128, 128, 128, .2);
+  border-top: 1px solid var(--line, #dfe0dc);
 }
 
 .cedar-trip-option {
@@ -96,7 +96,7 @@
   padding: 8px 12px 8px 9px;
   border: 0;
   border-left: 3px solid transparent;
-  border-bottom: 1px solid rgba(128, 128, 128, .14);
+  border-bottom: 1px solid var(--line, #dfe0dc);
   background: none;
   color: inherit;
   font: inherit;
@@ -109,17 +109,17 @@
 }
 
 .cedar-trip-option:hover {
-  background: rgba(128, 128, 128, .08);
+  background: var(--wash, #f7f6f3);
 }
 
 .cedar-trip-option:focus-visible {
-  outline: 2px solid var(--accent, #2438c8);
+  outline: 2px solid var(--accent, #0f1413);
   outline-offset: -2px;
 }
 
 .cedar-trip-option[aria-pressed="true"] {
-  border-left-color: var(--accent, #2438c8);
-  background: rgba(128, 128, 128, .1);
+  border-left-color: var(--accent, #0f1413);
+  background: var(--wash, #f7f6f3);
 }
 
 .cedar-trip-mode {
@@ -130,11 +130,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(128, 128, 128, .16);
+  background: var(--line, #dfe0dc);
 }
 
 .cedar-trip-option[aria-pressed="true"] .cedar-trip-mode {
-  background: var(--accent, #2438c8);
+  background: var(--accent, #0f1413);
   color: var(--on-accent, #fff);
 }
 
@@ -156,23 +156,23 @@
 
 .cedar-trip-tag {
   padding: 0 6px;
-  border-radius: 999px;
-  border: 1px solid rgba(128, 128, 128, .4);
+  border-radius: 4px;
+  border: 1px solid var(--line, #dfe0dc);
   font-size: 11px;
   font-weight: 500;
   line-height: 17px;
-  color: var(--muted, #5c6380);
+  color: var(--muted, #5b615f);
 }
 
 .cedar-trip-tag.rec {
   border-color: transparent;
-  background: var(--accent, #2438c8);
+  background: var(--accent, #0f1413);
   color: var(--on-accent, #fff);
 }
 
 .cedar-trip-facts {
   font-size: 12px;
-  color: var(--muted, #5c6380);
+  color: var(--muted, #5b615f);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -192,7 +192,7 @@
 }
 
 .cedar-trip-chev {
-  color: var(--muted, #5c6380);
+  color: var(--muted, #5b615f);
 }
 
 .cedar-trip-line {
@@ -200,8 +200,8 @@
   align-items: center;
   gap: 3px;
   padding: 1px 6px 1px 4px;
-  border-radius: 5px;
-  background: rgba(128, 128, 128, .2);
+  border-radius: 3px;
+  background: var(--line, #dfe0dc);
   font-size: 12px;
   font-weight: 600;
   line-height: 18px;
@@ -215,7 +215,7 @@
 
 /* The steps of the chosen option: times on the left, a rail with a stop on each step. */
 .cedar-trip-detail {
-  border-top: 1px solid rgba(128, 128, 128, .2);
+  border-top: 1px solid var(--line, #dfe0dc);
   padding: 10px 12px 4px;
 }
 
@@ -226,7 +226,7 @@
 }
 
 .cedar-trip-step {
-  --leg: var(--accent, #2438c8);
+  --leg: var(--accent, #0f1413);
   position: relative;
   display: grid;
   grid-template-columns: 58px 14px 1fr;
@@ -239,7 +239,7 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   text-align: right;
-  color: var(--muted, #5c6380);
+  color: var(--muted, #5b615f);
   padding-top: 1px;
 }
 
@@ -268,7 +268,7 @@
 }
 
 .cedar-trip-step.walk {
-  --leg: var(--muted, #5c6380);
+  --leg: var(--muted, #5b615f);
 }
 
 .cedar-trip-step.walk::before {
@@ -305,7 +305,7 @@
 .cedar-trip-step-sub {
   margin-top: 1px;
   font-size: 12px;
-  color: var(--muted, #5c6380);
+  color: var(--muted, #5b615f);
   overflow-wrap: anywhere;
 }
 
@@ -313,9 +313,9 @@
   display: grid;
   gap: 2px;
   padding: 7px 12px 9px;
-  border-top: 1px solid rgba(128, 128, 128, .2);
+  border-top: 1px solid var(--line, #dfe0dc);
   font-size: 12px;
-  color: var(--muted, #5c6380);
+  color: var(--muted, #5b615f);
 }
 
 .cedar-trip-attr {

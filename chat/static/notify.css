@@ -2,23 +2,23 @@
    every UI. The page draws with the variables each UI defines, like settings.css. */
 
 .cedar-inbox-btn { position: relative; }
-.cedar-inbox-count { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--on-accent, #fff); font-size: 10.5px; line-height: 16px; font-weight: 600; text-align: center; pointer-events: none; }
+.cedar-inbox-count { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 4px; background: var(--signal, #ff7a1a); color: var(--on-signal, #0f1413); font-size: 10.5px; line-height: 16px; font-weight: 600; text-align: center; pointer-events: none; }
 .cedar-inbox-count[hidden] { display: none; }
 
 .cedar-inbox-dialog { width: min(520px, calc(100vw - 32px)); max-height: min(80vh, 720px); overflow-y: auto; }
 .cedar-inbox-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .cedar-inbox-head h3 { flex: 1; margin: 0; }
 .cedar-inbox-list { display: flex; flex-direction: column; gap: 2px; }
-.cedar-inbox-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.cedar-inbox-item:hover, .cedar-inbox-item:focus-visible { background: rgba(128, 128, 128, .12); }
-.cedar-inbox-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+.cedar-inbox-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cedar-inbox-item:hover, .cedar-inbox-item:focus-visible { background: var(--wash, #f7f6f3); }
+.cedar-inbox-dot { width: 12px; height: 8px; border-radius: 2px; background: var(--accent); flex-shrink: 0; }
 .cedar-inbox-dot.err { background: var(--error, #c4264b); }
 .cedar-inbox-dot.ask { background: var(--signal, #ff7a1a); }
 .cedar-inbox-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .cedar-inbox-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
 .cedar-inbox-sub { font-size: 12px; color: var(--muted); }
 .cedar-inbox-empty { padding: 12px 8px; font-size: 13px; color: var(--muted); }
-.cedar-inbox-foot { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(128, 128, 128, .3); font-size: 12.5px; color: var(--muted); }
+.cedar-inbox-foot { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line, #dfe0dc); font-size: 13px; color: var(--muted); }
 .cedar-inbox-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
 
 /* -- the Notifications page of Settings ------------------------------------------------------ */
@@ -34,23 +34,23 @@
 .cedar-notify-radio[aria-checked="true"] { border-color: var(--ink); }
 .cedar-notify-radio[aria-checked="true"]::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--ink); }
 .cedar-notify-method-text { display: flex; flex-direction: column; min-width: 0; cursor: pointer; }
-.cedar-notify-method-label { font-size: 13.5px; font-weight: 500; color: var(--ink); }
-.cedar-notify-method-sub { font-size: 12.5px; color: var(--muted); }
-.cedar-notify-method-side { display: flex; align-items: center; gap: 8px; font-size: 12.5px; white-space: nowrap; }
-.cedar-notify-setup { display: flex; flex-direction: column; gap: 12px; margin: 0 0 14px 28px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.cedar-notify-method-label { font-size: 14px; font-weight: 500; color: var(--ink); }
+.cedar-notify-method-sub { font-size: 13px; color: var(--muted); }
+.cedar-notify-method-side { display: flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; }
+.cedar-notify-setup { display: flex; flex-direction: column; gap: 12px; margin: 0 0 14px 28px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
 .cedar-notify-setup .cedar-set-fields { grid-template-columns: 1fr 1fr; gap: 10px; }
-.cedar-notify-help { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12.5px; color: var(--muted); }
+.cedar-notify-help { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); }
 .cedar-notify-help > span { flex: 1; min-width: 0; }
 .cedar-notify-help .settings-ghost { flex: none; }
 .cedar-notify-subs { display: flex; flex-direction: column; gap: 2px; }
-.cedar-notify-sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 6px; background: var(--wash); font-size: 12.5px; color: var(--muted); }
+.cedar-notify-sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 3px; background: var(--wash); font-size: 13px; color: var(--muted); }
 .cedar-notify-scope { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-top: 4px; }
-.cedar-notify-seg { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--desk); font-size: 13px; }
-.cedar-notify-seg-item { padding: 5px 12px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.cedar-notify-seg { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 4px; background: var(--desk); font-size: 13px; }
+.cedar-notify-seg-item { padding: 5px 12px; border: 0; border-radius: 3px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .cedar-notify-seg-item[aria-checked="true"] { background: var(--sheet); color: var(--ink); font-weight: 500; box-shadow: 0 1px 2px rgba(40, 30, 10, .08); }
-.cedar-notify-last { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.cedar-notify-last { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .cedar-notify-last.err { color: var(--error, #c4264b); }
-.cedar-notify-when { font: 11.5px var(--mono); color: var(--faint); }
+.cedar-notify-when { font: 12px var(--mono); color: var(--faint); }
 
 @media (max-width: 760px) {
   .cedar-notify-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }

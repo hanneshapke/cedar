@@ -37,7 +37,7 @@ const cedarVoice = (() => {
   const RATE = 16000;
   /** How often the Settings page asks how far the download is. */
   const POLL_MS = 1000;
-  const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>';
+  const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M8.31 11V5Q8.31 3.46 9.38 2.39Q10.46 1.31 12 1.31Q13.53 1.31 14.61 2.39Q15.69 3.46 15.69 5V11Q15.69 12.54 14.62 13.62Q13.54 14.7 12 14.7Q10.47 14.7 9.39 13.62Q8.31 12.54 8.31 11ZM10.61 22.09V19.05Q7.61 18.65 5.7 16.35Q3.79 14.04 3.79 11H6.53Q6.53 13.28 8.13 14.86Q9.72 16.43 12 16.43Q14.28 16.43 15.87 14.86Q17.47 13.28 17.47 11H20.21Q20.21 14.06 18.28 16.36Q16.35 18.65 13.35 19.05V22.09Z"/></svg>';
 
   let deps = null;
   let status = null;      // GET /api/voice, as last loaded

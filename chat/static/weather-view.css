@@ -4,19 +4,19 @@
    tints the top of the card. */
 
 .cedar-weather {
-  --cw-line: rgba(128, 128, 128, .24);
-  --cw-soft: rgba(128, 128, 128, .08);
-  --cw-muted: var(--muted, #5c6380);
+  --cw-line: var(--line, #dfe0dc);
+  --cw-soft: var(--wash, #f7f6f3);
+  --cw-muted: var(--muted, #5b615f);
   --cw-sky: rgba(128, 128, 128, .06);
   --cw-sun: #f2a516;
   --cw-rain: #3d8bd9;
   --cw-snow: #7fb2e5;
   container-type: inline-size;
   margin: 12px 0;
-  border: 1px solid rgba(128, 128, 128, .32);
-  border-radius: 14px;
+  border: 1px solid var(--line, #dfe0dc);
+  border-radius: 4px;
   overflow: hidden;
-  background: rgba(128, 128, 128, .04);
+  background: var(--sheet, transparent);
   font-size: 14px;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
@@ -47,7 +47,7 @@
 
 .cw-sub {
   color: var(--cw-muted);
-  font-size: 12.5px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 
@@ -88,7 +88,7 @@
   font-weight: 550;
 }
 
-.cw-cond:first-letter { text-transform: uppercase; }
+.cw-cond:first-letter { }
 
 .cw-range {
   color: var(--cw-muted);
@@ -151,16 +151,16 @@
 
 .cw-stat {
   padding: 7px 10px;
-  border-radius: 9px;
+  border-radius: 4px;
   background: var(--cw-soft);
   min-width: 0;
 }
 
 .cw-stat dt {
   color: var(--cw-muted);
-  font-size: 11.5px;
-  text-transform: uppercase;
-  letter-spacing: .04em;
+  font-size: 12px;
+ 
+ 
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -202,9 +202,9 @@
 .cw-days-title {
   padding: 4px 8px 2px;
   color: var(--cw-muted);
-  font-size: 11.5px;
-  text-transform: uppercase;
-  letter-spacing: .04em;
+  font-size: 12px;
+ 
+ 
 }
 
 .cw-day + .cw-day { border-top: 1px solid var(--cw-soft); }
@@ -217,7 +217,7 @@
   width: 100%;
   padding: 7px 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 4px;
   background: none;
   color: inherit;
   font: inherit;
@@ -232,7 +232,7 @@
 .cw-day-row:hover { background: var(--cw-soft); }
 
 .cw-day-row:focus-visible {
-  outline: 2px solid var(--accent, #2438c8);
+  outline: 2px solid var(--accent, #0f1413);
   outline-offset: -2px;
 }
 
@@ -245,13 +245,13 @@
 
 .cw-day-date {
   color: var(--cw-muted);
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
 .cw-day-chance {
   color: var(--cw-rain);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   text-align: right;
 }

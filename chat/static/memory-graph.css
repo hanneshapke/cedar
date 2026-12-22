@@ -9,9 +9,9 @@
   --mg-episodes: #eb6834;
   --mg-procedures: #1baf7a;
   --mg-surface: var(--sheet, #fff);
-  --mg-ink: var(--ink, #0d1020);
-  --mg-muted: var(--muted, #5c6380);
-  --mg-line: var(--line, rgba(128, 128, 128, .3));
+  --mg-ink: var(--ink, #0f1413);
+  --mg-muted: var(--muted, #5b615f);
+  --mg-line: var(--line, #dfe0dc);
   --mg-edge: rgba(110, 108, 100, .5);
   display: flex;
   flex-direction: column;
@@ -43,25 +43,25 @@
   min-height: 26px;
   padding: 0 9px;
   border: 1px solid var(--mg-line);
-  border-radius: 999px;
+  border-radius: 4px;
   background: none;
   color: var(--mg-ink);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
 }
-.cedar-mgraph-key:hover { background: var(--wash, rgba(128, 128, 128, .08)); }
+.cedar-mgraph-key:hover { background: var(--wash, #f7f6f3); }
 .cedar-mgraph-key[aria-pressed="false"] { color: var(--mg-muted); text-decoration: line-through; }
 .cedar-mgraph-key[aria-pressed="false"] svg { opacity: .3; }
 .cedar-mgraph-key:focus-visible,
-.cedar-mgraph-zoom-btn:focus-visible { outline: 2px solid var(--accent, #2438c8); outline-offset: 1px; }
+.cedar-mgraph-zoom-btn:focus-visible { outline: 2px solid var(--accent, #0f1413); outline-offset: 1px; }
 
 /* ---- the picture ---- */
 
 .cedar-mgraph-stage {
   position: relative;
   border: 1px solid var(--mg-line);
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--mg-surface);
   overflow: hidden;
 }
@@ -83,7 +83,7 @@
 .cedar-mgraph .mg-shape { fill: var(--mg-k); stroke: var(--mg-surface); stroke-width: 2; }
 .cedar-mgraph .mg-pin { fill: none; stroke: var(--mg-ink); stroke-width: 1.25; }
 .cedar-mgraph .mg-node.inactive .mg-shape { fill: var(--mg-surface); stroke: var(--mg-k); stroke-width: 1.5; }
-.cedar-mgraph .mg-node:focus-visible .mg-hit { stroke: var(--accent, #2438c8); stroke-width: 2; }
+.cedar-mgraph .mg-node:focus-visible .mg-hit { stroke: var(--accent, #0f1413); stroke-width: 2; }
 .cedar-mgraph .mg-node.sel .mg-hit { fill: color-mix(in srgb, var(--mg-k) 22%, transparent); stroke: var(--mg-k); stroke-width: 1.5; }
 
 /* The mark under the pointer grows a little; marks and lines fade rather than snap when one is lit. */
@@ -132,14 +132,14 @@
   width: 28px;
   height: 28px;
   border: 1px solid var(--mg-line);
-  border-radius: 7px;
+  border-radius: 3px;
   background: var(--mg-surface);
   color: var(--mg-ink);
   font: 15px/1 var(--sans, system-ui, sans-serif);
   cursor: pointer;
 }
 .cedar-mgraph-zoom-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
-.cedar-mgraph-zoom-btn:hover { background: var(--wash, rgba(128, 128, 128, .08)); }
+.cedar-mgraph-zoom-btn:hover { background: var(--wash, #f7f6f3); }
 
 /* ---- full window ---- */
 
@@ -163,16 +163,16 @@ html.cedar-mgraph-open, html.cedar-mgraph-open body { overflow: hidden; }
   max-width: min(280px, calc(100% - 12px));
   padding: 7px 10px;
   border: 1px solid var(--mg-line);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--mg-surface);
   color: var(--mg-ink);
   box-shadow: 0 4px 14px rgba(0, 0, 0, .12);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.4;
   pointer-events: none;
 }
-.cedar-mgraph-tip .head { display: flex; align-items: center; gap: 5px; color: var(--mg-muted); font-size: 11.5px; }
-.cedar-mgraph-tip .meta { margin-top: 2px; color: var(--mg-muted); font-size: 11.5px; }
+.cedar-mgraph-tip .head { display: flex; align-items: center; gap: 5px; color: var(--mg-muted); font-size: 12px; }
+.cedar-mgraph-tip .meta { margin-top: 2px; color: var(--mg-muted); font-size: 12px; }
 
 /* ---- what the chosen memory is linked to (drawn by memory.js) ---- */
 
@@ -184,7 +184,7 @@ html.cedar-mgraph-open, html.cedar-mgraph-open body { overflow: hidden; }
   width: 100%;
   padding: 6px 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 3px;
   background: none;
   color: var(--ink);
   font: inherit;
@@ -192,7 +192,7 @@ html.cedar-mgraph-open, html.cedar-mgraph-open body { overflow: hidden; }
   text-align: left;
   cursor: pointer;
 }
-.cedar-mgraph-link:hover { background: var(--wash, rgba(128, 128, 128, .08)); }
+.cedar-mgraph-link:hover { background: var(--wash, #f7f6f3); }
 .cedar-mgraph-link .mg-swatch { flex: none; align-self: center; }
 .cedar-mgraph-link .what { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cedar-mgraph-link .why { flex: none; max-width: 45%; color: var(--muted); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
