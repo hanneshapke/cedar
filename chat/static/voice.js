@@ -62,8 +62,10 @@ const cedarVoice = (() => {
   const LIVE_STRETCH = 12;
   const LIVE_KEEP = 6;
   const LIVE_TAIL = 1;
-  /** Seconds of a recording's start that the live text may miss. */
-  const LIVE_LATE = 0.5;
+  /** Seconds of a recording's start that the live text may miss before it shows an ellipsis. */
+  const LIVE_LATE = 0.3;
+  /** A context that has given no sound this long after the microphone opened is made anew. */
+  const LIVE_DEAF_MS = 600;
   /** Sound with no tenth of a second louder than this (RMS) has no speech in it to send. */
   const QUIET = 0.006;
   /** The waveform: a level every so many milliseconds, so many of them across. */
@@ -249,14 +251,8 @@ const cedarVoice = (() => {
 
   // -- while you speak ----------------------------------------------------------------------------
 
-  /** Gets ready to hear the microphone, for the waveform and the live text. Called in the click
-   *  itself, before the microphone is asked for: the tap is then loaded by the time sound comes,
-   *  and the start of what is said is in the live text too. A browser that can't still records:
-   *  there is then no live text, or no waveform either. */
-  function hear() {
-    hush();
-    const mine = { ctx: null, ready: null, blocks: [], length: 0, rate: 0, coming: [], levels: [], drawn: 0, frame: 0 };
-    ear = mine;
+  /** A sound context for the microphone, with the tap being loaded into it. */
+  function tune(mine) {
     try {
       mine.ctx = new (window.AudioContext || window.webkitAudioContext)();
       mine.rate = mine.ctx.sampleRate;
@@ -264,32 +260,60 @@ const cedarVoice = (() => {
       const url = URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }));
       mine.ready = mine.ctx.audioWorklet.addModule(url).then(() => true, () => false).finally(() => URL.revokeObjectURL(url));
     } catch {
+      mine.ctx = null;
       mine.ready = Promise.resolve(false);
     }
+  }
+
+  /** Gets ready to hear the microphone, for the waveform and the live text. Called in the click
+   *  itself, before the microphone is asked for: the tap is then loaded by the time sound comes,
+   *  and the start of what is said is in the live text too. A browser that can't still records:
+   *  there is then no live text and no waveform. */
+  function hear() {
+    hush();
+    const mine = { ctx: null, ready: null, blocks: [], length: 0, rate: 0, missed: false, coming: [], levels: [], drawn: 0, frame: 0 };
+    ear = mine;
+    tune(mine);
     return mine;
   }
 
-  /** The microphone is open: draws its waveform and starts the live text. */
-  async function listen(mine, from) {
-    if (ear !== mine || !mine.ctx) return;
+  /** The microphone is open: draws its waveform and starts the live text. In Safari and the
+   *  Mac app a context made before the microphone opened can stay silent, so one that gives
+   *  no sound within LIVE_DEAF_MS is made anew, once (`again`). */
+  async function listen(mine, from, again) {
+    if (ear !== mine) return;
+    if (!mine.frame) mine.frame = requestAnimationFrame(drawWave);
+    const anew = (why) => {
+      if (again || ear !== mine) return;
+      console.info(`[voice] no sound from the microphone's context (${why}): making it anew`);
+      mine.ctx?.close().catch(() => {});
+      tune(mine);
+      listen(mine, from, true);
+    };
+    const { ctx } = mine;
+    if (!ctx) { anew('none'); return; }
     try {
-      const source = mine.ctx.createMediaStreamSource(from);
-      mine.frame = requestAnimationFrame(drawWave);
-      if (!(await mine.ready) || ear !== mine) return;
-      const tap = new AudioWorkletNode(mine.ctx, 'cedar-voice-tap', { channelCount: 1, channelCountMode: 'explicit' });
-      let follows = true;
+      const loaded = await mine.ready;
+      if (ear !== mine || mine.ctx !== ctx) return;
+      if (!loaded) { anew('no tap'); return; }
+      // Opening the microphone can have stopped it.
+      ctx.resume().catch(() => {});
+      const source = ctx.createMediaStreamSource(from);
+      const tap = new AudioWorkletNode(ctx, 'cedar-voice-tap', { channelCount: 1, channelCountMode: 'explicit' });
+      let heard = false;
       tap.port.onmessage = (e) => {
+        if (ear !== mine || mine.ctx !== ctx) return;
         // The waveform's level: from a quiet room (-50 dB) to a loud voice (-8 dB), with the
         // loud end spread out so that syllables show.
         mine.coming.push(Math.max(0, Math.min(1, (20 * Math.log10(rms(e.data) + 1e-6) + 50) / 42)) ** 2);
-        if (!follows) return;
-        if (!mine.blocks.length) {
+        if (!heard) {
+          heard = true;
           // How much was recorded before the first samples came: times below are the
-          // recording's. Text of a recording whose start is missing would be wrong, and
-          // not only at its start, so there is no live text then; the text comes at the end.
-          const late = (Date.now() - startedAt) / 1000 - e.data.length / mine.rate;
-          if (late > LIVE_LATE) { follows = false; return; }
-          mine.length = Math.round(Math.max(0, late) * mine.rate);
+          // recording's. A live text that lacks the start of what was said shows that it does.
+          const late = Math.max(0, (Date.now() - startedAt) / 1000 - e.data.length / mine.rate);
+          mine.missed = late > LIVE_LATE;
+          console.info(`[voice] first sound after ${Math.round(late * 1000)} ms${again ? ', from a context made anew' : ''}`);
+          mine.length = Math.round(late * mine.rate);
           mine.blocks.push(new Float32Array(mine.length));
           follow(mine);
         }
@@ -298,8 +322,11 @@ const cedarVoice = (() => {
       };
       source.connect(tap);
       // Only what leads to the speakers is run; the tap itself puts out silence.
-      tap.connect(mine.ctx.destination);
-    } catch { /* the text comes at the end */ }
+      tap.connect(ctx.destination);
+      setTimeout(() => { if (!heard && mine.ctx === ctx) anew(ctx.state); }, LIVE_DEAF_MS);
+    } catch (e) {
+      anew(e?.name || 'failed');
+    }
   }
 
   function hush() {
@@ -349,6 +376,8 @@ const cedarVoice = (() => {
     live = mine;
     const pause = status?.leaves_computer ? LIVE_REMOTE_MS : LIVE_PAUSE_MS;
     let asked = 0;
+    // The start of what was said was not heard (see listen): the live text says so.
+    const lead = () => (sound.missed && !mine.from ? '… ' : '');
     let settling = false;   // the text up to a cut is there, what follows it is not yet
     for (;;) {
       const since = status?.leaves_computer ? Date.now() - asked : 0;
@@ -359,7 +388,7 @@ const cedarVoice = (() => {
       if (heldBack() || end - mine.sent < 0.5) continue;
       if (Math.max(...tenths(between(sound, mine.sent, end), sound.rate)) < QUIET) {
         // Nothing follows the cut: its text is all there is.
-        if (settling) { settling = false; mine.shown = mine.sent; put(mine.settled); }
+        if (settling) { settling = false; mine.shown = mine.sent; put(lead() + mine.settled); }
         continue;
       }
       const { from, start } = mine;
@@ -395,7 +424,7 @@ const cedarVoice = (() => {
       // A cut before what is shown waits for the text after it, so that words don't go and come.
       if (cut < mine.shown) continue;
       mine.shown = cut;
-      if (all) put(all);
+      if (all) put(lead() + all);
     }
   }
 
