@@ -1,6 +1,6 @@
 'use strict';
 
-// The Text to speech page of Settings (framed by settings-shell.js, id `tts`): where the agent's
+// The Text to speech half of the Voice page of Settings (voice.js frames it): where the agent's
 // `generate_speech` has text read aloud, and in which voice. Nowhere (the default), on the computer
 // Cedar runs on, or by a provider that the person names, with its key. GET /api/tts says which;
 // PUT /api/tts chooses, DELETE /api/tts/local removes what was downloaded for this computer.
@@ -10,7 +10,8 @@
 // page's catalog (i18n/pictures.js). The providers offered are the `tts_providers` of
 // /model-servers.json; any other address that speaks OpenAI's audio API can be typed.
 //
-// The chat page hands over its helpers through cedarTts.init({ toast, authHeaders }).
+// The chat page hands over its helpers through cedarTts.init({ toast, authHeaders }), and voice.js
+// calls render(section) when Settings opens.
 
 const cedarTts = (() => {
   const ADMIN_KEY = 'cedar-chat-admin';
@@ -258,14 +259,14 @@ const cedarTts = (() => {
       section.replaceChildren(el('p', 'cedar-set-error', tr('tts.loadFailed')));
       return;
     }
-    const parts = [];
+    const parts = [el('p', 'cedar-set-note', tr('tts.description'))];
     if (s.tool === false) parts.push(el('p', 'cedar-set-note', tr('tts.toolOff')));
     else parts.push(...localCard(s), ...remoteCard(s));
     section.replaceChildren(...parts);
-    shell()?.refresh('tts');
+    shell()?.refresh('voice');
   }
 
-  async function renderPage(sectionEl) {
+  async function render(sectionEl) {
     section = sectionEl;
     form = null;
     section.replaceChildren(el('p', 'cedar-set-note', tr('pictures.checking')));
@@ -275,9 +276,9 @@ const cedarTts = (() => {
     draw();
   }
 
+  /** Where text is read aloud, as the line under Voice in the list of pages; null when nowhere. */
   function summary() {
-    if (!status) return null;
-    if (status.tool === false) return { text: tr('pictures.state.off'), kind: '' };
+    if (!status || status.tool === false) return null;
     if (status.mode === 'remote') return status.remote?.host || tr('pictures.state.on');
     if (status.mode === 'local') {
       const state = status.local?.state;
@@ -285,33 +286,13 @@ const cedarTts = (() => {
       if (state === 'failed') return { text: tr('pictures.state.failed'), kind: 'warn' };
       return tr('pictures.summary.local');
     }
-    return { text: tr('pictures.state.off'), kind: '' };
-  }
-
-  function bind() {
-    const body = document.getElementById('settings-body');
-    if (!shell() || !body) return;
-    if (!body.querySelector('.settings-page[data-page="tts"]')) {
-      const page = el('section', 'settings-page');
-      page.dataset.page = 'tts';
-      page.id = 'tts-section';
-      page.hidden = true;
-      page.setAttribute('aria-live', 'polite');
-      body.append(page);
-    }
-    shell().register({
-      id: 'tts', label: tr('tts.label'), title: tr('tts.label'),
-      description: tr('tts.description'),
-      render: renderPage, summary, footer: false,
-    });
-    refresh().then(() => shell()?.refresh('tts'));
+    return null;
   }
 
   function init(helpers) {
     deps = helpers;
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
-    else bind();
+    refresh().then(() => shell()?.refresh('voice'));
   }
 
-  return { init, refresh };
+  return { init, refresh, render, summary };
 })();

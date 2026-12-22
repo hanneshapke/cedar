@@ -141,7 +141,7 @@ docker build -t cedar-sandbox sandbox/
 ```
 
 Speech to text, text to speech and image generation are optional and off: turn them on later in
-the chat UI (Settings → Voice, Text to speech, Pictures). Run on the server itself, each downloads
+the chat UI (Settings → Voice for the first two, Settings → Pictures). Run on the server itself, each downloads
 its program and model then, about 700 MB, 180 MB and 6.7 GB, into `voice/`, `tts/` and `images/`
 beside cedar's database (`VOICE_DIR`, `TTS_DIR`, `IMAGE_DIR`), so the user cedar runs as must be able to write there.
 Making pictures on the server itself needs a graphics card. Each can instead be run by a

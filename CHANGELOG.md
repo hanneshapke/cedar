@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Text to speech.** The agent can read a text aloud into an MP3, WAV or Ogg file with the new `generate_speech` tool: a voice-over, a spoken summary, how a word is pronounced. It is off until an admin chooses where, in Settings → Text to speech in the web chat or with `PUT /v1/admin/tts`: **on this computer**, which downloads Supertone's Supertonic 3 (about 180 MB, 31 languages, ten voices, no graphics card needed), or **a provider**, ElevenLabs or any server that speaks OpenAI's audio API, which is sent only the text to be read. Private chats read nothing aloud while a provider elsewhere is chosen. `SPEECH_GENERATION=off` removes the tool, `TTS_DIR` says where the download goes, and `TTS_COMMAND` names a program of your own.
+- **Text to speech.** The agent can read a text aloud into an MP3, WAV or Ogg file with the new `generate_speech` tool: a voice-over, a spoken summary, how a word is pronounced. It is off until an admin chooses where, in Settings → Voice → Text to speech in the web chat or with `PUT /v1/admin/tts`: **on this computer**, which downloads Supertone's Supertonic 3 (about 180 MB, 31 languages, ten voices, no graphics card needed), or **a provider**, ElevenLabs or any server that speaks OpenAI's audio API, which is sent only the text to be read. Private chats read nothing aloud while a provider elsewhere is chosen. `SPEECH_GENERATION=off` removes the tool, `TTS_DIR` says where the download goes, and `TTS_COMMAND` names a program of your own.
 - **Sound files play in the web chat.** Opening an MP3, WAV, Ogg or M4A file the agent made plays it in the file viewer instead of only offering the download.
 
 ## 0.17.4

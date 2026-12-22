@@ -1,6 +1,6 @@
 'use strict';
 
-// The Text to speech page of Settings (tts.js): where the agent has text read aloud. What it says
+// The Text to speech half of the Voice page of Settings (tts.js): where the agent has text read aloud. What it says
 // in the same words as the Pictures page is in pictures.js. Loaded by the chat page; see i18n.js
 // for the format.
 

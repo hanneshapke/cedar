@@ -54,7 +54,7 @@ saved on the server, and Settings → Language changes it.
 
 The dialog's pages are grouped by where a person would look, not by subsystem: **What Cedar can
 do** (Tools, Skills, MCP servers, Slack), **What Cedar knows** (Memory, Records, Contribute; also linked
-beside Agents and Actions), **Your setup** (Models, Voice, Text to speech, Pictures, Phone, Notifications, Language, Expert mode), **Privacy & activity**
+beside Agents and Actions), **Your setup** (Models, Voice, Pictures, Phone, Notifications, Language, Expert mode), **Privacy & activity**
 (Encryption, External requests, Feedback) and, for
 whoever runs the server, **Running Cedar** (Advanced settings, Server). While Cedar has no model
 the dialog opens on Models. A page with changes that aren't saved yet says so in the nav, and
@@ -1384,8 +1384,8 @@ it anew.
 
 ### Text to speech
 
-Off until someone chooses, in Settings → Text to speech, where text is read aloud. Then the agent
-has a `generate_speech` tool: asked for a voice-over, a spoken summary or how a word is
+Off until someone chooses, in Settings → Voice → Text to speech, where text is read aloud. Then the
+agent has a `generate_speech` tool: asked for a voice-over, a spoken summary or how a word is
 pronounced, it saves an MP3, WAV or Ogg file in the conversation's files, which the Play button
 on its card plays. There are two places to choose from:
 

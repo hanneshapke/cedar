@@ -1271,8 +1271,8 @@ Any model can mishear, numbers and names especially, which the tool's descriptio
 agent. `TRANSCRIPTION=off` keeps the tool from the agent and leaves dictating. A server that had
 speech to text on before providers keeps it on this computer.
 
-**Text to speech** has one setting with three values, `PUT /v1/admin/tts` (Settings → Text to
-speech in the chat UI):
+**Text to speech** has one setting with three values, `PUT /v1/admin/tts` (Settings → Voice →
+Text to speech in the chat UI):
 
 - `off`, the default: the agent has no `generate_speech`.
 - `local`, on this computer: Supertone's Supertonic 3 (OpenRAIL-M; 31 languages, five female and

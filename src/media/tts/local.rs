@@ -246,7 +246,7 @@ impl Local {
             if installing {
                 bail!("the text-to-speech model is still being downloaded; try again in a few minutes");
             }
-            bail!("the text-to-speech model is not installed: its download did not finish (Settings, Text to speech)");
+            bail!("the text-to-speech model is not installed: its download did not finish (Settings, Voice)");
         };
         let mut sounds = Vec::with_capacity(pieces.len());
         for piece in pieces {

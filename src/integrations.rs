@@ -1364,7 +1364,7 @@ impl Integrations {
             (
                 crate::tools::SPEECH_GROUP,
                 if cfg.speech_generation {
-                    "Nobody chose where text is read aloud (Settings, Text to speech)".to_string()
+                    "Nobody chose where text is read aloud (Settings, Voice)".to_string()
                 } else {
                     off("SPEECH_GENERATION")
                 },

@@ -186,7 +186,7 @@ const LOCK_JS: &str = include_str!("../static/lock.js");
 const LOCK_CSS: &str = include_str!("../static/lock.css");
 /// The Pictures page of Settings: where the agent's pictures are made.
 const PICTURES_JS: &str = include_str!("../static/pictures.js");
-/// The Text to speech page of Settings: where the agent has text read aloud.
+/// The Text to speech half of Settings' Voice page: where the agent has text read aloud.
 const TTS_JS: &str = include_str!("../static/tts.js");
 /// Voice input: the microphone button of the message boxes and the Voice page of Settings;
 /// every page with a message box loads it.

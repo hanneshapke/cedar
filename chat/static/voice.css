@@ -21,3 +21,8 @@
 .cedar-voice-notes { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 details.cedar-set-install > p { margin: 8px 0 0; }
 details.cedar-set-install a { color: var(--accent); }
+
+/* The Voice page's two halves (speech to text, text to speech) and the switch between them. */
+.cedar-voice-halves { align-self: flex-start; }
+.cedar-voice-half { display: flex; flex-direction: column; gap: inherit; }
+.cedar-voice-half[hidden] { display: none; }
