@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A new look, everywhere.** The web chat, the Mac and Windows app and the iPhone and Android apps take Cedar's new design: ink on white or stone (paper on ink in the dark), Instrument Sans throughout, flat fills with small square corners in place of outlines, pills and shadows, and a new mark and app icon. Orange now marks one thing only, what is going on or waiting on you; everything else you can press is ink, and red stays for what failed or deletes. Today draws the day in the mark's bars: ink for what is done, a long orange one for now, grey for what is ahead. What you wrote sits in a quiet box instead of a blue bubble. Charts, the memory graph and the weather, stock and shopping cards use the same colours, chosen to stay apart for colour-blind readers.
+
 ## 0.17.4
 
 - **Do it for me and Show me how, on your own Mac.** An open-source alternative to OpenAI's Skydive, in the Mac app: a new menu beside the send button, **On my screen**, lets Cedar work in the applications you have open. With **Do it for me** it uses your mouse and keyboard while you watch: it asks once for the whole reply, marks each action on the screen just before it makes it, and pauses when you move the pointer. With **Show me how** it only looks: it marks the next thing to click and says the step, you do it and press **Done** or **I'm stuck**, and the steps can be saved as an action. **Stop**, or Esc pressed twice in any application, ends either one. With more than one display you choose which one. It needs *Let Cedar use this computer*, a model that reads images, and macOS's Screen Recording permission, plus Accessibility for *Do it for me*. Screenshots go to the model you use, so with one that runs on your computer they stay there. It is new, so watch it while it works: Cedar is told to ask before anything that sends, buys, deletes or overwrites, but that is not enforced, and typing on the keyboard does not pause it.

@@ -20,7 +20,6 @@ import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -163,11 +162,11 @@ fun ContributeDialog(app: AppModel, conversationId: String, onDismiss: () -> Uni
                             }
                         }
                         item {
-                            Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(CardRadius)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(stringResource(R.string.contribute_outcome_title), style = MaterialTheme.typography.labelLarge)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     for ((value, label) in listOf("succeeded" to R.string.contribute_outcome_yes, "partly" to R.string.contribute_outcome_partly, "failed" to R.string.contribute_outcome_no)) {
-                                        FilterChip(selected = outcome == value, onClick = { outcome = if (outcome == value) null else value }, label = { Text(stringResource(label)) })
+                                        ChoiceChip(selected = outcome == value, onClick = { outcome = if (outcome == value) null else value }, label = { Text(stringResource(label)) })
                                     }
                                 }
                                 OutlinedTextField(
@@ -237,7 +236,7 @@ private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Uni
 /** One turn: the prompt, the agent's calls and text, with a thumb up or down. */
 @Composable
 private fun TurnCard(t: ContributionPreview.PreviewTurn, rating: Int?, standIns: List<String>, onRate: (Int?) -> Unit) {
-    Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(CardRadius)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.contribute_turn, t.seq), style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.padding(horizontal = 4.dp))

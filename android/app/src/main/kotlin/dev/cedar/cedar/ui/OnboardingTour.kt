@@ -129,7 +129,7 @@ private fun PageDots(count: Int, index: Int, modifier: Modifier = Modifier) {
         repeat(count) { i ->
             val width by animateDpAsState(if (i == index) 22.dp else 7.dp, label = "dot")
             val color by animateColorAsState(if (i == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, label = "dotColor")
-            Box(Modifier.size(width, 7.dp).clip(RoundedCornerShape(50)).background(color))
+            Box(Modifier.size(width, 7.dp).clip(RoundedCornerShape(ChipRadius)).background(color))
         }
     }
 }

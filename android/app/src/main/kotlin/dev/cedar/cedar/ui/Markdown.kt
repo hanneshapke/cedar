@@ -34,7 +34,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -45,18 +44,12 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import dev.cedar.cedar.R
 import dev.cedar.core.MarkdownBlock
 
 /** The run's numbered sources, by number, for the `[n]` in the text being drawn. */
 private val LocalCitations = compositionLocalOf<Map<Int, String>> { emptyMap() }
-
-/** The face of an answer's headings, as on the web: Bricolage Grotesque (SIL OFL 1.1, see NOTICE). */
-private val Display = FontFamily(
-    Font(R.font.bricolage_grotesque_semibold, FontWeight.SemiBold),
-    Font(R.font.bricolage_grotesque_bold, FontWeight.Bold),
-)
 
 /** An answer's running text: the body size at a line height of 1.5, without Material's tracking. */
 @Composable
@@ -71,11 +64,11 @@ private fun headingStyle(level: Int): TextStyle {
         else -> 17.sp
     }
     return TextStyle(
-        fontFamily = Display,
+        fontFamily = InstrumentSans,
         fontWeight = if (level == 1) FontWeight.Bold else FontWeight.SemiBold,
         fontSize = size,
         lineHeight = size * 1.25f,
-        letterSpacing = (-0.2).sp,
+        letterSpacing = (-0.02).em,
     )
 }
 

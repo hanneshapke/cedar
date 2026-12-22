@@ -21,11 +21,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -95,7 +93,7 @@ fun LockScreen(app: AppModel) {
                 modifier = Modifier.fillMaxWidth(),
             )
             app.unlockError?.let { Text(it, color = CedarColors.error, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
-            Button(onClick = submit, enabled = password.isNotEmpty() && !app.unlocking, modifier = Modifier.fillMaxWidth()) {
+            CedarButton(onClick = submit, enabled = password.isNotEmpty() && !app.unlocking, modifier = Modifier.fillMaxWidth()) {
                 if (app.unlocking) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
@@ -105,7 +103,7 @@ fun LockScreen(app: AppModel) {
                 }
             }
             if (biometrics) {
-                OutlinedButton(onClick = { activity?.let(app::unlockWithBiometrics) }, enabled = !app.unlocking, modifier = Modifier.fillMaxWidth()) {
+                QuietButton(onClick = { activity?.let(app::unlockWithBiometrics) }, enabled = !app.unlocking, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Outlined.Fingerprint, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.lock_unlock_biometrics))
