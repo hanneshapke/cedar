@@ -175,7 +175,7 @@ async function busy(node, where, work) {
 
 /** A turn as a row under earlier: when, what, how it went. */
 function turnRow(t) {
-  const row = el('li', 'row');
+  const row = el('li', t.state === 'failed' ? 'row failed' : 'row');
   row.append(el('div', 'time', fmtTime(t.created_at)));
   const what = el('div', 'what');
   const head = el('div', 'what-head');
@@ -452,6 +452,8 @@ function withSkills(content) {
 async function ask(e) {
   e.preventDefault();
   if (state.sending) return;
+  // Still dictating: what is asked is what was said up to now, once it is written down (voice.js).
+  if (!(await cedarVoice.settle()) || state.sending) return;
   const content = $('ask-input').value.trim();
   const error = $('ask-error');
   error.hidden = true;

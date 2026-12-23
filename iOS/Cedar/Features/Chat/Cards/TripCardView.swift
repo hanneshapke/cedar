@@ -18,9 +18,9 @@ struct TripCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(card.title ?? route).font(.headline).foregroundStyle(Theme.ink)
+                Text(card.title ?? route).font(.cedar(.headline)).foregroundStyle(Theme.ink)
                 Text(card.title == nil ? when : "\(route) · \(when)")
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
             }
             if let rec = card.recommendedOption {
@@ -30,20 +30,20 @@ struct TripCardView: View {
                         .frame(width: 22)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(rec.mode.take(TripStyle.duration(rec.minutes)))
-                            .font(.subheadline.weight(.semibold))
+                            .font(.cedar(.subheadline, .semibold))
                         if let reason = card.reason {
-                            Text(reason).font(.caption).foregroundStyle(Theme.muted)
+                            Text(reason).font(.cedar(.caption)).foregroundStyle(Theme.muted)
                         }
                     }
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
             }
 
             CardMap(title: card.title ?? route) {
-                Marker(card.from.label, monogram: Text(verbatim: "A"), coordinate: card.from.location).tint(.green)
-                Marker(card.to.label, monogram: Text(verbatim: "B"), coordinate: card.to.location).tint(.red)
+                Marker(card.from.label, monogram: Text(verbatim: "A"), coordinate: card.from.location).tint(Color(white: 0.07))
+                Marker(card.to.label, monogram: Text(verbatim: "B"), coordinate: card.to.location).tint(Theme.attentionFill)
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     MapPolyline(coordinates: line.points.map(\.location))
                         .stroke(line.color, style: StrokeStyle(lineWidth: line.walk ? 3 : 5, lineCap: .round,
@@ -69,7 +69,7 @@ struct TripCardView: View {
                         Text(attribution).foregroundStyle(Theme.muted)
                     }
                 }
-                .font(.caption2)
+                .font(.cedar(.caption2))
                 .foregroundStyle(Theme.muted)
             }
         }
@@ -127,7 +127,7 @@ struct TripCardView: View {
                     .foregroundStyle(isSelected ? Color.accentColor : Theme.muted)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Text(o.mode.label).font(.subheadline.weight(.medium))
+                        Text(o.mode.label).font(.cedar(.subheadline, .medium))
                         if o.id == card.recommended {
                             tag("Recommended", prominent: true)
                         } else if o.id == card.fastest?.id {
@@ -147,17 +147,17 @@ struct TripCardView: View {
                     }
                     let facts = TripStyle.facts(o, in: card)
                     if !facts.isEmpty {
-                        Text(facts).font(.caption).foregroundStyle(Theme.muted)
+                        Text(facts).font(.cedar(.caption)).foregroundStyle(Theme.muted)
                     }
                 }
                 Spacer(minLength: 4)
                 Text(TripStyle.duration(o.minutes))
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .font(.cedar(.subheadline, .semibold).monospacedDigit())
             }
             .padding(10)
             .contentShape(Rectangle())
-            .background(isSelected ? Color.accentColor.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10)
+            .background(isSelected ? Color.accentColor.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4)
                 .strokeBorder(isSelected ? Color.accentColor.opacity(0.6) : Color(.separator).opacity(0.5)))
         }
         .buttonStyle(.plain)
@@ -166,11 +166,11 @@ struct TripCardView: View {
 
     private func tag(_ text: LocalizedStringKey, prominent: Bool) -> some View {
         Text(text)
-            .font(.caption2.weight(.semibold))
+            .font(.cedar(.caption2, .semibold))
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .foregroundStyle(prominent ? Theme.onAccent : Color.accentColor)
-            .background(prominent ? Color.accentColor : Color.accentColor.opacity(0.12), in: Capsule())
+            .background(prominent ? Color.accentColor : Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 3))
     }
 }
 
@@ -185,7 +185,7 @@ private struct LineBadge: View {
                 Text(route)
             }
         }
-        .font(.caption2.weight(.bold))
+        .font(.cedar(.caption2, .bold))
         .padding(.horizontal, 5)
         .padding(.vertical, 2)
         .foregroundStyle(leg.color.map(Color.ink(on:)) ?? Theme.ink)
@@ -212,7 +212,7 @@ private struct TripSteps: View {
             ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                 HStack(alignment: .top, spacing: 8) {
                     Text(step.at.map { TripStyle.clock($0, in: card) } ?? "")
-                        .font(.caption.monospacedDigit())
+                        .font(.cedar(.caption).monospacedDigit())
                         .foregroundStyle(Theme.muted)
                         .frame(width: 62, alignment: .trailing)
                     VStack(spacing: 0) {
@@ -231,10 +231,10 @@ private struct TripSteps: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             if let leg = step.leg { LineBadge(leg: leg) }
-                            Text(step.main).font(.subheadline.weight(step.kind == .end ? .semibold : .regular))
+                            Text(step.main).font(.cedar(.subheadline, step.kind == .end ? .semibold : .regular))
                         }
                         if let sub = step.sub, !sub.isEmpty {
-                            Text(sub).font(.caption).foregroundStyle(Theme.muted)
+                            Text(sub).font(.cedar(.caption)).foregroundStyle(Theme.muted)
                         }
                     }
                     .padding(.bottom, 12)

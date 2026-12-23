@@ -1,0 +1,1 @@
+Von jetzt an startet Cedar gesperrt, und du kannst es jederzeit selbst sperren. Solange es gesperrt ist, zeigt es nichts, und nichts läuft. Dein Passwort öffnet es. Auf dem Handy übernehmen das nach dem ersten Mal Face ID oder dein Fingerabdruck.

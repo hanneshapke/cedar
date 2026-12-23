@@ -24,7 +24,7 @@ const cedarKnows = (() => {
     { id: 'contribute', key: 'contrib.settings.title' },
   ];
   const DESCRIPTIONS = { '': 'memory.description', graph: 'memory.description', records: 'records.description', contribute: 'contrib.settings.description' };
-  const BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>';
+  const BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M8.58 13.43 14.01 18.86 11.98 20.88 3.12 12.02 12.02 3.12 14.05 5.14 8.58 10.6H20.88V13.43Z"/></svg>';
 
   let page = null;      // { root, wrap, tabs, note, desc, body } once built
   let lastChat = '';    // the hash to go back to

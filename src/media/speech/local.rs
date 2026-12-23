@@ -142,7 +142,7 @@ impl Local {
         let platform = self.platform?;
         Some(Engine::Sherpa {
             exe: install::installed_runtime(&self.root, &self.manifest, platform)?,
-            model: install::installed_model(&self.root, &self.manifest)?,
+            model: install::ModelFiles::in_dir(&install::installed_model(&self.root, &self.manifest)?),
         })
     }
 

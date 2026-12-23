@@ -29,7 +29,7 @@ extension View {
     }
 }
 
-/// A small heading over a part of a card, in capitals.
+/// A small heading over a part of a card.
 struct CardLabel: View {
     let text: LocalizedStringKey
 
@@ -37,9 +37,7 @@ struct CardLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.caption2.weight(.semibold))
-            .tracking(0.6)
-            .textCase(.uppercase)
+            .font(.cedar(.caption2, .semibold))
             .foregroundStyle(Theme.muted)
     }
 }
@@ -89,7 +87,7 @@ struct CardMap<Content: MapContent>: View {
     var body: some View {
         Map(initialPosition: position, interactionModes: []) { content() }
             .frame(height: 220)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
             .overlay {
                 Color.clear
                     .contentShape(Rectangle())
@@ -97,9 +95,9 @@ struct CardMap<Content: MapContent>: View {
             }
             .overlay(alignment: .topTrailing) {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.caption.weight(.semibold))
+                    .font(.cedar(.caption, .semibold))
                     .padding(7)
-                    .background(.regularMaterial, in: Circle())
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.chipRadius))
                     .padding(8)
                     .allowsHitTesting(false)
             }
@@ -136,7 +134,7 @@ struct MapCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let title = card.title {
-                Text(title).font(.headline).foregroundStyle(Theme.ink)
+                Text(title).font(.cedar(.headline)).foregroundStyle(Theme.ink)
             }
             CardMap(title: card.title ?? L10n.string("Map"), position: position) {
                 ForEach(Array(card.markers.enumerated()), id: \.offset) { index, place in
@@ -151,7 +149,7 @@ struct MapCardView: View {
             }
             if !card.notFound.isEmpty {
                 Text("Not found: \(card.notFound.joined(separator: ", "))")
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
             }
         }
@@ -167,17 +165,17 @@ struct MapCardView: View {
     @ViewBuilder private func row(index: Int, place: Place) -> some View {
         let label = HStack(spacing: 10) {
             Text(verbatim: "\(index + 1)")
-                .font(.caption.weight(.bold))
+                .font(.cedar(.caption, .bold))
                 .foregroundStyle(Theme.onAccent)
                 .frame(width: 22, height: 22)
-                .background(Color.accentColor, in: Circle())
+                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: Theme.chipRadius))
             Text(place.label)
-                .font(.subheadline)
+                .font(.cedar(.subheadline))
                 .foregroundStyle(Theme.ink)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 4)
             Text(place.coordinateText)
-                .font(.caption2.monospacedDigit())
+                .font(.cedar(.caption2).monospacedDigit())
                 .foregroundStyle(Theme.muted)
         }
         if let url = place.mapsURL {

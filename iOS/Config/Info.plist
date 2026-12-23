@@ -11,8 +11,12 @@
 	<!-- The display face of an answer's headings (Cedar/Fonts, SIL OFL 1.1). -->
 	<key>UIAppFonts</key>
 	<array>
-		<string>BricolageGrotesque-SemiBold.ttf</string>
-		<string>BricolageGrotesque-Bold.ttf</string>
+		<string>InstrumentSans-Regular.ttf</string>
+		<string>InstrumentSans-Medium.ttf</string>
+		<string>InstrumentSans-SemiBold.ttf</string>
+		<string>InstrumentSans-Bold.ttf</string>
+		<string>InstrumentSans-Italic.ttf</string>
+		<string>InstrumentSans-BoldItalic.ttf</string>
 	</array>
 </dict>
 </plist>

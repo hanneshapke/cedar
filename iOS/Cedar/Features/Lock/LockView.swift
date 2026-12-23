@@ -23,10 +23,10 @@ struct LockView: View {
                     .foregroundStyle(Theme.accent)
                     .padding(.bottom, 4)
                 Text("Cedar is locked")
-                    .font(.title2.weight(.semibold))
+                    .font(.cedar(.title2, .semibold))
                     .foregroundStyle(Theme.ink)
                 Text("Cedar keeps its data encrypted. Enter its password to open it.")
-                    .font(.subheadline)
+                    .font(.cedar(.subheadline))
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
 
@@ -37,12 +37,12 @@ struct LockView: View {
                     .onSubmit(unlock)
                     .disabled(app.unlocking)
                     .padding(12)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line))
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 4))
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Theme.line))
 
                 if let error = app.unlockError {
                     Text(verbatim: error)
-                        .font(.footnote)
+                        .font(.cedar(.footnote))
                         .foregroundStyle(Theme.error)
                         .multilineTextAlignment(.center)
                 }
@@ -70,13 +70,13 @@ struct LockView: View {
                 }
 
                 Text("The password is the one set when encryption was turned on. Cedar stays locked from when it starts until someone enters it, here or in a browser.")
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
                     .padding(.top, 8)
 
                 Button("Server Settings") { app.showingSettings = true }
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
             }
             .padding(24)
             .frame(maxWidth: 420)

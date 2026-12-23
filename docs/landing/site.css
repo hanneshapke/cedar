@@ -1,0 +1,51 @@
+/* The install guide and the privacy policy. Same palette, type and header as the landing page,
+   whose own styles are in index.html. */
+
+/* Palette: white, ink and the logo's orange. Everything else is a neutral drawn from the ink. */
+:root{color-scheme:light;--paper:#fff;--soft:#f7f6f3;--ink:#0f1413;--mid:#5b615f;--line:#dfe0dc;--hot:#ff7a1a;--r:4px;--display:clamp(40px,5.8vw,100px);--title:clamp(34px,4.05vw,70px);--sub:clamp(26px,2.2vw,38px);--pad:clamp(16px,2.6vw,44px);--mono:"DM Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:88px;scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3{margin:0;font-weight:500;text-wrap:balance}
+h1,h2{letter-spacing:-.04em;line-height:1}
+h1{font-size:var(--display)}h2{font-size:var(--title)}
+h3{font-size:20px;letter-spacing:-.015em;line-height:1.25}
+p{text-wrap:pretty}
+a{color:inherit;text-underline-offset:.2em;text-decoration-thickness:1px}
+a:hover{text-decoration-color:var(--hot);text-decoration-thickness:2px}
+::selection{background:var(--hot);color:var(--ink)}
+:focus-visible{outline:2px solid var(--hot);outline-offset:3px}
+code{font-family:var(--mono);font-size:.88em;background:var(--soft);padding:2px 5px;border-radius:3px;overflow-wrap:anywhere}
+.g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:24px;padding-inline:var(--pad);max-width:1760px;margin-inline:auto}
+.lead{margin:0;font-size:clamp(18px,1.45vw,23px);line-height:1.42;letter-spacing:-.01em}
+.i{font:normal 24px/1 "Material Symbols Sharp";font-variation-settings:"FILL" 1,"wght" 500,"GRAD" 200,"opsz" 24;width:1em;height:1em;overflow:hidden;white-space:nowrap;display:inline-block;flex:none;font-feature-settings:"liga";user-select:none}
+.b{display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 20px;border:0;border-radius:var(--r);background:var(--ink);color:#fff;font:500 17px/1.15 "Instrument Sans",sans-serif;text-decoration:none;cursor:pointer;transition:background .2s,color .2s}
+.b:hover{background:var(--hot);color:var(--ink)}
+.b.two{background:var(--soft);color:var(--ink)}.b.two:hover{background:var(--ink);color:#fff}
+
+/* ---------- Header ---------- */
+.site{position:sticky;top:0;z-index:20;height:64px;background:var(--paper)}
+.site .g{height:100%;align-items:center}
+.logo{grid-column:1/4;display:block;width:92px}.logo img{display:block;width:100%;height:auto}
+.site nav{grid-column:4/13;grid-row:1;justify-self:end;display:flex;align-items:center;gap:28px;font-size:16px}
+.site nav a{text-decoration:none;white-space:nowrap}.site nav a:not(.b):hover{text-decoration:underline}
+.site .b{min-height:40px;padding:0 16px;font-size:16px;white-space:nowrap}
+/* On a phone the page links fold into a menu that needs no script. */
+.menu{display:none}
+@media(max-width:1000px){
+ .site .g{column-gap:8px}.logo{grid-column:1/6}
+ .site nav{grid-column:6/13;gap:4px}.site nav>a:not(.b){display:none}
+ .menu{display:block}.menu summary{display:grid;place-items:center;width:44px;height:44px;margin-right:-10px;cursor:pointer;list-style:none}.menu summary::-webkit-details-marker{display:none}
+ .menu .shut,.menu[open] .open{display:none}.menu[open] .shut{display:inline-block}
+ .menu div{position:absolute;inset:64px 0 auto;display:grid;background:var(--paper);padding:8px var(--pad) 24px;font-size:24px}.menu div a{padding:10px 0}
+}
+
+/* ---------- Footer ---------- */
+.foot{background:var(--ink);color:#fff;font-size:15px}
+.foot .g{padding-block:clamp(48px,6vw,96px) 28px;row-gap:28px;align-items:end}
+.foot img{grid-column:1/-1;width:clamp(150px,16vw,260px);height:auto}
+.foot p{margin:0;grid-column:1/6}
+.foot nav{grid-column:7/13;display:flex;flex-wrap:wrap;gap:8px 20px}.foot nav a{text-decoration:none}.foot nav a:hover,.foot nav a[aria-current]{text-decoration:underline}
+.foot [data-lang-switch]{flex-basis:100%}
+@media(max-width:900px){.foot p,.foot nav{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}

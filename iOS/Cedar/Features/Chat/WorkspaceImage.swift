@@ -35,27 +35,27 @@ struct WorkspaceImageView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxHeight: 420)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(.separator).opacity(0.5)))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color(.separator).opacity(0.5)))
                     .onTapGesture { open?() }
                     .accessibilityAddTraits(open == nil ? [] : .isButton)
                     .accessibilityAction(named: Text("Open \(caption)")) { open?() }
                 HStack {
                     Text(caption)
-                        .font(.caption)
+                        .font(.cedar(.caption))
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
                     ShareLink(item: Image(uiImage: image), preview: SharePreview(caption, image: Image(uiImage: image))) {
                         Image(systemName: "square.and.arrow.up")
-                            .font(.caption)
+                            .font(.cedar(.caption))
                     }
                     .accessibilityLabel("Share \(caption)")
                 }
             } else if failed {
                 Label("Could not load \(caption)", systemImage: "photo.badge.exclamationmark")
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
             } else {
                 ProgressView()

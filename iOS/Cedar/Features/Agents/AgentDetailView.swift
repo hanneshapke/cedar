@@ -23,14 +23,17 @@ struct AgentDetailView: View {
     var body: some View {
         NavigationStack {
             List {
-                if let agent {
-                    content(agent)
-                } else if loaded {
-                    ContentUnavailableView("This Agent No Longer Exists", systemImage: "questionmark.circle",
-                                           description: Text("It may have been deleted on another device."))
-                } else {
-                    ProgressView().frame(maxWidth: .infinity)
+                Group {
+                    if let agent {
+                        content(agent)
+                    } else if loaded {
+                        ContentUnavailableView("This Agent No Longer Exists", systemImage: "questionmark.circle",
+                                               description: Text("It may have been deleted on another device."))
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity)
+                    }
                 }
+                .listRowBackground(Theme.surface)
             }
             .scrollContentBackground(.hidden)
             .background(Theme.canvas)
@@ -93,7 +96,7 @@ struct AgentDetailView: View {
                     HStack(spacing: 4) {
                         AgentStatusLabel(status: agent.status)
                     }
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.muted)
                 }
             } icon: {
@@ -102,18 +105,18 @@ struct AgentDetailView: View {
             }
             if case .checkFailing(let error) = agent.status {
                 Text(error)
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.error)
                     .textSelection(.enabled)
             }
             if case .device = agent.trigger {
                 Text("Start it from the Shortcuts app with the Run Cedar Agent action, by hand or from an automation.")
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.muted)
             }
             if !agent.trigger.isKnown {
                 Text("This trigger was made by a newer version of Cedar. It runs as usual, but this version of the app can only show it.")
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.muted)
             }
         } header: {
@@ -175,7 +178,7 @@ struct AgentDetailView: View {
             if let runs = app.agentRuns[agent.id] {
                 if runs.isEmpty {
                     Text("No runs yet")
-                        .font(.footnote)
+                        .font(.cedar(.footnote))
                         .foregroundStyle(Theme.muted)
                 }
                 ForEach(runs) { run in
@@ -217,7 +220,7 @@ struct AgentDetailView: View {
             if let secret {
                 CopyRow(title: "Secret", value: secret)
                 Label("Copy the secret now. It is shown only this once.", systemImage: "exclamationmark.circle")
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.attention)
             } else if let last4 = hook.secretLast4, !last4.isEmpty {
                 LabeledContent("Secret") {
@@ -337,7 +340,7 @@ private struct CopyRow: View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
                 Text(verbatim: value)
                     .font(.footnote.monospaced())
@@ -349,7 +352,7 @@ private struct CopyRow: View {
                 copied = true
             } label: {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Copy")

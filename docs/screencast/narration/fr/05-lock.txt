@@ -1,0 +1,1 @@
+Désormais, Cedar démarre verrouillé, et vous pouvez le verrouiller à tout moment. Tant qu’il l’est, il ne montre rien et n’exécute rien. Votre mot de passe l’ouvre. Sur votre téléphone, Face ID ou votre empreinte peut prendre le relais après la première fois.

@@ -139,7 +139,7 @@ struct ConversationListView: View {
                 }
             }
         }
-        .navigationTitle(Text(verbatim: "cedar"))
+        .navigationTitle(Text(verbatim: "Cedar"))
         // The wordmark stands in for the title, so it shows whatever the list does under it.
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Theme.canvas, for: .navigationBar)
@@ -231,7 +231,7 @@ struct ConversationListView: View {
             Section {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(Theme.muted)
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .sidebarRow()
             }
         }
@@ -253,7 +253,7 @@ struct ConversationListView: View {
                     } label: {
                         Label("Rename", systemImage: "pencil")
                     }
-                    .tint(.orange)
+                    .tint(Theme.accent)
                 }
                 .swipeActions(edge: .leading) {
                     StarButton(starred: starred) { setStarred(conversation, !starred) }
@@ -287,7 +287,7 @@ struct ConversationListView: View {
             Section {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(Theme.muted)
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .sidebarRow()
             }
         }
@@ -318,7 +318,7 @@ struct ConversationListView: View {
             Section {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(Theme.muted)
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .sidebarRow()
             }
         }
@@ -410,11 +410,11 @@ private struct ConversationRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(title)
                         .lineLimit(1)
-                        .font(.body.weight(conversation.unread ? .semibold : .regular))
+                        .font(.cedar(.body, conversation.unread ? .semibold : .regular))
                     if starred { StarMark() }
                     Spacer(minLength: 4)
                     Text(conversation.updatedAt, format: .relative(presentation: .named, unitsStyle: .abbreviated).locale(L10n.locale))
-                        .font(.caption.weight(conversation.unread ? .semibold : .regular))
+                        .font(.cedar(.caption, conversation.unread ? .semibold : .regular))
                         .foregroundStyle(conversation.unread ? Theme.accent : Theme.muted)
                         .lineLimit(1)
                         .layoutPriority(1)
@@ -433,20 +433,20 @@ private struct ConversationRow: View {
                     Spacer(minLength: 4)
                     if conversation.needsAnswer {
                         Text("Needs answer")
-                            .font(.caption2.weight(.semibold))
+                            .font(.cedar(.caption2, .semibold))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
-                            .background(Theme.attentionWash, in: Capsule())
+                            .background(Theme.attentionWash, in: RoundedRectangle(cornerRadius: 3))
                             .foregroundStyle(Theme.attention)
                     } else if conversation.unread {
                         UnreadDot()
                     }
                 }
-                .font(.caption)
+                .font(.cedar(.caption))
                 .foregroundStyle(Theme.muted)
                 if let snippet, !snippet.isEmpty {
                     Text(SearchPassage.marked(snippet, query: query))
-                        .font(.caption)
+                        .font(.cedar(.caption))
                         .foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 }
@@ -494,7 +494,7 @@ struct RowIcon: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
                 .fill(tint.opacity(0.13))
             if isActive {
                 ProgressView()
@@ -511,12 +511,12 @@ struct RowIcon: View {
     }
 }
 
-/// The dot an unread row carries.
+/// The bar an unread row carries.
 struct UnreadDot: View {
     var body: some View {
-        Circle()
-            .fill(Theme.accent)
-            .frame(width: 9, height: 9)
+        RoundedRectangle(cornerRadius: 2)
+            .fill(Theme.attentionFill)
+            .frame(width: 14, height: 8)
             .accessibilityHidden(true)
     }
 }
@@ -537,12 +537,12 @@ private struct SidebarSwitch: View {
                     if needsYou > 0 {
                         // The signal orange: it is what needs the person.
                         Text(verbatim: "\(needsYou)")
-                            .font(.caption2.weight(.bold))
+                            .font(.cedar(.caption2, .bold))
                             .monospacedDigit()
-                            .foregroundStyle(TodayColors.needText)
+                            .foregroundStyle(Theme.onAttention)
                             .padding(.horizontal, 5)
                             .frame(minWidth: 17, minHeight: 17)
-                            .background(TodayColors.needSoft, in: Capsule())
+                            .background(Theme.attentionFill, in: RoundedRectangle(cornerRadius: 3))
                     }
                 }
             }
@@ -553,18 +553,18 @@ private struct SidebarSwitch: View {
                     Text("Agents")
                     if agentsUnread > 0 {
                         Text(verbatim: "\(agentsUnread)")
-                            .font(.caption2.weight(.bold))
+                            .font(.cedar(.caption2, .bold))
                             .monospacedDigit()
-                            .foregroundStyle(TodayColors.needText)
+                            .foregroundStyle(Theme.onAttention)
                             .padding(.horizontal, 5)
                             .frame(minWidth: 17, minHeight: 17)
-                            .background(TodayColors.needSoft, in: Capsule())
+                            .background(Theme.attentionFill, in: RoundedRectangle(cornerRadius: 3))
                     }
                 }
             }
         }
         .padding(3)
-        .background(Theme.raised, in: Capsule())
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
         .accessibilityElement(children: .contain)
     }
 
@@ -574,21 +574,20 @@ private struct SidebarSwitch: View {
             withAnimation(.snappy(duration: 0.25)) { mode = value }
         } label: {
             label()
-                .font(.subheadline.weight(selected ? .semibold : .medium))
-                .foregroundStyle(selected ? Theme.ink : Theme.muted)
+                .font(.cedar(.subheadline, selected ? .semibold : .medium))
+                .foregroundStyle(selected ? Theme.onAccent : Theme.muted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
                 .background {
                     if selected {
-                        Capsule()
-                            .fill(Theme.surface)
-                            .shadow(color: Theme.shadow.opacity(0.1), radius: 4, y: 1)
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(Theme.accent)
                             .matchedGeometryEffect(id: "selection", in: selection)
                     }
                 }
-                .contentShape(Capsule())
+                .contentShape(RoundedRectangle(cornerRadius: 3))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
@@ -596,11 +595,11 @@ private struct SidebarSwitch: View {
 }
 
 extension View {
-    /// A sidebar row on the canvas, with a soft accent tile behind the open one.
+    /// A sidebar row on the canvas, with a soft tile behind the open one.
     func sidebarRow(selected: Bool = false) -> some View {
         listRowBackground(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(selected ? Theme.accent.opacity(0.12) : Color.clear)
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(selected ? Theme.surface : Color.clear)
                 .padding(.horizontal, 8)
                 .background(Theme.canvas)
         )
@@ -619,7 +618,7 @@ struct StarButton: View {
                 ? Label("Unstar", systemImage: "star.slash")
                 : Label("Star", systemImage: "star")
         }
-        .tint(.yellow)
+        .tint(Theme.accent)
     }
 }
 
@@ -627,8 +626,8 @@ struct StarButton: View {
 struct StarMark: View {
     var body: some View {
         Image(systemName: "star.fill")
-            .font(.caption2)
-            .foregroundStyle(.yellow)
+            .font(.cedar(.caption2))
+            .foregroundStyle(Theme.attentionFill)
             .accessibilityLabel("Starred")
     }
 }

@@ -1,1 +1,1 @@
-La première fois que vous l’ouvrez, Cedar n’a besoin que d’une chose : un modèle avec lequel réfléchir. Il cherche s’il en tourne déjà un sur cet ordinateur, et ici, il trouve V L L M.
+La vie privée passe en premier, avant même que vous écriviez un mot. Vos conversations, vos fichiers et ce dont Cedar se souvient sont conservés sur l’ordinateur où il tourne. Pas de compte, pas de cloud Cedar, et Cedar ne collecte rien sur vous.

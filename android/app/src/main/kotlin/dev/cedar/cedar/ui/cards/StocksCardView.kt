@@ -1,5 +1,7 @@
 package dev.cedar.cedar.ui.cards
 
+import dev.cedar.cedar.ui.CardRadius
+import dev.cedar.cedar.ui.ChipRadius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,7 +73,7 @@ private fun changeColor(x: Double?): Color = when {
 @Composable
 private fun callColor(call: StocksCard.Call): Color = when (call) {
     StocksCard.Call.BUY -> CedarColors.ok
-    StocksCard.Call.HOLD -> CedarColors.orange
+    StocksCard.Call.HOLD -> CedarColors.secondaryText
     StocksCard.Call.SELL -> CedarColors.error
 }
 
@@ -122,9 +124,9 @@ fun StocksCardView(card: StocksCard) {
                 Column(
                     Modifier
                         .widthIn(min = 108.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(CardRadius))
                         .background(if (isSelected) accent.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f))
-                        .border(1.dp, if (isSelected) accent.copy(alpha = 0.6f) else Color.Transparent, RoundedCornerShape(10.dp))
+                        .border(1.dp, if (isSelected) accent.copy(alpha = 0.6f) else Color.Transparent, RoundedCornerShape(CardRadius))
                         .clickable { selected = s.symbol }
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -144,15 +146,15 @@ fun StocksCardView(card: StocksCard) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
                     offered.forEachIndexed { i, key ->
-                        SegmentedButton(selected = range == key, onClick = { range = key }, shape = SegmentedButtonDefaults.itemShape(i, offered.size), icon = {}) {
+                        SegmentedButton(selected = range == key, onClick = { range = key }, shape = SegmentedButtonDefaults.itemShape(i, offered.size, RoundedCornerShape(ChipRadius)), colors = SegmentedButtonDefaults.colors(activeContainerColor = MaterialTheme.colorScheme.primary, activeContentColor = MaterialTheme.colorScheme.onPrimary), icon = {}) {
                             Text(period(key), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                     }
                 }
                 if (lines.size > 1) {
                     SingleChoiceSegmentedButtonRow(Modifier.width(96.dp)) {
-                        SegmentedButton(selected = percent, onClick = { percent = true }, shape = SegmentedButtonDefaults.itemShape(0, 2), icon = {}) { Text("%") }
-                        SegmentedButton(selected = !percent, onClick = { percent = false }, shape = SegmentedButtonDefaults.itemShape(1, 2), icon = {}) {
+                        SegmentedButton(selected = percent, onClick = { percent = true }, shape = SegmentedButtonDefaults.itemShape(0, 2, RoundedCornerShape(ChipRadius)), colors = SegmentedButtonDefaults.colors(activeContainerColor = MaterialTheme.colorScheme.primary, activeContentColor = MaterialTheme.colorScheme.onPrimary), icon = {}) { Text("%") }
+                        SegmentedButton(selected = !percent, onClick = { percent = false }, shape = SegmentedButtonDefaults.itemShape(1, 2, RoundedCornerShape(ChipRadius)), colors = SegmentedButtonDefaults.colors(activeContainerColor = MaterialTheme.colorScheme.primary, activeContentColor = MaterialTheme.colorScheme.onPrimary), icon = {}) {
                             val symbol = stock.currency?.let(StockFormat::currencySymbol) ?: stringResource(R.string.stocks_price)
                             Text(symbol.take(3), maxLines = 1)
                         }
@@ -173,7 +175,7 @@ fun StocksCardView(card: StocksCard) {
                     val indices = (start until s.dates.size step stride).toMutableList().apply { if (this.last() != s.dates.size - 1) add(s.dates.size - 1) }
                     Line(
                         label = line.label,
-                        color = if (line.isBenchmark) Color.Gray else seriesColor(index),
+                        color = if (line.isBenchmark) CedarColors.secondaryText else seriesColor(index),
                         points = indices.map { i -> s.dates[i].epochSecond.toDouble() to if (percent) (s.closes[i] / base - 1) * 100 else s.closes[i] },
                         dashed = line.isBenchmark,
                         fill = !percent,
@@ -264,7 +266,7 @@ private fun CallPill(call: StocksCard.Call, small: Boolean) {
         style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.Bold,
         color = color,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.15f))
+        modifier = Modifier.clip(RoundedCornerShape(ChipRadius)).background(color.copy(alpha = 0.15f))
             .padding(horizontal = if (small) 5.dp else 10.dp, vertical = if (small) 1.dp else 4.dp),
     )
 }
@@ -277,7 +279,7 @@ private fun CallPill(call: StocksCard.Call, small: Boolean) {
 @Composable
 private fun RatingPanel(stock: StocksCard.Stock, benchmark: String?) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)).padding(12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(CardRadius)).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val r = stock.rating
@@ -364,7 +366,7 @@ private fun ScoreGauge(rating: StocksCard.Rating) {
         Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))) {
             Row(Modifier.fillMaxWidth().height(8.dp)) {
                 Box(Modifier.weight(1f).height(8.dp).background(CedarColors.error.copy(alpha = 0.5f)))
-                Box(Modifier.weight(1f).height(8.dp).background(CedarColors.orange.copy(alpha = 0.5f)))
+                Box(Modifier.weight(1f).height(8.dp).background(CedarColors.secondaryText.copy(alpha = 0.5f)))
                 Box(Modifier.weight(1f).height(8.dp).background(CedarColors.ok.copy(alpha = 0.5f)))
             }
             Row(Modifier.fillMaxWidth()) {
@@ -394,7 +396,7 @@ private fun ScoreBar(score: Int) {
                 !on -> MaterialTheme.colorScheme.outlineVariant
                 score > 0 -> CedarColors.ok
                 score < 0 -> CedarColors.error
-                else -> CedarColors.orange
+                else -> CedarColors.secondaryText
             }
             Box(Modifier.size(width = 8.dp, height = 6.dp).clip(RoundedCornerShape(2.dp)).background(color))
         }

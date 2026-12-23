@@ -16,9 +16,9 @@
 
 const cedarSearch = (() => {
   const DEBOUNCE_MS = 180;
-  const GLASS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>';
-  const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
-  const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+  const GLASS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M19.78 21.78 13.4 15.4Q12.65 15.95 11.59 16.28Q10.52 16.6 9.39 16.6Q6.4 16.6 4.32 14.53Q2.24 12.45 2.24 9.45Q2.24 6.46 4.32 4.39Q6.4 2.31 9.39 2.31Q12.38 2.31 14.46 4.39Q16.54 6.46 16.54 9.46Q16.54 10.59 16.23 11.6Q15.92 12.61 15.35 13.39L21.76 19.81ZM9.39 13.77Q11.21 13.77 12.46 12.53Q13.71 11.28 13.71 9.46Q13.71 7.63 12.46 6.39Q11.21 5.14 9.39 5.14Q7.56 5.14 6.32 6.39Q5.07 7.63 5.07 9.46Q5.07 11.28 6.32 12.53Q7.56 13.77 9.39 13.77Z"/></svg>';
+  const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M6.31 19.7 4.34 17.69 10.01 12 4.34 6.27 6.31 4.25 12.02 9.98 17.69 4.25 19.66 6.27 13.99 12 19.66 17.69 17.69 19.7 12.02 13.98Z"/></svg>';
+  const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M15.08 16.99 17.01 15.08 13.39 11.43V6.94H10.65V12.56ZM12 22.88Q9.74 22.88 7.75 22.03Q5.76 21.18 4.29 19.71Q2.82 18.24 1.97 16.25Q1.12 14.26 1.12 12Q1.12 9.73 1.97 7.74Q2.83 5.75 4.3 4.28Q5.77 2.8 7.76 1.96Q9.74 1.12 12 1.12Q14.27 1.12 16.26 1.96Q18.25 2.8 19.72 4.28Q21.2 5.75 22.04 7.74Q22.88 9.74 22.88 12Q22.88 14.27 22.04 16.25Q21.2 18.23 19.72 19.7Q18.25 21.17 16.26 22.03Q14.27 22.88 12 22.88Z"/></svg>';
 
   let deps = null;
   let mount = null;

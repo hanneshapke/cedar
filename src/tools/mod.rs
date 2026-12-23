@@ -45,6 +45,7 @@ mod skill;
 mod stocks;
 mod tasks;
 mod transit;
+mod speak;
 mod transcribe;
 mod weather;
 mod web_search;
@@ -79,6 +80,7 @@ pub use skill::{SkillTool, SkillsContext, NAME as SKILL};
 pub use slack::SlackApi;
 pub use stocks::CompareStocks;
 pub use transit::PlanTrip;
+pub use speak::{GenerateSpeech, NAME as GENERATE_SPEECH};
 pub use transcribe::{TranscribeAudio, MAX_SECONDS as TRANSCRIBE_MAX_SECONDS, NAME as TRANSCRIBE_AUDIO};
 pub use weather::WeatherForecast;
 pub use web_search::BraveSearch;
@@ -566,6 +568,13 @@ impl ToolSet {
                 set.tools.push(Arc::new(GenerateImage(media.images.clone())));
             }
         }
+        // Offered once an admin chose where text is read aloud; while the model for this computer
+        // still downloads, the tool says so.
+        if let Some(media) = overrides.media.as_ref().filter(|_| cfg.speech_generation) {
+            if media.tts.offered() {
+                set.tools.push(Arc::new(GenerateSpeech::new(media.tts.clone())));
+            }
+        }
         // The client from the environment wins over a saved one, as elsewhere; a refresh token
         // from the environment only ever belongs to the environment's client.
         let oauth = cfg
@@ -889,6 +898,7 @@ const GROUP_WORDS: &[(&str, &[&str])] = &[
     ("computer", &["computer", "desktop", "screen", "screenshot", "gui", "mouse", "window", "application", "app", "libreoffice", "firefox"]),
     ("transcription", &["transcribe", "transcript", "transcription", "recording", "audio", "podcast", "voice", "memo", "interview", "subtitle", "mp3", "m4a", "wav"]),
     (IMAGE_GROUP, &["image", "picture", "illustration", "illustrate", "draw", "drawing", "logo", "poster", "artwork", "sketch", "wallpaper", "icon"]),
+    (SPEECH_GROUP, &["speech", "speak", "voice", "voiceover", "narrate", "narration", "aloud", "audio", "audiobook", "podcast", "listen", "tts", "mp3", "wav"]),
     ("gmail", &["email", "mail", "gmail", "inbox", "newsletter", "draft"]),
     ("calendar", &["calendar", "meeting", "schedule", "appointment", "agenda", "availability", "event", "busy", "free"]),
     ("drive", &["drive", "doc", "docs", "gdoc", "folder", "google"]),
@@ -960,6 +970,7 @@ pub const GROUPS: &[(&str, &str)] = &[
     ("computer", "Computer use"),
     ("transcription", "Transcription"),
     (IMAGE_GROUP, "Image generation"),
+    (SPEECH_GROUP, "Text to speech"),
     ("gmail", "Gmail"),
     ("calendar", "Calendar"),
     ("drive", "Google Drive & Docs"),
@@ -988,6 +999,9 @@ pub(crate) fn is_server_tool_name(name: &str) -> bool {
 /// The group of `generate_image`. A private run is not offered it while pictures are made by a
 /// provider, to whom the description of each would go (see [`crate::media::images`]).
 pub const IMAGE_GROUP: &str = "image_generation";
+/// The group of `generate_speech`. A private run is not offered it while text is read aloud by a
+/// provider, to whom the text would go (see [`crate::media::tts`]).
+pub const SPEECH_GROUP: &str = "text_to_speech";
 
 /// The groups that act for the connected Google account; each tool's name starts with its group.
 pub const GOOGLE_GROUPS: &[&str] = &["gmail", "calendar", "drive", "sheets", "slides", "tasks"];
@@ -1020,6 +1034,7 @@ pub fn group_of(name: &str) -> &'static str {
         "computer" => "computer",
         TRANSCRIBE_AUDIO => TRANSCRIPTION_GROUP,
         GENERATE_IMAGE => IMAGE_GROUP,
+        GENERATE_SPEECH => SPEECH_GROUP,
         n if n.starts_with("gmail_") => "gmail",
         n if n.starts_with("calendar_") => "calendar",
         n if n.starts_with("drive_") => "drive",
@@ -1049,7 +1064,7 @@ pub struct ToolView<'a> {
     set: &'a ToolSet,
     allow: Option<&'a [String]>,
     /// Groups the run may not use whatever it selected (see [`ToolView::without`]).
-    without: &'static [&'static str],
+    without: &'a [&'static str],
     /// The run gets no `computer`: its model reads no images, or the computer is the user's own
     /// and nobody is there to answer for the run.
     no_computer: bool,
@@ -1066,20 +1081,21 @@ pub const TRANSCRIPTION_GROUP: &str = "transcription";
 
 /// What a private run goes without: the groups that keep things about the user, and the media
 /// tools whose models run at a provider (`generate_image` would send it a description of each
-/// picture, `transcribe_audio` the sound of each recording).
-pub fn private_without(images_leave: bool, speech_leaves: bool) -> &'static [&'static str] {
-    match (images_leave, speech_leaves) {
-        // The admin's MCP servers are someone else's: a private run sends them nothing (I7).
-        (false, false) => &["memory", "records", MCP_GROUP],
-        (true, false) => &["memory", "records", MCP_GROUP, IMAGE_GROUP],
-        (false, true) => &["memory", "records", MCP_GROUP, TRANSCRIPTION_GROUP],
-        (true, true) => &["memory", "records", MCP_GROUP, IMAGE_GROUP, TRANSCRIPTION_GROUP],
+/// picture, `transcribe_audio` the sound of each recording, `generate_speech` each text).
+pub fn private_without(images_leave: bool, recordings_leave: bool, texts_leave: bool) -> Vec<&'static str> {
+    // The admin's MCP servers are someone else's: a private run sends them nothing (I7).
+    let mut groups = vec!["memory", "records", MCP_GROUP];
+    for (leaves, group) in [(images_leave, IMAGE_GROUP), (recordings_leave, TRANSCRIPTION_GROUP), (texts_leave, SPEECH_GROUP)] {
+        if leaves {
+            groups.push(group);
+        }
     }
+    groups
 }
 
 impl<'a> ToolView<'a> {
     /// The same tools without those of `groups`, even where the selection names them.
-    pub fn without(self, groups: &'static [&'static str]) -> Self {
+    pub fn without(self, groups: &'a [&'static str]) -> Self {
         Self { without: groups, ..self }
     }
 

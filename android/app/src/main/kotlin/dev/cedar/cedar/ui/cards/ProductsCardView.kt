@@ -1,5 +1,7 @@
 package dev.cedar.cedar.ui.cards
 
+import dev.cedar.cedar.ui.CardRadius
+import dev.cedar.cedar.ui.ChipRadius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,9 +71,9 @@ private fun money(value: Double, currency: String): String = price(value, curren
 @Composable
 private fun verdictColor(v: ProductsCard.Verdict): Color = when (v) {
     ProductsCard.Verdict.EXCELLENT, ProductsCard.Verdict.GOOD -> CedarColors.ok
-    ProductsCard.Verdict.MIXED -> CedarColors.orange
+    ProductsCard.Verdict.MIXED -> CedarColors.secondaryText
     ProductsCard.Verdict.POOR -> CedarColors.error
-    else -> Color.Gray
+    else -> CedarColors.secondaryText
 }
 
 /**
@@ -110,7 +112,7 @@ fun ProductsCardView(card: ProductsCard) {
         }
         card.summary?.let {
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)).padding(10.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(CardRadius)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 CardLabel(stringResource(R.string.the_recommendation))
@@ -125,9 +127,9 @@ fun ProductsCardView(card: ProductsCard) {
                 val isSelected = p.id == selected
                 val accent = MaterialTheme.colorScheme.primary
                 Column(
-                    Modifier.width(150.dp).clip(RoundedCornerShape(10.dp))
+                    Modifier.width(150.dp).clip(RoundedCornerShape(CardRadius))
                         .background(if (isSelected) accent.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f))
-                        .border(1.dp, if (isSelected) accent.copy(alpha = 0.6f) else Color.Transparent, RoundedCornerShape(10.dp))
+                        .border(1.dp, if (isSelected) accent.copy(alpha = 0.6f) else Color.Transparent, RoundedCornerShape(CardRadius))
                         .clickable { select(p.id, null) }.padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -252,7 +254,7 @@ fun ProductsCardView(card: ProductsCard) {
                 CardLabel(stringResource(R.string.comparable_options))
                 comparable.forEach { c ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { select(c.id, if (card.options.any { it.id == product.id }) product.id else origin) }.padding(4.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(CardRadius)).clickable { select(c.id, if (card.options.any { it.id == product.id }) product.id else origin) }.padding(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.size(44.dp)) { ProductPhoto(c.images.firstOrNull(), c.name, 44) }
@@ -277,7 +279,7 @@ fun ProductsCardView(card: ProductsCard) {
 @Composable
 private fun ProductPhoto(url: String?, name: String, height: Int) {
     Box(
-        Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(8.dp)).background(Color.White),
+        Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(CardRadius)).background(Color.White),
         contentAlignment = Alignment.Center,
     ) {
         if (url != null) {
@@ -296,7 +298,7 @@ private fun PriceLine(product: ProductsCard.Product, currency: String) {
             }
             product.savingsPct?.let {
                 Text(stringResource(R.string.save_percent, Math.round(it)), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = CedarColors.ok,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(CedarColors.ok.copy(alpha = 0.15f)).padding(horizontal = 6.dp, vertical = 2.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(ChipRadius)).background(CedarColors.ok.copy(alpha = 0.15f)).padding(horizontal = 6.dp, vertical = 2.dp))
             }
         }
         if (product.price != null && !product.priceChecked) {
@@ -314,7 +316,7 @@ private fun Stars(rating: Double, size: Int = 12) {
                 rating >= i - 0.5 -> Icons.Filled.StarHalf
                 else -> Icons.Outlined.StarOutline
             }
-            Icon(icon, null, Modifier.size(size.dp), tint = CedarColors.yellow)
+            Icon(icon, null, Modifier.size(size.dp), tint = CedarColors.star)
         }
     }
 }
@@ -339,7 +341,7 @@ private fun ReviewsPanel(reviews: ProductsCard.Reviews) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val color = verdictColor(reviews.verdict)
             Text(stringResource(verdictLabel(reviews.verdict)), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = color,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 2.dp))
+                modifier = Modifier.clip(RoundedCornerShape(ChipRadius)).background(color.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 2.dp))
             val average = reviews.average
             if (average != null) {
                 Stars(average, 14)
@@ -366,7 +368,7 @@ private fun PickBadge(badge: String) {
     // The picks core names are translated; badges the model gave stay as they are.
     val text = badgeLabel(badge)?.let { stringResource(it) } ?: badge
     Text(text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimary,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary).padding(horizontal = 6.dp, vertical = 2.dp))
+        modifier = Modifier.clip(RoundedCornerShape(ChipRadius)).background(MaterialTheme.colorScheme.primary).padding(horizontal = 6.dp, vertical = 2.dp))
 }
 
 @Composable

@@ -31,50 +31,55 @@ struct AskView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField(L10n.string("Ask for something. Look it up, work through files, write it, keep watch."),
-                              text: $draft.text, axis: .vertical)
-                        .lineLimit(3...8)
-                        .focused($typing)
-                    if !draft.attachments.isEmpty {
-                        attachmentChips
-                    }
-                    if draft.when == .now {
-                        attachMenu
-                    }
-                    readButton
-                } footer: {
-                    if draft.when != .now && !draft.attachments.isEmpty {
-                        Text("Files go only with an ask that runs now. Pick Now, or remove them.")
-                    } else if let readNote {
-                        Text(verbatim: readNote)
-                    }
-                }
-                Section {
-                    Picker("When", selection: $draft.when) {
-                        ForEach(AskWhen.allCases) { when in
-                            Text(verbatim: when.title).tag(when)
+                Group {
+                    Section {
+                        TextField(L10n.string("Ask for something. Look it up, work through files, write it, keep watch."),
+                                  text: $draft.text, axis: .vertical)
+                            .lineLimit(3...8)
+                            .focused($typing)
+                        if !draft.attachments.isEmpty {
+                            attachmentChips
+                        }
+                        if draft.when == .now {
+                            attachMenu
+                        }
+                        readButton
+                    } footer: {
+                        if draft.when != .now && !draft.attachments.isEmpty {
+                            Text("Files go only with an ask that runs now. Pick Now, or remove them.")
+                        } else if let readNote {
+                            Text(verbatim: readNote)
                         }
                     }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                } header: {
-                    Text("When")
-                } footer: {
-                    Text(verbatim: draft.when == .now && draft.offTheRecord
-                         ? L10n.string("Off the record: this ask leaves no trace, nothing is remembered, and it is gone when you close it.")
-                         : draft.when.hint)
-                }
-                details
-                if let error {
                     Section {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .font(.footnote)
-                            .foregroundStyle(Theme.error)
-                            .textSelection(.enabled)
+                        Picker("When", selection: $draft.when) {
+                            ForEach(AskWhen.allCases) { when in
+                                Text(verbatim: when.title).tag(when)
+                            }
+                        }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
+                    } header: {
+                        Text("When")
+                    } footer: {
+                        Text(verbatim: draft.when == .now && draft.offTheRecord
+                             ? L10n.string("Off the record: this ask leaves no trace, nothing is remembered, and it is gone when you close it.")
+                             : draft.when.hint)
+                    }
+                    details
+                    if let error {
+                        Section {
+                            Label(error, systemImage: "exclamationmark.triangle")
+                                .font(.cedar(.footnote))
+                                .foregroundStyle(Theme.error)
+                                .textSelection(.enabled)
+                        }
                     }
                 }
+                .listRowBackground(Theme.surface)
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.canvas)
             .navigationTitle("New Ask")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

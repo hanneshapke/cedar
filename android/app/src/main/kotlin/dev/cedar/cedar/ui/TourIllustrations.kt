@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,12 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -36,16 +35,13 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.RadioButtonChecked
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -62,7 +58,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -84,7 +79,7 @@ import kotlin.math.min
  * scaled to the room it gets.
  */
 enum class TourIllustration {
-    SERVER, WORK, CARDS, PLANS, AGENTS, MEMORY, CONNECT;
+    SERVER, LOCK, WORK, PLANS, AGENTS, MEMORY, CONNECT;
 
     /** [shown]: whether the elements are shown (they fade and rise in, one after another, when a page comes up). */
     @Composable
@@ -92,7 +87,7 @@ enum class TourIllustration {
         when (this) {
             SERVER -> ServerPicture(shown)
             WORK -> WorkPicture(shown)
-            CARDS -> CardsPicture(shown)
+            LOCK -> LockPicture(shown)
             PLANS -> PlansPicture(shown)
             AGENTS -> AgentsPicture(shown)
             MEMORY -> MemoryPicture(shown)
@@ -134,7 +129,7 @@ private val accent: Color @Composable get() = MaterialTheme.colorScheme.primary
 @Composable
 private fun MiniCard(width: Dp? = null, padding: Dp = 12.dp, content: @Composable () -> Unit) {
     Box(
-        Modifier.then(if (width != null) Modifier.width(width) else Modifier).surfaceCard(radius = 14.dp).padding(padding),
+        Modifier.then(if (width != null) Modifier.width(width) else Modifier).surfaceCard().padding(padding),
         contentAlignment = Alignment.CenterStart,
     ) { content() }
 }
@@ -142,22 +137,21 @@ private fun MiniCard(width: Dp? = null, padding: Dp = 12.dp, content: @Composabl
 /** A line of text stood in for by a soft bar. */
 @Composable
 private fun TextLine(width: Dp, tint: Color = raised) {
-    Box(Modifier.size(width, 8.dp).clip(RoundedCornerShape(50)).background(tint))
+    Box(Modifier.size(width, 8.dp).clip(RoundedCornerShape(ChipRadius)).background(tint))
 }
 
 /** A chat bubble with real words. */
 @Composable
-private fun Bubble(text: String, mine: Boolean = false) {
-    val shape = RoundedCornerShape(14.dp)
+private fun Bubble(text: String) {
+    val shape = RoundedCornerShape(CardRadius)
     Text(
         text,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
-        color = if (mine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier
             .clip(shape)
-            .background(if (mine) accent else surface)
-            .then(if (mine) Modifier else Modifier.border(1.dp, line, shape))
+            .background(surface)
             .padding(horizontal = 11.dp, vertical = 8.dp),
     )
 }
@@ -166,7 +160,7 @@ private fun Bubble(text: String, mine: Boolean = false) {
 @Composable
 private fun ToolRow(icon: ImageVector, name: String, duration: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        Box(Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(accent.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(18.dp).clip(RoundedCornerShape(ChipRadius)).background(accent.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(12.dp), tint = accent)
         }
         Text(name, fontSize = 11.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace)
@@ -179,7 +173,7 @@ private fun ToolRow(icon: ImageVector, name: String, duration: String) {
 /** A rounded tile with an icon on it, for the server page. */
 @Composable
 private fun Tile(icon: ImageVector, tint: Color, size: Dp = 56.dp) {
-    Box(Modifier.size(size).surfaceCard(radius = size * 0.28f), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).surfaceCard(), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(size * 0.46f), tint = tint)
     }
 }
@@ -203,10 +197,10 @@ private fun Caption(text: String) {
     Text(text, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = CedarColors.secondaryText, maxLines = 1)
 }
 
-/** A small round icon badge, like the tool icons under the server. */
+/** A small icon badge, like the tool icons under the server. */
 @Composable
 private fun RoundIcon(icon: ImageVector, size: Dp = 34.dp, tint: Color = accent) {
-    Box(Modifier.size(size).clip(CircleShape).background(tint.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(ChipRadius)).background(tint.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(size * 0.45f), tint = tint)
     }
 }
@@ -229,9 +223,9 @@ private fun ServerPicture(shown: Boolean) {
                 Reveal(shown, 2) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box {
-                            Box(Modifier.size(78.dp).surfaceCard(radius = 22.dp), contentAlignment = Alignment.Center) { CedarMark(44.dp) }
+                            Box(Modifier.size(78.dp).surfaceCard(), contentAlignment = Alignment.Center) { CedarMark(44.dp) }
                             Box(
-                                Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).size(24.dp).clip(CircleShape).background(accent),
+                                Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).size(24.dp).clip(RoundedCornerShape(ChipRadius)).background(accent),
                                 contentAlignment = Alignment.Center,
                             ) { Icon(Icons.Outlined.Lock, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onPrimary) }
                         }
@@ -260,7 +254,7 @@ private fun WorkPicture(shown: Boolean) {
     Stage {
         Column(Modifier.padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Reveal(shown, 0, Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Bubble(stringResource(R.string.tour_ask), mine = true) }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Bubble(stringResource(R.string.tour_ask)) }
             }
             MiniCard(width = 260.dp, padding = 10.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -292,67 +286,46 @@ private fun WorkPicture(shown: Boolean) {
     }
 }
 
-/** Four of the native cards: the weather, a chart, a recipe and a route. */
+/** Cedar's lock screen, over what it keeps: every line of it unreadable until it is opened. */
 @Composable
-private fun CardsPicture(shown: Boolean) {
+private fun LockPicture(shown: Boolean) {
     Stage {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Reveal(shown, 0) {
-                    MiniCard(width = 150.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Outlined.WbSunny, null, Modifier.size(30.dp), tint = CedarColors.orange)
-                            Column {
-                                Text("21°", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                                Text(stringResource(R.string.tour_sunny), fontSize = 11.sp, color = CedarColors.secondaryText)
-                            }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Reveal(shown, 0) {
+                MiniCard(width = 250.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Outlined.Lock, null, Modifier.size(16.dp), tint = accent)
+                            Text(stringResource(R.string.lock_title), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
-                    }
-                }
-                Reveal(shown, 1) {
-                    MiniCard(width = 150.dp) {
-                        Row(Modifier.height(52.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf(22, 34, 28, 44, 52).forEachIndexed { i, h ->
-                                Box(Modifier.size(14.dp, h.dp).clip(RoundedCornerShape(3.dp)).background(if (i == 4) CedarColors.signal else accent))
-                            }
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(ChipRadius)).background(raised).padding(horizontal = 10.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            repeat(9) { Box(Modifier.size(6.dp).background(accent, RoundedCornerShape(1.dp))) }
                         }
+                        Pill(stringResource(R.string.lock_unlock), CedarColors.onAttentionFill, CedarColors.attentionFill)
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Reveal(shown, 2) {
-                    MiniCard(width = 150.dp) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Outlined.Restaurant, null, Modifier.size(14.dp), tint = CedarColors.signal)
-                                Text(stringResource(R.string.tour_recipe), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                repeat(3) {
-                                    Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
-                                    TextLine(24.dp)
-                                }
-                            }
-                            TextLine(100.dp)
-                        }
-                    }
-                }
-                Reveal(shown, 3) {
-                    MiniCard(width = 150.dp, padding = 0.dp) {
-                        Box(Modifier.fillMaxWidth().height(70.dp).background(accent.copy(alpha = 0.1f))) {
-                            val route = accent
-                            Canvas(Modifier.fillMaxSize().padding(16.dp)) {
-                                val path = Path().apply {
-                                    moveTo(0f, size.height)
-                                    cubicTo(size.width * 0.2f, 0f, size.width * 0.8f, size.height, size.width, 0f)
-                                }
-                                drawPath(path, route, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                            }
-                            Icon(Icons.Outlined.Place, null, Modifier.align(Alignment.Center).offset(x = 48.dp, y = (-16).dp).size(18.dp), tint = CedarColors.signal)
-                        }
-                    }
-                }
-            }
+            CipherRow(shown, 1, Icons.Outlined.ChatBubbleOutline, "9f3c a81e 07d2 5b6e")
+            CipherRow(shown, 2, Icons.Outlined.Lightbulb, "c4e0 1d97 f25a 38b1")
+            CipherRow(shown, 3, Icons.Outlined.FindInPage, "6a02 e7cd 914f b03d")
+        }
+    }
+}
+
+@Composable
+private fun CipherRow(shown: Boolean, index: Int, icon: ImageVector, cipher: String) {
+    Reveal(shown, index) {
+        Row(
+            Modifier.width(250.dp).surfaceCard().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(icon, null, Modifier.size(13.dp), tint = accent)
+            Text(cipher, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = CedarColors.secondaryText, modifier = Modifier.weight(1f), maxLines = 1)
+            Icon(Icons.Outlined.Lock, null, Modifier.size(11.dp), tint = CedarColors.secondaryText)
         }
     }
 }
@@ -371,7 +344,7 @@ private fun PlansPicture(shown: Boolean) {
                             Spacer(Modifier.weight(1f))
                             Text(
                                 stringResource(R.string.tour_waiting_for_you), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = CedarColors.signal,
-                                modifier = Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 7.dp, vertical = 3.dp),
+                                modifier = Modifier.clip(RoundedCornerShape(ChipRadius)).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 7.dp, vertical = 3.dp),
                             )
                         }
                     }
@@ -405,7 +378,7 @@ private fun PlansPicture(shown: Boolean) {
 private fun Step(shown: Boolean, index: Int, text: String) {
     Reveal(shown, index) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Box(Modifier.size(16.dp).clip(CircleShape).background(accent.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(16.dp).clip(RoundedCornerShape(ChipRadius)).background(accent.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
                 Text("$index", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = accent)
             }
             Text(text, fontSize = 11.sp)
@@ -417,14 +390,14 @@ private fun Step(shown: Boolean, index: Int, text: String) {
 private fun Pill(text: String, color: Color, fill: Color) {
     Text(
         text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(fill).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.clip(RoundedCornerShape(ChipRadius)).background(fill).padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
 
 @Composable
 private fun Choice(text: String, on: Boolean) {
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(raised).padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier.clip(RoundedCornerShape(ChipRadius)).background(raised).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -441,11 +414,11 @@ private fun AgentsPicture(shown: Boolean) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Reveal(shown, 0) {
                 Row(
-                    Modifier.width(280.dp).surfaceCard(radius = 16.dp, fill = MaterialTheme.colorScheme.surfaceContainerHigh).padding(10.dp),
+                    Modifier.width(280.dp).surfaceCard(fill = MaterialTheme.colorScheme.surfaceContainerHigh).padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(CedarColors.signal.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(32.dp).clip(RoundedCornerShape(CardRadius)).background(CedarColors.signal.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
                         Icon(Icons.Outlined.NotificationsActive, null, Modifier.size(18.dp), tint = CedarColors.signal)
                     }
                     Column(Modifier.weight(1f)) {
@@ -471,7 +444,7 @@ private fun AgentsPicture(shown: Boolean) {
 @Composable
 private fun AgentMock(icon: ImageVector, title: String, trigger: String, unread: Boolean) {
     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(accent.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(CardRadius)).background(accent.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(16.dp), tint = accent)
         }
         Column(Modifier.weight(1f)) {
@@ -489,10 +462,10 @@ private fun MemoryPicture(shown: Boolean) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Reveal(shown, 0) {
                 Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(84.dp).clip(CircleShape).background(accent.copy(alpha = 0.12f)))
+                    Box(Modifier.size(84.dp).clip(RoundedCornerShape(ChipRadius)).background(accent.copy(alpha = 0.12f)))
                     Icon(Icons.Filled.Lightbulb, null, Modifier.size(40.dp), tint = accent)
                     Box(
-                        Modifier.align(Alignment.Center).offset(x = 32.dp, y = 30.dp).size(26.dp).clip(CircleShape).background(CedarColors.attentionFill),
+                        Modifier.align(Alignment.Center).offset(x = 32.dp, y = 30.dp).size(26.dp).clip(RoundedCornerShape(ChipRadius)).background(CedarColors.attentionFill),
                         contentAlignment = Alignment.Center,
                     ) { Icon(Icons.Outlined.Lock, null, Modifier.size(12.dp), tint = CedarColors.onAttentionFill) }
                 }
@@ -510,7 +483,7 @@ private fun MemoryPicture(shown: Boolean) {
 private fun MemoryChip(shown: Boolean, index: Int, text: String) {
     Reveal(shown, index) {
         Row(
-            Modifier.width(250.dp).surfaceCard(radius = 12.dp).padding(horizontal = 12.dp, vertical = 9.dp),
+            Modifier.width(250.dp).surfaceCard().padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -562,7 +535,7 @@ private fun ConnectPicture(shown: Boolean) {
 @Composable
 private fun Field(shown: Boolean, index: Int, label: String, value: String) {
     Reveal(shown, index) {
-        Column(Modifier.width(150.dp).surfaceCard(radius = 10.dp).padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.width(150.dp).surfaceCard().padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(label, fontSize = 9.sp, color = CedarColors.secondaryText)
             Text(value, fontSize = 12.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -574,7 +547,7 @@ private fun Field(shown: Boolean, index: Int, label: String, value: String) {
 private fun QRCodeMock(modifier: Modifier) {
     val ink = CedarColors.markInk
     val paper = surface
-    Canvas(modifier.clip(RoundedCornerShape(8.dp)).background(paper).padding(6.dp)) {
+    Canvas(modifier.clip(RoundedCornerShape(CardRadius)).background(paper).padding(6.dp)) {
         val n = 13
         val cell = size.width / n
         for (y in 0 until n) for (x in 0 until n) {

@@ -1,0 +1,1 @@
+Voici l’étape la plus importante : le chiffrement. Choisissez un mot de passe, et tout ce que Cedar conserve est chiffré en A E S 256 : conversations, fichiers, souvenirs et clés enregistrées. Vous recevez une clé de récupération, affichée cette seule fois. Sans votre mot de passe ni cette clé, personne ne peut l’ouvrir. Pas même les personnes qui créent Cedar.

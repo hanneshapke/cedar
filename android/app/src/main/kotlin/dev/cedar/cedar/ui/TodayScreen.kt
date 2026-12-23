@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,22 +29,16 @@ import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -62,15 +55,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.cedar.cedar.AppModel
 import dev.cedar.cedar.R
 import dev.cedar.core.Agent
@@ -141,9 +133,9 @@ fun TodayRows(app: AppModel, onAction: (suspend () -> Unit) -> Unit) {
         }
         app.timelineError?.let { error -> item(key = "error") { ErrorLine(error) } }
         if (isToday && day != null && day.needsYou > 0) item(key = "needs") { NeedsYouLine(day.needsYou) }
-        // Now is one block: where to ask, and everything going or waiting on the person.
+        // Now is one item: where to ask, and everything going or waiting on the person.
         if (isToday) item(key = "now") {
-            TodayNowBlock(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            Column(Modifier.padding(vertical = 6.dp)) {
                 NowHeader()
                 AskBar(enabled = app.settings.isConfigured && !app.timelineUnsupported) { asking = true }
                 now.forEach { (_, entry) ->
@@ -184,33 +176,19 @@ fun TodayRows(app: AppModel, onAction: (suspend () -> Unit) -> Unit) {
     }
 }
 
-/** The line that opens the block of what is now: the time, the word, and a rule, in the accent. */
+/** The line that opens what is now: the time, the orange bar, and the word. */
 @Composable
 private fun NowHeader() {
-    val accent = MaterialTheme.colorScheme.primary
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(shortTime(Instant.now()), style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = accent)
-        Text(
-            stringResource(R.string.today_now).uppercase(Locale.getDefault()),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.5.sp,
-            color = accent,
-        )
-        Box(Modifier.weight(1f).height(2.dp).background(accent))
+        TimeColumn(shortTime(Instant.now()))
+        CedarBar(BarState.NOW)
+        Text(stringResource(R.string.today_now), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
     }
 }
-
-/** A button for what needs the person: the signal orange, filled, with dark ink on it. */
-@Composable
-private fun needColors() = ButtonDefaults.buttonColors(
-    containerColor = CedarColors.attentionFill,
-    contentColor = CedarColors.onAttentionFill,
-)
 
 /** The day the river shows, with the days around it a tap away, and the way back to today. */
 @Composable
@@ -265,57 +243,50 @@ private fun NeedsYouLine(count: Int) {
         color = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = Modifier
             .padding(start = 16.dp, end = 16.dp, top = 6.dp)
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(ChipRadius))
             .background(MaterialTheme.colorScheme.secondaryContainer)
             .padding(horizontal = 12.dp, vertical = 5.dp),
     )
 }
 
-/** The box to ask: a tap opens the sheet with the text and its When. */
+/** The way to ask, the one orange button: a tap opens the sheet with the text and its When. */
 @Composable
 private fun AskBar(enabled: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .surfaceCard(radius = 28.dp)
+            .clip(RoundedCornerShape(CardRadius))
+            .background(if (enabled) CedarColors.attentionFill else MaterialTheme.colorScheme.surfaceContainer)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
             stringResource(R.string.today_ask_placeholder),
             Modifier.weight(1f),
-            color = CedarColors.secondaryText,
+            fontWeight = FontWeight.SemiBold,
+            color = if (enabled) CedarColors.onAttentionFill else CedarColors.secondaryText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            stringResource(R.string.today_when_now),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-        )
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = if (enabled) CedarColors.onAttentionFill else CedarColors.secondaryText)
     }
 }
 
 /** Where a turn under now stands, as a small pill. */
 @Composable
 private fun StatePill(state: TurnState) {
-    // The signal orange either way: filled when it waits on the person, a tint while Cedar works.
+    // The signal orange when it waits on the person, quiet while Cedar works.
     val needsYou = state == TurnState.WAITING || state == TurnState.ASKING
     val text = when (state) {
         TurnState.WAITING -> stringResource(R.string.today_pill_waiting)
         TurnState.ASKING -> stringResource(R.string.today_pill_asking)
         else -> stringResource(R.string.today_pill_working)
     }
-    val color = if (needsYou) CedarColors.onAttentionFill else CedarColors.signal
-    val fill = if (needsYou) CedarColors.attentionFill else MaterialTheme.colorScheme.secondaryContainer
+    val color = if (needsYou) CedarColors.onAttentionFill else MaterialTheme.colorScheme.onSurface
+    val fill = if (needsYou) CedarColors.attentionFill else MaterialTheme.colorScheme.surfaceContainerHighest
     Text(
         text,
         style = MaterialTheme.typography.labelSmall,
@@ -323,7 +294,7 @@ private fun StatePill(state: TurnState) {
         color = color,
         maxLines = 1,
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(ChipRadius))
             .background(fill)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     )
@@ -341,7 +312,7 @@ private fun NowCard(app: AppModel, turn: TimelineTurn, onAction: (suspend () -> 
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .surfaceCard(stroke = if (state.needsYou) CedarColors.signal else MaterialTheme.colorScheme.outlineVariant)
+            .surfaceCard(stroke = if (state.needsYou) CedarColors.signal else Color.Transparent)
             .clickable { app.open(turn.conversationId) }
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -366,8 +337,8 @@ private fun NowCard(app: AppModel, turn: TimelineTurn, onAction: (suspend () -> 
                                 }
                             }
                         }
-                        Button(onClick = { decide(true) }, enabled = !deciding, colors = needColors()) { Text(stringResource(R.string.allow)) }
-                        OutlinedButton(onClick = { decide(false) }, enabled = !deciding) { Text(stringResource(R.string.deny)) }
+                        CedarButton(onClick = { decide(true) }, enabled = !deciding, signal = true) { Text(stringResource(R.string.allow)) }
+                        QuietButton(onClick = { decide(false) }, enabled = !deciding) { Text(stringResource(R.string.deny)) }
                         if (deciding) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     }
                 } else {
@@ -375,7 +346,7 @@ private fun NowCard(app: AppModel, turn: TimelineTurn, onAction: (suspend () -> 
                     val steps = wait.planSteps
                     if (steps.isEmpty()) {
                         // A server that doesn't send the steps: the plan is agreed to in the chat.
-                        OutlinedButton(onClick = { app.open(turn.conversationId) }) { Text(stringResource(R.string.today_review_plan)) }
+                        QuietButton(onClick = { app.open(turn.conversationId) }) { Text(stringResource(R.string.today_review_plan)) }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             steps.forEachIndexed { index, step ->
@@ -383,7 +354,7 @@ private fun NowCard(app: AppModel, turn: TimelineTurn, onAction: (suspend () -> 
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Button(
+                            CedarButton(
                                 onClick = {
                                     deciding = true
                                     onAction {
@@ -395,10 +366,10 @@ private fun NowCard(app: AppModel, turn: TimelineTurn, onAction: (suspend () -> 
                                     }
                                 },
                                 enabled = !deciding,
-                                colors = needColors(),
+                                signal = true,
                             ) { Text(stringResource(R.string.today_go_ahead)) }
                             // Its steps are changed in the chat.
-                            OutlinedButton(onClick = { app.open(turn.conversationId) }, enabled = !deciding) { Text(stringResource(R.string.today_change_plan)) }
+                            QuietButton(onClick = { app.open(turn.conversationId) }, enabled = !deciding) { Text(stringResource(R.string.today_change_plan)) }
                             if (deciding) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         }
                     }
@@ -406,7 +377,7 @@ private fun NowCard(app: AppModel, turn: TimelineTurn, onAction: (suspend () -> 
             }
             TurnState.ASKING -> {
                 turn.line?.let { Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis) }
-                Button(onClick = { app.open(turn.conversationId) }, colors = needColors()) { Text(stringResource(R.string.answer)) }
+                CedarButton(onClick = { app.open(turn.conversationId) }, signal = true) { Text(stringResource(R.string.answer)) }
             }
             else -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -477,13 +448,14 @@ private fun EarlierRow(turn: TimelineTurn, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TimeColumn(shortTime(turn.createdAt))
+        CedarBar(if (turn.state == TurnState.FAILED) BarState.FAILED else BarState.DONE, Modifier.padding(top = 4.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (turn.agent != null) Icon(Icons.Outlined.SmartToy, null, Modifier.size(14.dp), tint = CedarColors.secondaryText)
                 Text(
                     turn.label,
                     Modifier.weight(1f, fill = false),
-                    fontWeight = if (turn.seen) FontWeight.Normal else FontWeight.SemiBold,
+                    fontWeight = if (turn.seen) FontWeight.Medium else FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -514,12 +486,12 @@ private fun AheadRow(agent: Agent, shownDay: LocalDate, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TimeColumn(time)
-        // Dashed: it hasn't happened yet.
+        CedarBar(BarState.AHEAD)
         Column(
-            Modifier.weight(1f).dashedOutline(MaterialTheme.colorScheme.outline).padding(horizontal = 14.dp, vertical = 9.dp),
+            Modifier.weight(1f).padding(vertical = 5.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Text(agent.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(agent.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(context.describe(agent.trigger), style = MaterialTheme.typography.bodySmall, color = CedarColors.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -532,7 +504,6 @@ private fun TimeColumn(text: String) {
         text,
         Modifier.width(64.dp).padding(top = 2.dp),
         style = MaterialTheme.typography.labelMedium,
-        fontFamily = FontFamily.Monospace,
         color = CedarColors.secondaryText,
         maxLines = 2,
     )
@@ -712,7 +683,7 @@ private fun AskSheet(app: AppModel, onDismiss: () -> Unit) {
                 AskWhen.NOW -> if (app.serverHasPrivateChats) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(R.string.today_private), Modifier.weight(1f))
-                        Switch(checked = draft.private, onCheckedChange = { draft = draft.copy(private = it) })
+                        CedarSwitch(checked = draft.private, onCheckedChange = { draft = draft.copy(private = it) })
                     }
                 }
                 AskWhen.LATER -> {
@@ -793,7 +764,7 @@ private fun AskSheet(app: AppModel, onDismiss: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 if (sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-                Button(onClick = { send() }, enabled = !sending && !reading && !addingFiles) {
+                CedarButton(onClick = { send() }, enabled = !sending && !reading && !addingFiles) {
                     Text(
                         stringResource(
                             when (draft.whenKind) {
@@ -815,15 +786,10 @@ private fun AskSheet(app: AppModel, onDismiss: () -> Unit) {
 private fun <T> ChipRow(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (value, label) ->
-            FilterChip(
+            ChoiceChip(
                 selected = selected == value,
                 onClick = { onSelect(value) },
                 label = { Text(label, maxLines = 1) },
-                // The chosen When in the action's colours; the signal orange is kept for what needs the person.
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                ),
             )
         }
     }

@@ -195,6 +195,19 @@ impl FakeSandbox {
         }
     }
 
+    /// `… ffmpeg … -i 'SOURCE.wav' -c:a CODEC … 'PATH'`, as cedar has speech encoded: the file is
+    /// the codec's name and what the source held.
+    fn encode_sound(&self, command: &str) -> ExecOutput {
+        let quoted: Vec<&str> = command.split('\'').collect();
+        let (source, path) = (quoted[quoted.len() - 4], quoted[quoted.len() - 2]);
+        let codec = command.split(" -c:a ").nth(1).unwrap().split(' ').next().unwrap();
+        let mut files = self.files.lock().unwrap();
+        let wav = files.get(source).cloned().unwrap_or_else(|| panic!("{source} was not written first"));
+        assert!(wav.starts_with(b"RIFF"));
+        files.insert(path.strip_prefix("./").unwrap_or(path).to_string(), [codec.as_bytes(), &wav].concat());
+        ExecOutput { exit_code: Some(0), ..Default::default() }
+    }
+
     /// `cedar-render-pages --pages N --max-side PX --out 'DIR' -- 'PATH'`, as cedar sends it.
     fn render_pages(&self, command: &str) -> ExecOutput {
         let words: Vec<&str> = command.split_whitespace().collect();
@@ -301,6 +314,7 @@ impl Sandbox for FakeSandbox {
                 ..Default::default()
             }),
             render if render.starts_with("cedar-render-pages ") => Ok(self.render_pages(render)),
+            encode if encode.contains(" -c:a lib") => Ok(self.encode_sound(encode)),
             decode if decode.contains(" ffmpeg -nostdin ") => Ok(self.ffmpeg(decode)),
             listing if listing.contains(" -newer ") => {
                 let out = self.changed.lock().unwrap().join("\n");
