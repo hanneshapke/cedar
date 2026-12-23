@@ -369,5 +369,5 @@ const cedarSettingsShell = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
 
-  return { register, go, open, refresh, setDirty, setStatus, ownerNote, isOpen: () => Boolean(dialog?.open), current: () => current };
+  return { register, go, open, refresh, setDirty, isDirty: (id) => Boolean(dirty.get(id)), setStatus, ownerNote, isOpen: () => Boolean(dialog?.open), current: () => current };
 })();

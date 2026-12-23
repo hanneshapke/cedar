@@ -282,6 +282,11 @@ const cedarSettings = (() => {
       loading = Promise.all([loadCatalog(true), deps.api('GET', '/settings')]).then(([cat, p]) => {
         catalog = cat;
         prefs = p;
+        // Loaded again while a page has unsaved changes (the tools changed): they are kept.
+        if (draft && (shell()?.isDirty('tools') || shell()?.isDirty('model'))) {
+          toolState = decode(draft.tools);
+          return;
+        }
         draft = { tools: p.tools, model: p.model, system: p.system, max_turns: p.max_turns, plan: p.plan || 'auto' };
         toolState = decode(p.tools);
         editingPrompt = !isDefaultPrompt();
