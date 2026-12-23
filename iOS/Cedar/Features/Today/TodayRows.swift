@@ -14,7 +14,6 @@ struct OutcomeSelection: Identifiable, Hashable {
 /// today's.
 struct TodayRows: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.colorScheme) private var scheme
     @Binding var actionError: String?
     /// Opens an ask's outcome, by its turn's id.
     let showOutcome: (String) -> Void
@@ -39,7 +38,7 @@ struct TodayRows: View {
             Section {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(Theme.muted)
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .sidebarRow()
             }
         }
@@ -53,36 +52,30 @@ struct TodayRows: View {
         }
     }
 
-    /// The Now block's surfaces for this colour scheme.
-    private var palette: TodayColors.Now { TodayColors.now(scheme) }
+    private var palette: TodayColors.Now { TodayColors.now }
 
-    /// Now, as one dark block: its label, the way to ask, and what is going or waits on the
-    /// person. A header row carries the block's top corners and a thin last row its bottom ones,
-    /// so whichever rows are between them, the block is whole.
+    /// Now, the one marked in orange: its bar, the way to ask, and what is going or waits on the
+    /// person.
     private func nowBlock(_ timeline: Timeline?) -> some View {
         Section {
             TodayNowHeader(needsYou: timeline?.needsYou ?? 0)
-                .todayNowRow(.top, palette: palette)
+                .todayNowRow(palette: palette)
             Button {
                 ask()
             } label: {
                 Label("Ask for Something", systemImage: "square.and.pencil")
             }
-            .buttonStyle(TodayPrimaryButtonStyle(onDark: true))
+            .buttonStyle(TodayPrimaryButtonStyle(signal: true))
             .disabled(!app.settings.isConfigured)
-            .todayNowRow(.middle, palette: palette)
+            .todayNowRow(palette: palette)
             ForEach(timeline?.now ?? []) { turn in
                 TodayNowRow(turn: turn, palette: palette, actionError: $actionError)
-                    .todayNowRow(.middle, palette: palette)
+                    .todayNowRow(palette: palette)
             }
             ForEach(timeline?.outbox ?? []) { held in
                 heldRow(held)
-                    .todayNowRow(.middle, palette: palette)
+                    .todayNowRow(palette: palette)
             }
-            Color.clear
-                .frame(height: 4)
-                .accessibilityHidden(true)
-                .todayNowRow(.bottom, palette: palette)
         }
     }
 
@@ -149,12 +142,12 @@ struct TodayRows: View {
                     showOutcome(turnId)
                 } label: {
                     Text(verbatim: origin)
-                        .font(.footnote.weight(.medium))
+                        .font(.cedar(.footnote, .medium))
                 }
                 .buttonStyle(.borderless)
             } else {
                 Text(verbatim: origin)
-                    .font(.footnote.weight(.medium))
+                    .font(.cedar(.footnote, .medium))
                     .foregroundStyle(Theme.muted)
             }
             HeldCallCard(id: held.item.id)
@@ -166,7 +159,7 @@ struct TodayRows: View {
 private struct TodayNowRow: View {
     @Environment(AppModel.self) private var app
     let turn: TimelineTurn
-    /// The Now block's surfaces: the row is drawn on them, in the dark scheme.
+    /// The surfaces the row is drawn on.
     let palette: TodayColors.Now
     @Binding var actionError: String?
     @State private var busy = false
@@ -180,7 +173,7 @@ private struct TodayNowRow: View {
                     app.open(conversationId: turn.conversationId)
                 } label: {
                     Text(verbatim: turn.displayTitle)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.cedar(.subheadline, .semibold))
                         .multilineTextAlignment(.leading)
                         .lineLimit(3)
                 }
@@ -188,11 +181,11 @@ private struct TodayNowRow: View {
                 .tint(Theme.ink)
                 Spacer(minLength: 4)
                 Text(verbatim: pill)
-                    .font(.caption2.weight(.semibold))
+                    .font(.cedar(.caption2, .semibold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(needsYou ? TodayColors.signal : TodayColors.signalSoft, in: Capsule())
-                    .foregroundStyle(needsYou ? TodayColors.onSignal : TodayColors.signal)
+                    .background(needsYou ? TodayColors.signal : Theme.raised, in: RoundedRectangle(cornerRadius: 3))
+                    .foregroundStyle(needsYou ? TodayColors.onSignal : Theme.ink)
             }
             switch turn.state {
             case .waiting:
@@ -202,7 +195,7 @@ private struct TodayNowRow: View {
             case .asking:
                 if let question = turn.summary, !question.isEmpty {
                     Text(verbatim: question)
-                        .font(.subheadline)
+                        .font(.cedar(.subheadline))
                         .foregroundStyle(Theme.muted)
                 }
                 Button {
@@ -216,7 +209,7 @@ private struct TodayNowRow: View {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
                     Text(verbatim: working)
-                        .font(.footnote)
+                        .font(.cedar(.footnote))
                         .foregroundStyle(Theme.muted)
                     Spacer(minLength: 4)
                     Button("Stop") { stop() }
@@ -228,7 +221,7 @@ private struct TodayNowRow: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCard(fill: palette.card, stroke: needsYou ? TodayColors.signal : palette.line)
+        .surfaceCard(fill: palette.card, stroke: needsYou ? TodayColors.signal : .clear)
     }
 
     /// Where it is: what it is doing and how many steps it has taken, once it has taken one.
@@ -268,7 +261,7 @@ private struct TodayNowRow: View {
                         .foregroundStyle(Theme.muted)
                     Text(verbatim: step.title)
                 }
-                .font(.subheadline)
+                .font(.cedar(.subheadline))
             }
             HStack(spacing: 8) {
                 Button {
@@ -292,7 +285,7 @@ private struct TodayNowRow: View {
         if let approvalId = wait.approvalId {
             let reason = (wait.reason ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             Text(verbatim: reason.isEmpty ? L10n.string("Cedar wants to do something that needs your OK.") : reason)
-                .font(.subheadline)
+                .font(.cedar(.subheadline))
                 .foregroundStyle(Theme.muted)
                 .textSelection(.enabled)
             HStack(spacing: 8) {
@@ -311,7 +304,7 @@ private struct TodayNowRow: View {
             }
         } else {
             Text("Cedar wrote a plan and waits for your go-ahead.")
-                .font(.subheadline)
+                .font(.cedar(.subheadline))
                 .foregroundStyle(Theme.muted)
             Button {
                 app.open(conversationId: turn.conversationId)
@@ -367,27 +360,23 @@ private struct TodayNowRow: View {
     }
 }
 
-/// The Now block's first row: the label and its line in the accent, and how many things need the person.
+/// The first row under Now: the label, the orange bar, and how many things need the person.
 private struct TodayNowHeader: View {
     let needsYou: Int
 
     var body: some View {
         HStack(spacing: 10) {
             Text("Now")
-                .font(.caption.weight(.bold))
-                .kerning(1.2)
-                .textCase(.uppercase)
-                .foregroundStyle(TodayColors.accent)
-            Rectangle()
-                .fill(TodayColors.accent)
-                .frame(height: 2)
-                .accessibilityHidden(true)
+                .font(.cedar(.subheadline, .semibold))
+                .foregroundStyle(Theme.ink)
+            CedarBar(state: .now)
+            Spacer(minLength: 0)
             if needsYou > 0 {
                 Text(verbatim: needsYou == 1
                      ? L10n.string("1 thing needs you")
                      : L10n.format("%lld things need you", needsYou))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(TodayColors.signal)
+                    .font(.cedar(.caption, .semibold))
+                    .foregroundStyle(TodayColors.needText)
                     .fixedSize()
             }
         }
@@ -417,7 +406,7 @@ private struct TodayDayBar: View {
                 .accessibilityLabel(Text("Previous day"))
                 Spacer(minLength: 0)
                 Text(verbatim: Timeline.title(of: day, locale: L10n.locale))
-                    .font(.subheadline.weight(.semibold))
+                    .font(.cedar(.subheadline, .semibold))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                 Spacer(minLength: 0)
@@ -434,7 +423,7 @@ private struct TodayDayBar: View {
             if !isToday {
                 Button("Back to Today") { back() }
                     .buttonStyle(.borderless)
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .disabled(moving)
             }
         }
@@ -464,12 +453,13 @@ private struct TodayEarlierRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(turn.createdAt, format: .dateTime.hour().minute().locale(L10n.locale))
-                .font(.caption.monospacedDigit())
+                .font(.cedar(.caption).monospacedDigit())
                 .foregroundStyle(Theme.muted)
                 .frame(width: 58, alignment: .leading)
+            CedarBar(state: turn.state == .failed ? .failed : .done)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: turn.displayTitle)
-                    .font(.body)
+                    .font(.cedar(.subheadline, .semibold))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(2)
                 HStack(spacing: 6) {
@@ -484,11 +474,11 @@ private struct TodayEarlierRow: View {
                         Text("Stopped")
                     }
                 }
-                .font(.caption)
+                .font(.cedar(.caption))
                 .foregroundStyle(Theme.muted)
                 if let line = turn.line {
                     Text(verbatim: line)
-                        .font(.caption)
+                        .font(.cedar(.caption))
                         .foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 }
@@ -518,17 +508,18 @@ private struct TodayAheadRow: View {
                     Text("any time")
                 }
             }
-            .font(.caption.monospacedDigit())
+            .font(.cedar(.caption).monospacedDigit())
             .foregroundStyle(Theme.muted)
             .frame(width: 58, alignment: .leading)
+            CedarBar(state: .ahead)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: agent.title)
-                    .font(.body)
+                    .font(.cedar(.subheadline, .semibold))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(2)
                 Label(agent.trigger.summary, systemImage: agent.trigger.systemImage)
                     .labelStyle(.titleAndIcon)
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
                     .lineLimit(1)
             }

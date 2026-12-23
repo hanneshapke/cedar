@@ -5,6 +5,8 @@
 // starts here and ends on a first task that runs: the morning briefing, the thing an assistant
 // is asked for first.
 //
+//   0. welcome what stays private, before anything is asked: where things are kept, that a password
+//              encrypts them, that Cedar asks first.
 //   1. look    cedar is asked whether a model server already runs on its computer (Ollama, LM
 //              Studio and the others in /model-servers.json). Nobody types an address.
 //   2. found   the server it found, with the model it would use picked; one click takes it.
@@ -109,6 +111,21 @@ const cedarSetup = (() => {
     return p;
   };
   const fail = (line, message) => { line.textContent = message; line.hidden = false; };
+
+  // -- 0. welcome: what stays private --------------------------------------------------------------
+
+  function welcome() {
+    if (!api().canAddModels()) { cannot(); return; }
+    const points = el('ul', 'cedar-setup-points');
+    for (const point of ['home', 'locked', 'asks']) {
+      const li = el('li');
+      li.append(el('strong', '', tr(`setup.welcome.${point}`)), el('span', '', tr(`setup.welcome.${point}Text`)));
+      points.append(li);
+    }
+    const row = el('div', 'cedar-setup-actions');
+    row.append(button(tr('setup.welcome.go'), look, 'cedar-setup-btn primary'));
+    show(tr('setup.welcome.title'), tr('setup.welcome.lead'), points, row);
+  }
 
   // -- 1. looking ----------------------------------------------------------------------------------
 
@@ -383,7 +400,7 @@ const cedarSetup = (() => {
 
   // -- the page ------------------------------------------------------------------------------------
 
-  function open({ step = look } = {}) {
+  function open({ step = welcome } = {}) {
     if (root) return;
     pending(true);
     root = el('div', 'cedar-setup');

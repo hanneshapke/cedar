@@ -20,26 +20,29 @@ struct EncryptionSettingsView: View {
 
     var body: some View {
         Form {
-            if let key = recoveryKey {
-                recovery(key)
-            } else if let vault = app.vault {
-                if !vault.available {
-                    Section {
-                        Text("This Cedar keeps its data in memory only, so there is nothing to encrypt.")
+            Group {
+                if let key = recoveryKey {
+                    recovery(key)
+                } else if let vault = app.vault {
+                    if !vault.available {
+                        Section {
+                            Text("This Cedar keeps its data in memory only, so there is nothing to encrypt.")
+                        }
+                    } else if vault.enabled {
+                        on(vault)
+                    } else {
+                        off(vault)
                     }
-                } else if vault.enabled {
-                    on(vault)
-                } else {
-                    off(vault)
+                } else if app.vaultError == nil {
+                    Section { ProgressView() }
                 }
-            } else if app.vaultError == nil {
-                Section { ProgressView() }
-            }
-            if let error = app.vaultError {
-                Section {
-                    Text(verbatim: error).foregroundStyle(Theme.error)
+                if let error = app.vaultError {
+                    Section {
+                        Text(verbatim: error).foregroundStyle(Theme.error)
+                    }
                 }
             }
+            .listRowBackground(Theme.surface)
         }
         .scrollContentBackground(.hidden)
         .background(Theme.canvas)

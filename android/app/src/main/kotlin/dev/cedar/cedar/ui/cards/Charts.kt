@@ -1,5 +1,6 @@
 package dev.cedar.cedar.ui.cards
 
+import dev.cedar.cedar.ui.ChipRadius
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -44,6 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -71,18 +73,29 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** The categorical palette (as the web UI's chart-view.js); series past it are grey. */
-val ChartPalette = listOf(
-    Color(0xFF3A7D5C), Color(0xFFD9822B), Color(0xFF4C78A8), Color(0xFFB4566F),
-    Color(0xFF7A6FB0), Color(0xFF5BA3A0), Color(0xFFC9A227), Color(0xFF8C6D54),
+/** The categorical palette (as the web UI's chart-view.js), for light and dark; series past it are grey. */
+private val ChartPalette = listOf(
+    Color(0xFF0F1413), Color(0xFFFF7A1A), Color(0xFF1BAF7A), Color(0xFF2A78D6),
+    Color(0xFFE87BA4), Color(0xFFEDA100), Color(0xFF4A3AA7), Color(0xFFE34948),
+)
+private val ChartPaletteDark = listOf(
+    Color(0xFFF7F6F3), Color(0xFFFF7A1A), Color(0xFF199E70), Color(0xFF3987E5),
+    Color(0xFFD55181), Color(0xFFC98500), Color(0xFFB9B1F5), Color(0xFFE66767),
 )
 
-fun seriesColor(index: Int): Color = ChartPalette.getOrElse(index) { Color(0xFF9E9E9E) }
+@Composable
+@ReadOnlyComposable
+fun seriesColor(index: Int): Color {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return (if (dark) ChartPaletteDark else ChartPalette).getOrElse(index) { if (dark) Color(0xFF5B615F) else Color(0xFFA5ABA8) }
+}
 
 /** The colors a series may ask for by name (`"color": "red"`), as [ChartPalette] slots. */
-private val ColorSlots = mapOf("green" to 0, "orange" to 1, "blue" to 2, "red" to 3, "pink" to 3, "purple" to 4, "yellow" to 6)
+private val ColorSlots = mapOf("green" to 2, "orange" to 1, "blue" to 3, "red" to 7, "pink" to 4, "purple" to 6, "yellow" to 5)
 
 /** A chart series' color: the one it named, else its place in the palette. */
+@Composable
+@ReadOnlyComposable
 fun seriesColor(index: Int, series: ChartCard.Series): Color = seriesColor(series.color?.let(ColorSlots::get) ?: index)
 
 /** One line on a [LineChart]: points as (x, y), x increasing. */
@@ -242,8 +255,8 @@ fun LineChart(
             val w = layouts.maxOf { it.size.width } + 12.dp.toPx()
             val h = layouts.sumOf { it.size.height } + 10.dp.toPx()
             val bx = (cx + 8.dp.toPx()).let { if (it + w > right) cx - 8.dp.toPx() - w else it }.coerceAtLeast(left)
-            drawRoundRect(surface.copy(alpha = 0.95f), Offset(bx, top), Size(w, h), CornerRadius(6.dp.toPx()))
-            drawRoundRect(grid, Offset(bx, top), Size(w, h), CornerRadius(6.dp.toPx()), style = Stroke(1f))
+            drawRoundRect(surface.copy(alpha = 0.95f), Offset(bx, top), Size(w, h), CornerRadius(4.dp.toPx()))
+            drawRoundRect(grid, Offset(bx, top), Size(w, h), CornerRadius(4.dp.toPx()), style = Stroke(1f))
             var y = top + 5.dp.toPx()
             layouts.forEach {
                 drawText(it, topLeft = Offset(bx + 6.dp.toPx(), y))
@@ -260,10 +273,10 @@ fun Legend(entries: List<Pair<String, Color>>, hidden: List<String>, toggle: (St
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         entries.forEach { (name, color) ->
             Row(
-                Modifier.clip(RoundedCornerShape(6.dp)).clickable { toggle(name) }.padding(2.dp).alpha(if (name in hidden) 0.4f else 1f),
+                Modifier.clip(RoundedCornerShape(ChipRadius)).clickable { toggle(name) }.padding(2.dp).alpha(if (name in hidden) 0.4f else 1f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+                Box(Modifier.size(10.dp).clip(RoundedCornerShape(ChipRadius)).background(color))
                 Spacer(Modifier.width(4.dp))
                 Text(name, style = MaterialTheme.typography.labelSmall)
             }
@@ -414,6 +427,7 @@ private fun BarChart(card: ChartCard, names: List<String>, hidden: List<String>)
 private fun PieChart(card: ChartCard) {
     val values = card.series[0].values.map { it ?: 0.0 }
     val total = values.sum()
+    val colors = values.indices.map { seriesColor(it) }
     var probe by remember(card) { mutableStateOf<Int?>(null) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Canvas(
@@ -433,7 +447,7 @@ private fun PieChart(card: ChartCard) {
             var start = -90f
             values.forEachIndexed { i, v ->
                 val sweep = (v / total * 360).toFloat()
-                val color = seriesColor(i)
+                val color = colors[i]
                 val grow = if (probe == i) 4.dp.toPx() else 0f
                 val mid = Math.toRadians((start + sweep / 2).toDouble())
                 drawArc(
@@ -448,7 +462,7 @@ private fun PieChart(card: ChartCard) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             card.labels.forEachIndexed { i, l ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.alpha(if (probe == null || probe == i) 1f else 0.5f)) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(seriesColor(i)))
+                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(ChipRadius)).background(colors.getOrElse(i) { Color.Transparent }))
                     Spacer(Modifier.width(6.dp))
                     val share = NumberFormat.getPercentInstance().apply { maximumFractionDigits = 0 }.format(values[i] / total)
                     Text("${l.text} $share", style = MaterialTheme.typography.bodySmall)

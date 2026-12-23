@@ -3,16 +3,16 @@
    edges so it reads in the light and dark themes alike. */
 
 .cedar-recipe {
-  --rc-line: rgba(128, 128, 128, .28);
-  --rc-soft: rgba(128, 128, 128, .08);
-  --rc-accent: var(--accent, #2438c8);
-  --rc-muted: var(--muted, #5c6380);
+  --rc-line: var(--line, #dfe0dc);
+  --rc-soft: var(--wash, #f7f6f3);
+  --rc-accent: var(--accent, #0f1413);
+  --rc-muted: var(--muted, #5b615f);
   container-type: inline-size;
   margin: 12px 0;
-  border: 1px solid rgba(128, 128, 128, .32);
-  border-radius: 12px;
+  border: 1px solid var(--line, #dfe0dc);
+  border-radius: 4px;
   overflow: hidden;
-  background: rgba(128, 128, 128, .04);
+  background: var(--sheet, transparent);
   font-size: 14px;
   line-height: 1.5;
 }
@@ -82,7 +82,7 @@
   top: 8px;
   right: 8px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: 4px;
   background: rgba(0, 0, 0, .5);
   color: #fff;
   font-size: 11px;
@@ -110,7 +110,7 @@ a.cedar-recipe-credit:hover {
   align-items: baseline;
   padding: 3px 10px;
   border: 1px solid var(--rc-line);
-  border-radius: 999px;
+  border-radius: 4px;
   font-size: 12px;
 }
 
@@ -152,8 +152,8 @@ a.cedar-recipe-credit:hover {
   margin: 6px 0 8px;
   font-size: 11px;
   font-weight: 650;
-  letter-spacing: .06em;
-  text-transform: uppercase;
+ 
+ 
   color: var(--rc-muted);
 }
 
@@ -358,7 +358,7 @@ a.cedar-recipe-credit:hover {
   margin: 6px 0 0 calc(26px + 12px);
   padding: 6px 14px;
   border: 1px solid var(--rc-accent);
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--rc-accent);
   color: var(--on-accent, #fff);
   font: inherit;
@@ -382,7 +382,7 @@ a.cedar-recipe-credit:hover {
   margin: 0 16px 16px;
   padding: 8px 14px 10px;
   border-left: 3px solid var(--rc-accent);
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 4px 4px 0;
   background: var(--rc-soft);
 }
 

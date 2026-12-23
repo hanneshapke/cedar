@@ -22,11 +22,11 @@
        came earlier. Everything is filled in by today.js from /api/timeline. -->
   <div class="page">
     <header class="top">
-      <a class="brand" href="/today/" aria-label="Cedar, today" data-i18n-attr="aria-label:today.brandLabel">cedar</a>
+      <a class="brand" href="/today/" aria-label="Cedar, today" data-i18n-attr="aria-label:today.brandLabel"><picture><source media="(prefers-color-scheme: dark)" srcset="/assets/cedar-mark-on-dark.svg"><img class="mark" src="/assets/cedar-mark.svg" alt="" width="18" height="18"></picture><span>Cedar</span></a>
       <nav class="day" id="day-nav" aria-label="Day" data-i18n-attr="aria-label:today.day">
-        <button class="icon" id="prev-day" type="button" aria-label="Previous day" data-i18n-attr="aria-label:today.prevDay"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+        <button class="icon" id="prev-day" type="button" aria-label="Previous day" data-i18n-attr="aria-label:today.prevDay"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M14.04 18.59 7.42 11.98 14.04 5.36 16.02 7.34 11.38 11.98 16.02 16.62Z"/></svg></button>
         <h1 class="day-name" id="day-name"></h1>
-        <button class="icon" id="next-day" type="button" aria-label="Next day" data-i18n-attr="aria-label:today.nextDay"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+        <button class="icon" id="next-day" type="button" aria-label="Next day" data-i18n-attr="aria-label:today.nextDay"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12.07 11.98 7.42 7.34 9.4 5.36 16.02 11.98 9.4 18.59 7.42 16.62Z"/></svg></button>
         <button class="linkish" id="to-today" type="button" hidden data-i18n="today.backToToday">Back to today</button>
       </nav>
       <span class="spacer"></span>
@@ -56,6 +56,9 @@
         <section id="now" aria-labelledby="now-h">
           <button class="see-earlier" id="see-earlier" type="button" hidden><span aria-hidden="true">↑</span> <span id="see-earlier-text"></span></button>
           <div class="now-line"><span class="now-time" id="now-time"></span><h2 class="now-label" id="now-h" data-i18n="today.now">Now</h2><span class="now-rule" aria-hidden="true"></span></div>
+
+          <!-- What waits on you comes before the box to ask. -->
+          <ol class="cards" id="now-list"></ol>
 
           <form class="ask" id="ask" autocomplete="off">
             <label class="sr" for="ask-input" data-i18n="today.askLabel">Ask Cedar</label>
@@ -108,8 +111,6 @@
             </div>
             <p class="error" id="ask-error" role="alert" hidden></p>
           </form>
-
-          <ol class="cards" id="now-list"></ol>
         </section>
 
         <section aria-labelledby="ahead-h" id="ahead-section">

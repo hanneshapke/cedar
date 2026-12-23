@@ -19,11 +19,11 @@ struct FollowUpCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Suggested Follow-Up", systemImage: "calendar.badge.plus")
-                .font(.subheadline.weight(.semibold))
+                .font(.cedar(.subheadline, .semibold))
                 .foregroundStyle(Theme.accent)
             if !followUp.title.isEmpty {
                 Text(verbatim: followUp.title)
-                    .font(.subheadline.weight(.medium))
+                    .font(.cedar(.subheadline, .medium))
             }
             Label {
                 // In this device's time zone.
@@ -35,17 +35,17 @@ struct FollowUpCard: View {
             } icon: {
                 Image(systemName: "clock")
             }
-            .font(.footnote)
+            .font(.cedar(.footnote))
             .foregroundStyle(Theme.muted)
             DisclosureGroup(isExpanded: $expanded) {
                 Text(verbatim: followUp.prompt)
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 4)
             } label: {
                 Text("What It Should Do")
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.muted)
             }
             if let decision {
@@ -55,7 +55,7 @@ struct FollowUpCard: View {
             }
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle")
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.error)
                     .textSelection(.enabled)
             }
@@ -71,7 +71,7 @@ struct FollowUpCard: View {
         let past = followUp.isPast()
         if past {
             Text("This time has passed, so the suggestion can only be dismissed.")
-                .font(.caption)
+                .font(.cedar(.caption))
                 .foregroundStyle(Theme.muted)
         }
         HStack(spacing: 8) {
@@ -99,15 +99,15 @@ struct FollowUpCard: View {
                         .controlSize(.small)
                 }
             }
-            .font(.footnote)
+            .font(.cedar(.footnote))
         } else if decision.isDismissed {
             Label("Dismissed", systemImage: "xmark.circle")
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
         } else {
             // A status from a newer server, as it names it.
             Text(verbatim: decision.status)
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
         }
     }

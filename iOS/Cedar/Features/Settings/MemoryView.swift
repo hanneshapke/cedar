@@ -30,89 +30,92 @@ struct MemoryView: View {
     var body: some View {
         @Bindable var app = app
         List {
-            if let error = app.memoryError {
-                Section {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(Theme.muted)
-                        .font(.footnote)
-                }
-            }
-            if !app.memoryLoaded {
-                if app.memoryError == nil {
-                    ProgressView().frame(maxWidth: .infinity)
-                }
-            } else if !app.memorySupported {
-                ContentUnavailableView("Memory", systemImage: "lightbulb",
-                                       description: Text("This Cedar doesn't remember anything between conversations yet. Update Cedar on your computer to use memory."))
-            } else {
-                profileSection
-                Section {
-                    // The same memories as a network, on a screen of its own.
-                    NavigationLink {
-                        MemoryGraphView()
-                    } label: {
-                        Label("Graph", systemImage: "point.3.connected.trianglepath.dotted")
-                    }
-                }
-                Section {
-                    Picker("Show", selection: $app.memoryFilter) {
-                        Text("About You").tag(MemoryFilter.about)
-                        Text("Conversations").tag(MemoryFilter.conversations)
-                        Text("Ways of Working").tag(MemoryFilter.procedures)
-                        Text("Archive").tag(MemoryFilter.archive)
-                    }
-                    .pickerStyle(.menu)
-                }
-                if app.memoryItems.isEmpty {
+            Group {
+                if let error = app.memoryError {
                     Section {
-                        Text(emptyText)
-                            .font(.footnote)
+                        Label(error, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(Theme.muted)
+                            .font(.cedar(.footnote))
                     }
+                }
+                if !app.memoryLoaded {
+                    if app.memoryError == nil {
+                        ProgressView().frame(maxWidth: .infinity)
+                    }
+                } else if !app.memorySupported {
+                    ContentUnavailableView("Memory", systemImage: "lightbulb",
+                                           description: Text("This Cedar doesn't remember anything between conversations yet. Update Cedar on your computer to use memory."))
                 } else {
+                    profileSection
                     Section {
-                        // Newest first here; the agent reads them oldest first.
-                        ForEach(app.memoryItems.reversed()) { item in
-                            row(item)
-                                .swipeActions(edge: .leading) {
-                                    if item.isActive && item.isAboutUser {
-                                        Button {
-                                            change(item, pinned: !item.pinned)
-                                        } label: {
-                                            Label(item.pinned ? "Unpin" : "Pin", systemImage: item.pinned ? "pin.slash" : "pin")
-                                        }
-                                        .tint(.orange)
-                                    }
-                                }
-                                .swipeActions(edge: .trailing) {
-                                    Button(role: .destructive) {
-                                        delete(item)
-                                    } label: {
-                                        Label("Delete", systemImage: "trash")
-                                    }
-                                    if item.isActive {
-                                        Button {
-                                            change(item, archived: true)
-                                        } label: {
-                                            Label("Archive", systemImage: "archivebox")
-                                        }
-                                    } else if item.supersededBy == nil {
-                                        Button {
-                                            change(item, archived: false)
-                                        } label: {
-                                            Label("Restore", systemImage: "arrow.uturn.backward")
-                                        }
-                                        .tint(.blue)
-                                    }
-                                }
+                        // The same memories as a network, on a screen of its own.
+                        NavigationLink {
+                            MemoryGraphView()
+                        } label: {
+                            Label("Graph", systemImage: "point.3.connected.trianglepath.dotted")
                         }
-                    } header: {
-                        Text(countText)
-                    } footer: {
-                        Text("Pinned memories are in every reply; archived ones leave Cedar's prompt and stay here until deleted. Memory stays on your own server and is never shared with a third party. Settings → Tools in the web UI turns it off.")
+                    }
+                    Section {
+                        Picker("Show", selection: $app.memoryFilter) {
+                            Text("About You").tag(MemoryFilter.about)
+                            Text("Conversations").tag(MemoryFilter.conversations)
+                            Text("Ways of Working").tag(MemoryFilter.procedures)
+                            Text("Archive").tag(MemoryFilter.archive)
+                        }
+                        .pickerStyle(.menu)
+                    }
+                    if app.memoryItems.isEmpty {
+                        Section {
+                            Text(emptyText)
+                                .font(.cedar(.footnote))
+                                .foregroundStyle(Theme.muted)
+                        }
+                    } else {
+                        Section {
+                            // Newest first here; the agent reads them oldest first.
+                            ForEach(app.memoryItems.reversed()) { item in
+                                row(item)
+                                    .swipeActions(edge: .leading) {
+                                        if item.isActive && item.isAboutUser {
+                                            Button {
+                                                change(item, pinned: !item.pinned)
+                                            } label: {
+                                                Label(item.pinned ? "Unpin" : "Pin", systemImage: item.pinned ? "pin.slash" : "pin")
+                                            }
+                                            .tint(Theme.accent)
+                                        }
+                                    }
+                                    .swipeActions(edge: .trailing) {
+                                        Button(role: .destructive) {
+                                            delete(item)
+                                        } label: {
+                                            Label("Delete", systemImage: "trash")
+                                        }
+                                        if item.isActive {
+                                            Button {
+                                                change(item, archived: true)
+                                            } label: {
+                                                Label("Archive", systemImage: "archivebox")
+                                            }
+                                        } else if item.supersededBy == nil {
+                                            Button {
+                                                change(item, archived: false)
+                                            } label: {
+                                                Label("Restore", systemImage: "arrow.uturn.backward")
+                                            }
+                                            .tint(Theme.muted)
+                                        }
+                                    }
+                            }
+                        } header: {
+                            Text(countText)
+                        } footer: {
+                            Text("Pinned memories are in every reply; archived ones leave Cedar's prompt and stay here until deleted. Memory stays on your own server and is never shared with a third party. Settings → Tools in the web UI turns it off.")
+                        }
                     }
                 }
             }
+            .listRowBackground(Theme.surface)
         }
         .scrollContentBackground(.hidden)
         .background(Theme.canvas)
@@ -246,23 +249,23 @@ struct MemoryView: View {
         let content = VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Text(verbatim: item.kindLabel)
-                    .font(.caption2)
+                    .font(.cedar(.caption2))
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Theme.muted.opacity(0.15), in: Capsule())
+                    .background(Theme.muted.opacity(0.15), in: RoundedRectangle(cornerRadius: 3))
                 if item.pinned {
-                    Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Theme.muted)
+                    Image(systemName: "pin.fill").font(.cedar(.caption2)).foregroundStyle(Theme.muted)
                 }
             }
             Text(item.text)
             if let support = item.support, support != item.text {
                 Text(L10n.format("You said: “%@”", support))
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.muted)
                     .lineLimit(2)
             }
             Text(verbatim: item.detailLine)
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
                 .lineLimit(1)
         }

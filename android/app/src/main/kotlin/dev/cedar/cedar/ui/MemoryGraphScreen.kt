@@ -34,7 +34,6 @@ import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -245,7 +244,7 @@ internal fun ColumnScope.MemoryGraphContent(
             style = MaterialTheme.typography.labelMedium,
             color = CedarColors.secondaryText,
         )
-        FilterChip(
+        ChoiceChip(
             selected = archived,
             onClick = { onArchived(!archived) },
             label = { Text(stringResource(R.string.memory_graph_include_archive)) },
@@ -574,10 +573,10 @@ private fun graphColors(): GraphColors {
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.background.luminance() < 0.5f
     return GraphColors(
-        about = if (dark) Color(0xFF3987E5) else Color(0xFF2A78D6),
-        episodes = if (dark) Color(0xFFD95926) else Color(0xFFEB6834),
+        about = if (dark) Color(0xFFF7F6F3) else Color(0xFF0F1413),
+        episodes = Color(0xFFFF7A1A),
         procedures = if (dark) Color(0xFF199E70) else Color(0xFF1BAF7A),
-        edge = if (dark) Color(0x80AAA8A0) else Color(0x806E6C64),
+        edge = if (dark) Color(0x80A5ABA8) else Color(0x805B615F),
         surface = scheme.surfaceContainer,
         ink = scheme.onSurface,
         muted = scheme.onSurfaceVariant,
@@ -614,20 +613,22 @@ private fun Legend(stage: MemoryGraphStage, graph: MemoryGraph) {
             val count = graph.nodes.count { MemoryGroup.of(it) == group }
             if (count == 0) continue
             val on = key(group) !in stage.hidden
-            FilterChip(
+            ChoiceChip(
                 selected = on,
                 onClick = { stage.toggle(key(group)) },
                 label = { Text("${stringResource(groupLabel(group))} $count") },
                 leadingIcon = { Swatch(group, colors, on) },
+                quiet = true,
             )
         }
         for (kind in EDGE_KINDS) {
             val sample = graph.edges.firstOrNull { it.kind == kind } ?: continue
             val on = key(sample) !in stage.hidden
-            FilterChip(
+            ChoiceChip(
                 selected = on,
                 onClick = { stage.toggle(key(sample)) },
                 label = { Text(stringResource(edgeLabel(kind))) },
+                quiet = true,
                 leadingIcon = {
                     Canvas(Modifier.size(22.dp, 10.dp)) {
                         val y = size.height / 2
@@ -709,9 +710,9 @@ private fun Picture(stage: MemoryGraphStage, graph: MemoryGraph, modifier: Modif
         modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(CardRadius))
             .background(colors.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)),
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(CardRadius)),
     ) {
         Canvas(
             Modifier
@@ -921,7 +922,7 @@ private fun Chosen(
             )
             for (link in links) {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onChoose(link.node.id) }.padding(vertical = 8.dp).padding(end = 12.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(CardRadius)).clickable { onChoose(link.node.id) }.padding(vertical = 8.dp).padding(end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {

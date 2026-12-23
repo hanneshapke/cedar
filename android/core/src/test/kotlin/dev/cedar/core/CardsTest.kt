@@ -578,8 +578,8 @@ class CardsTest {
         assertEquals("partly cloudy", WeatherCard.conditionWords(2))
         assertEquals("", WeatherCard.conditionWords(4))
         // Freezing is blue, mild is green, hot is red.
-        assertEquals(230.0, WeatherCard.hue(-20.0))
-        assertEquals(180.0, WeatherCard.hue(5.0))
-        assertEquals(5.0, WeatherCard.hue(40.0))
+        assertEquals(0xA5ABA8, WeatherCard.warmth(-20.0))
+        assertEquals(0xFF7A1A, WeatherCard.warmth(22.0))
+        assertEquals(0xD9560A, WeatherCard.warmth(40.0))
     }
 }

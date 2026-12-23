@@ -21,16 +21,16 @@ struct RecipeCardView: View {
                                 Text(L10n.string(fact.label)).foregroundStyle(Theme.muted)
                                 Text(fact.value).fontWeight(.medium)
                             }
-                            .font(.caption)
+                            .font(.cedar(.caption))
                             .padding(.horizontal, 9)
                             .padding(.vertical, 5)
-                            .background(Color(.tertiarySystemFill), in: Capsule())
+                            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 3))
                         }
                     }
                 }
             }
             if let description = card.description {
-                Text(description).font(.subheadline).foregroundStyle(Theme.muted)
+                Text(description).font(.cedar(.subheadline)).foregroundStyle(Theme.muted)
             }
             ingredients
             steps
@@ -39,12 +39,12 @@ struct RecipeCardView: View {
                     CardLabel(card.tips.count == 1 ? "Tip" : "Tips")
                     ForEach(card.tips, id: \.self) { tip in
                         Label(tip, systemImage: "lightbulb")
-                            .font(.subheadline)
+                            .font(.cedar(.subheadline))
                     }
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
             }
         }
         .cardStyle()
@@ -70,14 +70,14 @@ struct RecipeCardView: View {
                                         title.foregroundStyle(.white).padding(12)
                                     }
                             }
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
                             .accessibilityElement(children: .combine)
                         credit(photo)
                     }
                 case .failure:
                     title
                 default:
-                    RoundedRectangle(cornerRadius: 10)
+                    RoundedRectangle(cornerRadius: 4)
                         .fill(Color(.tertiarySystemFill))
                         .frame(height: 190)
                         .overlay(alignment: .bottomLeading) { title.padding(12) }
@@ -90,12 +90,12 @@ struct RecipeCardView: View {
 
     private var title: some View {
         Text(card.title)
-            .font(.title3.weight(.semibold))
+            .font(.cedar(.title3, .semibold))
             .accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private func credit(_ photo: RecipeCard.Photo) -> some View {
-        let text = Text("Photo: \(photo.source)").font(.caption2).foregroundStyle(Theme.muted)
+        let text = Text("Photo: \(photo.source)").font(.cedar(.caption2)).foregroundStyle(Theme.muted)
         if let page = photo.pageURL {
             Link(destination: page) { text }
         } else {
@@ -123,7 +123,7 @@ struct RecipeCardView: View {
                                 Text(ingredient.item)
                             }
                         }
-                        .font(.subheadline)
+                        .font(.cedar(.subheadline))
                         .strikethrough(checked)
                         .foregroundStyle(checked ? Theme.muted : Theme.ink)
                         .multilineTextAlignment(.leading)
@@ -145,7 +145,7 @@ struct RecipeCardView: View {
                 CardLabel("Steps")
                 Spacer()
                 Text(progress)
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
             }
             ForEach(Array(card.steps.enumerated()), id: \.offset) { index, step in
@@ -160,7 +160,7 @@ struct RecipeCardView: View {
             }
             .buttonStyle(.borderedProminent)
             // Done: a quiet grey to start over. Otherwise the primary colours, so the label reads
-            // on the fill (the system draws it white, which the pale cobalt of dark mode doesn't carry).
+            // on the fill (the system draws it white, which the paper of dark mode doesn't carry).
             .tint(current == nil ? Color.secondary : Theme.primaryFill)
             .foregroundStyle(current == nil ? Color.white : Theme.primaryInk)
         }
@@ -191,9 +191,9 @@ struct RecipeCardView: View {
                     Circle()
                         .fill(isDone ? Color.accentColor : isCurrent ? Color.accentColor.opacity(0.15) : Color(.tertiarySystemFill))
                     if isDone {
-                        Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Theme.onAccent)
+                        Image(systemName: "checkmark").font(.cedar(.caption, .bold)).foregroundStyle(Theme.onAccent)
                     } else {
-                        Text(verbatim: "\(index + 1)").font(.caption.weight(.bold))
+                        Text(verbatim: "\(index + 1)").font(.cedar(.caption, .bold))
                             .foregroundStyle(isCurrent ? Color.accentColor : Theme.muted)
                     }
                 }
@@ -205,17 +205,17 @@ struct RecipeCardView: View {
                 if step.title != nil || step.duration != nil {
                     HStack(spacing: 8) {
                         if let title = step.title {
-                            Text(title).font(.subheadline.weight(.semibold))
+                            Text(title).font(.cedar(.subheadline, .semibold))
                         }
                         if let duration = step.duration {
                             Label(duration, systemImage: "clock")
-                                .font(.caption)
+                                .font(.cedar(.caption))
                                 .foregroundStyle(Theme.muted)
                         }
                     }
                 }
                 Text(step.text)
-                    .font(.subheadline)
+                    .font(.cedar(.subheadline))
                     .foregroundStyle(isDone ? Theme.muted : Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }

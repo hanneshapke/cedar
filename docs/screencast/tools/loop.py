@@ -37,7 +37,7 @@ LENGTH = 21.3           # the loop
 RING = LENGTH / 8       # one more bar for the music's last chord, under the closing card
 FADE = 0.3              # the cross-fade between two parts
 OPENING = 2.0           # the opening card of the films with music
-PAPER = "0xf5f6fb"
+PAPER = "0xf7f6f3"
 
 # The parts: the scene, the seconds into it where the part starts and ends, and how long it lasts
 # in the loop (so the first runs at about its own speed and the second at more than twice).
@@ -62,13 +62,13 @@ LANDING = os.path.join(ROOT, "..", "landing", "shots")
 
 TEXT = {
     "en": {"steps": ["It shows you its plan first.", "Then does the work<br>in a sealed box.", "A chart you can explore.", "And the finished PDF.", "Then on Today:<br>ask once, it keeps going."],
-           "tagline": "Your own assistant.<br>Runs at home, answers to you.", "free": "Free · Open source"},
+           "tagline": "Your private assistant.<br>Runs at home, opens only for you.", "free": "Free · Open source"},
     "de": {"steps": ["Erst zeigt es dir seinen Plan.", "Dann arbeitet es<br>in einer abgeschotteten Box.", "Ein Diagramm zum Erkunden.", "Und das fertige PDF.", "Dann unter „Heute“:<br>einmal bitten, es bleibt dran."],
-           "tagline": "Dein eigener Assistent.<br>Läuft zu Hause, hört auf dich.", "free": "Kostenlos · Open Source"},
+           "tagline": "Dein privater Assistent.<br>Läuft zu Hause, öffnet sich nur für dich.", "free": "Kostenlos · Open Source"},
     "fr": {"steps": ["D’abord, il vous montre son plan.", "Puis il travaille<br>dans une boîte scellée.", "Un graphique à explorer.", "Et le PDF terminé.", "Puis sur Aujourd’hui :<br>demandez une fois, il s’en charge."],
-           "tagline": "Votre propre assistant.<br>Il vit chez vous, à vos ordres.", "free": "Gratuit · Open source"},
+           "tagline": "Votre assistant privé.<br>Il vit chez vous et ne s’ouvre que pour vous.", "free": "Gratuit · Open source"},
     "es": {"steps": ["Primero te muestra su plan.", "Luego trabaja<br>dentro de una caja sellada.", "Un gráfico para explorar.", "Y el PDF terminado.", "Luego en Hoy:<br>pídelo una vez y sigue solo."],
-           "tagline": "Tu propio asistente.<br>Vive en tu casa, a tus órdenes.", "free": "Gratis · Código abierto"},
+           "tagline": "Tu asistente privado.<br>Vive en tu casa y solo se abre para ti.", "free": "Gratis · Código abierto"},
 }
 URL = "github.com/hanneshapke/cedar"
 
@@ -105,6 +105,8 @@ def parts_filter(times, shape, parts=PARTS):
     chains, starts, at = [], [0.0], 0.0
     for i, (scene, a, b, length) in enumerate(parts):
         start = times[scene]["start"] + a
+        if scene == "today" and "ask" in times[scene]:   # the take says when the typing starts
+            start += times[scene]["ask"] - a
         speed = (b - a) / length
         chains.append(f"[0:v]trim={start:.3f}:{start + (b - a):.3f},setpts=(PTS-STARTPTS)/{speed:.4f},"
                       f"fps={FPS},{shape(i)},format=yuv420p,setsar=1[p{i}]")

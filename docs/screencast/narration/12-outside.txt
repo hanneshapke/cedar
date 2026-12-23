@@ -1,0 +1,1 @@
+And you can check what goes out. Every ability has a switch, so you decide what Cedar may reach. External requests then lists what Cedar sent to outside services, and what came back. After all this work, it says: nothing sent.

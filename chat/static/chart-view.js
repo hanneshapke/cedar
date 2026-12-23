@@ -34,8 +34,8 @@ const cedarChart = (() => {
   const MAX_SLICES = 8; // a pie folds the smallest slices past this into "Other"
   const MAX_TABLE_ROWS = 200;
   const SVG_NS = 'http://www.w3.org/2000/svg';
-  const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/></svg>';
-  const PIE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg>';
+  const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M16.14 20.88V12.85H20.88V20.88ZM9.63 20.88V3.12H14.37V20.88ZM3.12 20.88V8.31H7.86V20.88Z"/></svg>';
+  const PIE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M13.41 10.59H22.59Q22.07 6.95 19.56 4.44Q17.05 1.93 13.41 1.41ZM10.59 22.56V1.41Q6.63 1.94 4 4.94Q1.38 7.94 1.38 11.99Q1.38 16.04 4 19.03Q6.63 22.03 10.59 22.56ZM13.41 22.56Q17.04 22.09 19.58 19.56Q22.11 17.02 22.59 13.41H13.41ZM12 25.3Q14.77 25.3 17.19 24.25Q19.62 23.2 21.43 21.4Q23.23 19.59 24.28 17.16Q25.32 14.74 25.32 12Q25.32 9.24 24.27 6.82Q23.23 4.4 21.41 2.59Q19.6 .77 17.18 -.27Q14.76 -1.32 12 -1.32Q9.24 -1.32 6.81 -.28Q4.38 .77 2.59 2.57Q.79 4.38 -.25 6.81Q-1.3 9.23 -1.3 12Q-1.3 14.76 -.25 17.19Q.79 19.62 2.59 21.41Q4.38 23.21 6.81 24.25Q9.24 25.3 12 25.3ZM12 25.45Q9.22 25.45 6.75 24.39Q4.29 23.33 2.48 21.52Q.67 19.71 -.39 17.24Q-1.45 14.77 -1.45 12Q-1.45 9.21 -.39 6.75Q.67 4.29 2.48 2.47Q4.3 .64 6.76 -.41Q9.22 -1.47 11.98 -1.47Q14.79 -1.47 17.24 -.41Q19.68 .65 21.52 2.48Q23.35 4.32 24.41 6.76Q25.47 9.21 25.47 12.01Q25.47 14.77 24.41 17.22Q23.36 19.68 21.54 21.51Q19.72 23.35 17.26 24.4Q14.79 25.45 12 25.45Z"/></svg>';
 
   function el(tag, className, text) {
     const e = document.createElement(tag);
@@ -54,7 +54,7 @@ const cedarChart = (() => {
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   const slotClass = (slot) => (slot < SLOTS ? `s${slot + 1}` : 'so');
   /** The colors a series may ask for by name (`"color": "red"`), as palette slots. */
-  const COLOR_SLOTS = { blue: 0, orange: 1, green: 2, yellow: 3, pink: 4, purple: 6, red: 7 };
+  const COLOR_SLOTS = { blue: 3, orange: 1, green: 2, yellow: 5, pink: 4, purple: 6, red: 7 };
   /** A series' color class: the color it named, else its place in the palette. */
   const toneClass = (s) => slotClass(s.tone ?? s.slot);
 

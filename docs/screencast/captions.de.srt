@@ -1,296 +1,395 @@
 1
-00:00:00,801 --> 00:00:03,114
-Das ist Cedar: ein Open-Source-Assistent,
+00:00:00,802 --> 00:00:02,273
+Das ist Cedar: ein privater Assistent,
 
 2
-00:00:03,114 --> 00:00:06,782
-der auf deinem Computer läuft und
-echte Arbeit für dich erledigt.
+00:00:02,273 --> 00:00:03,743
+der auf deinem eigenen Computer läuft,
 
 3
-00:00:08,040 --> 00:00:10,904
-Wenn du Cedar zum ersten Mal öffnest,
+00:00:03,743 --> 00:00:05,136
+sich mit deinem Passwort abschließen
 
 4
-00:00:10,904 --> 00:00:14,309
-braucht es nur eines:
-ein Modell zum Denken.
+00:00:05,136 --> 00:00:06,723
+lässt und echte Arbeit für dich erledigt.
 
 5
-00:00:14,309 --> 00:00:17,483
-Es sucht nach einem, das schon auf diesem
+00:00:08,039 --> 00:00:10,977
+Datenschutz kommt zuerst, noch
+bevor du ein Wort tippst.
 
 6
-00:00:17,483 --> 00:00:20,347
-Computer läuft, und findet hier vLLM.
+00:00:10,977 --> 00:00:14,177
+Deine Unterhaltungen, deine
+Dateien und was Cedar sich merkt,
 
 7
-00:00:21,778 --> 00:00:24,442
-Cedar ist an keine KI-Firma gebunden.
+00:00:14,177 --> 00:00:16,381
+liegen auf dem Computer, auf dem es läuft.
 
 8
-00:00:24,442 --> 00:00:29,482
-Unter „Etwas anderes verwenden“ fügst
-du den Schlüssel eines Anbieters
+00:00:16,381 --> 00:00:18,532
+Es gibt kein Konto und keine Cedar-Cloud,
 
 9
-00:00:29,482 --> 00:00:34,450
-ein oder verbindest ein Modell, das
-auf einem anderen Computer läuft.
+00:00:18,532 --> 00:00:20,368
+und Cedar sammelt nichts über dich.
 
 10
-00:00:34,450 --> 00:00:38,338
-Die Cedar-App für Mac und
-Windows kann auch ein Modell
+00:00:21,950 --> 00:00:26,018
+Eines braucht es: ein Modell zum Denken.
 
 11
-00:00:38,338 --> 00:00:42,226
-herunterladen und es mit
-llama.cpp für dich betreiben.
+00:00:26,018 --> 00:00:31,916
+Hier findet es eines, das schon
+auf diesem Computer läuft.
 
 12
-00:00:42,226 --> 00:00:43,810
-Hier passt vLLM genau.
+00:00:31,916 --> 00:00:36,594
+Was du fragst, wird also
+zu Hause beantwortet.
 
 13
-00:00:43,810 --> 00:00:49,210
-Ein Klick, und Cedar ist bereit, mit
-drei ersten Aufgaben zum Ausprobieren.
+00:00:36,594 --> 00:00:43,407
+Du kannst auch ein Modell mit dem
+Schlüssel eines Anbieters mieten.
 
 14
-00:00:51,065 --> 00:00:52,353
-Jetzt eine Aufgabe.
+00:00:43,407 --> 00:00:47,678
+Der sieht dann, was an ihn geschickt wird.
 
 15
-00:00:52,353 --> 00:00:55,810
+00:00:47,678 --> 00:00:49,305
+Du entscheidest.
+
+16
+00:00:51,015 --> 00:00:54,562
+Jetzt der wichtigste Schritt:
+die Verschlüsselung.
+
+17
+00:00:54,562 --> 00:00:56,690
+Wähle ein Passwort, und alles,
+
+18
+00:00:56,690 --> 00:01:00,450
+was Cedar aufbewahrt, wird
+mit AES-256 verschlüsselt:
+
+19
+00:01:00,450 --> 00:01:05,061
+Unterhaltungen, Dateien, Erinnerungen
+und gespeicherte Schlüssel.
+
+20
+00:01:05,061 --> 00:01:09,814
+Du bekommst einen Wiederherstellungsschlüssel,
+nur dieses eine Mal.
+
+21
+00:01:09,814 --> 00:01:14,354
+Ohne dein Passwort oder diesen
+Schlüssel kann es niemand öffnen.
+
+22
+00:01:14,354 --> 00:01:17,617
+Auch nicht die Menschen,
+die Cedar entwickeln.
+
+23
+00:01:19,245 --> 00:01:21,508
+Von jetzt an startet Cedar gesperrt,
+
+24
+00:01:21,508 --> 00:01:24,148
+und du kannst es jederzeit selbst sperren.
+
+25
+00:01:24,148 --> 00:01:27,857
+Solange es gesperrt ist, zeigt
+es nichts, und nichts läuft.
+
+26
+00:01:27,857 --> 00:01:29,366
+Dein Passwort öffnet es.
+
+27
+00:01:29,366 --> 00:01:31,692
+Auf dem Handy übernehmen das nach dem
+
+28
+00:01:31,692 --> 00:01:34,395
+ersten Mal Face ID oder
+dein Fingerabdruck.
+
+29
+00:01:37,660 --> 00:01:40,283
+So kannst du ihm auch Persönliches geben.
+
+30
+00:01:40,283 --> 00:01:43,546
 Ich hänge die Haushaltsausgaben
 eines Jahres an und
 
-16
-00:00:55,810 --> 00:00:59,200
+31
+00:01:43,546 --> 00:01:46,745
 bitte Cedar herauszufinden,
 wohin das Geld fließt,
 
-17
-00:00:59,200 --> 00:01:01,843
+32
+00:01:46,745 --> 00:01:49,240
 ein Diagramm zu zeichnen und eine Seite
 
-18
-00:01:01,843 --> 00:01:05,097
+33
+00:01:49,240 --> 00:01:52,311
 Zusammenfassung mit drei
 Spartipps zu schreiben.
 
-19
-00:01:08,115 --> 00:01:10,257
+34
+00:01:55,322 --> 00:01:57,286
 Cedar legt nicht einfach los.
 
-20
-00:01:10,257 --> 00:01:14,614
+35
+00:01:57,286 --> 00:02:01,283
 Bei einer größeren Aufgabe zeigt
 es dir zuerst seinen Plan.
 
-21
-00:01:14,614 --> 00:01:19,931
+36
+00:02:01,283 --> 00:02:06,159
 Du kannst einen Schritt ändern,
 entfernen oder einen eigenen hinzufügen.
 
-22
-00:01:19,931 --> 00:01:23,033
+37
+00:02:06,159 --> 00:02:09,004
 Wenn alles passt, gibst du den Start frei.
 
-23
-00:01:25,582 --> 00:01:28,900
+38
+00:02:11,557 --> 00:02:14,691
 Die Arbeit geschieht in
 einer abgeschotteten Box:
 
-24
-00:01:28,900 --> 00:01:31,473
+39
+00:02:14,691 --> 00:02:17,122
 einem eigenen Container ohne Netzwerk,
 
-25
-00:01:31,473 --> 00:01:34,655
+40
+00:02:17,122 --> 00:02:20,129
 der den Rest deines
 Computers nicht sehen kann.
 
-26
-00:01:34,655 --> 00:01:39,260
+41
+00:02:20,129 --> 00:02:24,478
 Cedar rechnet in Python, zeichnet
 das Diagramm und schreibt das PDF.
 
-27
-00:01:39,260 --> 00:01:42,036
+42
+00:02:24,478 --> 00:02:27,101
 Jeder Schritt bleibt in der Unterhaltung,
 
-28
-00:01:42,036 --> 00:01:46,234
+43
+00:02:27,101 --> 00:02:31,067
 sodass du ihn öffnen und genau
 sehen kannst, was gelaufen ist.
 
-29
-00:01:47,968 --> 00:01:51,217
+44
+00:02:34,658 --> 00:02:37,844
 Das Diagramm ist interaktiv:
 Zeig auf einen Monat,
 
-30
-00:01:51,217 --> 00:01:53,231
+45
+00:02:37,844 --> 00:02:39,819
 und du liest jede Kategorie ab.
 
-31
-00:01:53,231 --> 00:01:55,895
+46
+00:02:39,819 --> 00:02:42,431
 Die fertige Zusammenfassung steht rechts,
 
-32
-00:01:55,895 --> 00:01:59,209
+47
+00:02:42,431 --> 00:02:45,681
 mit den drei Vorschlägen,
 bereit zum Herunterladen.
 
-33
-00:01:59,209 --> 00:02:02,197
-Und die Kurzfassung steht
-in der Unterhaltung.
+48
+00:02:45,681 --> 00:02:50,332
+Und die Kurzfassung steht in der
+Unterhaltung, verschlüsselt gespeichert.
 
-34
-00:02:07,220 --> 00:02:09,746
+49
+00:02:54,909 --> 00:02:57,342
 Manches tut Cedar nicht von sich aus.
 
-35
-00:02:09,746 --> 00:02:13,775
+50
+00:02:57,342 --> 00:03:01,221
 Soll es eine Datei löschen,
 hält es an und fragt erst nach.
 
-36
-00:02:13,775 --> 00:02:17,599
+51
+00:03:01,221 --> 00:03:04,903
 Für Downloads, Installationen
 und E-Mails gilt dasselbe.
 
-37
-00:02:17,599 --> 00:02:20,808
+52
+00:03:04,903 --> 00:03:07,994
 Nichts Riskantes geschieht
 ohne deine Freigabe.
 
-38
-00:02:22,213 --> 00:02:25,118
+53
+00:03:09,391 --> 00:03:12,234
 Cedar merkt sich auch,
 worum du es bittest.
 
-39
-00:02:25,118 --> 00:02:27,281
-Unter Einstellungen, Gedächtnis,
+54
+00:03:12,234 --> 00:03:16,863
+Unter „Was Cedar weiß“ siehst du
+alles, was es über dich behalten hat.
 
-40
-00:02:27,281 --> 00:02:30,456
-siehst du alles, was es
-über dich behalten hat.
-
-41
-00:02:30,456 --> 00:02:34,105
+55
+00:03:16,863 --> 00:03:20,434
 Hefte es an, archiviere es
 oder entferne es endgültig.
 
-42
-00:02:34,105 --> 00:02:36,943
-Es bleibt auf deinem eigenen Cedar-Server.
+56
+00:03:20,434 --> 00:03:25,261
+Es liegt auf deinem eigenen Cedar-Server,
+verschlüsselt wie alles andere.
 
-43
-00:02:43,451 --> 00:02:45,869
-Jede Fähigkeit hat einen Schalter.
+57
+00:03:26,707 --> 00:03:29,291
+Und du kannst prüfen, was hinausgeht.
 
-44
-00:02:45,869 --> 00:02:50,066
-Webseiten lesen, Wetter, Karten,
-Wegbeschreibungen, Aktien.
+58
+00:03:29,291 --> 00:03:31,666
+Jede Fähigkeit hat einen Schalter:
 
-45
-00:02:50,066 --> 00:02:52,769
-Schalte ein, was Cedar erreichen darf.
+59
+00:03:31,666 --> 00:03:34,599
+Du entscheidest, was Cedar erreichen darf.
 
-46
-00:02:52,769 --> 00:02:54,476
-Alles andere bleibt aus.
+60
+00:03:34,599 --> 00:03:36,694
+„Externe Anfragen“ zeigt dann,
 
-47
-00:02:57,961 --> 00:03:01,474
-Und wenn eine Unterhaltung
-ihren Zweck erfüllt hat,
+61
+00:03:36,694 --> 00:03:40,885
+was Cedar an externe Dienste
+gesendet hat und was zurückkam.
 
-48
-00:03:01,474 --> 00:03:03,265
-mach daraus einen Agenten.
+62
+00:03:40,885 --> 00:03:44,237
+Nach all der Arbeit steht
+dort: nichts gesendet.
 
-49
-00:03:03,265 --> 00:03:06,502
+63
+00:03:47,606 --> 00:03:52,819
+Wenn eine Unterhaltung ihren Zweck
+erfüllt hat, mach daraus einen Agenten.
+
+64
+00:03:52,819 --> 00:03:56,129
 Cedar schreibt den Prompt
 aus der Unterhaltung.
 
-50
-00:03:06,502 --> 00:03:10,221
-Du wählst den Auslöser: einen
-Zeitplan, eine Änderung,
+65
+00:03:56,129 --> 00:03:58,876
+Du wählst den Auslöser: einen Zeitplan,
 
-51
-00:03:10,221 --> 00:03:13,941
-auf die er achtet, neue Post,
-eine eintreffende Datei.
+66
+00:03:58,876 --> 00:04:01,976
+eine Änderung, auf die
+er achtet, neue Post.
 
-52
-00:03:13,941 --> 00:03:16,007
+67
+00:04:01,976 --> 00:04:04,089
 Dieser hier läuft jeden Monat.
 
-53
-00:03:28,895 --> 00:03:33,048
-Alles kommt unter „Heute“
-zusammen, wo Cedar sich öffnet.
+68
+00:04:08,552 --> 00:04:10,932
+Alles kommt unter „Heute“ zusammen.
 
-54
-00:03:33,048 --> 00:03:36,108
-Unter „Früher“ steht, was es erledigt hat,
+69
+00:04:10,932 --> 00:04:13,992
+Unter „Früher“ steht,
+was Cedar erledigt hat,
 
-55
-00:03:36,108 --> 00:03:39,023
+70
+00:04:13,992 --> 00:04:16,712
 jeweils mit dem Ergebnis in einer Zeile.
 
-56
-00:03:39,023 --> 00:03:43,395
-Öffne einen Eintrag, und du
-siehst die Antwort, die Dateien,
+71
+00:04:16,712 --> 00:04:19,908
+Öffne einen Eintrag, und
+du siehst die Antwort,
 
-57
-00:03:43,395 --> 00:03:48,641
-die es gemacht hat, und was es sich
-gemerkt hat, statt eines Protokolls.
+72
+00:04:19,908 --> 00:04:22,628
+die Dateien und was es sich gemerkt hat.
 
-58
-00:03:48,641 --> 00:03:51,774
+73
+00:04:22,628 --> 00:04:25,552
 Und jede Bitte hat ein
 Wann: jetzt, später,
 
-59
-00:03:51,774 --> 00:03:55,563
+74
+00:04:25,552 --> 00:04:29,088
 jeden Werktag um sieben oder
 wenn sich etwas ändert.
 
-60
-00:03:55,563 --> 00:03:59,497
-Alles außer „jetzt“ wird zu
-einem dauerhaften Auftrag,
+75
+00:04:45,924 --> 00:04:49,340
+Und auf dem Mac hilft Cedar
+auch in den Programmen,
 
-61
-00:03:59,497 --> 00:04:02,120
-einem Agenten, der von selbst läuft.
+76
+00:04:49,340 --> 00:04:51,014
+die du gerade offen hast.
 
-62
-00:04:08,617 --> 00:04:11,068
+77
+00:04:51,014 --> 00:04:53,894
+Bei „Mach es für mich“
+klickt und tippt es,
+
+78
+00:04:53,894 --> 00:04:57,443
+während du zusiehst, und
+markiert jede Aktion vorher.
+
+79
+00:04:57,443 --> 00:05:02,265
+Bei „Zeig mir, wie“ schaut es nur und
+zeigt auf deinen nächsten Schritt.
+
+80
+00:05:02,265 --> 00:05:06,150
+Es fragt vor jeder Antwort,
+die deinen Bildschirm benutzt,
+
+81
+00:05:06,150 --> 00:05:08,092
+und zweimal Escape stoppt es.
+
+82
+00:05:08,092 --> 00:05:11,507
+Bilder deines Bildschirms
+gehen nur an dein Modell.
+
+83
+00:05:11,507 --> 00:05:14,320
+Läuft es auf deinem Mac, bleiben sie dort.
+
+84
+00:05:16,057 --> 00:05:18,686
 Cedar ist kostenlos und Open Source.
 
-63
-00:04:11,068 --> 00:04:15,765
+85
+00:05:18,686 --> 00:05:23,724
 Es läuft auf Mac, Windows und Linux,
 mit Apps für iPhone und Android.
 
-64
-00:04:15,765 --> 00:04:17,330
-Dein eigener Assistent.
+86
+00:05:23,724 --> 00:05:25,476
+Dein privater Assistent.
 
-65
-00:04:17,330 --> 00:04:19,373
-Läuft zu Hause, hört auf dich.
+87
+00:05:25,476 --> 00:05:28,470
+Läuft zu Hause, öffnet sich nur für dich.
