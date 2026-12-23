@@ -55,12 +55,10 @@ import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Train
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -278,15 +276,15 @@ private fun ReasoningView(text: String, durationMs: Int?) {
     }
 }
 
-/** A bordered box for plans, approvals and questions. */
+/** A box for plans, approvals and questions. */
 @Composable
 private fun Panel(tint: androidx.compose.ui.graphics.Color? = null, content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
             .surfaceCard(
-                fill = tint?.copy(alpha = 0.08f) ?: MaterialTheme.colorScheme.surfaceContainer,
-                stroke = tint?.copy(alpha = 0.45f) ?: MaterialTheme.colorScheme.outlineVariant,
+                fill = MaterialTheme.colorScheme.surfaceContainer,
+                stroke = tint ?: androidx.compose.ui.graphics.Color.Transparent,
             )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -327,7 +325,7 @@ private fun PlanView(plan: Plan, canAgree: Boolean, agree: () -> Unit) {
             }
         }
         if (plan.awaiting && canAgree) {
-            Button(onClick = { sent = true; agree() }, enabled = !sent) {
+            CedarButton(onClick = { sent = true; agree() }, enabled = !sent) {
                 Text(stringResource(if (sent) R.string.sent else if (plan.isProposed) R.string.go_on else R.string.go_ahead))
             }
         }
@@ -355,13 +353,13 @@ private fun ApprovalView(approval: Approval, canDecide: Boolean, decide: (String
         if (approval.isPending) {
             if (canDecide) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { decide("allow") }) { Text(stringResource(R.string.allow)) }
-                    OutlinedButton(onClick = { decide("allow_always") }) {
+                    CedarButton(onClick = { decide("allow") }) { Text(stringResource(R.string.allow)) }
+                    QuietButton(onClick = { decide("allow_always") }) {
                         // What "always" would remember: the host, the packages.
                         val scope = approval.scope
                         Text(if (scope.isNullOrEmpty()) stringResource(R.string.approval_always) else stringResource(R.string.approval_always_for, scope))
                     }
-                    OutlinedButton(onClick = { decide("deny") }) { Text(stringResource(R.string.deny), color = CedarColors.error) }
+                    QuietButton(onClick = { decide("deny") }) { Text(stringResource(R.string.deny), color = CedarColors.error) }
                 }
             }
         } else {
@@ -432,8 +430,8 @@ private fun LimitationView(
                 )
                 Text(stringResource(R.string.limitation_footnote), style = small, color = secondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = { onDecide(true, comment) }, enabled = !deciding) { Text(stringResource(R.string.limitation_send)) }
-                    OutlinedButton(onClick = { onDecide(false, "") }, enabled = !deciding) { Text(stringResource(R.string.followup_dismiss)) }
+                    CedarButton(onClick = { onDecide(true, comment) }, enabled = !deciding) { Text(stringResource(R.string.limitation_send)) }
+                    QuietButton(onClick = { onDecide(false, "") }, enabled = !deciding) { Text(stringResource(R.string.followup_dismiss)) }
                     if (deciding) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 }
                 error?.let {
@@ -528,8 +526,8 @@ internal fun HeldCallView(
         }
         Text(stringResource(if (item.timedOut) R.string.held_footnote_timeout else R.string.held_footnote), style = small, color = secondary)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { onDecide(true) }, enabled = !deciding) { Text(stringResource(if (item.isFailed) R.string.try_again else R.string.held_approve)) }
-            OutlinedButton(onClick = { onDecide(false) }, enabled = !deciding) { Text(stringResource(R.string.held_discard)) }
+            CedarButton(onClick = { onDecide(true) }, enabled = !deciding) { Text(stringResource(if (item.isFailed) R.string.try_again else R.string.held_approve)) }
+            QuietButton(onClick = { onDecide(false) }, enabled = !deciding) { Text(stringResource(R.string.held_discard)) }
             if (deciding) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         }
         error?.let {
@@ -597,8 +595,8 @@ internal fun FollowUpView(
                 val past = suggestion.isPast(Instant.now())
                 Text(stringResource(if (past) R.string.followup_past else R.string.followup_footnote), style = small, color = secondary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (!past) Button(onClick = { onDecide(true) }, enabled = !deciding) { Text(stringResource(R.string.followup_set_up)) }
-                    OutlinedButton(onClick = { onDecide(false) }, enabled = !deciding) { Text(stringResource(R.string.followup_dismiss)) }
+                    if (!past) CedarButton(onClick = { onDecide(true) }, enabled = !deciding) { Text(stringResource(R.string.followup_set_up)) }
+                    QuietButton(onClick = { onDecide(false) }, enabled = !deciding) { Text(stringResource(R.string.followup_dismiss)) }
                     if (deciding) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 }
                 error?.let {
@@ -623,7 +621,7 @@ fun QuestionsView(questions: Questions, submit: (List<ClarifyAnswer.Answer>) -> 
         questions.questions.forEachIndexed { index, question ->
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 question.header?.takeIf { it.isNotEmpty() }?.let {
-                    Text(it.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = CedarColors.secondaryText)
+                    Text(it, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = CedarColors.secondaryText)
                 }
                 Text(question.question, style = MaterialTheme.typography.bodyMedium)
                 question.options.forEach { option ->
@@ -665,7 +663,7 @@ fun QuestionsView(questions: Questions, submit: (List<ClarifyAnswer.Answer>) -> 
             }
         }
         questions.note?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = CedarColors.secondaryText) }
-        Button(onClick = { sent = true; submit(answers.toList()) }, enabled = !sent) { Text(stringResource(if (sent) R.string.sent else R.string.answer)) }
+        CedarButton(onClick = { sent = true; submit(answers.toList()) }, enabled = !sent) { Text(stringResource(if (sent) R.string.sent else R.string.answer)) }
     }
 }
 
@@ -688,7 +686,7 @@ fun ToolCallView(call: ToolCall, webURL: String?) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                Modifier.size(28.dp).clip(RoundedCornerShape(CardRadius)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) { Icon(toolIcon(call.name), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) }
             Spacer(Modifier.width(10.dp))
@@ -834,7 +832,7 @@ fun CodeBox(label: String?, text: String, isError: Boolean = false) {
     val limit = 20_000
     val more = text.length - limit
     val shown = if (more > 0) text.take(limit) + "\n" + plural(R.plurals.more_characters, more, more) else text
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(CardRadius)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (label != null) {
                 Text(label, style = MaterialTheme.typography.labelMedium, color = if (isError) CedarColors.error else CedarColors.secondaryText)

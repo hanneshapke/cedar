@@ -1,5 +1,6 @@
 package dev.cedar.cedar.ui.cards
 
+import dev.cedar.cedar.ui.CardRadius
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -173,7 +174,7 @@ private fun DayRow(
             Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) { WeatherIcon(day.code, false, 22.dp) }
             if (anyChance) {
                 val chance = day.chance?.takeIf { it.value >= 10 }?.let { WeatherFormat.amount(it, 0) } ?: ""
-                Text(chance, Modifier.width(38.dp), style = MaterialTheme.typography.bodySmall, color = WeatherColors.rain, textAlign = TextAlign.End)
+                Text(chance, Modifier.width(38.dp), style = MaterialTheme.typography.bodySmall, color = CedarColors.secondaryText, textAlign = TextAlign.End)
             }
             Text(WeatherFormat.degrees(day.low), Modifier.width(36.dp), style = MaterialTheme.typography.bodyMedium, color = CedarColors.secondaryText, textAlign = TextAlign.End)
             TemperatureBar(day, scale, if (day.date == card.today) card.now?.temp else null, Modifier.weight(1f))
@@ -218,7 +219,7 @@ private fun StatGrid(tiles: List<StatItem>) {
 @Composable
 private fun StatTile(tile: StatItem, modifier: Modifier) {
     Column(
-        modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 10.dp, vertical = 8.dp),
+        modifier.clip(RoundedCornerShape(CardRadius)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Text(tile.label, style = MaterialTheme.typography.labelSmall, color = CedarColors.secondaryText, maxLines = 1)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -243,14 +244,6 @@ private fun daylightTiles(day: WeatherCard.Day?): List<StatItem> {
     }
 }
 
-private object WeatherColors {
-    val sun = Color(0xFFF2B01E)
-    val moon = Color(0xFF7D8BD6)
-    val rain = Color(0xFF3B82C4)
-    val snow = Color(0xFF7FB6DF)
-    val storm = Color(0xFFE08A1E)
-}
-
 /** The icon for a WMO code; clear and partly cloudy have a moon at night. */
 @Composable
 fun WeatherIcon(code: Int?, night: Boolean, size: Dp) {
@@ -260,14 +253,14 @@ fun WeatherIcon(code: Int?, night: Boolean, size: Dp) {
 
 @Composable
 private fun weatherGlyph(sky: WeatherCard.Sky, night: Boolean): Pair<ImageVector, Color> = when (sky) {
-    WeatherCard.Sky.CLEAR -> if (night) Icons.Filled.NightsStay to WeatherColors.moon else Icons.Filled.WbSunny to WeatherColors.sun
-    WeatherCard.Sky.PARTLY -> if (night) Icons.Filled.NightsStay to WeatherColors.moon else Icons.Filled.WbCloudy to WeatherColors.sun
+    WeatherCard.Sky.CLEAR -> if (night) Icons.Filled.NightsStay to CedarColors.secondaryText else Icons.Filled.WbSunny to CedarColors.star
+    WeatherCard.Sky.PARTLY -> if (night) Icons.Filled.NightsStay to CedarColors.secondaryText else Icons.Filled.WbCloudy to CedarColors.star
     WeatherCard.Sky.CLOUD -> Icons.Filled.Cloud to CedarColors.secondaryText
     WeatherCard.Sky.FOG -> Icons.Filled.Dehaze to CedarColors.secondaryText
-    WeatherCard.Sky.DRIZZLE, WeatherCard.Sky.SLEET -> Icons.Filled.Grain to WeatherColors.rain
-    WeatherCard.Sky.RAIN -> Icons.Filled.WaterDrop to WeatherColors.rain
-    WeatherCard.Sky.SNOW -> Icons.Filled.AcUnit to WeatherColors.snow
-    WeatherCard.Sky.STORM -> Icons.Filled.Bolt to WeatherColors.storm
+    WeatherCard.Sky.DRIZZLE, WeatherCard.Sky.SLEET -> Icons.Filled.Grain to CedarColors.secondaryText
+    WeatherCard.Sky.RAIN -> Icons.Filled.WaterDrop to CedarColors.secondaryText
+    WeatherCard.Sky.SNOW -> Icons.Filled.AcUnit to CedarColors.secondaryText
+    WeatherCard.Sky.STORM -> Icons.Filled.Bolt to CedarColors.star
 }
 
 /** The condition in the reader's language ("Partly cloudy"); unknown codes say so. */
@@ -367,7 +360,7 @@ object WeatherFormat {
     }
 
     /** Cold blue through mild green and yellow to hot red, for a temperature in °C, as the web draws it. */
-    fun color(celsius: Double): Color = Color.hsl(WeatherCard.hue(celsius).toFloat(), 0.75f, 0.55f)
+    fun color(celsius: Double): Color = Color(0xFF000000 or WeatherCard.warmth(celsius).toLong())
 
     /** "Today", "Tomorrow", else the weekday; and the date, short and long, in the reader's format. */
     fun dayNames(date: String, index: Int, today: String?, todayWord: String, tomorrowWord: String, locale: Locale = Locale.getDefault()): DayNames {

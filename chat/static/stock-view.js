@@ -215,10 +215,10 @@ const cedarStocks = (() => {
   }
 
   const ICONS = {
-    buy: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
-    sell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
-    hold: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>',
-    chart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M5 15l4-5 4 3 6-7"/></svg>',
+    buy: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7.38 15.99 5.38 13.99 12 7.37 18.62 13.99 16.62 15.99 12 11.36Z"/></svg>',
+    sell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 15.99 5.38 9.37 7.38 7.37 12 11.99 16.62 7.37 18.62 9.37Z"/></svg>',
+    hold: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M4.12 13.4V10.57H19.88V13.4Z"/></svg>',
+    chart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3.37 19.16 1.25 17.04 9.46 8.88 13.49 12.91 20.8 4.79 22.79 6.76 13.51 17.17 9.46 13.12Z"/></svg>',
   };
 
   function verdictPill(rating, small) {

@@ -6,53 +6,40 @@
 <title>Cedar</title>
 <style>
   /* The setup page is the first thing a Mac or PC user sees of Cedar, and the chat is the
-     second: one product, so one look. The typefaces (Bricolage Grotesque, Instrument Sans; SIL
-     Open Font License, see fonts/OFL-*.txt) and the colours below are the chat's
-     (chat/static/chat/ledger.css): cobalt for what you can act on, resin orange for Cedar at
-     work; keep the two in step. */
-  @font-face { font-family: 'Bricolage Grotesque'; font-style: normal; font-weight: 200 800; font-display: swap; src: url(fonts/bricolage-grotesque-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-  @font-face { font-family: 'Bricolage Grotesque'; font-style: normal; font-weight: 200 800; font-display: swap; src: url(fonts/bricolage-grotesque-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+     second: one product, so one look. The typeface (Instrument Sans; SIL Open Font
+     License, see fonts/OFL-*.txt) and the colours below are the chat's
+     (chat/static/chat/ledger.css): ink on paper, and orange for the one thing that matters now;
+     keep the two in step. */
   @font-face { font-family: 'Instrument Sans'; font-style: normal; font-weight: 400 600; font-display: swap; src: url(fonts/instrument-sans-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
   @font-face { font-family: 'Instrument Sans'; font-style: normal; font-weight: 400 600; font-display: swap; src: url(fonts/instrument-sans-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
   :root {
     color-scheme: light dark;
-    --bg: #f5f6fb;
-    --panel: #ffffff;
-    --text: #0d1020;
-    --muted: #5c6380;
-    --line: #dde0ee;
-    --wash: #eef0f9;
-    --accent: #2438c8;
-    --accent-text: #ffffff;
-    --ink: #0d1020;
+    --bg: #ffffff;
+    --panel: #f7f6f3;
+    --field: #ffffff;
+    --text: #0f1413;
+    --muted: #5b615f;
+    --line: #dfe0dc;
+    --ink: #0f1413;
     --on-ink: #ffffff;
-    --ok: #0b7a5c;
-    --warn: #b84a00;
+    --signal: #ff7a1a;
+    --on-signal: #0f1413;
     --bad: #c4264b;
-    --busy: #ff7a1a;
-    --mark: #2438c8;
-    --mark-dot: #ff7a1a;
+    --idle: #a5aba8;
     --sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-    --display: "Bricolage Grotesque", "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0b0d1a;
-      --panel: #14172a;
-      --text: #eef0fa;
-      --muted: #a3a9c7;
-      --line: #262a45;
-      --wash: #1b1f36;
-      --accent: #93a0ff;
-      --accent-text: #0b0d1a;
-      --ink: #eef0fa;
-      --on-ink: #0b0d1a;
-      --ok: #4fd1a5;
-      --warn: #ff8a3d;
+      --bg: #0f1413;
+      --panel: #232a28;
+      --field: #0f1413;
+      --text: #f7f6f3;
+      --muted: #a5aba8;
+      --line: #4b5350;
+      --ink: #f7f6f3;
+      --on-ink: #0f1413;
       --bad: #ff8fa6;
-      --busy: #ff8a3d;
-      --mark: #eef0fa;
-      --mark-dot: #ff8a3d;
+      --idle: #5b615f;
     }
   }
   * { box-sizing: border-box; }
@@ -60,18 +47,18 @@
     font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
   body { padding: 28px 32px 40px; max-width: 760px; margin: 0 auto; }
   header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 18px; }
-  h1 { font: 700 30px/1.1 var(--display); margin: 0; letter-spacing: -0.025em; }
+  h1 { font: 500 30px/1.2 var(--sans); margin: 0; letter-spacing: -0.03em; }
   /* The header's own "Cedar" is the brand, as in the chat's bar: the mark and the name. */
-  header h1 { display: flex; align-items: center; gap: 8px; font: 700 18px var(--display); letter-spacing: -0.02em; }
-  header h1 svg { width: 22px; height: 22px; }
-  header h1 svg rect { fill: var(--mark); } header h1 svg rect.dot-mark { fill: var(--mark-dot); }
+  header h1 { display: flex; align-items: center; gap: 9px; font: 500 20px var(--sans); letter-spacing: -0.015em; }
+  header h1 svg { width: 20px; height: 20.5px; }
+  header h1 svg rect { fill: var(--ink); } header h1 svg rect.dot-mark { fill: var(--signal); }
   .version { color: var(--muted); font-size: 12px; }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
-    padding: 16px 18px; margin-bottom: 14px; }
-  h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; display: flex; align-items: center; gap: 9px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
-  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
-  .dot.warn { background: var(--warn); } .dot.busy { background: var(--busy); animation: pulse 1.2s infinite; }
+  section { background: var(--panel); border-radius: 4px; padding: 18px 20px; margin-bottom: 12px; }
+  h2 { font-size: 16px; font-weight: 600; margin: 0 0 6px; display: flex; align-items: center; gap: 9px; }
+  /* How a step stands, as the bars of the mark: ink once done, orange and longer while it is on. */
+  .dot { width: 20px; height: 12px; border-radius: 2px; background: var(--idle); flex: none; }
+  .dot.ok { background: var(--ink); } .dot.bad { background: var(--bad); }
+  .dot.warn, .dot.busy { width: 38px; background: var(--signal); } .dot.busy { animation: pulse 1.2s infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
   p { margin: 6px 0; } .muted { color: var(--muted); }
   .detail { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px;
@@ -79,27 +66,28 @@
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
   label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
   input[type=text], input[type=password], select { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
-    border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+    border-radius: 4px; background: var(--field); color: var(--text); font: inherit; }
   /* Dropdowns drop the platform's own look (shorter than the fields beside them, and grey) and
      draw the same box as the text fields, with a chevron; as the chat's Settings do. */
   select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer; text-overflow: ellipsis;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     background-repeat: no-repeat; background-position: right 12px center; background-size: 10px 6px; }
   select:hover { border-color: var(--muted); }
-  select:focus-visible, input[type=text]:focus-visible, input[type=password]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  select:focus-visible, input[type=text]:focus-visible, input[type=password]:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
   select:disabled { cursor: default; opacity: .6; }
-  button { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel);
-    color: var(--text); font: inherit; font-weight: 500; cursor: pointer; }
-  button:hover:not(:disabled) { background: var(--wash); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-  button.primary:hover:not(:disabled) { background: var(--accent); opacity: .9; }
-  a { color: var(--accent); }
+  button { min-height: 40px; padding: 8px 16px; border-radius: 4px; border: 0; background: var(--field);
+    color: var(--text); font: inherit; font-weight: 500; cursor: pointer; transition: background .12s, color .12s; }
+  button:hover:not(:disabled) { background: var(--ink); color: var(--on-ink); }
+  button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  button.primary { background: var(--ink); color: var(--on-ink); }
+  button.primary:hover:not(:disabled) { background: var(--signal); color: var(--on-signal); }
+  a { color: var(--text); text-underline-offset: 3px; }
   button:disabled { opacity: 0.5; cursor: default; }
-  .presets button { font-size: 12px; padding: 4px 10px; }
-  .presets button.chosen { border-color: var(--accent); }
+  .presets button { min-height: 32px; border-radius: 3px; font-size: 13px; padding: 5px 12px; }
+  .presets button.chosen { background: var(--ink); color: var(--on-ink); }
   .presets { flex-wrap: wrap; }
   .error { color: var(--bad); }
-  .qr { margin-top: 12px; width: 220px; padding: 0; border-radius: 8px; overflow: hidden; line-height: 0; }
+  .qr { margin-top: 12px; width: 220px; padding: 0; border-radius: 4px; overflow: hidden; line-height: 0; }
   .qr svg { width: 220px; height: 220px; }
   .hidden { display: none; }
   .fine { font-size: 12px; }
@@ -110,37 +98,31 @@
   code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }
   footer { color: var(--muted); font-size: 12px; margin-top: 18px; }
   footer a { color: inherit; }
-  .update { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border-color: var(--accent); }
+  .update { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
   .update.hidden { display: none; }
   .update .grow { flex: 1; min-width: 220px; }
   .update a { color: inherit; font-size: 13px; }
-  .back { margin: -8px 0 12px -10px; padding: 4px 10px; border-color: transparent; background: none; color: var(--muted); }
-  .back:hover { color: var(--text); border-color: var(--line); }
+  .back { min-height: 0; margin: -8px 0 12px -10px; padding: 4px 10px; background: none; color: var(--muted); }
   .header-side { display: flex; align-items: baseline; gap: 12px; }
   /* What Cedar is doing right now, or what it waits for the user to do (see activity() in app.js). */
   .activity { display: flex; align-items: center; gap: 14px; padding: 12px 16px; cursor: pointer; }
-  .activity.busy { border-color: var(--busy); } .activity.waiting { border-color: var(--warn); }
-  .activity.ready { border-color: var(--ok); }
   .activity .grow { flex: 1; min-width: 0; }
   .activity strong { display: block; }
   .activity p { margin: 2px 0 0; }
   .activity .go { color: var(--muted); font-size: 13px; white-space: nowrap; }
-  .activity-icon { width: 26px; height: 26px; border-radius: 50%; flex: none; display: flex; align-items: center;
-    justify-content: center; font-size: 15px; font-weight: 700; line-height: 1; color: var(--accent-text); }
-  .busy .activity-icon { border: 3px solid var(--busy); border-top-color: transparent; animation: spin 0.9s linear infinite; }
-  .waiting .activity-icon { background: var(--warn); }
-  .ready .activity-icon { background: var(--ok); }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .activity-icon { width: 38px; height: 20px; border-radius: 2px; flex: none; display: flex; align-items: center;
+    justify-content: center; font-size: 13px; font-weight: 600; line-height: 1; color: var(--on-signal); background: var(--signal); }
+  .busy .activity-icon { animation: pulse 1.2s infinite; }
+  .ready .activity-icon { background: var(--ink); color: var(--on-ink); }
   @media (prefers-reduced-motion: reduce) {
-    .busy .activity-icon { animation: pulse 1.2s infinite; border-top-color: var(--busy); }
-    .dot.busy { animation: none; }
+    .busy .activity-icon, .dot.busy { animation: none; }
   }
   /* How far the image download is (see pullProgress() in app.js); no value while that is unknown. */
-  progress { display: block; width: 100%; height: 6px; margin: 8px 0 4px; border: 0; border-radius: 3px;
-    overflow: hidden; background: var(--line); accent-color: var(--busy); appearance: none; -webkit-appearance: none; }
+  progress { display: block; width: 100%; height: 6px; margin: 8px 0 4px; border: 0; border-radius: 2px;
+    overflow: hidden; background: var(--line); accent-color: var(--signal); appearance: none; -webkit-appearance: none; }
   progress::-webkit-progress-bar { background: var(--line); }
-  progress::-webkit-progress-value { background: var(--busy); transition: width 0.3s; }
-  progress::-moz-progress-bar { background: var(--busy); }
+  progress::-webkit-progress-value { background: var(--signal); transition: width 0.3s; }
+  progress::-moz-progress-bar { background: var(--signal); }
   progress:indeterminate { animation: pulse 1.2s infinite; }
   /* Another computer's chat server (see renderRemote() in app.js): folded while unused. */
   #remote summary { cursor: pointer; font-weight: 600; font-size: 15px; }
@@ -152,25 +134,26 @@
   .onboarding h1 { margin-bottom: 4px; }
   .onboarding .locales { display: flex; flex-direction: column; gap: 4px; margin: 16px 0 8px; }
   .onboarding .locales label { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 10px;
-    border: 1px solid var(--line); border-radius: 8px; color: var(--text); font-size: 14px; cursor: pointer; }
-  .onboarding .locales label:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-  .onboarding input[type=radio], input[type=checkbox] { accent-color: var(--accent); }
+    border-radius: 4px; background: var(--field); color: var(--text); font-size: 15px; cursor: pointer; }
+  .onboarding .locales label:hover { background: var(--line); }
+  .onboarding .locales label:has(input:checked) { background: var(--ink); color: var(--on-ink); }
+  .onboarding input[type=radio], input[type=checkbox] { accent-color: var(--signal); }
   .choices { display: flex; flex-direction: column; gap: 10px; margin: 16px 0 8px; }
-  .choice { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px 14px;
-    border-radius: 10px; background: var(--panel); }
+  .choice { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 14px 16px;
+    border-radius: 4px; background: var(--field); }
   .choice strong { font-size: 15px; }
   .choice span { color: var(--muted); }
-  .choice:hover, .choice:focus-visible { border-color: var(--accent); outline: none; }
+  .choice:hover:not(:disabled) span, .choice.open span { color: inherit; }
   #choose { max-width: 520px; }
   .choices.hidden { display: none; }
-  /* The Model server step's three options: the open one is outlined, and its form sits under it. */
+  /* The Model server step's three options: the open one is filled, and its form sits under it. */
   .sources { margin: 10px 0 0; }
   .choice strong span { color: inherit; }
-  .choice strong .tag { margin-left: 8px; padding: 1px 8px; border-radius: 10px; background: var(--line);
-    color: var(--muted); font-size: 11px; font-weight: 600; vertical-align: 2px; white-space: nowrap; }
+  .choice strong .tag { margin-left: 8px; padding: 2px 8px; border-radius: 3px; background: var(--signal);
+    color: var(--on-signal); font-size: 11px; font-weight: 600; vertical-align: 2px; white-space: nowrap; }
   .choice strong .tag.hidden { display: none; }
-  .choice.open { border-color: var(--accent); }
-  .choice:disabled:hover { border-color: var(--line); }
+  .choice.open { background: var(--ink); color: var(--on-ink); }
+  .choice .tag, .choice.open .tag, .choice:hover:not(:disabled) .tag { color: var(--on-signal); }
   .source-panel { margin: -2px 0 6px; padding: 0 14px; }
 </style>
 </head>
@@ -191,7 +174,7 @@
      running meanwhile (see asks_choice and holds_start in src/config.rs). -->
 <section id="choose" class="onboarding hidden" aria-labelledby="choose-title">
   <h1 id="choose-title" data-i18n="choose.title">How do you want to use Cedar?</h1>
-  <p class="muted" id="choose-intro" data-i18n="choose.intro">You can switch later on this setup page.</p>
+  <p class="muted" id="choose-intro" data-i18n="choose.intro">What Cedar keeps stays on the computer you choose here, and a password can encrypt it. You can switch later on this setup page.</p>
   <div class="choices" id="choose-options">
     <button type="button" class="choice" id="choose-local">
       <strong id="choose-local-title" data-i18n="choose.local">Run everything on this computer</strong>
@@ -217,7 +200,7 @@
      Settings, the tray menu) to change the model setup needn't scroll to "Open chat". -->
 <button type="button" class="back hidden" id="back-to-chat"><span aria-hidden="true">←</span> <span data-i18n="panel.backToChat">Back to chat</span></button>
 <header>
-  <h1><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="6" y="6" width="36" height="6" rx="2"/><rect x="6" y="16" width="12" height="6" rx="2"/><rect x="6" y="26" width="12" height="6" rx="2"/><rect x="6" y="36" width="36" height="6" rx="2"/><rect class="dot-mark" x="33" y="21" width="9" height="6" rx="2"/></svg>Cedar</h1>
+  <h1><svg viewBox="0 0 100 102.5" aria-hidden="true"><rect width="100" height="20" rx="2.5"/><rect y="27.5" width="35" height="20" rx="2.5"/><rect y="55" width="35" height="20" rx="2.5"/><rect y="82.5" width="100" height="20" rx="2.5"/><rect class="dot-mark" x="70" y="41.25" width="30" height="20" rx="2.5"/></svg>Cedar</h1>
   <div class="header-side">
     <label class="lang-pick" for="language"><span data-i18n="language.label">Language</span>
       <select id="language"></select>

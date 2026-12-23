@@ -7,16 +7,16 @@
   /* The overlay of "Show me how" (src/guide.rs): it covers the main display, is see-through
      and lets every click through, and draws the mark of the step being shown. */
   html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; }
-  /* Resin orange, Cedar at work (as in the chat), with a white edge so it shows on any colour. */
-  .mark { position: absolute; box-sizing: border-box; border: 3px solid #e2580c; border-radius: 8px;
-          box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff, 0 0 0 6px rgba(226, 88, 12, .25);
+  /* Orange, Cedar at work (as in the chat), with a white edge so it shows on any colour. */
+  .mark { position: absolute; box-sizing: border-box; border: 3px solid #ff7a1a; border-radius: 4px;
+          box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff, 0 0 0 6px rgba(255, 122, 26, .25);
           animation: pulse 1.4s ease-in-out infinite; }
-  .badge { position: absolute; min-width: 26px; height: 26px; padding: 0 7px; box-sizing: border-box; border-radius: 13px;
-           background: #e2580c; color: #fff; box-shadow: 0 0 0 2px #fff;
+  .badge { position: absolute; min-width: 26px; height: 26px; padding: 0 7px; box-sizing: border-box; border-radius: 3px;
+           background: #ff7a1a; color: #0f1413; box-shadow: 0 0 0 2px #fff;
            font: 600 14px/26px -apple-system, system-ui, sans-serif; text-align: center; }
-  /* An action Cedar is making itself is marked in Cedar's blue, without a number. */
-  .mark.acting { border-color: #2438c8; box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff, 0 0 0 6px rgba(36, 56, 200, .25); animation: none; }
-  @keyframes pulse { 50% { box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff, 0 0 0 12px rgba(226, 88, 12, 0); } }
+  /* An action Cedar is making itself is marked in ink, without a number. */
+  .mark.acting { border-color: #0f1413; box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff, 0 0 0 6px rgba(15, 20, 19, .25); animation: none; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff, 0 0 0 12px rgba(255, 122, 26, 0); } }
   @media (prefers-reduced-motion: reduce) { .mark { animation: none; } }
 </style>
 </head>

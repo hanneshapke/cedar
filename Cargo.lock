@@ -62,6 +62,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ahash"
+version = "0.8.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
+dependencies = [
+ "cfg-if",
+ "getrandom 0.4.3",
+ "once_cell",
+ "version_check",
+ "zerocopy",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -491,7 +504,7 @@ dependencies = [
 
 [[package]]
 name = "cedar"
-version = "0.17.3"
+version = "0.18.0"
 dependencies = [
  "age",
  "anyhow",
@@ -534,13 +547,15 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+ "whatlang",
+ "whichlang",
  "xcap",
  "zip",
 ]
 
 [[package]]
 name = "cedar-chat"
-version = "0.17.3"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -579,7 +594,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-contrib"
-version = "0.17.3"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -606,7 +621,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-contrib-schema"
-version = "0.17.3"
+version = "0.18.0"
 dependencies = [
  "hex",
  "regex",
@@ -617,7 +632,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-egress"
-version = "0.17.3"
+version = "0.18.0"
 dependencies = [
  "bytes",
  "http 1.5.0",
@@ -629,7 +644,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-image"
-version = "0.17.3"
+version = "0.18.0"
 dependencies = [
  "cedar-llama",
  "hex",
@@ -642,7 +657,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-llama"
-version = "0.17.3"
+version = "0.18.0"
 dependencies = [
  "flate2",
  "fs4",
@@ -660,7 +675,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-pairing"
-version = "0.17.3"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "qrcode",
@@ -671,7 +686,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-vault"
-version = "0.17.3"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -694,7 +709,7 @@ dependencies = [
 
 [[package]]
 name = "cedar-voice"
-version = "0.17.3"
+version = "0.18.0"
 dependencies = [
  "cedar-llama",
  "hex",
@@ -1834,6 +1849,16 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "hashbrown"
+version = "0.14.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e5274423e17b7c9fc20b6e7e208532f9b19825d82dfd615708b70edd83df41f1"
+dependencies = [
+ "ahash",
+ "allocator-api2",
 ]
 
 [[package]]
@@ -5623,6 +5648,22 @@ name = "weezl"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+
+[[package]]
+name = "whatlang"
+version = "0.16.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "471d1c1645d361eb782a1650b1786a8fb58dd625e681a04c09f5ff7c8764a7b0"
+dependencies = [
+ "hashbrown 0.14.5",
+ "once_cell",
+]
+
+[[package]]
+name = "whichlang"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b9aa3ad29c3d08283ac6b769e3ec15ad1ddb88af7d2e9bc402c574973b937e7"
 
 [[package]]
 name = "whoami"

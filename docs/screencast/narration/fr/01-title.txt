@@ -1,1 +1,1 @@
-Voici Cedar : un assistant open source qui tourne sur votre propre ordinateur et fait un vrai travail pour vous.
+Voici Cedar : un assistant privé qui tourne sur votre propre ordinateur, se verrouille avec votre mot de passe et fait un vrai travail pour vous.

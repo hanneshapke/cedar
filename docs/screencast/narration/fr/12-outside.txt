@@ -1,0 +1,1 @@
+Et vous pouvez vérifier ce qui sort. Chaque capacité a son interrupteur : vous décidez de ce que Cedar peut atteindre. « Requêtes externes » liste ensuite ce que Cedar a envoyé à des services extérieurs, et ce qui est revenu. Après tout ce travail : rien n’a été envoyé.

@@ -209,12 +209,12 @@ fun AttachmentChip(file: OutgoingAttachment, remove: () -> Unit) {
         }
     }
     Row(
-        Modifier.surfaceCard(radius = 50.dp).padding(4.dp),
+        Modifier.surfaceCard().padding(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val image = thumbnail
         if (image != null) {
-            Image(image, null, Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Crop)
+            Image(image, null, Modifier.size(28.dp).clip(RoundedCornerShape(ChipRadius)), contentScale = ContentScale.Crop)
         } else {
             Icon(if (file.isImage) Icons.Outlined.Image else Icons.Outlined.Description, null, Modifier.size(28.dp).padding(4.dp), tint = CedarColors.secondaryText)
         }

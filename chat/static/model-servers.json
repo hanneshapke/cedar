@@ -21,6 +21,10 @@
     { "name": "DeepInfra", "base_url": "https://api.deepinfra.com/v1/openai", "model": "black-forest-labs/FLUX-1-schnell", "docs": "https://deepinfra.com/models/text-to-image" },
     { "name": "OpenAI", "base_url": "https://api.openai.com/v1", "model": "gpt-image-1-mini", "docs": "https://platform.openai.com/docs/guides/image-generation" }
   ],
+  "tts_providers": [
+    { "name": "ElevenLabs", "base_url": "https://api.elevenlabs.io/v1", "model": "eleven_multilingual_v2", "voice": "JBFqnCBsd6RMkjVDRZzb", "voice_id": true, "docs": "https://elevenlabs.io/docs/models" },
+    { "name": "OpenAI", "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini-tts", "voice": "alloy", "docs": "https://platform.openai.com/docs/guides/text-to-speech" }
+  ],
   "speech_providers": [
     { "name": "Groq", "base_url": "https://api.groq.com/openai/v1", "model": "whisper-large-v3-turbo", "docs": "https://console.groq.com/docs/speech-to-text" },
     { "name": "DeepInfra", "base_url": "https://api.deepinfra.com/v1/openai", "model": "openai/whisper-large-v3-turbo", "docs": "https://deepinfra.com/openai/whisper-large-v3-turbo" },

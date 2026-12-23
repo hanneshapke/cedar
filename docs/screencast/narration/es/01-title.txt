@@ -1,1 +1,1 @@
-Este es Cedar: un asistente de código abierto que funciona en tu computadora y hace trabajo de verdad por ti.
+Este es Cedar: un asistente privado que funciona en tu propia computadora, se cierra con tu contraseña y hace trabajo de verdad por ti.

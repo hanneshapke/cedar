@@ -1,0 +1,1 @@
+From now on, Cedar starts locked, and you can lock it any time. While it is locked, it shows nothing and runs nothing. Your password opens it. On your phone, Face ID or your fingerprint can take over after the first time.

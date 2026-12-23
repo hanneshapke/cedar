@@ -90,7 +90,7 @@ private fun WorkspaceImage(client: ChatClient, conversationId: String, path: Str
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         when (val s = state) {
             is Loaded.Done -> {
-                val shape = RoundedCornerShape(10.dp)
+                val shape = RoundedCornerShape(CardRadius)
                 Image(
                     s.image, path,
                     Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)

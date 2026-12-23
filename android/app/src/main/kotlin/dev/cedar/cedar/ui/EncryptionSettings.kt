@@ -12,11 +12,8 @@ import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,7 +71,7 @@ fun EncryptionSection(app: AppModel) {
                 ) {
                     SettingsIcon(Icons.Outlined.Fingerprint, MaterialTheme.colorScheme.primary)
                     Text(stringResource(R.string.encryption_biometrics), Modifier.weight(1f))
-                    Switch(
+                    CedarSwitch(
                         checked = enrolled,
                         enabled = activity != null,
                         onCheckedChange = { on ->
@@ -85,14 +82,14 @@ fun EncryptionSection(app: AppModel) {
                 Footnote(stringResource(R.string.encryption_biometrics_footnote))
             }
             if (vault.manage) {
-                OutlinedButton(onClick = { app.lockNow() }) { Text(stringResource(R.string.encryption_lock_now)) }
+                QuietButton(onClick = { app.lockNow() }) { Text(stringResource(R.string.encryption_lock_now)) }
             }
         }
         else -> {
             StateRow(Icons.Outlined.LockOpen, stringResource(R.string.encryption_off), CedarColors.secondaryText)
             Footnote(stringResource(R.string.encryption_off_footnote))
             if (vault.manage) {
-                Button(onClick = { turningOn = true }) { Text(stringResource(R.string.encryption_turn_on)) }
+                CedarButton(onClick = { turningOn = true }) { Text(stringResource(R.string.encryption_turn_on)) }
             } else {
                 Footnote(stringResource(R.string.encryption_not_yours))
             }
@@ -173,7 +170,7 @@ private fun TurnOnDialog(app: AppModel, onClose: () -> Unit) {
                     SelectionContainer {
                         Text(key, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
                     }
-                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(key)) }) { Text(stringResource(R.string.encryption_recovery_copy)) }
+                    QuietButton(onClick = { clipboard.setText(AnnotatedString(key)) }) { Text(stringResource(R.string.encryption_recovery_copy)) }
                 }
             },
             confirmButton = {

@@ -25,16 +25,16 @@ WIDTH_IN, HEIGHT_IN, DPI = 10, 6, 150
 
 # The same look as the chat's chart card (chat/static/chart-view.css): a fixed categorical order,
 # neutral grey past it, recessive grid and axes, and text in greys rather than series colors.
-PALETTE = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
-OTHER = "#a3a19a"
-INK = "#1f1e1b"
-MUTED = "#6b685f"
-GRID = "#e6e4dd"
+PALETTE = ["#0f1413", "#ff7a1a", "#1baf7a", "#2a78d6", "#e87ba4", "#eda100", "#4a3aa7", "#e34948"]
+OTHER = "#a5aba8"
+INK = "#0f1413"
+MUTED = "#5b615f"
+GRID = "#dfe0dc"
 STYLE = {
     "font.family": ["DejaVu Sans"],
     "font.size": 10.5,
     "text.color": INK,
-    "axes.edgecolor": "#cfccc3",
+    "axes.edgecolor": "#a5aba8",
     "axes.labelcolor": MUTED,
     "axes.labelsize": 10.5,
     "axes.labelweight": "normal",
@@ -91,7 +91,7 @@ def category_ticks(ax, positions, labels, horizontal=False, most=14):
 
 
 # The colors a series may ask for by name (`"color": "red"`), as slots of PALETTE.
-COLOR_SLOTS = {"blue": 0, "orange": 1, "green": 2, "yellow": 3, "pink": 4, "purple": 6, "red": 7}
+COLOR_SLOTS = {"blue": 3, "orange": 1, "green": 2, "yellow": 5, "pink": 4, "purple": 6, "red": 7}
 
 
 def color(i):

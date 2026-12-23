@@ -23,7 +23,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -194,7 +193,7 @@ private fun EgressRow(call: EgressCall, onOpen: () -> Unit, onSwitch: (Boolean) 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 call.tool ?: stringResource(R.string.egress_no_tool),
-                fontFamily = if (call.tool != null) FontFamily.Monospace else FontFamily.Default,
+                fontFamily = if (call.tool != null) FontFamily.Monospace else null,
                 fontWeight = FontWeight.SemiBold,
                 color = if (call.tool != null) MaterialTheme.colorScheme.onSurface else CedarColors.secondaryText,
                 maxLines = 1,
@@ -232,9 +231,9 @@ private fun EgressRow(call: EgressCall, onOpen: () -> Unit, onSwitch: (Boolean) 
 @Composable
 private fun SwitchButton(call: EgressCall, onSwitch: (Boolean) -> Unit) {
     if (call.toolOff) {
-        OutlinedButton(onClick = { onSwitch(false) }) { Text(stringResource(R.string.egress_turn_on)) }
+        QuietButton(onClick = { onSwitch(false) }) { Text(stringResource(R.string.egress_turn_on)) }
     } else {
-        OutlinedButton(onClick = { onSwitch(true) }) { Text(stringResource(R.string.egress_turn_off), color = CedarColors.error) }
+        QuietButton(onClick = { onSwitch(true) }) { Text(stringResource(R.string.egress_turn_off), color = CedarColors.error) }
     }
 }
 
@@ -283,6 +282,6 @@ private fun EgressDetail(call: EgressCall, onDismiss: () -> Unit, onSwitch: (Boo
 private fun Field(label: String, value: String, mono: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = CedarColors.secondaryText)
-        Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default)
+        Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = if (mono) FontFamily.Monospace else null)
     }
 }

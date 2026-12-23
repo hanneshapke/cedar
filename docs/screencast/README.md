@@ -1,14 +1,16 @@
 # Cedar: an introduction (screencast)
 
-A four-and-a-half-minute walk through Cedar: the first start, where it finds a model by itself, a
-task with a plan, the work in the sandbox, an approval, memory, the tool switches, an agent made
-from a conversation, and Today, where the day comes together and every ask has a When.
+A walk through Cedar that puts privacy first: where your data is kept, a model at home, a password
+that encrypts what Cedar keeps, and the lock screen. Then a personal task in the sandbox, an
+approval, memory and the list of what went out; an agent, Today, and "On my screen" on a Mac.
+
+> `loop/` is still cut from the film before this one; `tools/loop.py` makes it again.
 
 | File | What it is |
 | --- | --- |
-| `cedar-intro.mp4` | The film: 1920×1080, 30 fps, H.264, 4:30, no sound |
+| `cedar-intro.mp4` | The film: 1920×1080, 30 fps, H.264, 5:03, no sound |
 | `cedar-intro-narrated.mp4` | The same film with the English voice, background music and a subtitle track |
-| `script.md` | The script: each scene with its times, what is on screen, and the narration |
+| `script.md` | The script: each scene with its times, what is on screen, and the narration. Written by `tools/make_script.py` from `tools/narration.json`: edit that |
 | `narration-elevenlabs.txt` | The narration as one text for a text-to-speech voice |
 | `narration/NN-<scene>.txt` | The same, one file a scene, for one clip each |
 | `captions.srt` | The captions, at most two lines of 42 characters each, timed to the voice clips |
@@ -16,14 +18,63 @@ from a conversation, and Today, where the day comes together and every ask has a
 | `narration-elevenlabs.<lang>.txt`, `narration/<lang>/`, `captions.<lang>.srt`, `timeline.<lang>.json` | Their narration, captions and scene times |
 | `timeline.json` | When each scene of the take starts and ends, in seconds |
 | `loop/` | The 21-second cut: a silent loop for a web page, the same with upbeat music, and a vertical reel, each in four languages |
-| `youtube.md` | A title and a description, with chapters, for uploading each film to YouTube |
+| `youtube.md` | The title and the description, with chapters, of each film on YouTube. `tools/publish.py` writes a language's section from `tools/youtube.json` when it makes the film |
 | `tools/` | Everything that makes the above |
+
+## All languages at once
+
+`tools/publish.py` does all of the below for every language and puts the films on YouTube: the
+voice clips, a take timed to them, captions, voice and music, the title, description and chapters,
+the upload, and the captions file.
+
+```sh
+read -rs ELEVENLABS_API_KEY && export ELEVENLABS_API_KEY      # paste the key; it isn't shown
+
+docs/screencast/tools/publish.py --dry-run             # what it would do, what is missing, and the texts
+docs/screencast/tools/publish.py --no-upload           # make the films and look at them first
+docs/screencast/tools/publish.py --upload-only         # then upload them, as private videos
+docs/screencast/tools/publish.py --upload-only --privacy public    # and make them public
+```
+
+The voices are in `tools/voices.json`, one ElevenLabs voice ID a language; `VOICE_DE=<voice-id>` and the
+like use another for one run. Name languages to do only those (`publish.py en de`); `--help` lists the rest. It checks everything
+it needs before it starts. **Recording stops the Cedar on this computer and removes every container
+with "cedar" in its name**, so it refuses while there is one, unless you add `--stop-cedar`.
+
+Run it again after a failure or a change: finished steps are skipped, clips whose text changed are
+made anew, and texts and captions of a video that is up are updated. A film is never uploaded twice.
+YouTube can't replace a film, so a changed one needs `--new-video`, which leaves the old video where
+it is. `publish-state.json` (not in the repository) remembers the videos: keep it.
+
+To change a title or description, edit `tools/youtube.json`; the chapter times come from the take.
+
+YouTube has to know the program, once:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), make a project and enable the
+   **YouTube Data API v3**.
+2. Set up the OAuth consent screen, and add the Google account of the channel as a test user.
+3. Create an OAuth client of the type **Desktop app**, download its JSON and save it as
+   `~/.config/cedar-screencast/client_secret.json` (or name it in `YOUTUBE_CLIENT_SECRETS`).
+
+The first upload opens a browser to sign in; the sign-in is then kept beside that file. While the
+consent screen is in testing, Google ends it after seven days, and the script asks again.
+
+YouTube locks videos that come from a project it has not audited to **private**, whatever
+`--privacy` says. Either ask for the
+[audit](https://support.google.com/youtube/contact/yt_api_form), or upload the films by hand in
+YouTube Studio with the texts from `youtube.md` and the caption files.
 
 ## What is real and what is scripted
 
 Cedar, its chat UI and the sandbox are the real programs, built from this branch. The Python step
 runs on the attached CSV, the chart and the PDF are made by Cedar's own tools, the approval card
-is Cedar's, and the memory, the record set and the agent are stored as shown.
+is Cedar's, and the memory, the record set and the agent are stored as shown. So is the encryption:
+Cedar encrypts its databases with the password typed in the film, restarts, is locked and unlocked.
+
+"On my screen" is a picture, not a recording. It works only in the Mac app, which a headless browser
+on Linux can't film, so `record.js` shows that section of the landing page (`docs/landing/index.html`,
+`#screen`) and presses its switch. To show the real thing, film the scene on a Mac and cut it in over
+the same seconds.
 
 The language model is not real. `tools/mock_llm.py` stands in for vLLM: it answers
 `/v1/models` and `/v1/chat/completions` and takes each reply from `tools/scenes.py`, so the take
@@ -34,22 +85,21 @@ and the report's text are that script. The figures in them are the ones the Pyth
 
 ## The voice
 
-The narration is 496 words, about three and a half minutes of speech. Each scene of the film lasts at least
+The narration is 665 words, about four and a half minutes of speech. Each scene of the film lasts at least
 as long as its narration at 150 words a minute plus a second of air, so the simple way to keep
 voice and picture together is one clip a scene:
 
 1. Make a clip from each `narration/NN-<scene>.txt` with the same voice and settings, saved
    under the same name (`01-title.mp3`, `02-first-run.mp3`, ...). `tools/voice.sh` does that
-   through the ElevenLabs API, with your API key and the ID of the voice:
+   through the ElevenLabs API, with your API key:
 
    ```sh
-   ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh                   # English, default voice, into audio/
-   ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh <voice-id>        # English, another voice
-   ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh <voice-id> de     # into audio-de/
+   ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh                   # English, into audio/
+   ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh de                # German, into audio-de/
+   ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh <voice-id> de     # with another voice
    ```
 
-   English uses the voice `itMkRQx56fOF4CJe1D0C` when none is given; the other languages need
-   a voice ID.
+   Without a voice ID it uses the language's voice in `tools/voices.json`.
 
    It keeps the clips that are already there, so it can be run again after a failure; delete a
    clip to have it made anew. By hand, paste each text into ElevenLabs' Text to Speech page and
@@ -58,7 +108,7 @@ voice and picture together is one clip a scene:
    `cedar-intro-narrated.mp4`. The second argument names another output; never the silent
    `cedar-intro.mp4` itself, which is what it reads.
 
-The texts spell three things the way they should be said: "V L L M", "llama C P P" and "okay".
+The texts spell some things the way they should be said: "V L L M", "A E S 256" and "okay".
 The wording as written is in `script.md`. If a clip runs longer than its scene (the times are in
 `script.md`), slow the film instead of the voice: lower `WPS` (words a second) in `tools/record.js` and
 record again.
@@ -151,7 +201,7 @@ answers, the title cards) is in `tools/content.py`.
 To make one again, say the German one:
 
 ```sh
-ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh <voice-id> de           # the clips, into audio-de/
+ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh de                      # the clips, into audio-de/
 docs/screencast/tools/take.sh /tmp/cedar-take-de de docs/screencast/audio-de  # the take, timed to the clips
 cp /tmp/cedar-take-de/cedar-intro.mp4 docs/screencast/cedar-intro.de.mp4
 cp /tmp/cedar-take-de/rec/timeline.json docs/screencast/timeline.de.json
@@ -176,7 +226,8 @@ cd docs/screencast/tools && npm install && npx playwright install chromium
 ```sh
 cargo build --release -p cedar -p cedar-chat
 docker build -t cedar-sandbox sandbox/
-docs/screencast/tools/take.sh /tmp/cedar-take       # about five minutes
+REHEARSE=1 docs/screencast/tools/take.sh /tmp/cedar-try   # optional: every step, without waiting for the voice
+docs/screencast/tools/take.sh /tmp/cedar-take       # about six minutes
 cp /tmp/cedar-take/cedar-intro.mp4 /tmp/cedar-take/rec/timeline.json docs/screencast/
 docs/screencast/tools/make_script.py                # script.md, the narration texts, captions.srt
 ```
@@ -186,6 +237,10 @@ scripted model on port 8000, cedar on 8080 and the chat on 3000 with new databas
 folder (`start.sh`), drives the chat in a headless Chromium (`record.js`), and encodes the frames
 (`encode.py`). `record.js` draws its own pointer, because a headless browser has none, and
 captures about 16 frames a second, each with its time, so the film runs in real time.
+
+After a change to the narration, `tools/make_script.py --draft` writes the script and the narration
+texts without touching the captions, which belong to the film that is here. Give it the
+`timeline.json` of a trial take to have its times in the script.
 
 To change what is said, edit `tools/narration.json`; to change what Cedar "answers", edit
 `tools/content.py` (the words) or `tools/scenes.py` (the steps); what the pointer does is in `tools/record.js`, one block a scene.

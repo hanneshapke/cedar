@@ -9,29 +9,31 @@
      floats over the user's application and never takes the keyboard from it, so it has no text
      field. The typefaces and colours are the setup page's (index.html). */
   @font-face { font-family: 'Instrument Sans'; font-style: normal; font-weight: 400 600; font-display: swap; src: url(fonts/instrument-sans-latin.woff2) format('woff2'); }
-  :root { color-scheme: light dark; --panel: #ffffff; --text: #0d1020; --muted: #5c6380; --line: #dde0ee; --accent: #2438c8; --accent-text: #ffffff; --work: #e2580c; }
+  :root { color-scheme: light dark; --panel: #ffffff; --soft: #f7f6f3; --text: #0f1413; --muted: #5b615f; --line: #dfe0dc; --on-ink: #ffffff; --work: #ff7a1a; }
   @media (prefers-color-scheme: dark) {
-    :root { --panel: #171a2b; --text: #f1f2f8; --muted: #a3a8c0; --line: #2c3150; --accent: #8e9bff; --accent-text: #0d1020; }
+    :root { --panel: #0f1413; --soft: #232a28; --text: #f7f6f3; --muted: #a5aba8; --line: #2b3230; --on-ink: #0f1413; }
   }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
   body { font: 14px/1.35 'Instrument Sans', -apple-system, system-ui, sans-serif; color: var(--text); cursor: default; user-select: none; -webkit-user-select: none; }
   main { box-sizing: border-box; height: 100%; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
-         background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+         background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   header { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
-  header b { color: var(--work); font-weight: 600; }
+  header b { color: var(--text); font-weight: 600; }
   #hint { margin-left: auto; white-space: nowrap; opacity: .8; }
-  .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--work); }
+  .dot { width: 20px; height: 8px; border-radius: 2px; background: var(--work); }
   .looking .dot { animation: blink 1.2s ease-in-out infinite; }
   @keyframes blink { 50% { opacity: .25; } }
   @media (prefers-reduced-motion: reduce) { .looking .dot { animation: none; } }
   #text { flex: 1; overflow-y: auto; font-size: 15px; font-weight: 500; }
   .looking #text { color: var(--muted); font-weight: 400; }
   footer { display: flex; gap: 8px; }
-  button { font: inherit; font-weight: 600; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button { font: inherit; font-weight: 500; padding: 7px 13px; border-radius: 4px; border: 0; background: var(--soft); color: var(--text); }
+  button:hover:not(:disabled) { background: var(--text); color: var(--on-ink); }
+  button.primary { background: var(--text); color: var(--on-ink); }
+  button.primary:hover:not(:disabled) { background: var(--work); color: #0f1413; }
   button:disabled { opacity: .4; }
   button[hidden] { display: none; }
-  #stop { margin-left: auto; color: var(--muted); }
+  #stop { margin-left: auto; }
 </style>
 </head>
 <body>

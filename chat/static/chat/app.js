@@ -334,6 +334,7 @@ const TOOLS = {
   write_file: { doing: 'v3.tool.writing', did: 'v3.tool.wrote', subject: (i) => i.path, icon: 'doc' },
   generate_pdf: { doing: 'v3.tool.writing', did: 'v3.tool.wrote', subject: (i) => i.path, icon: 'doc' },
   generate_chart: { doing: 'v3.tool.drawing', did: 'v3.tool.drew', subject: (i) => i.path, icon: 'chart' },
+  generate_speech: { doing: 'v3.tool.recording', did: 'v3.tool.recorded', subject: (i) => i.path, icon: 'sound' },
   weather_forecast: {
     doing: 'v3.tool.checkingWeather',
     did: 'v3.tool.checkedWeather',
@@ -361,25 +362,26 @@ function phraseHtml(key, subjectHtml) {
 const phraseText = (key, subject) => (subject ? tr(key, { subject }) : tr(key, { subject: '' }).replace(/\s{2,}/g, ' ')).trim();
 
 const ICONS = {
-  search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
-  terminal: '<path d="M5 7l5 5-5 5M12 17h7"/>',
-  python: '<path d="M8 4h8v5H8zM8 15h8v5H8zM4 9h16v6H4z"/>',
-  file: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h5M10 17h5"/>',
-  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
-  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
-  doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/>',
-  chart: '<path d="M4 20h16M7 16V9M12 16V5M17 16v-6"/>',
-  weather: '<path d="M7 17a4 4 0 1 1 1-7.9A5.5 5.5 0 0 1 18.5 11 3 3 0 0 1 18 17z"/>',
-  map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
-  recipe: '<path d="M6 3v7a3 3 0 0 0 6 0V3M9 3v18M18 3c-2 1-3 3-3 7h3v11"/>',
-  trip: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 17h5a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h5"/>',
-  stocks: '<path d="M3 17l5-5 4 3 5-7 4 4"/><path d="M17 8h4v4"/>',
-  shop: '<path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/>',
-  plane: '<path d="M12 2c.8 0 1.5.7 1.5 1.5V9l7.5 4.5V16l-7.5-2.5V18l2 1.5V21L12 20l-3.5 1v-1.5l2-1.5v-4.5L3 16v-2.5L10.5 9V3.5C10.5 2.7 11.2 2 12 2z"/>',
-  memory: '<path d="M9.2 16.5c0-2-3.2-3.9-3.2-7.4a6 6 0 0 1 12 0c0 3.5-3.2 5.4-3.2 7.4z"/><path d="M9.4 19.2h5.2M10.5 21.7h3M12 6.1a3 3 0 0 0-3 3"/>',
-  question: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 17h.01"/>',
-  image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-9 8"/>',
-  tool: '<path d="M14 4a4 4 0 0 0 5 5l-9 9a2.5 2.5 0 0 1-3.5-3.5l9-9z"/><path d="M5 19l1-1"/>',
+  search: '<path fill="currentColor" stroke="none" d="M19.78 21.78 13.4 15.4Q12.65 15.95 11.59 16.28Q10.52 16.6 9.39 16.6Q6.4 16.6 4.32 14.53Q2.24 12.45 2.24 9.45Q2.24 6.46 4.32 4.39Q6.4 2.31 9.39 2.31Q12.38 2.31 14.46 4.39Q16.54 6.46 16.54 9.46Q16.54 10.59 16.23 11.6Q15.92 12.61 15.35 13.39L21.76 19.81ZM9.39 13.77Q11.21 13.77 12.46 12.53Q13.71 11.28 13.71 9.46Q13.71 7.63 12.46 6.39Q11.21 5.14 9.39 5.14Q7.56 5.14 6.32 6.39Q5.07 7.63 5.07 9.46Q5.07 11.28 6.32 12.53Q7.56 13.77 9.39 13.77Z"/>',
+  terminal: '<path fill="currentColor" stroke="none" d="M1.24 20.71V3.29H22.76V20.71ZM4.07 17.88H19.93V8.12H4.07ZM7.5 17.38 5.72 15.6 8.29 13 5.69 10.4 7.5 8.62 11.88 13ZM11.72 17.28V14.72H18.28V17.28Z"/>',
+  python: '<path fill="currentColor" stroke="none" d="M7.82 18.62 1.18 11.98 7.85 5.31 9.87 7.33 5.21 12 9.83 16.61ZM16.18 18.63 14.17 16.58 18.83 11.92 14.22 7.3 16.18 5.34 22.82 11.98Z"/>',
+  file: '<path fill="currentColor" stroke="none" d="M7.68 18.36H16.34V15.84H7.68ZM7.68 14.14H16.32V11.63H7.68ZM3.15 22.88V1.12H13.83L20.85 8.11V22.88Z"/>',
+  globe: '<path fill="currentColor" stroke="none" d="M12 22.88Q9.76 22.88 7.77 22.03Q5.78 21.17 4.31 19.69Q2.83 18.22 1.97 16.23Q1.12 14.24 1.12 12Q1.12 9.76 1.97 7.77Q2.83 5.78 4.31 4.31Q5.78 2.83 7.77 1.97Q9.76 1.12 12 1.12Q14.24 1.12 16.23 1.97Q18.22 2.83 19.69 4.31Q21.17 5.78 22.03 7.77Q22.88 9.76 22.88 12Q22.88 14.24 22.03 16.23Q21.17 18.22 19.69 19.69Q18.22 21.17 16.23 22.03Q14.24 22.88 12 22.88ZM11.99 19.99Q12.57 19.13 13.02 18.14Q13.48 17.16 13.78 16.13H10.22Q10.52 17.16 10.96 18.14Q11.41 19.13 11.99 19.99ZM9.2 19.55Q8.77 18.8 8.46 17.93Q8.15 17.07 7.93 16.13H5.1Q5.77 17.3 6.85 18.21Q7.92 19.11 9.2 19.55ZM14.78 19.55Q16.06 19.11 17.14 18.21Q18.22 17.3 18.89 16.13H16.07Q15.84 17.07 15.53 17.93Q15.22 18.8 14.78 19.55ZM4.17 13.94H7.49Q7.43 13.48 7.4 13Q7.36 12.52 7.36 12Q7.36 11.47 7.4 11Q7.43 10.52 7.49 10.06H4.17Q4.05 10.51 4 10.99Q3.95 11.47 3.95 12Q3.95 12.52 4 13Q4.05 13.49 4.17 13.94ZM9.72 13.94H14.27Q14.35 13.48 14.38 13Q14.41 12.52 14.41 12Q14.41 11.47 14.38 11Q14.35 10.52 14.27 10.06H9.72Q9.65 10.52 9.61 11Q9.57 11.47 9.57 12Q9.57 12.52 9.61 13Q9.65 13.48 9.72 13.94ZM16.5 13.94H19.82Q19.94 13.49 19.99 13Q20.04 12.52 20.04 12Q20.04 11.47 19.99 10.99Q19.94 10.51 19.82 10.06H16.5Q16.55 10.52 16.59 11Q16.62 11.47 16.62 12Q16.62 12.52 16.59 13Q16.55 13.48 16.5 13.94ZM16.07 7.86H18.89Q18.22 6.69 17.14 5.79Q16.06 4.89 14.78 4.45Q15.22 5.2 15.53 6.06Q15.84 6.92 16.07 7.86ZM10.22 7.86H13.78Q13.49 6.84 13.04 5.87Q12.58 4.9 11.99 3.9Q11.41 4.9 10.96 5.87Q10.52 6.84 10.22 7.86ZM5.1 7.86H7.93Q8.15 6.92 8.46 6.06Q8.77 5.2 9.2 4.45Q7.92 4.89 6.85 5.79Q5.77 6.69 5.1 7.86Z"/>',
+  download: '<path fill="currentColor" stroke="none" d="M11.98 16.05 5.84 9.92 7.84 7.92 10.57 10.65V3.12H13.4V10.65L16.12 7.92L18.12 9.92ZM3.12 20.88V15.05H5.95V18.05H18.05V15.05H20.88V20.88Z"/>',
+  doc: '<path fill="currentColor" stroke="none" d="M6.7 17.26H14.33V14.71H6.7ZM6.7 13.26H17.3V10.7H6.7ZM6.7 9.25H17.3V6.7H6.7ZM2.12 21.88V2.12H21.88V21.88Z"/>',
+  chart: '<path fill="currentColor" stroke="none" d="M16.14 20.88V12.85H20.88V20.88ZM9.63 20.88V3.12H14.37V20.88ZM3.12 20.88V8.31H7.86V20.88Z"/>',
+  weather: '<path fill="currentColor" stroke="none" d="M6.43 20.85Q3.82 20.85 1.95 19.06Q.09 17.27 .09 14.66Q.09 12.5 1.31 10.77Q2.52 9.04 4.57 8.47Q5.42 6.09 7.45 4.62Q9.49 3.15 12 3.15Q15.06 3.15 17.29 5.2Q19.52 7.24 19.82 10.34Q21.62 10.76 22.77 12.22Q23.91 13.68 23.91 15.56Q23.91 17.77 22.37 19.31Q20.84 20.85 18.63 20.85Z"/>',
+  map: '<path fill="currentColor" stroke="none" d="M15.06 21.89 8.94 19.75 2.14 22.41V4.37L8.94 2.07L15.06 4.21L21.86 1.56V19.57ZM13.77 18.47V6.76L10.23 5.49V17.24Z"/>',
+  recipe: '<path fill="currentColor" stroke="none" d="M6.48 22.6V13.25Q5.06 12.82 4.09 11.61Q3.13 10.4 3.13 8.83V1.57H5.87V8.82H6.48V1.57H9.22V8.82H9.83V1.57H12.57V8.83Q12.57 10.39 11.61 11.61Q10.64 12.82 9.22 13.25V22.6ZM17.31 22.6V14.47H13.97V7Q13.97 4.62 15.78 3.02Q17.58 1.42 20.05 1.53V22.6Z"/>',
+  trip: '<path fill="currentColor" stroke="none" d="M4.4 21.41V9.1Q3.52 8.69 2.96 7.87Q2.4 7.05 2.4 6Q2.4 4.58 3.4 3.58Q4.39 2.59 5.82 2.59Q7.24 2.59 8.24 3.58Q9.23 4.58 9.23 6Q9.23 7.05 8.67 7.87Q8.11 8.69 7.23 9.1V18.59H10.59V2.59H19.6V14.9Q20.48 15.31 21.04 16.13Q21.6 16.95 21.6 18Q21.6 19.42 20.6 20.42Q19.61 21.41 18.19 21.41Q16.76 21.41 15.77 20.42Q14.77 19.42 14.77 18Q14.77 16.95 15.33 16.12Q15.89 15.29 16.77 14.9V5.41H13.41V21.41Z"/>',
+  stocks: '<path fill="currentColor" stroke="none" d="M3.37 19.16 1.25 17.04 9.46 8.88 13.49 12.91 20.8 4.79 22.79 6.76 13.51 17.17 9.46 13.12Z"/>',
+  shop: '<path fill="currentColor" stroke="none" d="M3.12 22.88V5.34H7.59Q7.6 3.56 8.89 2.34Q10.19 1.12 12 1.12Q13.81 1.12 15.11 2.34Q16.4 3.56 16.41 5.34H20.88V22.88ZM10.42 5.34H13.58Q13.56 4.74 13.1 4.34Q12.63 3.95 12 3.95Q11.37 3.95 10.9 4.34Q10.44 4.74 10.42 5.34Z"/>',
+  plane: '<path fill="currentColor" stroke="none" d="M6.39 22.88V19.6L9.56 17.4V14.34L1.12 17.69V13.83L9.56 7.97V3.56Q9.56 2.55 10.27 1.83Q10.99 1.12 12 1.12Q13.01 1.12 13.74 1.83Q14.46 2.55 14.46 3.56V7.97L22.88 13.83V17.69L14.46 14.34V17.4L17.63 19.6V22.88L12 21.21Z"/>',
+  memory: '<path fill="currentColor" stroke="none" d="M9.8 20.65H14.2Q14.24 21.64 13.6 22.3Q12.96 22.96 12 22.96Q11.04 22.96 10.4 22.3Q9.76 21.64 9.8 20.65ZM7.61 19.99V17.34H16.39V19.99ZM7.98 16.68Q6.01 15.55 4.83 13.6Q3.65 11.64 3.65 9.33Q3.65 5.86 6.1 3.43Q8.54 .99 12 .99Q15.46 .99 17.9 3.43Q20.35 5.86 20.35 9.33Q20.35 11.64 19.17 13.6Q17.99 15.55 16.02 16.68Z"/>',
+  question: '<path fill="currentColor" stroke="none" d="M11.93 18.47Q12.56 18.47 13.01 18.02Q13.46 17.58 13.46 16.94Q13.46 16.3 13.02 15.86Q12.57 15.42 11.94 15.42Q11.3 15.42 10.85 15.86Q10.4 16.3 10.4 16.94Q10.4 17.57 10.85 18.02Q11.29 18.47 11.93 18.47ZM10.71 14.32H13.19Q13.19 13.42 13.36 12.89Q13.53 12.35 14.5 11.42Q15.14 10.83 15.53 10.19Q15.92 9.54 15.92 8.63Q15.92 7.08 14.8 6.28Q13.67 5.48 12.11 5.48Q10.47 5.48 9.46 6.34Q8.44 7.21 8.08 8.46L10.29 9.33Q10.36 8.89 10.76 8.31Q11.17 7.74 12.08 7.74Q12.75 7.74 13.1 8.12Q13.46 8.49 13.46 8.92Q13.46 9.39 13.15 9.81Q12.84 10.24 12.43 10.58Q11.23 11.65 10.97 12.17Q10.71 12.69 10.71 14.32ZM12 22.88Q9.74 22.88 7.75 22.03Q5.76 21.18 4.29 19.71Q2.82 18.24 1.97 16.25Q1.12 14.26 1.12 12Q1.12 9.73 1.97 7.74Q2.83 5.75 4.3 4.28Q5.77 2.8 7.76 1.96Q9.74 1.12 12 1.12Q14.27 1.12 16.26 1.96Q18.25 2.8 19.72 4.28Q21.2 5.75 22.04 7.74Q22.88 9.74 22.88 12Q22.88 14.27 22.04 16.25Q21.2 18.23 19.72 19.7Q18.25 21.17 16.26 22.03Q14.27 22.88 12 22.88Z"/>',
+  sound: '<path fill="currentColor" stroke="none" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>',
+  image: '<path fill="currentColor" stroke="none" d="M5.51 17.41H18.49L14.29 11.75L11.25 15.84L8.96 12.79ZM2.24 21.76V2.24H21.76V21.76Z"/>',
+  tool: '<path fill="currentColor" stroke="none" d="M17.84 22.1 10.87 15.06Q10.44 15.21 9.94 15.28Q9.45 15.35 8.91 15.35Q6.19 15.35 4.29 13.43Q2.38 11.5 2.38 8.78Q2.38 7.7 2.71 6.72Q3.03 5.75 3.6 4.93L7.41 8.75L8.87 7.29L5.02 3.48Q5.81 2.92 6.82 2.59Q7.83 2.26 8.91 2.26Q11.64 2.26 13.56 4.16Q15.47 6.06 15.47 8.78Q15.47 9.28 15.4 9.77Q15.34 10.26 15.19 10.75L22.18 17.69Z"/>',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ICONS.tool}</svg>`;
 
@@ -417,7 +419,7 @@ function mapSubject(input) {
 }
 
 // Tools whose `path` input is a file they write, so a finished call gets View and Download buttons.
-const FILE_TOOLS = new Set(['write_file', 'generate_pdf', 'generate_chart', 'download_file']);
+const FILE_TOOLS = new Set(['write_file', 'generate_pdf', 'generate_chart', 'generate_speech', 'download_file']);
 // Tools whose result is drawn as a widget (map-view.js and friends), which keeps state once built.
 const WIDGETS = {
   show_map: { lib: () => cedarMap, waiting: 'v3.widget.locating', count: (s) => tr('v3.count.places', { count: s.markers.length }) },
@@ -526,7 +528,7 @@ function keepStageAtEnd() {
 function cardHead(iconName, titleHtml, { meta, actions, chevron } = {}) {
   const head = h('div', 'card-head');
   head.append(h('span', 'ico', icon(iconName)));
-  if (chevron) head.insertAdjacentHTML('beforeend', '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>');
+  if (chevron) head.insertAdjacentHTML('beforeend', '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12.07 11.98 7.42 7.34 9.4 5.36 16.02 11.98 9.4 18.59 7.42 16.62Z"/></svg>');
   const ttl = h('span', 'ttl', titleHtml);
   head.append(ttl);
   const m = h('span', 'meta');
@@ -1052,6 +1054,7 @@ function finishTurn(view, event) {
   for (const tool of view.tools) {
     if (tool.output === undefined) { Object.assign(tool, { output: '', is_error: true }); fillStep(tool); fillCard(tool); }
   }
+  if (event.type === 'run.completed') cedarReadAloud.attach(view.textNotes[view.textNotes.length - 1]);
   const saveGuide = cedarGuide.finished(view.turn, event.type);
   if (saveGuide) put(saveGuide);
   closeTurn(view, event, anchor, put);
@@ -1146,7 +1149,7 @@ function renderRecents() {
     if (state.current?.id === c.id && state.activeTurn) a.append(h('span', 'live'));
     else if (c.needs_answer) a.append(t('span', 'needs', tr('v3.needsAnswer')));
     else if (c.unread) a.append(h('span', 'unread'));
-    const del = h('button', 'del', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>');
+    const del = h('button', 'del', '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M4.02 21.88V5.98H2.88V3.15H8.82V1.84H15.21V3.15H21.16V5.98H20.02V21.88ZM6.85 19.05H17.19V5.98H6.85ZM8.45 17.1H11.14V7.93H8.45ZM12.91 17.1H15.6V7.93H12.91ZM6.85 5.98H17.12V19.05H6.85Z"/></svg>');
     del.type = 'button';
     del.setAttribute('aria-label', tr('v3.deleteNamed', { title: c.title || tr('v3.newChat') }));
     del.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); deleteConversation(c); });
@@ -1436,6 +1439,12 @@ async function answerQuestions(text, asked) {
  */
 async function sendMessage(answer, asked) {
   const typed = typeof answer !== 'string';
+  // Still dictating: the message is what was said up to now, once it is written down (voice.js),
+  // and it goes to the conversation it was dictated in or nowhere.
+  if (typed && !state.sending && !state.activeTurn) {
+    const here = state.loadToken;
+    if (!(await cedarVoice.settle()) || here !== state.loadToken) return false;
+  }
   const content = (typed ? els.input.value : answer).trim();
   if (!content || state.sending || state.activeTurn) return false;
   // Only skill commands, nothing asked: say so and keep the text (skills.js).
@@ -1453,6 +1462,7 @@ async function sendMessage(answer, asked) {
       if (!conversation.private) state.conversations.unshift(conversation);
       await cedarSettings.beforeSend(conversation);
       history.pushState(null, '', `#/c/${conversation.id}`);
+      route();   // pushState fires no hashchange, and the pages note here which chat "Back to chat" opens
     }
     const body = { content, locale: cedarI18n.locale, timezone: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; } })() };
     if (els.model.value) body.model = els.model.value;
@@ -1620,6 +1630,9 @@ async function init() {
   // The microphone sits beside the send button, once voice input is on (Settings -> Voice).
   cedarVoice.init({ api, toast, authHeaders, textarea: els.input, before: els.send });
   cedarPictures.init({ toast, authHeaders });
+  // Read aloud under an answer, once text to speech is on (Settings -> Voice).
+  cedarReadAloud.init({ toast, authHeaders });
+  cedarTts.init({ toast, authHeaders });
   // Settings -> Skills, and the slash menu of the message box (typing / lists the skills).
   cedarSkills.init({ api, toast, authHeaders, textarea: els.input });
   // Settings -> External requests: what was sent to outside APIs, and the switch per tool.

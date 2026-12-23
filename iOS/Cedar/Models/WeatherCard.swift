@@ -325,14 +325,18 @@ struct WeatherCard: Hashable, Sendable {
         }
     }
 
-    /// The hue (0–360) for a temperature in °C: cold blue through mild green and yellow to hot red.
-    static func hue(celsius c: Double) -> Double {
-        let stops: [(Double, Double)] = [(-15, 230), (0, 200), (10, 160), (18, 95), (25, 40), (35, 5)]
-        guard c > stops[0].0 else { return stops[0].1 }
-        for i in 1..<stops.count {
-            let (t1, h1) = stops[i], (t0, h0) = stops[i - 1]
-            if c <= t1 { return (h0 + (h1 - h0) * ((c - t0) / (t1 - t0))).rounded() }
-        }
-        return stops[stops.count - 1].1
+    /// The colour (0–255 per channel) for a temperature in °C, as the web draws it: stone when it is
+    /// cold, through pale orange, to deep orange when it is hot.
+    static func warmth(celsius c: Double) -> (red: Double, green: Double, blue: Double) {
+        let stops: [(at: Double, red: Double, green: Double, blue: Double)] = [
+            (-5, 165, 171, 168), (10, 255, 182, 127), (22, 255, 122, 26), (35, 217, 86, 10),
+        ]
+        let at = min(max(c, stops[0].at), stops[stops.count - 1].at)
+        let i = max(1, stops.firstIndex { at <= $0.at } ?? stops.count - 1)
+        let from = stops[i - 1], to = stops[i]
+        let k = (at - from.at) / (to.at - from.at)
+        return (from.red + (to.red - from.red) * k,
+                from.green + (to.green - from.green) * k,
+                from.blue + (to.blue - from.blue) * k)
     }
 }
