@@ -43,7 +43,8 @@ pub enum CedarHttpError {
     Http(reqwest::Error),
     #[error("the server's answer is larger than {} MiB", MAX_RESPONSE_BYTES / (1024 * 1024))]
     TooLarge,
-    /// The credentials could not be had (a Google token refused or out of reach).
+    /// The credentials could not be had: saved ones that can't be read, are for another address
+    /// of the server, or can't go in a header.
     #[error("{0}")]
     Auth(String),
 }

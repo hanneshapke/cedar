@@ -2,7 +2,7 @@
 //! one adapter, [`RmcpTransport`]. Only this file and `http.rs` use rmcp.
 
 use super::http::{CedarHttp, CedarHttpError};
-use super::{McpAuth, MAX_LIST_PAGES, PROBE_TIMEOUT};
+use super::{McpAuth, Prepared, MAX_LIST_PAGES, PROBE_TIMEOUT};
 use async_trait::async_trait;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ClientCapabilities, ClientConfig,
@@ -15,7 +15,7 @@ use rmcp::transport::streamable_http_client::{
 use rmcp::{RoleClient, ServiceError};
 use serde_json::Value;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Which version of the protocol a server speaks: 2026-07-28 and later without sessions, or the
 /// `initialize` handshake before it.
@@ -234,6 +234,21 @@ impl RmcpTransport {
         *self.conn.lock().await = None;
     }
 
+    /// The credentials made ready for a request ([`McpAuth::prepare`]) under the caller's scope,
+    /// so a token renewed for it is recorded as the caller's: rmcp sends from tasks of its own.
+    /// In a task of its own, a renewal goes on to its end when the request stops waiting for it
+    /// after `timeout`, or is dropped: a refresh token may be good for one use only, and the one
+    /// that replaces it is saved then.
+    async fn credentials(&self, timeout: Duration) -> Result<Prepared, String> {
+        let auth = self.http.auth.clone();
+        let ready = cedar_egress::scope_opt(cedar_egress::current(), async move { auth.prepare().await });
+        match tokio::time::timeout(timeout, tokio::spawn(ready)).await {
+            Err(_) => Err("the credentials were not renewed in time".into()),
+            Ok(Err(failed)) => Err(failed.to_string()),
+            Ok(Ok(ready)) => ready.map_err(|e| format!("{e:#}")),
+        }
+    }
+
     /// Run `f` on a connection, trying again once where `classify` allows it.
     async fn run<T, F, Fut>(&self, op: Op, timeout: Duration, f: F) -> Result<T, McpError>
     where
@@ -242,21 +257,29 @@ impl RmcpTransport {
     {
         let mut retried = false;
         loop {
-            let attempt = match self.connection().await {
-                Ok(conn) => match tokio::time::timeout(timeout, f(conn)).await {
-                    Ok(Ok(v)) => return Ok(v),
-                    Ok(Err(e)) => classify(&e, op),
-                    Err(_) => (
-                        match op {
-                            Op::Read => McpError::NotSent("the server did not answer in time".into()),
-                            Op::Call => McpError::Lost("the server did not answer in time".into()),
+            // A renewal takes from the request's time: what is `left` is the request's own.
+            let started = Instant::now();
+            let (prepared, (err, retry)) = match self.credentials(timeout).await {
+                Err(why) => (Prepared::default(), (McpError::NotSent(why), Retry::No)),
+                Ok(prepared) => {
+                    let left = timeout.saturating_sub(started.elapsed());
+                    let failed = match self.connection().await {
+                        Ok(conn) => match tokio::time::timeout(left, f(conn)).await {
+                            Ok(Ok(v)) => return Ok(v),
+                            Ok(Err(e)) => classify(&e, op),
+                            Err(_) => (
+                                match op {
+                                    Op::Read => McpError::NotSent("the server did not answer in time".into()),
+                                    Op::Call => McpError::Lost("the server did not answer in time".into()),
+                                },
+                                Retry::No,
+                            ),
                         },
-                        Retry::No,
-                    ),
-                },
-                Err(failed) => failed,
+                        Err(failed) => failed,
+                    };
+                    (prepared, failed)
+                }
             };
-            let (err, retry) = attempt;
             if !matches!(err, McpError::Rpc { .. }) {
                 self.forget().await;
             }
@@ -264,7 +287,7 @@ impl RmcpTransport {
                 && match retry {
                     Retry::No => false,
                     Retry::Fresh => true,
-                    Retry::Auth => self.http.auth.invalidate().await,
+                    Retry::Auth => self.http.auth.invalidate(&prepared).await,
                 };
             if !again {
                 return Err(err);

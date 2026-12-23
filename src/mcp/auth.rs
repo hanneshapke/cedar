@@ -18,12 +18,25 @@ const EXPIRY_MARGIN: Duration = Duration::from_secs(60);
 /// The credentials of one server's requests.
 #[async_trait]
 pub trait McpAuth: Send + Sync {
-    /// The headers to add to every request (`Authorization` included).
+    /// Make the credentials ready to send: a token due is renewed here. Called under the scope of
+    /// whoever asks the server something, so what it sends is recorded as theirs (see
+    /// `cedar_egress`); rmcp sends the requests from tasks of its own.
+    async fn prepare(&self) -> Result<Prepared> {
+        Ok(Prepared::default())
+    }
+    /// The headers to add to every request (`Authorization` included), as [`Self::prepare`] left
+    /// them: nothing is asked for here, in rmcp's tasks, where it would not be recorded.
     async fn headers(&self) -> Result<Vec<(HeaderName, HeaderValue)>>;
-    /// The server refused what `headers` gave: forget any cached credential. `true` when asking
-    /// again can give something different (a fresh token), so one more try makes sense.
-    async fn invalidate(&self) -> bool;
+    /// The server refused a request made ready as `prepared`: forget its credential, unless
+    /// another request has replaced it since. `true` when asking again can give something
+    /// different (a fresh token), so one more try makes sense.
+    async fn invalidate(&self, prepared: &Prepared) -> bool;
 }
+
+/// What [`McpAuth::prepare`] made ready for a request: the token it carries, if any, for
+/// [`McpAuth::invalidate`] to tell the one a server refused from one asked for since.
+#[derive(Default)]
+pub struct Prepared(pub(crate) Option<String>);
 
 /// No credentials at all.
 pub struct NoAuth;
@@ -34,7 +47,7 @@ impl McpAuth for NoAuth {
         Ok(Vec::new())
     }
 
-    async fn invalidate(&self) -> bool {
+    async fn invalidate(&self, _: &Prepared) -> bool {
         false
     }
 }
@@ -64,7 +77,7 @@ impl McpAuth for StaticHeaders {
         Ok(self.0.clone())
     }
 
-    async fn invalidate(&self) -> bool {
+    async fn invalidate(&self, _: &Prepared) -> bool {
         false
     }
 }
@@ -74,16 +87,25 @@ pub struct GoogleAuth(pub Arc<GoogleOAuth>);
 
 #[async_trait]
 impl McpAuth for GoogleAuth {
+    async fn prepare(&self) -> Result<Prepared> {
+        self.0.token(AUTH_TIMEOUT).await.map(|token| Prepared(Some(token)))
+    }
+
+    /// The token as [`McpAuth::prepare`] left it: Google is not asked here, in rmcp's tasks, where
+    /// the request would not be recorded. None since a server refused it: the request is refused
+    /// again, and its next try asks first.
     async fn headers(&self) -> Result<Vec<(HeaderName, HeaderValue)>> {
-        let token = self.0.token(AUTH_TIMEOUT).await?;
+        let Some(token) = self.0.cached().await else { return Ok(Vec::new()) };
         let mut value = HeaderValue::from_str(&format!("Bearer {token}"))
             .context("the Google access token can't be sent in a header")?;
         value.set_sensitive(true);
         Ok(vec![(AUTHORIZATION, value)])
     }
 
-    async fn invalidate(&self) -> bool {
-        self.0.invalidate().await;
+    async fn invalidate(&self, prepared: &Prepared) -> bool {
+        if let Some(token) = &prepared.0 {
+            self.0.refused(token).await;
+        }
         true
     }
 }
@@ -146,8 +168,22 @@ impl GoogleOAuth {
         Ok(body.access_token)
     }
 
+    /// The cached token, about to expire or not, without asking Google for one.
+    pub async fn cached(&self) -> Option<String> {
+        self.cached.lock().await.as_ref().map(|(token, _)| token.clone())
+    }
+
     /// Forget the cached token, after a server rejected it.
     pub async fn invalidate(&self) {
         *self.cached.lock().await = None;
+    }
+
+    /// Forget `token`, which a server refused, unless another has replaced it since: a request
+    /// refused after it was renewed refused the one before.
+    pub async fn refused(&self, token: &str) {
+        let mut cached = self.cached.lock().await;
+        if cached.as_ref().is_some_and(|(cached, _)| cached == token) {
+            *cached = None;
+        }
     }
 }

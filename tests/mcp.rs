@@ -8,7 +8,10 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Form, Json, Router};
+use cedar::config::GoogleOAuthConfig;
+use cedar::mcp::{GoogleAuth, GoogleOAuth, McpAuth};
 use common::*;
+use reqwest::header::{HeaderName, HeaderValue, AUTHORIZATION};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -32,6 +35,8 @@ struct Mock {
     call_result: Option<Value>,
     /// How long every `tools/call` waits before it answers.
     call_delay: Option<std::time::Duration>,
+    /// How long the access tokens it issues last, in seconds (an hour when None).
+    token_expires_in: Option<u64>,
 }
 
 async fn token(
@@ -40,8 +45,9 @@ async fn token(
 ) -> Json<Value> {
     let mut requests = mock.token_requests.lock().unwrap();
     requests.push(form);
+    let expires_in = mock.token_expires_in.unwrap_or(3600);
     Json(
-        json!({ "access_token": format!("tok-{}", requests.len()), "expires_in": 3600, "token_type": "Bearer" }),
+        json!({ "access_token": format!("tok-{}", requests.len()), "expires_in": expires_in, "token_type": "Bearer" }),
     )
 }
 
@@ -333,6 +339,158 @@ async fn a_rejected_token_and_an_expired_session_are_recovered() {
         102,
         "a new session after the expired one"
     );
+}
+
+/// What the External requests of `key`'s owner show of requests to `api`, once there are `want`
+/// (they are written behind the request).
+async fn recorded(app: &TestApp, key: &str, api: &str, want: usize) -> Vec<Value> {
+    let mut last = Value::Null;
+    for _ in 0..500 {
+        let (status, body) = app.get("/v1/egress", key).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let calls: Vec<Value> = body["calls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["api"] == api)
+            .cloned()
+            .collect();
+        if calls.len() >= want {
+            return calls;
+        }
+        last = body;
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("never {want} requests to {api}: {last}");
+}
+
+#[tokio::test]
+async fn a_google_token_asked_for_during_a_tool_call_is_recorded_with_the_run_and_the_tool() {
+    let (base, mock) = start(Mock::default()).await;
+    let search = || {
+        Step::Reply(tool_use(
+            "t1",
+            "gmail_search_threads",
+            json!({ "query": "is:unread" }),
+        ))
+    };
+    let script = vec![
+        search(),
+        Step::Reply(text("done")),
+        search(),
+        Step::Reply(text("done")),
+    ];
+    let extra = [
+        ("GOOGLE_CLIENT_SECRET", "the-google-secret"),
+        ("GOOGLE_REFRESH_TOKEN", "the-google-refresh-token"),
+        ("EGRESS_LOG", "all"),
+    ];
+    let app = app_with_gmail_at(script, &base, &format!("{base}/mcp"), &extra).await;
+    run_to_completion(&app).await;
+
+    // Google stops taking the token: the next call asks for another.
+    *mock.reject_first_token.lock().unwrap() = true;
+    let run = app.create_run(KEY_A, "check my mail again").await;
+    let id = run["id"].as_str().unwrap();
+    app.wait_status(KEY_A, id, "completed").await;
+    assert_eq!(tool_result(&app, 3)["content"], r#"2 threads match "is:unread""#);
+    assert_eq!(mock.token_requests.lock().unwrap().len(), 2);
+
+    let calls = recorded(&app, KEY_A, "Google sign-in", 2).await;
+    let asked = calls
+        .iter()
+        .find(|c| c["run_id"] == id)
+        .unwrap_or_else(|| panic!("none of the run {id}: {calls:?}"));
+    assert_eq!(
+        (asked["method"].as_str(), asked["status"].as_u64()),
+        (Some("POST"), Some(200)),
+        "{asked}"
+    );
+    assert_eq!(asked["url"], format!("{base}/token"));
+    assert_eq!(asked["tool"], "gmail_search_threads");
+    let sent = asked["request"].as_str().unwrap();
+    assert!(sent.contains("grant_type=refresh_token"), "{asked}");
+    for secret in [
+        "the-google-secret",
+        "the-google-refresh-token",
+        "tok-1",
+        "tok-2",
+    ] {
+        assert!(
+            !asked.to_string().contains(secret),
+            "{secret} is in the record: {asked}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_google_token_that_lasts_under_a_minute_is_asked_for_once_per_request_and_recorded() {
+    // Google's tokens last less than the minute before expiry when cedar asks for another: each
+    // request asks first.
+    let (base, mock) = start(Mock {
+        token_expires_in: Some(30),
+        ..Default::default()
+    })
+    .await;
+    let script = vec![
+        Step::Reply(tool_use(
+            "t1",
+            "gmail_search_threads",
+            json!({ "query": "is:unread" }),
+        )),
+        Step::Reply(text("done")),
+    ];
+    let app = app_with_gmail_at(
+        script,
+        &base,
+        &format!("{base}/mcp"),
+        &[("EGRESS_LOG", "all")],
+    )
+    .await;
+    let run = app.create_run(KEY_A, "check my mail").await;
+    let id = run["id"].as_str().unwrap();
+    app.wait_status(KEY_A, id, "completed").await;
+    assert_eq!(tool_result(&app, 1)["content"], r#"2 threads match "is:unread""#);
+
+    let asked = mock.token_requests.lock().unwrap().len();
+    assert_eq!(asked, 2, "once to list the tools, once for the call");
+    let calls = recorded(&app, KEY_A, "Google sign-in", 2).await;
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert!(calls.iter().all(|c| c["run_id"] == id), "{calls:?}");
+}
+
+/// The `Authorization` header among `headers`.
+fn authorization(headers: &[(HeaderName, HeaderValue)]) -> Option<String> {
+    headers
+        .iter()
+        .find(|(name, _)| *name == AUTHORIZATION)
+        .map(|(_, value)| value.to_str().unwrap().to_string())
+}
+
+#[tokio::test]
+async fn a_google_token_asked_for_since_a_server_refused_another_request_is_the_one_sent() {
+    let (base, mock) = start(Mock::default()).await;
+    let google = GoogleOAuth::new(GoogleOAuthConfig {
+        client_id: "client".into(),
+        client_secret: "secret".into(),
+        refresh_token: "refresh".into(),
+        token_url: format!("{base}/token"),
+    })
+    .unwrap();
+    let auth = GoogleAuth(Arc::new(google));
+    // Two requests are made ready with the same token.
+    let first = auth.prepare().await.unwrap();
+    let second = auth.prepare().await.unwrap();
+    // The server refuses the first: the token is not sent again, and the next try asks for another.
+    assert!(auth.invalidate(&first).await);
+    assert_eq!(authorization(&auth.headers().await.unwrap()), None);
+    auth.prepare().await.unwrap();
+    // The refusal of the second comes after: it was of the token asked for before, not this one.
+    assert!(auth.invalidate(&second).await);
+    let sent = authorization(&auth.headers().await.unwrap());
+    assert_eq!(sent.as_deref(), Some("Bearer tok-2"));
+    auth.prepare().await.unwrap();
+    assert_eq!(mock.token_requests.lock().unwrap().len(), 2, "asked for once again, for both");
 }
 
 #[tokio::test]

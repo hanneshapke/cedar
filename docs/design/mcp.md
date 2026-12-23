@@ -9,6 +9,13 @@ Status: implemented, December 2026 (issue #294). How to use it is in the README'
   without sessions, and the `initialize` handshake before it), spoken over cedar's own reqwest
   client. No rmcp type leaves these two files: the rest of cedar sees `McpTransport` (discover,
   list, call) and `McpError`, which says whether a call may be made again.
+- `src/mcp/auth.rs`: `McpAuth`, what a request carries to be let in. `prepare` makes it ready
+  before each try, under the scope of whoever asks the server something, and renews a token that
+  is due then, so the request for it is recorded as theirs (`cedar_egress`); `headers`, called
+  from rmcp's own tasks, only reads what `prepare` left. The renewal takes from the request's
+  time, in a task that goes on to its end if the request stops waiting: the refresh token it
+  brings is saved. A refusal counts for the token refused: one that another request renewed
+  since is sent as it is.
 - `src/mcp/acl.rs`: what a server says (names, schemas, descriptions, content) turned into what
   cedar's tools and models take.
 - `src/mcp/review.rs`: pure functions. A tool's definition is its canonical JSON; its `sha` covers

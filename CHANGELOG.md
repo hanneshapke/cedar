@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **MCP servers that ask to sign in.** An admin adds such a server with the OAuth client registered for cedar and the authorization server it is registered with (`"oauth": {"client_id", "issuer"}`), then signs in once in a browser (`POST /v1/admin/mcp/{id}/authorize`, then `/callback`). cedar signs in only with that authorization server, when the MCP server names it, including one that publishes only OpenID Connect discovery such as LemonLDAP::NG, refuses one without PKCE, asks for a token for that server alone, keeps the tokens encrypted and renews the access token as it expires. A sign-in that ends shows as such, and an admin signs in again.
+- **External requests show the tokens asked for to reach an MCP server.** When a request to an MCP server needed a new access token (an OAuth sign-in renewed, or the Google token of the Gmail and Calendar tools), the request for it was sent without being recorded. It is now in **Settings → External requests**, credentials left out as in every record: with the run and the tool that needed it, with the run alone when the run was listing the server's tools as it started, and in the admin's when saving a server renews to check its client secret. A token that lasts less than a minute is now renewed once per request cedar makes, not once more for each message of the connection. A renewal goes on to its end when the call stops waiting for it, so the refresh token it brings is kept.
 
 ## 0.18.0
 

@@ -4,9 +4,10 @@
 //!
 //! - [`McpTransport`] (`transport.rs`): discover a server, list its tools, call one. Errors say
 //!   what cedar may do next ([`McpError`]): retry, or never, when the call may have been made.
-//! - [`McpAuth`] (`auth.rs`): the headers every request carries, and what to do when the server
-//!   refuses them (a fresh Google token, a renewed OAuth token (`oauth.rs`), or nothing for fixed
-//!   headers).
+//! - [`McpAuth`] (`auth.rs`): the headers every request carries, made ready under the caller's
+//!   scope (a token due renewed then, the request for it recorded as the caller's), and what to
+//!   do when the server refuses them (a fresh Google token, a renewed OAuth token (`oauth.rs`),
+//!   or nothing for fixed headers).
 //!
 //! `http.rs` is the HTTP backend rmcp speaks over: cedar's own reqwest client, so there is one
 //! HTTP and TLS stack. `acl.rs` turns what a server says (names, schemas, descriptions, content)
@@ -23,7 +24,7 @@ pub mod store;
 pub mod transport;
 pub mod validate;
 
-pub use auth::{GoogleAuth, GoogleOAuth, McpAuth, NoAuth, StaticHeaders};
+pub use auth::{GoogleAuth, GoogleOAuth, McpAuth, NoAuth, Prepared, StaticHeaders};
 pub use registry::{Approvals, McpRegistry, McpSnapshot, RefreshError, ServerCard, ServerRuntime};
 pub use store::{McpServerRow, McpToolRow, ReviewChange, ReviewRefused, SyncReport};
 pub use transport::*;
