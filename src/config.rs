@@ -636,6 +636,8 @@ pub struct Config {
     pub bind_addr: SocketAddr,
 
     pub default_system_prompt: String,
+    /// Operator-owned executable called before each non-private run's first model request.
+    pub before_run_hook: Option<PathBuf>,
     /// The locale of a run that doesn't name one (`DEFAULT_LOCALE`, `en` by default); see
     /// [`crate::locale`].
     pub default_locale: String,
@@ -1071,6 +1073,7 @@ impl Config {
 
             default_system_prompt: get("SYSTEM_PROMPT")
                 .unwrap_or_else(|| DEFAULT_SYSTEM_PROMPT.into()),
+            before_run_hook: get("BEFORE_RUN_HOOK").filter(|p| !p.trim().is_empty()).map(PathBuf::from),
             default_locale: match get("DEFAULT_LOCALE") {
                 None => "en".into(),
                 Some(v) => crate::locale::normalize(&v)
@@ -1214,6 +1217,9 @@ impl Config {
         if self.tool_timeout.is_zero() {
             bail!("TOOL_TIMEOUT_SECS must be at least 1");
         }
+        if self.before_run_hook.as_ref().is_some_and(|p| !p.is_absolute()) {
+            bail!("BEFORE_RUN_HOOK must be an absolute executable path");
+        }
         if self.approval_timeout.is_zero() {
             bail!("APPROVAL_TIMEOUT_SECS must be at least 1");
         }
@@ -1240,9 +1246,16 @@ mod tests {
     }
 
     #[test]
+    fn before_run_hook_requires_an_absolute_path() {
+        let error = Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a"), ("BEFORE_RUN_HOOK", "relative-hook")])).unwrap_err();
+        assert!(error.to_string().contains("BEFORE_RUN_HOOK must be an absolute"));
+    }
+
+    #[test]
     fn defaults_and_required() {
         let cfg = Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a, b ,,")])).unwrap();
         assert_eq!(cfg.api_keys, ["a", "b"]);
+        assert!(cfg.before_run_hook.is_none());
         assert_eq!(cfg.sandbox.policy.name, "offline");
         assert_eq!(cfg.sandbox.openshell_bin, "openshell");
         assert_eq!(cfg.sandbox.openshell_workspace, "default");

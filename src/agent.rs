@@ -79,6 +79,7 @@ pub struct AgentEnv {
     /// while no admin has saved `run_timeout_secs`; the model is told when little of the limit is
     /// left (see [`time_note`]).
     pub run_timeout: Duration,
+    pub before_run_hook: Option<std::path::PathBuf>,
 }
 
 #[derive(Debug)]
@@ -131,6 +132,11 @@ pub async fn run_agent(
     };
     let mut on_small = big.as_ref().is_some_and(|big| big.id != run.model_id);
     let run = &mut run;
+    let hook_context = if let Some(path) = env.before_run_hook.as_ref().filter(|_| !run.private) {
+        Some(crate::run_hook::context(path, run, env.tool_output_max_bytes, env.tool_timeout, cancel).await?)
+    } else {
+        None
+    };
     // The model a tool asks (search_products, plan_trip): such calls are for the biggest.
     let tool_model = big.as_ref().map_or_else(|| run.clone(), |big| on_model(run, big));
     let ctx = ToolContext {
@@ -311,6 +317,10 @@ pub async fn run_agent(
         }));
     }
     let mut note = tools.environment_note(&Reach::of(sandbox.runtime(), &env.sandbox));
+    if let Some(context) = &hook_context {
+        note.push_str("\n\n");
+        note.push_str(context);
+    }
     if guides {
         note.push(' ');
         note.push_str(GUIDE_NOTE);
@@ -487,7 +497,7 @@ pub async fn run_agent(
 
     if plan::wanted(run.plan, &run.prompt) {
         let names: Vec<&str> = tool_defs.iter().filter_map(|d| d["name"].as_str()).collect();
-        if let Some(steps) = make_plan(env, run, &names, &messages, events, cancel).await? {
+        if let Some(steps) = make_plan(env, run, &names, &messages, events, cancel, hook_context.as_deref()).await? {
             system = with_note(&system, &plan::note(&steps));
         }
     }
@@ -1192,11 +1202,12 @@ async fn make_plan(
     history: &[Value],
     events: &Emitter,
     cancel: &CancellationToken,
+    hook_context: Option<&str>,
 ) -> Result<Option<Vec<plan::Step>>, AgentError> {
     let Some(llm) = env.llm.client_for(&run.model_id) else {
         return Ok(None);
     };
-    let system = plan::system(tool_names);
+    let system = with_note(&plan::system(tool_names), hook_context.unwrap_or_default());
     let messages = plan::messages(history, &run.prompt);
     let req = MessageRequest {
         model: &run.model,
