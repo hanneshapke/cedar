@@ -2571,9 +2571,14 @@ const cedarSettings = (() => {
   async function refreshTools() {
     try { await loadCatalog(true); } catch { /* the next render retries */ }
     if (!document.getElementById('settings-dialog')?.open) return;
-    if (toolsSection) renderTools(toolsSection);
-    if (modelSection) renderModel(modelSection);
-    shell()?.refresh();
+    // Both pages are drawn from one draft, which drawing them takes again from what is saved: with
+    // changes unsaved on either, both stay as they are until saved, which draws them anew.
+    const s = shell();
+    if (!s?.isDirty('tools') && !s?.isDirty('model')) {
+      if (toolsSection) renderTools(toolsSection);
+      if (modelSection) renderModel(modelSection);
+    }
+    s?.refresh();
   }
 
   // -- the composer's Tools button ---------------------------------------------------------------

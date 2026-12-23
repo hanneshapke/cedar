@@ -140,6 +140,7 @@ const cedarMcp = (() => {
       stop();
       if (!ended.ok) { deps.toast(tr('mcp.oauth.failed', { error: ended.message || '' })); return; }
       deps.toast(tr('mcp.oauth.connected'));
+      toolsChanged();
       // As after a sign-in in the window (reportRedirect): Settings shows the server's tools.
       reviewing = id;
       if (shell()?.isOpen()) { shell().go('mcp'); await render(); } else shell()?.open('mcp');
@@ -647,7 +648,9 @@ const cedarMcp = (() => {
   /** After a review: the servers' counts and the page's line in the nav, without redrawing the page. */
   async function counts() {
     const fresh = await attempt(() => adminApi('GET', ''));
-    if (fresh) showCards(fresh);
+    if (!fresh) return;
+    showCards(fresh);
+    toolsChanged();
   }
 
   /** Show `fresh` (the servers as cedar-chat gives them) on their cards and in the nav. */
@@ -656,7 +659,6 @@ const cedarMcp = (() => {
     // The cards only: a form open beside them keeps what was typed into it.
     for (const s of info.servers) serverList?.querySelector(`.cedar-mcp-server[data-id="${CSS.escape(s.id)}"]`)?.replaceWith(serverRow(s));
     shell()?.refresh('mcp');
-    toolsChanged();
   }
 
   /** Tell the tool pickers (Settings → Tools, the composer's Tools button) to load cedar's list again. */
