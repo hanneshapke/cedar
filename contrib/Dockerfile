@@ -11,6 +11,8 @@ COPY pairing ./pairing
 COPY llama ./llama
 COPY voice ./voice
 COPY image ./image
+COPY vault ./vault
+COPY egress ./egress
 COPY chat ./chat
 COPY src ./src
 COPY migrations ./migrations
