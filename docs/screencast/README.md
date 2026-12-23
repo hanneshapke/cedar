@@ -21,8 +21,51 @@ approval, memory and the list of what went out; an agent, Today, and "On my scre
 | `narration-elevenlabs.<lang>.txt`, `narration/<lang>/`, `captions.<lang>.srt`, `timeline.<lang>.json` | Their narration, captions and scene times |
 | `timeline.json` | When each scene of the take starts and ends, in seconds |
 | `loop/` | The 21-second cut: a silent loop for a web page, the same with upbeat music, and a vertical reel, each in four languages |
-| `youtube.md` | A title and a description, with chapters, for uploading each film to YouTube |
+| `youtube.md` | The title and the description, with chapters, of each film on YouTube. `tools/publish.py` writes a language's section from `tools/youtube.json` when it makes the film |
 | `tools/` | Everything that makes the above |
+
+## All languages at once
+
+`tools/publish.py` does all of the below for every language and puts the films on YouTube: the
+voice clips, a take timed to them, captions, voice and music, the title, description and chapters,
+the upload, and the captions file.
+
+```sh
+read -rs ELEVENLABS_API_KEY && export ELEVENLABS_API_KEY      # paste the key; it isn't shown
+export VOICE_DE=<voice-id> VOICE_FR=<voice-id> VOICE_ES=<voice-id>    # VOICE_EN too, for another than the default
+
+docs/screencast/tools/publish.py --dry-run             # what it would do, what is missing, and the texts
+docs/screencast/tools/publish.py --no-upload           # make the films and look at them first
+docs/screencast/tools/publish.py --upload-only         # then upload them, as private videos
+docs/screencast/tools/publish.py --upload-only --privacy public    # and make them public
+```
+
+Name languages to do only those (`publish.py en de`); `--help` lists the rest. It checks everything
+it needs before it starts. **Recording stops the Cedar on this computer and removes every container
+with "cedar" in its name**, so it refuses while there is one, unless you add `--stop-cedar`.
+
+Run it again after a failure or a change: finished steps are skipped, clips whose text changed are
+made anew, and texts and captions of a video that is up are updated. A film is never uploaded twice.
+YouTube can't replace a film, so a changed one needs `--new-video`, which leaves the old video where
+it is. `publish-state.json` (not in the repository) remembers the videos: keep it.
+
+To change a title or description, edit `tools/youtube.json`; the chapter times come from the take.
+
+YouTube has to know the program, once:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), make a project and enable the
+   **YouTube Data API v3**.
+2. Set up the OAuth consent screen, and add the Google account of the channel as a test user.
+3. Create an OAuth client of the type **Desktop app**, download its JSON and save it as
+   `~/.config/cedar-screencast/client_secret.json` (or name it in `YOUTUBE_CLIENT_SECRETS`).
+
+The first upload opens a browser to sign in; the sign-in is then kept beside that file. While the
+consent screen is in testing, Google ends it after seven days, and the script asks again.
+
+YouTube locks videos that come from a project it has not audited to **private**, whatever
+`--privacy` says. Either ask for the
+[audit](https://support.google.com/youtube/contact/yt_api_form), or upload the films by hand in
+YouTube Studio with the texts from `youtube.md` and the caption files.
 
 ## What is real and what is scripted
 
