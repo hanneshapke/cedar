@@ -39,7 +39,8 @@ settings = {
   # Check every star and post each minute (default: every 6 hours).
   SHARE_SWEEP_MINUTES = "1"
 
-  # A star or post that disappears loses the key at the next sweep (default: after 24 hours).
+  # A star or post that disappears revokes the unclaimed vouchers at the next sweep (default:
+  # after 24 hours).
   SHARE_GRACE_HOURS = "0"
 
   # A friend's star or post counts for the inviter at once (default: after 72 hours).
@@ -47,6 +48,9 @@ settings = {
 
   # Pay the inviter for every friend, so one test friend shows a payment (default: "3,5").
   SHARE_FRIEND_MILESTONES = "1,2,3,4,5"
+
+  # A voucher not claimed in a day is revoked, the shortest the service allows (default: 30).
+  SHARE_CLAIM_DAYS = "1"
 
   # Leave these at their defaults to see the real rule: a GitHub account has to be at least
   # 30 days old with one public repository or follower. Lower them only if your test accounts
