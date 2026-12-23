@@ -115,11 +115,11 @@ impl ServerHealth {
         };
     }
 
-    /// Record what a request's error says of the server: a JSON-RPC error or cedar's own limit
-    /// say nothing.
+    /// Record what a request's error says of the server: a JSON-RPC error, a call refused for a
+    /// scope the token lacks, or cedar's own limit say nothing.
     pub fn record(&self, outcome: Result<(), &McpError>) {
         match outcome {
-            Ok(()) | Err(McpError::Rpc { .. }) => self.success(),
+            Ok(()) | Err(McpError::Rpc { .. } | McpError::InsufficientScope(_)) => self.success(),
             Err(McpError::NotSent(m)) if m == MSG_BUSY => self.release_probe(),
             Err(_) => self.failure(),
         }
@@ -233,9 +233,18 @@ impl ServerRuntime {
     }
 
     /// The server refused cedar's credentials on a call, renewed or not: it shows as after a
-    /// listing it refused (waiting for a sign-in, when cedar signs in to it) until the next one.
+    /// listing it refused (waiting for a sign-in, when cedar signs in to it) until the next
+    /// listing, or a call that goes through.
     pub fn refused(&self) {
         *self.status.lock().unwrap() = ServerStatus { last_error_kind: Some("unauthorized"), last_checked_at: Some(now_ms()) };
+    }
+
+    /// A call went through: the server took cedar's credentials, whatever it refused before.
+    pub fn answered(&self) {
+        let mut s = self.status.lock().unwrap();
+        if s.last_error_kind == Some("unauthorized") {
+            *s = ServerStatus { last_error_kind: None, last_checked_at: Some(now_ms()) };
+        }
     }
 
     fn fresh(&self) -> bool {

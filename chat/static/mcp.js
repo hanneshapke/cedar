@@ -304,8 +304,14 @@ const cedarMcp = (() => {
       oauthBox.append(note(tr('mcp.oauth.help', { uri: info.redirect_uri })));
       if (plainHttpElsewhere(info.redirect_uri)) oauthBox.append(note(tr('mcp.oauth.redirectHttp'), 'cedar-set-note cedar-set-warn'));
     }
-    oauthBox.hidden = !oauthOn.checked;
-    oauthOn.addEventListener('change', () => { oauthBox.hidden = !oauthOn.checked; });
+    // Off, its fields are left out of the browser's checks: an issuer typed wrong would otherwise
+    // stop Save without a word, from a field that can't be seen.
+    const showOauth = () => {
+      oauthBox.hidden = !oauthOn.checked;
+      for (const i of [clientId, issuer, clientSecret]) i.disabled = !oauthOn.checked;
+    };
+    showOauth();
+    oauthOn.addEventListener('change', showOauth);
     form.append(oauthField, oauthBox);
     form.append(pair(field('mcp.field.tools', tools, 'mcp.hint.tools'), field('mcp.field.approvals', approvals)));
     form.append(enabledField);
