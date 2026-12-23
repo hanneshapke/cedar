@@ -150,6 +150,9 @@ struct Grants {
     calls_held_token: Option<String>,
     /// How many requests have been held so far.
     calls_waited: usize,
+    /// What the protected servers refuse whatever the token, each `tools/call <tool>` or `*` for
+    /// every request, with 403 and this challenge, if any.
+    refused: Vec<(String, Option<&'static str>)>,
 }
 
 fn s256(verifier: &str) -> String {
@@ -281,6 +284,12 @@ impl Authority {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         panic!("{n} requests were never held");
+    }
+
+    /// The protected server refuses `what` (`tools/call <tool>`) with a bare 403, as Google's
+    /// servers refuse credentials.
+    fn forbid(&self, what: &str) {
+        self.state.lock().unwrap().refused.push((what.into(), None));
     }
 
     /// The bearer tokens the protected server at `url` was sent.
@@ -468,7 +477,22 @@ async fn signed_in(
         authority.state.lock().unwrap().presented.push((url, token.to_string()));
     }
     if token.is_some_and(|t| authority.honours(t)) {
-        return next.run(request).await;
+        let refused = authority.state.lock().unwrap().refused.clone();
+        if refused.is_empty() {
+            return next.run(request).await;
+        }
+        // Read for which tool a request is, then pass it on.
+        let (parts, body) = request.into_parts();
+        let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+        let rpc: Value = serde_json::from_slice(&body).unwrap_or_default();
+        let call = format!("tools/call {}", rpc["params"]["name"].as_str().unwrap_or_default());
+        if let Some((_, challenge)) = refused.iter().find(|(what, _)| what == "*" || (rpc["method"] == "tools/call" && *what == call)) {
+            return match challenge {
+                Some(c) => (StatusCode::FORBIDDEN, [(header::WWW_AUTHENTICATE, *c)]).into_response(),
+                None => StatusCode::FORBIDDEN.into_response(),
+            };
+        }
+        return next.run(Request::from_parts(parts, axum::body::Body::from(body))).await;
     }
     let challenge = match metadata {
         Some(metadata) => format!(r#"Bearer resource_metadata="{metadata}", scope="tracker.read""#),
@@ -690,6 +714,34 @@ async fn a_sign_in_that_ends_on_calls_shows_on_the_tools_page_while_the_server_r
     assert_eq!(list["servers"][0]["status"], "open_breaker", "{list}");
     let g = tools_group(&app, "trk").await;
     assert_eq!((&g["available"], &g["sign_in"]), (&json!(false), &json!(true)), "{g}");
+}
+
+#[tokio::test]
+async fn a_call_that_goes_through_after_a_refusal_shows_the_server_signed_in_again() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![
+        Step::Reply(tool_use("t1", "trk__create", json!({ "title": "a" }))),
+        Step::Reply(text("refused")),
+        Step::Reply(tool_use("t2", "trk__search", json!({}))),
+        Step::Reply(text("done")),
+    ])
+    .await;
+    signed_in_server(&app, &authority, &url).await;
+    // A bare 403 can't be told from a sign-in refused: the server shows as signed out.
+    authority.forbid("tools/call create");
+    run(&app, "file it").await;
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], &g["sign_in"]), (&json!(false), &json!(true)), "{g}");
+
+    // The next run's call goes through while the listing still holds: no listing says so.
+    run(&app, "look").await;
+    assert_eq!(remote.calls(), ["search"]);
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], g.get("sign_in")), (&json!(true), None), "{g}");
+    let (_, list) = admin(&app, Method::GET, "", None).await;
+    assert_eq!(list["servers"][0]["status"], "ready", "{list}");
 }
 
 /// Approve every tool `trk` lists now.
