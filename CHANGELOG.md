@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **MCP servers that ask to sign in.** An admin adds such a server with the OAuth client registered for cedar and the authorization server it is registered with (`"oauth": {"client_id", "issuer"}`), then signs in once in a browser (`POST /v1/admin/mcp/{id}/authorize`, then `/callback`). cedar signs in only with that authorization server, when the MCP server names it, including one that publishes only OpenID Connect discovery such as LemonLDAP::NG, refuses one without PKCE, asks for a token for that server alone, keeps the tokens encrypted and renews the access token as it expires. A sign-in that ends shows as such, and an admin signs in again.
+
 ## 0.18.0
 
 - **A new look, everywhere.** The web chat, the Mac and Windows app and the iPhone and Android apps take Cedar's new design: ink on white or stone (paper on ink in the dark), Instrument Sans throughout, flat fills with small square corners in place of outlines, pills and shadows, and a new mark and app icon. Orange now marks one thing only, what is going on or waiting on you; everything else you can press is ink, and red stays for what failed or deletes. Today draws the day in the mark's bars: ink for what is done, a long orange one for now, grey for what is ahead. What you wrote sits in a quiet box instead of a blue bubble. Charts, the memory graph and the weather, stock and shopping cards use the same colours, chosen to stay apart for colour-blind readers.

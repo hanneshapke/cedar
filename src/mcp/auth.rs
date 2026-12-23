@@ -1,5 +1,6 @@
-//! What an MCP request carries to be let in, as a port ([`McpAuth`]) with three adapters: nothing,
-//! fixed headers an admin gave, and a Google access token refreshed as it expires.
+//! What an MCP request carries to be let in, as a port ([`McpAuth`]) with four adapters: nothing,
+//! fixed headers an admin gave, a Google access token refreshed as it expires, and the tokens of
+//! an OAuth sign-in ([`super::oauth::OAuthAuth`]).
 
 use super::{cut, http_client, AUTH_TIMEOUT};
 use crate::config::GoogleOAuthConfig;

@@ -54,6 +54,15 @@ pub const ACTION_SECRET_PREFIX: &str = "action_secret:";
 pub fn mcp_header(id: &str, name: &str) -> String {
     format!("{}header:{name}", mcp_prefix(id))
 }
+/// The OAuth client an MCP server is signed in to with (see [`crate::mcp::oauth`]): the value is
+/// the client secret ("" for a public client), the metadata holds the client ID.
+pub fn mcp_oauth_client(id: &str) -> String {
+    format!("{}oauth:client", mcp_prefix(id))
+}
+/// The tokens of an MCP server's OAuth sign-in, as JSON; the metadata says until when.
+pub fn mcp_oauth_tokens(id: &str) -> String {
+    format!("{}oauth:tokens", mcp_prefix(id))
+}
 /// Every secret of one MCP server starts with this.
 pub fn mcp_prefix(id: &str) -> String {
     format!("mcp:{id}:")

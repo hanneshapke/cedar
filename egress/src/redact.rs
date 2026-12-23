@@ -82,8 +82,8 @@ pub fn body_preview(content_type: &str, bytes: &[u8]) -> String {
     if content_type.contains("x-www-form-urlencoded") {
         let pairs: Vec<(String, String)> = url::form_urlencoded::parse(bytes)
             .map(|(k, v)| {
-                // `code` is what an OAuth sign-in is exchanged for.
-                let v = if secret_name(&k) || k == "code" { REDACTED.to_string() } else { v.into_owned() };
+                // `code` is what an OAuth sign-in is exchanged for, with the PKCE verifier of its request.
+                let v = if secret_name(&k) || k == "code" || k == "code_verifier" { REDACTED.to_string() } else { v.into_owned() };
                 (k.into_owned(), v)
             })
             .collect();
@@ -140,5 +140,7 @@ mod tests {
         assert!(!json.contains("abc") && !json.contains("\"t\"") && json.contains("\"max_tokens\":5"), "{json}");
         let form = body_preview("application/x-www-form-urlencoded", b"grant_type=refresh_token&refresh_token=abc&client_secret=xyz&code=4%2Fq");
         assert!(form.contains("grant_type=refresh_token") && !form.contains("abc") && !form.contains("xyz") && !form.contains("4%2Fq"), "{form}");
+        let pkce = body_preview("application/x-www-form-urlencoded", b"grant_type=authorization_code&code=4%2Fq&code_verifier=v3r");
+        assert!(pkce.contains("grant_type=authorization_code") && !pkce.contains("4%2Fq") && !pkce.contains("v3r"), "{pkce}");
     }
 }
