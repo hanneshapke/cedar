@@ -21,7 +21,7 @@ skipped, and no film is uploaded twice. What it did is noted in ../publish-state
 
 From the environment:
     ELEVENLABS_API_KEY           for the voice clips
-    VOICE_EN VOICE_DE VOICE_FR VOICE_ES   the ElevenLabs voice IDs (English has a default)
+    VOICE_EN VOICE_DE VOICE_FR VOICE_ES   other ElevenLabs voices than those in voices.json
     YOUTUBE_CLIENT_SECRETS       the OAuth client's JSON
                                  (default ~/.config/cedar-screencast/client_secret.json)
 and what voice.sh and mux.sh read: ELEVENLABS_MODEL, MUSIC, MUSIC_DB, ...
@@ -38,6 +38,11 @@ ROOT = os.environ.get("CEDAR_ROOT") or os.path.dirname(os.path.dirname(CAST))
 STATE = os.path.join(CAST, "publish-state.json")
 LANGS = ["en", "de", "fr", "es"]
 SCENES = [s["id"] for s in json.load(open(os.path.join(HERE, "narration.json"), encoding="utf-8"))]
+
+
+
+def voice_id(lang):
+    return os.environ.get("VOICE_" + lang.upper()) or json.load(open(os.path.join(HERE, "voices.json")))[lang]
 
 
 def path(name, lang, ext):
@@ -112,7 +117,7 @@ class Publisher:
     # What there is to do
 
     def clip_key(self, lang, text):
-        return digest(text, extra="|".join([os.environ.get("VOICE_" + lang.upper(), ""), os.environ.get("ELEVENLABS_MODEL", "")]))
+        return digest(text, extra="|".join([voice_id(lang), os.environ.get("ELEVENLABS_MODEL", "")]))
 
     def clips(self, lang):
         """(clips that are missing, clips this script made from another text or voice)"""
@@ -146,11 +151,8 @@ class Publisher:
                 if not shutil.which(c):
                     wrong.append(f"{c} is not installed")
             for lang in o.langs:
-                if any(self.clips(lang)):
-                    if not os.environ.get("ELEVENLABS_API_KEY"):
-                        wrong.append(f"{lang}: ELEVENLABS_API_KEY is not set, and there are voice clips to make")
-                    if lang != "en" and not os.environ.get("VOICE_" + lang.upper()):
-                        wrong.append(f"{lang}: VOICE_{lang.upper()} is not set (the ElevenLabs voice ID)")
+                if any(self.clips(lang)) and not os.environ.get("ELEVENLABS_API_KEY"):
+                    wrong.append(f"{lang}: ELEVENLABS_API_KEY is not set, and there are voice clips to make")
             if "en" not in o.langs and not timeline("en"):
                 wrong.append("the English film follows another script; make it first or with the others (publish.py en ...)")
             if any(self.needs_take(x) for x in o.langs):
@@ -207,9 +209,8 @@ class Publisher:
             os.remove(os.path.join(audio(lang), name + ".mp3"))
         if missing or stale:
             say(lang, f"voice: {len(missing) + len(stale)} clips")
-            voice = os.environ.get("VOICE_" + lang.upper())
             try:
-                tool("voice.sh", *([voice] if voice else []), lang)
+                tool("voice.sh", voice_id(lang), lang)
             finally:                       # also when some failed: the others are paid for
                 clips = mine.setdefault("clips", {})
                 for text in texts_of(lang):

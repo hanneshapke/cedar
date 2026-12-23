@@ -32,7 +32,6 @@ the upload, and the captions file.
 
 ```sh
 read -rs ELEVENLABS_API_KEY && export ELEVENLABS_API_KEY      # paste the key; it isn't shown
-export VOICE_DE=<voice-id> VOICE_FR=<voice-id> VOICE_ES=<voice-id>    # VOICE_EN too, for another than the default
 
 docs/screencast/tools/publish.py --dry-run             # what it would do, what is missing, and the texts
 docs/screencast/tools/publish.py --no-upload           # make the films and look at them first
@@ -40,7 +39,8 @@ docs/screencast/tools/publish.py --upload-only         # then upload them, as pr
 docs/screencast/tools/publish.py --upload-only --privacy public    # and make them public
 ```
 
-Name languages to do only those (`publish.py en de`); `--help` lists the rest. It checks everything
+The voices are in `tools/voices.json`, one ElevenLabs voice ID a language; `VOICE_DE=<voice-id>` and the
+like use another for one run. Name languages to do only those (`publish.py en de`); `--help` lists the rest. It checks everything
 it needs before it starts. **Recording stops the Cedar on this computer and removes every container
 with "cedar" in its name**, so it refuses while there is one, unless you add `--stop-cedar`.
 
@@ -94,16 +94,15 @@ voice and picture together is one clip a scene:
 
 1. Make a clip from each `narration/NN-<scene>.txt` with the same voice and settings, saved
    under the same name (`01-title.mp3`, `02-first-run.mp3`, ...). `tools/voice.sh` does that
-   through the ElevenLabs API, with your API key and the ID of the voice:
+   through the ElevenLabs API, with your API key:
 
    ```sh
-   ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh                   # English, default voice, into audio/
-   ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh <voice-id>        # English, another voice
-   ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh <voice-id> de     # into audio-de/
+   ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh                   # English, into audio/
+   ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh de                # German, into audio-de/
+   ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh <voice-id> de     # with another voice
    ```
 
-   English uses the voice `itMkRQx56fOF4CJe1D0C` when none is given; the other languages need
-   a voice ID.
+   Without a voice ID it uses the language's voice in `tools/voices.json`.
 
    It keeps the clips that are already there, so it can be run again after a failure; delete a
    clip to have it made anew. By hand, paste each text into ElevenLabs' Text to Speech page and
@@ -205,7 +204,7 @@ answers, the title cards) is in `tools/content.py`.
 To make one again, say the German one:
 
 ```sh
-ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh <voice-id> de           # the clips, into audio-de/
+ELEVENLABS_API_KEY=... docs/screencast/tools/voice.sh de                      # the clips, into audio-de/
 docs/screencast/tools/take.sh /tmp/cedar-take-de de docs/screencast/audio-de  # the take, timed to the clips
 cp /tmp/cedar-take-de/cedar-intro.mp4 docs/screencast/cedar-intro.de.mp4
 cp /tmp/cedar-take-de/rec/timeline.json docs/screencast/timeline.de.json
