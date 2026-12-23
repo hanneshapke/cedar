@@ -221,6 +221,18 @@ impl Proof {
             )),
         }
     }
+
+    /// For what changes who can unlock, or whether anyone has to: the password or the recovery
+    /// key. A device's key only unlocks, so that a device that is removed (a phone that was lost)
+    /// can't have enrolled another, or changed the password, to come back with.
+    fn owner_credential(self) -> Result<Credential, AppError> {
+        match self.credential()? {
+            Credential::Device { .. } => Err(AppError::BadRequest(
+                "a device can only unlock; give the password or the recovery key".into(),
+            )),
+            credential => Ok(credential),
+        }
+    }
 }
 
 type Body<T> = Result<Json<T>, JsonRejection>;
@@ -330,7 +342,7 @@ async fn set_password(
             cedar_vault::MIN_PASSWORD_CHARS
         )));
     }
-    let master = state.vault.verify(body.proof.credential()?).await?;
+    let master = state.vault.verify(body.proof.owner_credential()?).await?;
     let vault = state.vault.clone();
     // Stretching the new password takes as long as checking one.
     tokio::task::spawn_blocking(move || {
@@ -356,7 +368,7 @@ struct DeviceBody {
 /// Any key may enroll a device, because the password it has to come with is what counts.
 async fn add_device(State(state): State<AppState>, body: Body<DeviceBody>) -> Result<Json<Value>, AppError> {
     let Json(body) = body?;
-    let master = state.vault.verify(body.proof.credential()?).await?;
+    let master = state.vault.verify(body.proof.owner_credential()?).await?;
     let (id, secret) = state.vault.change(|open| open.vault.add_device(&master, &body.name))?;
     tracing::info!(device = %id, "a device was enrolled to unlock");
     Ok(Json(json!({ "device_id": id, "device_secret": secret })))
@@ -382,7 +394,7 @@ async fn disable(
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     admin_only(admin)?;
     let Json(proof) = body?;
-    state.vault.verify(proof.credential()?).await?;
+    state.vault.verify(proof.owner_credential()?).await?;
     tracing::info!("encryption turned off; restarting to decrypt the database");
     *state.vault.after.lock().unwrap() = Some(After::Decrypt);
     state.vault.restart.cancel();

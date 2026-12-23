@@ -135,6 +135,12 @@ pub async fn start(cfg: &Config, cedar: &CedarClient, shutdown: impl std::future
     let Some(path) = db::db_path(&cfg.database_url)? else {
         return Ok(Start::Open(None));
     };
+    // Before it waits locked: a crash while encryption was being turned off left it in plain text.
+    match db::remove_unfinished_copy(&path) {
+        Ok(false) => {}
+        Ok(true) => tracing::warn!("removed an unfinished copy of the database that a crash left behind"),
+        Err(e) => tracing::error!(error = %format!("{e:#}"), "an unfinished copy of the database is still there; remove it by hand"),
+    }
     let encrypted = db::db_state(&path)? == DbState::Encrypted;
     match cedar.vault_status().await {
         Ok(Some(status)) if unlocked(&status) => return Ok(Start::Open(Some(chat_key(cedar).await?))),
@@ -407,6 +413,10 @@ async fn remove_device(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path
 async fn disable(Scoped(state): Scoped, headers: HeaderMap, body: Body) -> Result<(StatusCode, Json<Value>), AppError> {
     api::require_owner(&state, &headers)?;
     let Json(proof) = body?;
+    // Cedar refuses a device here too, but only once this database is decrypted already.
+    if !proof["device_id"].is_null() || !proof["device_secret"].is_null() {
+        return Err(AppError::BadRequest("a device can only unlock; give the password or the recovery key".into()));
+    }
     let checked = state.cedar.vault_call(Method::POST, "/unlock", Some(&proof)).await?;
     if checked["enabled"] != true {
         return Err(AppError::Conflict("encryption is not turned on".into()));

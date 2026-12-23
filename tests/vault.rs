@@ -23,6 +23,12 @@ impl Drop for Server {
 
 impl Server {
     fn start(dir: &Path, extra: &[(&str, &str)]) -> Self {
+        Self::start_logging(dir, extra, None)
+    }
+
+    /// With what it logs in the file `log`, if one is given.
+    fn start_logging(dir: &Path, extra: &[(&str, &str)], log: Option<&Path>) -> Self {
+        let out = || log.map_or_else(Stdio::inherit, |log| std::fs::File::options().create(true).append(true).open(log).unwrap().into());
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let child = Command::new(env!("CARGO_BIN_EXE_cedar"))
             .env("DATABASE_URL", format!("sqlite://{}", dir.join("cedar.db").display()))
@@ -32,6 +38,8 @@ impl Server {
             .env("RUST_LOG", "warn")
             .envs(extra.iter().copied())
             .stdin(Stdio::null())
+            .stdout(out())
+            .stderr(out())
             .spawn()
             .unwrap();
         Self { child, base: format!("http://127.0.0.1:{port}"), http: reqwest::Client::new() }
@@ -155,6 +163,22 @@ async fn the_database_is_encrypted_locked_and_unlocked() {
     assert_eq!(code, 200, "{device}");
     let device = json!({ "device_id": device["device_id"], "device_secret": device["device_secret"] });
     assert_eq!(server.get("/v1/vault").await.1["devices"][0]["name"], "Phone");
+    // Unlocking is all it does: it enrolls no other, sets no password, turns nothing off.
+    let with = |more: Value| {
+        let mut body = device.clone();
+        body.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        Some(body)
+    };
+    for (method, path, body) in [
+        (reqwest::Method::POST, "/v1/vault/devices", with(json!({ "name": "Another" }))),
+        (reqwest::Method::PUT, "/v1/vault/password", with(json!({ "new_password": "of the thief's choosing" }))),
+        (reqwest::Method::DELETE, "/v1/vault", with(json!({}))),
+    ] {
+        let (code, body) = server.call(method, path, KEY, body).await.unwrap();
+        assert_eq!(code, 400, "{path}: {body}");
+    }
+    let status = server.get("/v1/vault").await.1;
+    assert_eq!((status["enabled"].as_bool(), status["devices"].as_array().unwrap().len()), (Some(true), 1));
     assert_eq!(server.call(reqwest::Method::POST, "/v1/vault/lock", "plain-key", None).await.unwrap().0, 403);
     assert_eq!(server.call(reqwest::Method::POST, "/v1/vault/lock", KEY, None).await.unwrap().0, 202);
     server.wait_locked().await;
@@ -230,4 +254,39 @@ async fn an_encrypted_database_without_its_key_file_is_refused() {
     let mut server = Server::start(dir.path(), &[]);
     let status = tokio::task::spawn_blocking(move || server.child.wait().unwrap()).await.unwrap();
     assert!(!status.success());
+}
+
+/// The key opens the database whatever the password is changed to, so no log may hold it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_database_key_is_not_logged() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let server = Server::start_logging(dir.path(), &[("RUST_LOG", "trace")], Some(&log));
+    server.wait_for("ready", |s| s["locked"] == false).await;
+    assert_eq!(server.post("/v1/vault", json!({ "password": "correct horse battery" })).await.0, 202);
+    server.wait_locked().await;
+    assert_eq!(server.post("/v1/vault/unlock", json!({ "password": "correct horse battery" })).await.0, 202);
+    server.wait_unlocked().await;
+    server.profile().await;
+    let keys = cedar_vault::Vault::load(&dir.path().join("cedar.db.keys")).unwrap().unwrap();
+    let master = keys.unlock(&cedar_vault::Credential::Password("correct horse battery".into())).unwrap();
+    // Statements before encryption are logged, which shows that the log is on.
+    assert!(file_contains(&log, "sqlx::query"));
+    assert!(!file_contains(&log, master.db_key(cedar_vault::CEDAR_DB).to_hex().as_str()), "the key is in the log");
+}
+
+/// What a crash leaves while encryption is turned off goes at the next start, before the unlock.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unfinished_copy_is_removed_while_still_locked() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(dir.path(), &[]);
+    server.wait_for("ready", |s| s["locked"] == false).await;
+    assert_eq!(server.post("/v1/vault", json!({ "password": "correct horse battery" })).await.0, 202);
+    server.wait_locked().await;
+    drop(server);
+    let copy = dir.path().join("cedar.db.rekey");
+    std::fs::write(&copy, SECRET).unwrap();
+    let server = Server::start(dir.path(), &[]);
+    server.wait_locked().await;
+    assert!(!copy.exists());
 }

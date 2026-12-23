@@ -194,6 +194,11 @@ async fn the_chat_turns_encryption_on_follows_the_lock_and_turns_it_off() {
     assert_eq!(stack.chat(Method::POST, "/api/unlock", Some(proof.clone())).await.0, 202);
     stack.wait_open().await;
 
+    // Turning encryption off takes more than a device, and nothing is decrypted before that is said.
+    assert_eq!(stack.chat(Method::DELETE, "/api/vault", Some(proof.clone())).await.0, 400);
+    assert_eq!(stack.chat(Method::GET, "/api/vault", None).await.1["changing"], false);
+    assert_eq!((state(dir.path(), "cedar.db"), state(dir.path(), "chat.db")), (Encrypted, Encrypted));
+
     // A device removes itself with its own secret (as the phone apps do), and not with another.
     let path = format!("/api/vault/devices/{}", device["device_id"].as_str().unwrap());
     let (code, body) = stack.chat(Method::DELETE, &path, Some(json!({ "device_secret": "not-it" }))).await;

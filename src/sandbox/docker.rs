@@ -34,6 +34,8 @@ pub fn run_args(cfg: &SandboxConfig, run_id: Uuid, workspace_id: Uuid) -> Vec<St
         &container_name(run_id),
         "--label",
         &format!("{LABEL}={run_id}"),
+        "--log-driver", // as in `locked_down`: nothing of a workspace in Docker's logs
+        "none",
         "--network",
         network(cfg),
         "--memory",
@@ -775,6 +777,7 @@ mod tests {
         let ws = Uuid::max();
         let args = run_args(&cfg(), id, ws);
         let joined = args.join(" ");
+        assert!(joined.contains("--log-driver none"));
         assert!(joined.contains("--network none"));
         assert!(joined.contains("--cap-drop ALL"));
         assert!(joined.contains("--security-opt no-new-privileges"));

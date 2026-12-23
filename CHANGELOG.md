@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Encryption at rest: four holes closed.** With encryption on, what a workspace held could reach the disk in plain text through Docker's own log each time it was sealed or a file was opened; those containers now keep no log. The database's key could be written to cedar's and cedar-chat's logs, at the default level when opening the database took over a second; statements on an encrypted database are no longer logged. A device enrolled to unlock could also enroll another, change the password and turn encryption off; those now take the password or the recovery key (`400` otherwise). And when turning encryption off failed or was interrupted, a readable `.rekey` copy of the database could stay beside it; it is removed at once, or at the next start. **If you use encryption**, look for `PRAGMA key` in your old logs: if it is there, turn encryption off and on again for a new key, and delete those logs.
+
 ## 0.18.0
 
 - **A new look, everywhere.** The web chat, the Mac and Windows app and the iPhone and Android apps take Cedar's new design: ink on white or stone (paper on ink in the dark), Instrument Sans throughout, flat fills with small square corners in place of outlines, pills and shadows, and a new mark and app icon. Orange now marks one thing only, what is going on or waiting on you; everything else you can press is ink, and red stays for what failed or deletes. Today draws the day in the mark's bars: ink for what is done, a long orange one for now, grey for what is ahead. What you wrote sits in a quiet box instead of a blue bubble. Charts, the memory graph and the weather, stock and shopping cards use the same colours, chosen to stay apart for colour-blind readers.

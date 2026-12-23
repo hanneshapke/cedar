@@ -95,6 +95,14 @@ impl Extensions {
 /// fresh run of the same program, so in those cases this function does not return.
 pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     let keys_path = cedar_vault::db::keys_path(&cfg.database_url)?;
+    // Before it waits locked: a crash while encryption was being turned off left it in plain text.
+    if let Some(path) = cedar_vault::db::db_path(&cfg.database_url)? {
+        match cedar_vault::db::remove_unfinished_copy(&path) {
+            Ok(false) => {}
+            Ok(true) => tracing::warn!("removed an unfinished copy of the database that a crash left behind"),
+            Err(e) => tracing::error!(error = %format!("{e:#}"), "an unfinished copy of the database is still there; remove it by hand"),
+        }
+    }
     let opened = match keys_path.as_deref().map(cedar_vault::Vault::load).transpose()?.flatten() {
         None => None,
         Some(key_file) => {

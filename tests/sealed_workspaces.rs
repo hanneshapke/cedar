@@ -188,3 +188,26 @@ async fn without_docker_encryption_turns_off_unless_a_workspace_is_sealed() {
     let error = docker.unseal_all().await.unwrap_err();
     assert!(format!("{error:#}").contains("needs Docker"), "{error:#}");
 }
+
+/// Docker's default log driver writes what a container prints to the disk: here, the plain files.
+/// A stand-in for `docker` notes how it is run, so this needs no daemon.
+#[cfg(unix)]
+#[tokio::test]
+async fn docker_keeps_no_log_of_a_workspace_being_sealed_or_restored() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let (docker, calls) = (dir.path().join("docker"), dir.path().join("calls"));
+    // Reads what it is given only when restoring (`-i`), as the real one does.
+    let script = format!("#!/bin/sh\necho \"$*\" | head -n 1 >> '{}'\ncase \"$*\" in *' -i '*) cat > /dev/null;; *) echo files;; esac\n", calls.display());
+    std::fs::write(&docker, script).unwrap();
+    std::fs::set_permissions(&docker, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (docker, seal, ws) = (docker.to_str().unwrap(), seal(dir.path()), Uuid::now_v7());
+
+    seal.seal(docker, &config(), ws).await.unwrap();
+    seal.restore(docker, &config(), ws, ":", &[]).await.unwrap();
+    let calls = std::fs::read_to_string(calls).unwrap();
+    assert_eq!(calls.lines().count(), 2, "{calls}");
+    for call in calls.lines() {
+        assert!(call.starts_with("run ") && call.contains("--log-driver none"), "{call}");
+    }
+}

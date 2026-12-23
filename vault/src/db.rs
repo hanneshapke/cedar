@@ -63,9 +63,13 @@ pub fn db_state(path: &Path) -> Result<DbState> {
 
 /// `opts` for a database encrypted under `key`. The key is given raw, so SQLCipher runs no
 /// password stretching of its own on every connection (the key file already did, once).
+///
+/// Statements on such a connection are never logged. sqlx logs whole statements, at `debug` and,
+/// when one takes over a second, at `warn`; the one that opens the database holds the key. There
+/// is no turning the log back on for the statements after it.
 pub fn keyed(opts: SqliteConnectOptions, key: &DbKey) -> SqliteConnectOptions {
     // sqlx sends `PRAGMA key` before every other pragma, as SQLCipher needs.
-    opts.pragma("key", format!("\"x'{}'\"", key.to_hex().as_str()))
+    opts.disable_statement_logging().pragma("key", format!("\"x'{}'\"", key.to_hex().as_str()))
 }
 
 /// Encrypt the plain database at `path` under `key`, in place. Nothing else may have it open.
@@ -102,44 +106,73 @@ fn open_options(path: &Path, key: Option<&DbKey>) -> SqliteConnectOptions {
     }
 }
 
-async fn export(path: &Path, from: Option<&DbKey>, to: Option<&DbKey>) -> Result<()> {
-    let tmp = sibling(path, ".rekey");
-    let _ = std::fs::remove_file(&tmp);
-    // An empty file is a new database to SQLite. Made here, so it has the original's permissions
-    // from its first byte (and because ATTACH creates nothing on a connection opened read-write).
-    std::fs::File::create(&tmp).context("creating the new database")?;
-    if let Ok(meta) = std::fs::metadata(path) {
-        let _ = std::fs::set_permissions(&tmp, meta.permissions());
+/// Where [`export`] writes the new database until it is whole.
+fn copy_path(path: &Path) -> PathBuf {
+    sibling(path, ".rekey")
+}
+
+/// Remove the unfinished copy that encrypting or decrypting the database at `path` leaves when the
+/// process dies on the way: when decrypting, that copy is plain text. Called at every start, before
+/// anything is unlocked. Whether there was one. The original is whole whenever a copy is there.
+pub fn remove_unfinished_copy(path: &Path) -> Result<bool> {
+    let tmp = copy_path(path);
+    let mut found = false;
+    for file in [sibling(&tmp, "-journal"), sibling(&tmp, "-wal"), sibling(&tmp, "-shm"), tmp] {
+        match std::fs::remove_file(&file) {
+            Ok(()) => found = true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e).with_context(|| format!("removing {}, an unfinished and maybe readable copy of the database", file.display())),
+        }
     }
-    let tmp_text = tmp.to_str().context("the database path is not UTF-8")?;
+    Ok(found)
+}
+
+async fn export(path: &Path, from: Option<&DbKey>, to: Option<&DbKey>) -> Result<()> {
+    remove_unfinished_copy(path)?;
+    let done = replace(path, from, to).await;
+    if let Err(e) = done {
+        // The copy may be plain while the database stays encrypted, so it must not stay behind.
+        return Err(match remove_unfinished_copy(path) {
+            Ok(_) => e,
+            Err(left) => e.context(format!("{left:#}")),
+        });
+    }
+    Ok(())
+}
+
+async fn replace(path: &Path, from: Option<&DbKey>, to: Option<&DbKey>) -> Result<()> {
+    let tmp = copy_path(path);
+    // An empty file is a new database to SQLite (and ATTACH creates nothing on a connection opened
+    // read-write). Only its owner may read it until it takes the original's place.
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(&tmp).context("creating the new database")?;
 
     let mut conn = SqliteConnection::connect_with(&open_options(path, from)).await.context("opening the database")?;
-    // Fold the write-ahead log in, so the file left behind afterwards is one file.
-    sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)").execute(&mut conn).await.context("reading the database")?;
-    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM sqlite_master").fetch_one(&mut conn).await.context("reading the database")?;
-    let user_version: i64 = sqlx::query_scalar("PRAGMA user_version").fetch_one(&mut conn).await?;
-    // The key is a literal by SQLCipher's grammar (hex digits only, so nothing to escape); an
-    // empty key means a plain database.
-    let key_sql = match to {
-        Some(key) => format!("\"x'{}'\"", key.to_hex().as_str()),
-        None => "''".to_string(),
-    };
-    sqlx::query(&format!("ATTACH DATABASE ? AS rekeyed KEY {key_sql}")).bind(tmp_text).execute(&mut conn).await.context("creating the new database")?;
-    sqlx::query("SELECT sqlcipher_export('rekeyed')").execute(&mut conn).await.context("copying the database")?;
-    sqlx::query(&format!("PRAGMA rekeyed.user_version = {user_version}")).execute(&mut conn).await?;
-    sqlx::query("DETACH DATABASE rekeyed").execute(&mut conn).await?;
-    conn.close().await?;
+    let copied = copy(&mut conn, &tmp, to).await;
+    // Closed whether or not that worked, so that nothing holds the copy when it is removed.
+    let closed = conn.close().await;
+    let before = copied?;
+    closed?;
 
     // Read the copy back with the key it should have before the original goes.
     let mut check = SqliteConnection::connect_with(&open_options(&tmp, to)).await.context("checking the new database")?;
     let after: i64 = sqlx::query_scalar("SELECT count(*) FROM sqlite_master").fetch_one(&mut check).await.context("checking the new database")?;
     check.close().await?;
     if after != before {
-        let _ = std::fs::remove_file(&tmp);
         bail!("the copy has {after} tables and indexes, the original {before}");
     }
     // Opened for writing: Windows refuses to flush a handle that was opened read-only.
     std::fs::OpenOptions::new().write(true).open(&tmp).and_then(|f| f.sync_all()).context("writing the new database")?;
+
+    if let Ok(meta) = std::fs::metadata(path) {
+        let _ = std::fs::set_permissions(&tmp, meta.permissions());
+    }
 
     // A log left from the old database must not be read as the new one's.
     for suffix in ["-wal", "-shm"] {
@@ -154,6 +187,27 @@ async fn export(path: &Path, from: Option<&DbKey>, to: Option<&DbKey>) -> Result
         let _ = std::fs::remove_file(sibling(&tmp, suffix));
     }
     Ok(())
+}
+
+/// Write everything in the database open as `conn` to a new one at `tmp`, encrypted under `to` (or
+/// plain). How many tables and indexes there are to find in it.
+async fn copy(conn: &mut SqliteConnection, tmp: &Path, to: Option<&DbKey>) -> Result<i64> {
+    let tmp = tmp.to_str().context("the database path is not UTF-8")?;
+    // Fold the write-ahead log in, so the file left behind afterwards is one file.
+    sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)").execute(&mut *conn).await.context("reading the database")?;
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM sqlite_master").fetch_one(&mut *conn).await.context("reading the database")?;
+    let user_version: i64 = sqlx::query_scalar("PRAGMA user_version").fetch_one(&mut *conn).await?;
+    // The key is a literal by SQLCipher's grammar (hex digits only, so nothing to escape); an
+    // empty key means a plain database.
+    let key_sql = match to {
+        Some(key) => format!("\"x'{}'\"", key.to_hex().as_str()),
+        None => "''".to_string(),
+    };
+    sqlx::query(&format!("ATTACH DATABASE ? AS rekeyed KEY {key_sql}")).bind(tmp).execute(&mut *conn).await.context("creating the new database")?;
+    sqlx::query("SELECT sqlcipher_export('rekeyed')").execute(&mut *conn).await.context("copying the database")?;
+    sqlx::query(&format!("PRAGMA rekeyed.user_version = {user_version}")).execute(&mut *conn).await?;
+    sqlx::query("DETACH DATABASE rekeyed").execute(&mut *conn).await?;
+    Ok(count)
 }
 
 #[cfg(test)]
@@ -232,6 +286,47 @@ mod tests {
         let mut conn = open(&path, None).await.unwrap();
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM notes").fetch_one(&mut conn).await.unwrap();
         assert_eq!(count, 2);
+    }
+
+    #[tokio::test]
+    async fn a_failed_decryption_leaves_no_readable_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.db");
+        let key = key(dir.path(), "k");
+        let mut conn = open(&path, Some(&key)).await.unwrap();
+        // More than SQLite's cache holds, so the copy has some of it on disk when it fails.
+        sqlx::query("CREATE TABLE notes (body TEXT)").execute(&mut conn).await.unwrap();
+        for _ in 0..80 {
+            sqlx::query("INSERT INTO notes VALUES (?)").bind("the secret plan ".repeat(4096)).execute(&mut conn).await.unwrap();
+        }
+        conn.close().await.unwrap();
+        // A damaged page three quarters in: its MAC is wrong, so reading it fails.
+        let mut raw = std::fs::read(&path).unwrap();
+        let at = raw.len() / 4 * 3;
+        raw[at..at + 64].fill(0);
+        std::fs::write(&path, &raw).unwrap();
+
+        let e = decrypt_file(&path, &key).await.unwrap_err();
+        assert!(format!("{e:#}").contains("copying the database"), "{e:#}");
+        assert_eq!(db_state(&path).unwrap(), DbState::Encrypted);
+        let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|f| f.unwrap().file_name()).filter(|f| f.to_string_lossy().contains(".rekey")).collect();
+        assert!(left.is_empty(), "{left:?}");
+        assert!(std::fs::read(&path).unwrap() == raw, "the database was changed");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_new_database_keeps_the_permissions_of_the_old() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.db");
+        let mut conn = open(&path, None).await.unwrap();
+        sqlx::query("CREATE TABLE notes (body TEXT)").execute(&mut conn).await.unwrap();
+        conn.close().await.unwrap();
+        let key = key(dir.path(), "k");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+        encrypt_file(&path, &key).await.unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o640);
     }
 
     #[tokio::test]

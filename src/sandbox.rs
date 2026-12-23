@@ -334,9 +334,13 @@ pub fn workspace_run_args(
 }
 
 /// The restrictions every container cedar runs itself is under (Docker sandboxes, the files API),
-/// as `docker run` arguments.
+/// as `docker run` arguments. Docker keeps no log of what they print: its default driver writes that
+/// to the disk in plain text, and what these print is a workspace's files (its archive when it is
+/// sealed, a file someone opens), which encryption at rest promises to keep off it.
 fn locked_down(cfg: &SandboxConfig, network: &str, pids: &str) -> Vec<String> {
     [
+        "--log-driver",
+        "none",
         "--network",
         network,
         "--memory",
@@ -1107,7 +1111,7 @@ mod tests {
         let ws = Uuid::nil();
         let args = workspace_run_args(&cfg(), ws, "echo \"$1\"", &["x y", "2"]);
         let joined = args.join(" ");
-        assert!(joined.starts_with("run --rm --network none"));
+        assert!(joined.starts_with("run --rm --log-driver none --network none"));
         assert!(joined.contains("--cap-drop ALL"));
         assert!(joined.contains("--user 1000:1000"));
         assert!(joined.contains(&format!("-v cedar-ws-{ws}:/workspace:ro")));
