@@ -4,10 +4,10 @@
 
 .cedar-map {
   margin: 12px 0;
-  border: 1px solid rgba(128, 128, 128, .32);
-  border-radius: 10px;
+  border: 1px solid var(--line, #dfe0dc);
+  border-radius: 4px;
   overflow: hidden;
-  background: rgba(128, 128, 128, .06);
+  background: var(--sheet, transparent);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -22,7 +22,7 @@
   position: relative;
   z-index: 0;
   height: 280px;
-  border-top: 1px solid rgba(128, 128, 128, .2);
+  border-top: 1px solid var(--line, #dfe0dc);
 }
 
 .cedar-map-canvas {
@@ -38,7 +38,7 @@
   justify-content: center;
   padding: 12px;
   text-align: center;
-  color: var(--muted, #5c6380);
+  color: var(--muted, #5b615f);
 }
 
 .cedar-map-status.failed {
@@ -48,7 +48,7 @@
 .cedar-map-note {
   padding: 6px 12px;
   font-size: 12px;
-  color: var(--muted, #5c6380);
+  color: var(--muted, #5b615f);
 }
 
 .cedar-map-legend {
@@ -57,7 +57,7 @@
   padding: 8px 12px 10px;
   display: grid;
   gap: 5px;
-  border-top: 1px solid rgba(128, 128, 128, .2);
+  border-top: 1px solid var(--line, #dfe0dc);
 }
 
 .cedar-map-legend li {
@@ -75,7 +75,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--accent, #2438c8);
+  background: var(--accent, #0f1413);
   color: var(--on-accent, #fff);
   font-size: 11px;
   font-weight: 600;
@@ -90,7 +90,7 @@
 .cedar-map-coords {
   margin-left: auto;
   flex: none;
-  color: var(--muted, #5c6380);
+  color: var(--muted, #5b615f);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -115,7 +115,7 @@
   box-sizing: border-box;
   border-radius: 50% 50% 50% 0;
   border: 2px solid #fff;
-  background: var(--accent, #2438c8);
+  background: var(--accent, #0f1413);
   box-shadow: 0 2px 6px rgba(0, 0, 0, .35);
   transform: rotate(-45deg);
 }

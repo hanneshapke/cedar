@@ -27,7 +27,7 @@ struct FlightsCardView: View {
                 }
                 if card.more > 0 {
                     Text(L10n.format(card.more == 1 ? "%lld more option" : "%lld more options", card.more))
-                        .font(.caption)
+                        .font(.cedar(.caption))
                         .foregroundStyle(Theme.muted)
                 }
                 if card.noResults {
@@ -52,15 +52,15 @@ struct FlightsCardView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(card.from.isEmpty || card.to.isEmpty ? L10n.string("Flights") : card.route)
-                    .font(.headline)
+                    .font(.cedar(.headline))
                 if let names {
                     Text(names)
-                        .font(.caption)
+                        .font(.cedar(.caption))
                         .foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 }
                 Text(facts)
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
             }
         }
@@ -101,7 +101,7 @@ struct FlightsCardView: View {
 
     private func noResults(_ text: String) -> some View {
         Label(text, systemImage: "airplane.circle")
-            .font(.subheadline)
+            .font(.cedar(.subheadline))
             .foregroundStyle(Theme.muted)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -138,7 +138,7 @@ struct FlightsCardView: View {
                 Link(destination: url) {
                     Label(L10n.string(card.kind == .booking ? "Book on Google Flights" : "Open in Google Flights"),
                           systemImage: "arrow.up.right.square")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.cedar(.subheadline, .semibold))
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
@@ -149,7 +149,7 @@ struct FlightsCardView: View {
                     Text(L10n.string("Prices change quickly and no seat is held."))
                 }
             }
-            .font(.caption2)
+            .font(.cedar(.caption2))
             .foregroundStyle(Theme.muted)
         }
     }
@@ -161,9 +161,7 @@ private struct SectionLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.caption2.weight(.semibold))
-            .tracking(0.6)
-            .textCase(.uppercase)
+            .font(.cedar(.caption2, .semibold))
             .foregroundStyle(Theme.muted)
     }
 }
@@ -191,8 +189,8 @@ private struct FlightRow: View {
             }
         }
         .padding(10)
-        .background(option.topPick ? Color.accentColor.opacity(0.06) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10)
+        .background(option.topPick ? Color.accentColor.opacity(0.06) : Color.clear, in: RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4)
             .strokeBorder(expanded ? Color.accentColor.opacity(0.6) : Color(.separator).opacity(0.5)))
     }
 
@@ -201,49 +199,48 @@ private struct FlightRow: View {
             AirlineLogo(url: option.logo, size: 28)
             VStack(alignment: .leading, spacing: 3) {
                 FlightTimes(depart: option.depart.time, arrive: option.arrive.time)
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                    .font(.cedar(.subheadline, .semibold).monospacedDigit())
                 Text(route)
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
                 if !option.airlines.isEmpty {
                     Text(option.airlines.joined(separator: ", "))
-                        .font(.caption)
+                        .font(.cedar(.caption))
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
                 }
                 if let flags {
-                    flags.font(.caption2)
+                    flags.font(.cedar(.caption2))
                 }
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 3) {
                 if option.topPick {
-                    Text(L10n.string("Top pick").uppercased(with: L10n.locale))
-                        .font(.system(size: 9, weight: .bold))
-                        .tracking(0.3)
+                    Text(L10n.string("Top pick"))
+                        .font(.cedar(size: 9, .bold))
                         .foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.accentColor, in: Capsule())
+                        .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 3))
                         .lineLimit(1)
                 }
                 if let price = option.price {
                     Text(FlightFormat.money(price, currency))
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .font(.cedar(.subheadline, .semibold).monospacedDigit())
                 } else {
                     Text(verbatim: "—")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.cedar(.subheadline, .semibold))
                         .foregroundStyle(Theme.muted)
                         .accessibilityLabel(L10n.string("Price unavailable"))
                 }
                 if priceHint, option.price != nil {
                     Text(L10n.string("Price for the round trip"))
-                        .font(.caption2)
+                        .font(.cedar(.caption2))
                         .foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.trailing)
                 }
                 Image(systemName: "chevron.down")
-                    .font(.caption2.weight(.semibold))
+                    .font(.cedar(.caption2, .semibold))
                     .foregroundStyle(.tertiary)
                     .rotationEffect(.degrees(expanded ? 180 : 0))
                     .accessibilityHidden(true)
@@ -299,7 +296,7 @@ private struct FlightRow: View {
             }
             if let kg = option.co2Kg {
                 Label(L10n.format("%lld kg CO₂ per passenger", kg), systemImage: "leaf")
-                    .font(.caption2)
+                    .font(.cedar(.caption2))
                     .foregroundStyle(Theme.muted)
             }
         }
@@ -323,7 +320,7 @@ private struct FlightTimes: View {
             Text(verbatim: arrive?.clock ?? "–")
             if offset != 0 {
                 Text(verbatim: offset > 0 ? "+\(offset)" : "−\(-offset)")
-                    .font(.caption2.weight(.bold))
+                    .font(.cedar(.caption2, .bold))
                     .foregroundStyle(Theme.attention)
                     .baselineOffset(5)
                     .accessibilityLabel(L10n.format(abs(offset) == 1 ? "%lld day later" : "%lld days later", offset))
@@ -342,7 +339,7 @@ private struct SegmentView: View {
             VStack(alignment: .leading, spacing: 2) {
                 let title = [segment.flight, segment.airline].compactMap { $0 }.joined(separator: " · ")
                 if !title.isEmpty {
-                    Text(title).font(.subheadline.weight(.medium))
+                    Text(title).font(.cedar(.subheadline, .medium))
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(verbatim: endpoint(segment.from))
@@ -350,15 +347,15 @@ private struct SegmentView: View {
                     Text(verbatim: endpoint(segment.to))
                     if let offset = dayOffset {
                         Text(verbatim: offset)
-                            .font(.caption2.weight(.bold))
+                            .font(.cedar(.caption2, .bold))
                             .foregroundStyle(Theme.attention)
                             .baselineOffset(5)
                     }
                 }
-                .font(.caption.monospacedDigit())
+                .font(.cedar(.caption).monospacedDigit())
                 if let from = segment.from.name, let to = segment.to.name {
                     Text(verbatim: "\(from) → \(to)")
-                        .font(.caption2)
+                        .font(.cedar(.caption2))
                         .foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 }
@@ -368,7 +365,7 @@ private struct SegmentView: View {
                 ].compactMap { $0 }
                 if !facts.isEmpty {
                     Text(facts.joined(separator: " · "))
-                        .font(.caption2)
+                        .font(.cedar(.caption2))
                         .foregroundStyle(Theme.muted)
                 }
                 if segment.oftenDelayed || segment.overnight {
@@ -382,7 +379,7 @@ private struct SegmentView: View {
                                 .foregroundStyle(Theme.muted)
                         }
                     }
-                    .font(.caption2)
+                    .font(.cedar(.caption2))
                 }
             }
         }
@@ -425,11 +422,11 @@ private struct LayoverView: View {
                 }
             }
         }
-        .font(.caption)
+        .font(.cedar(.caption))
         .padding(.vertical, 6)
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 4))
     }
 }
 
@@ -441,14 +438,14 @@ private struct SellerRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline) {
-                Text(seller.name).font(.subheadline.weight(.medium))
+                Text(seller.name).font(.cedar(.subheadline, .medium))
                 Spacer(minLength: 4)
                 if let price = seller.price {
                     Text(FlightFormat.money(price, currency))
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .font(.cedar(.subheadline, .semibold).monospacedDigit())
                 } else {
                     Text(verbatim: "—")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.cedar(.subheadline, .semibold))
                         .foregroundStyle(Theme.muted)
                         .accessibilityLabel(L10n.string("Price unavailable"))
                 }
@@ -457,27 +454,27 @@ private struct SellerRow: View {
             case .together:
                 EmptyView()
             case .departing:
-                Text(L10n.string("Separate ticket: departing")).font(.caption).foregroundStyle(Theme.attention)
+                Text(L10n.string("Separate ticket: departing")).font(.cedar(.caption)).foregroundStyle(Theme.attention)
             case .returning:
-                Text(L10n.string("Separate ticket: returning")).font(.caption).foregroundStyle(Theme.attention)
+                Text(L10n.string("Separate ticket: returning")).font(.cedar(.caption)).foregroundStyle(Theme.attention)
             }
             if let fare = seller.fare {
-                Text(fare).font(.caption).foregroundStyle(Theme.muted)
+                Text(fare).font(.cedar(.caption)).foregroundStyle(Theme.muted)
             }
             ForEach(Array(seller.bags.enumerated()), id: \.offset) { _, bag in
                 Label(bag, systemImage: "suitcase")
-                    .font(.caption2)
+                    .font(.cedar(.caption2))
                     .foregroundStyle(Theme.muted)
             }
             if !seller.marketedAs.isEmpty {
                 Text(L10n.format("Sold as %@", seller.marketedAs.joined(separator: ", ")))
-                    .font(.caption2)
+                    .font(.cedar(.caption2))
                     .foregroundStyle(Theme.muted)
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(.separator).opacity(0.5)))
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color(.separator).opacity(0.5)))
     }
 }
 
@@ -514,7 +511,7 @@ private struct InsightsPanel: View {
                 .foregroundStyle(color)
                 .accessibilityHidden(true)
             Text(text)
-                .font(.subheadline)
+                .font(.cedar(.subheadline))
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             if insights.history.count >= 2 {
@@ -524,7 +521,7 @@ private struct InsightsPanel: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+        .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
     }
 }
 
@@ -584,7 +581,7 @@ private struct AirlineLogo: View {
             .font(.system(size: size * 0.5))
             .foregroundStyle(Theme.muted)
             .frame(width: size, height: size)
-            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 6))
+            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 4))
     }
 }
 

@@ -17,7 +17,7 @@
   /* Clear of the zoom buttons in the bottom corner. */
   max-height: calc(100% - 64px); overflow-y: auto;
   padding: 12px; box-sizing: border-box;
-  background: var(--mg-surface); border: 1px solid var(--mg-line); border-radius: 10px;
+  background: var(--mg-surface); border: 1px solid var(--mg-line); border-radius: 4px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, .12);
 }
 .cedar-knows-detail[hidden] { display: none; }

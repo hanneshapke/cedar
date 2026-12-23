@@ -64,22 +64,25 @@ struct AgentFormView: View {
     var body: some View {
         NavigationStack {
             Form {
-                basics
-                trigger
-                if draft.canTest { tryIt }
-                if draft.byEvent { limits }
-                tools
-                // While the server picks the model, an agent has none of its own to choose.
-                if app.modelSelection { model }
-                notify
-                holding
-                if let error {
-                    Section {
-                        Label(error, systemImage: "exclamationmark.triangle")
-                            .font(.footnote)
-                            .foregroundStyle(Theme.error)
+                Group {
+                    basics
+                    trigger
+                    if draft.canTest { tryIt }
+                    if draft.byEvent { limits }
+                    tools
+                    // While the server picks the model, an agent has none of its own to choose.
+                    if app.modelSelection { model }
+                    notify
+                    holding
+                    if let error {
+                        Section {
+                            Label(error, systemImage: "exclamationmark.triangle")
+                                .font(.cedar(.footnote))
+                                .foregroundStyle(Theme.error)
+                        }
                     }
                 }
+                .listRowBackground(Theme.surface)
             }
             .scrollContentBackground(.hidden)
             .background(Theme.canvas)
@@ -146,7 +149,7 @@ struct AgentFormView: View {
             }
             if let compactError {
                 Label(compactError, systemImage: "exclamationmark.triangle")
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.muted)
                 Button("Try Again") {
                     Task { await compact() }
@@ -168,7 +171,7 @@ struct AgentFormView: View {
             if let fixed = draft.fixedTrigger {
                 Label(fixed.summary, systemImage: fixed.systemImage)
                 Text("This trigger was made by a newer version of Cedar. It stays as it is; the rest of the agent can be changed here.")
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.muted)
             } else {
                 Picker("Starts", selection: $draft.kind) {
@@ -223,7 +226,7 @@ struct AgentFormView: View {
             conditionFields
         case .webhook:
             Text("Nothing to fill in. Once the agent is saved it gets an address and a secret; a call to the address with the secret starts a run, and what the call sends goes to the run as data.")
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
         case .email:
             TextField(text: $draft.query, prompt: Text(verbatim: "from:billing@example.com has:attachment")) {
@@ -262,10 +265,10 @@ struct AgentFormView: View {
             EveryRow(title: "Check Every", every: $draft.check)
         case .device:
             Text("Nothing to fill in. The agent waits until your device asks for a run: add the Run Cedar Agent action to a shortcut in the Shortcuts app and choose this agent. Text you pass to the action goes to the run as data.")
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
             Text("An automation in the Shortcuts app can run that shortcut for you, for example when you arrive at or leave a place, or when your iPhone connects to CarPlay.")
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
         }
     }
@@ -318,13 +321,13 @@ struct AgentFormView: View {
             }
             if let tool = catalog.pollableTools.first(where: { $0.name == draft.toolName }), !tool.description.isEmpty {
                 Text(tool.description)
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.muted)
                     .lineLimit(4)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Input, as JSON")
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
                 TextField(text: $draft.toolInput, prompt: Text(verbatim: "{}"), axis: .vertical) {
                     Text("Input, as JSON")
@@ -433,7 +436,7 @@ struct AgentFormView: View {
             .disabled(testing)
             if let testError {
                 Label(testError, systemImage: "xmark.circle.fill")
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.attention)
             }
             if let test {
@@ -441,7 +444,7 @@ struct AgentFormView: View {
                     if let value = test.value, !value.isEmpty {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("What It Sees Now")
-                                .font(.caption)
+                                .font(.cedar(.caption))
                                 .foregroundStyle(Theme.muted)
                             Text(verbatim: value)
                                 .font(.callout.monospaced())
@@ -451,16 +454,16 @@ struct AgentFormView: View {
                     }
                     Label(test.wouldFire ? "A run would start now." : "No run would start now.",
                           systemImage: test.wouldFire ? "bolt.fill" : "moon.zzz")
-                        .font(.footnote)
+                        .font(.cedar(.footnote))
                         .foregroundStyle(test.wouldFire ? Theme.accent : Theme.muted)
                     if let summary = test.summary, !summary.isEmpty {
                         Text(verbatim: L10n.labeled(L10n.string("Started by"), summary))
-                            .font(.footnote)
+                            .font(.cedar(.footnote))
                             .foregroundStyle(Theme.muted)
                     }
                 } else {
                     Label(test.error ?? L10n.string("The check failed."), systemImage: "xmark.circle.fill")
-                        .font(.footnote)
+                        .font(.cedar(.footnote))
                         .foregroundStyle(Theme.attention)
                 }
                 if let sample = test.sample, !sample.text.isEmpty {
@@ -471,7 +474,7 @@ struct AgentFormView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if sample.cut {
                             Text("Cut off here; the rest is not shown.")
-                                .font(.caption)
+                                .font(.cedar(.caption))
                                 .foregroundStyle(Theme.muted)
                         }
                     }
@@ -760,71 +763,74 @@ struct ToolsPickerView: View {
 
     var body: some View {
         List {
-            if catalog.groups.isEmpty {
-                Section {
-                    Label("The server's tools could not be loaded.", systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.muted)
-                }
-            }
-            Section {
-                Toggle("Everything", isOn: picked("*"))
-            } footer: {
-                Text("Every tool the server offers, now and later.")
-            }
-            if !selection.contains("*") {
-                ForEach(catalog.groups) { group in
+            Group {
+                if catalog.groups.isEmpty {
                     Section {
-                        Toggle(isOn: picked(group.id)) {
-                            Text(verbatim: L10n.format("All of %@", group.label))
-                        }
-                        if !selection.contains(group.id) {
-                            ForEach(group.tools) { tool in
-                                Toggle(isOn: picked(tool.name)) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(spacing: 6) {
-                                            Text(verbatim: tool.name)
-                                                .font(.callout.monospaced())
-                                            if tool.writes {
-                                                Text("Writes")
-                                                    .font(.caption2)
-                                                    .padding(.horizontal, 6)
-                                                    .padding(.vertical, 1)
-                                                    .background(Theme.raised, in: Capsule())
+                        Label("The server's tools could not be loaded.", systemImage: "exclamationmark.triangle")
+                            .font(.cedar(.footnote))
+                            .foregroundStyle(Theme.muted)
+                    }
+                }
+                Section {
+                    Toggle("Everything", isOn: picked("*"))
+                } footer: {
+                    Text("Every tool the server offers, now and later.")
+                }
+                if !selection.contains("*") {
+                    ForEach(catalog.groups) { group in
+                        Section {
+                            Toggle(isOn: picked(group.id)) {
+                                Text(verbatim: L10n.format("All of %@", group.label))
+                            }
+                            if !selection.contains(group.id) {
+                                ForEach(group.tools) { tool in
+                                    Toggle(isOn: picked(tool.name)) {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            HStack(spacing: 6) {
+                                                Text(verbatim: tool.name)
+                                                    .font(.callout.monospaced())
+                                                if tool.writes {
+                                                    Text("Writes")
+                                                        .font(.cedar(.caption2))
+                                                        .padding(.horizontal, 6)
+                                                        .padding(.vertical, 1)
+                                                        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 3))
+                                                }
                                             }
-                                        }
-                                        if !tool.description.isEmpty {
-                                            Text(tool.description)
-                                                .font(.caption)
-                                                .foregroundStyle(Theme.muted)
-                                                .lineLimit(2)
+                                            if !tool.description.isEmpty {
+                                                Text(tool.description)
+                                                    .font(.cedar(.caption))
+                                                    .foregroundStyle(Theme.muted)
+                                                    .lineLimit(2)
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                    } header: {
-                        Text(group.label)
-                    } footer: {
-                        if group.isPersonal {
-                            Text("Personal and community tools run their own code.")
-                        } else if !group.available {
-                            Text("Not set up on the server right now.")
-                        }
-                    }
-                }
-                if !unlisted.isEmpty {
-                    Section {
-                        ForEach(unlisted, id: \.self) { name in
-                            Toggle(isOn: picked(name)) {
-                                Text(verbatim: name).font(.callout.monospaced())
+                        } header: {
+                            Text(group.label)
+                        } footer: {
+                            if group.isPersonal {
+                                Text("Personal and community tools run their own code.")
+                            } else if !group.available {
+                                Text("Not set up on the server right now.")
                             }
                         }
-                    } header: {
-                        Text("Other")
+                    }
+                    if !unlisted.isEmpty {
+                        Section {
+                            ForEach(unlisted, id: \.self) { name in
+                                Toggle(isOn: picked(name)) {
+                                    Text(verbatim: name).font(.callout.monospaced())
+                                }
+                            }
+                        } header: {
+                            Text("Other")
+                        }
                     }
                 }
             }
+            .listRowBackground(Theme.surface)
         }
         .scrollContentBackground(.hidden)
         .background(Theme.canvas)

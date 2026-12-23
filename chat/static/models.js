@@ -116,8 +116,8 @@ const cedarModels = (() => {
     modelSelect.addEventListener('change', () => fillLevels(levelSelect, modelSelect.value, ''));
   }
 
-  const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
-  const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.5"><path d="M5 12l5 5 9-10"/></svg>';
+  const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7.38 15.99 5.38 13.99 12 7.37 18.62 13.99 16.62 15.99 12 11.36Z"/></svg>';
+  const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.5"><path fill="currentColor" stroke="none" d="M9.55 18.66 3.15 12.26 5.15 10.25 9.55 14.65 18.89 5.31 20.9 7.31Z"/></svg>';
 
   function sendMenu({ send, modelSelect, levelSelect }) {
     const group = document.createElement('span');

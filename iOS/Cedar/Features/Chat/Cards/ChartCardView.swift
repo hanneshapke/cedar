@@ -101,10 +101,10 @@ struct ChartCardView: View {
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
                 .frame(width: 30, height: 30)
-                .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 4))
             VStack(alignment: .leading, spacing: 1) {
-                Text(card.title ?? card.kind.name).font(.headline).foregroundStyle(Theme.ink)
-                Text(subtitle).font(.caption).foregroundStyle(Theme.muted)
+                Text(card.title ?? card.kind.name).font(.cedar(.headline)).foregroundStyle(Theme.ink)
+                Text(subtitle).font(.cedar(.caption)).foregroundStyle(Theme.muted)
             }
         }
         .accessibilityElement(children: .combine)
@@ -140,13 +140,13 @@ struct ChartCardView: View {
                                 .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(ChartPalette.color(series.tone), lineWidth: on ? 0 : 1.5))
                                 .frame(width: 10, height: 10)
                             Text(series.name)
-                                .font(.caption)
+                                .font(.cedar(.caption))
                                 .strikethrough(!on)
                                 .foregroundStyle(on ? Theme.ink : Theme.muted)
                         }
                         .padding(.horizontal, 9)
                         .padding(.vertical, 5)
-                        .background(Color(.tertiarySystemFill).opacity(on ? 0.6 : 0.3), in: Capsule())
+                        .background(Color(.tertiarySystemFill).opacity(on ? 0.6 : 0.3), in: RoundedRectangle(cornerRadius: 3))
                     }
                     .buttonStyle(.plain)
                     .disabled(card.series.count == 1)
@@ -199,7 +199,7 @@ struct ChartCardView: View {
                             .annotation(position: .top, alignment: .trailing, spacing: 2) {
                                 if edge == band.to, let label = band.label {
                                     Text(verbatim: "\(label) \(ChartCard.format(band.from))–\(ChartCard.format(band.to))")
-                                        .font(.caption2.weight(.semibold))
+                                        .font(.cedar(.caption2, .semibold))
                                         .foregroundStyle(Theme.muted)
                                 }
                             }
@@ -351,7 +351,7 @@ struct ChartCardView: View {
     private func readout(_ i: Int) -> some View {
         let shown = card.series.indices.filter { !hidden.contains($0) }
         return VStack(alignment: .leading, spacing: 2) {
-            Text(categories[i]).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
+            Text(categories[i]).font(.cedar(.caption2, .semibold)).foregroundStyle(Theme.muted)
             ForEach(shown, id: \.self) { s in
                 HStack(spacing: 5) {
                     RoundedRectangle(cornerRadius: 2).fill(ChartPalette.color(card.series[s].tone)).frame(width: 8, height: 8)
@@ -369,10 +369,10 @@ struct ChartCardView: View {
                 }
             }
         }
-        .font(.caption2)
+        .font(.cedar(.caption2))
         .padding(7)
         .frame(maxWidth: 200)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
     }
 
     // MARK: The pie
@@ -409,9 +409,9 @@ struct ChartCardView: View {
                         let frame = geo[anchor]
                         VStack(spacing: 0) {
                             Text(selected.map { Self.percent($0.value / total) } ?? ChartCard.format(total))
-                                .font(.title3.weight(.bold).monospacedDigit())
+                                .font(.cedar(.title3, .bold).monospacedDigit())
                             Text(selected?.name ?? L10n.string("Total"))
-                                .font(.caption2)
+                                .font(.cedar(.caption2))
                                 .foregroundStyle(Theme.muted)
                                 .lineLimit(1)
                         }
@@ -436,10 +436,10 @@ struct ChartCardView: View {
                             .monospacedDigit()
                             .frame(minWidth: 48, alignment: .trailing)
                     }
-                    .font(.subheadline)
+                    .font(.cedar(.subheadline))
                     .padding(.vertical, 6)
                     .padding(.horizontal, 6)
-                    .background(selected?.id == s.id ? Color(.tertiarySystemFill) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .background(selected?.id == s.id ? Color(.tertiarySystemFill) : .clear, in: RoundedRectangle(cornerRadius: 4))
                     if s.id != slices.last?.id { Divider() }
                 }
             }
@@ -462,12 +462,12 @@ struct ChartCardView: View {
                         .labelStyle(DisclosureLabelStyle(open: showData))
                 }
                 .buttonStyle(.plain)
-                .font(.caption.weight(.semibold))
+                .font(.cedar(.caption, .semibold))
                 .foregroundStyle(Theme.muted)
                 Spacer(minLength: 8)
                 if let note {
                     Text(note)
-                        .font(.caption)
+                        .font(.cedar(.caption))
                         .foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.trailing)
                 }
@@ -516,13 +516,13 @@ struct ChartCardView: View {
                         }
                     }
                 }
-                .font(.caption)
+                .font(.cedar(.caption))
                 .padding(10)
             }
-            .background(Color(.tertiarySystemFill).opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+            .background(Color(.tertiarySystemFill).opacity(0.35), in: RoundedRectangle(cornerRadius: 4))
             if categories.count > Self.maxTableRows {
                 Text("First \(Self.maxTableRows) of \(categories.count) rows; the saved file has them all.")
-                    .font(.caption2)
+                    .font(.cedar(.caption2))
                     .foregroundStyle(Theme.muted)
             }
         }
@@ -595,11 +595,11 @@ private struct AxisTitles: ViewModifier {
     }
 }
 
-/// The categorical palette, in a fixed order, with its own steps for dark mode.
+/// The categorical palette, in a fixed order that starts with ink and orange, with its own steps for dark mode.
 enum ChartPalette {
-    private static let light = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
-    private static let dark = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9", "#e66767"]
-    private static let other = ("#a3a19a", "#6f6d66")
+    private static let light = ["#0f1413", "#ff7a1a", "#1baf7a", "#2a78d6", "#e87ba4", "#eda100", "#4a3aa7", "#e34948"]
+    private static let dark = ["#f7f6f3", "#ff7a1a", "#199e70", "#3987e5", "#d55181", "#c98500", "#b9b1f5", "#e66767"]
+    private static let other = ("#a5aba8", "#5b615f")
 
     static func color(_ slot: Int) -> Color {
         let (l, d) = slot < light.count ? (light[slot], dark[slot]) : other

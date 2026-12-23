@@ -192,12 +192,12 @@ const cedarProducts = (() => {
   const cur = (p, spec) => p.currency || spec.currency;
 
   const ICONS = {
-    bag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/></svg>',
-    photo: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-9 8"/></svg>',
-    out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M19 14v5H5V5h5"/></svg>',
-    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+    bag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3.12 22.88V5.34H7.59Q7.6 3.56 8.89 2.34Q10.19 1.12 12 1.12Q13.81 1.12 15.11 2.34Q16.4 3.56 16.41 5.34H20.88V22.88ZM10.42 5.34H13.58Q13.56 4.74 13.1 4.34Q12.63 3.95 12 3.95Q11.37 3.95 10.9 4.34Q10.44 4.74 10.42 5.34Z"/></svg>',
+    photo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M5.51 17.41H18.49L14.29 11.75L11.25 15.84L8.96 12.79ZM2.24 21.76V2.24H21.76V21.76Z"/></svg>',
+    out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M2.12 21.88V2.12H12.4V4.95H4.95V19.05H19.05V11.6H21.88V21.88ZM9.82 16.15 7.85 14.18 17.08 4.95H14.4V2.12H21.88V9.6H19.05V6.92Z"/></svg>',
+    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M8.58 13.43 14.01 18.86 11.98 20.88 3.12 12.02 12.02 3.12 14.05 5.14 8.58 10.6H20.88V13.43Z"/></svg>',
     star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.8l6.1-.7z"/></svg>',
-    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M9.55 18.66 3.15 12.26 5.15 10.25 9.55 14.65 18.89 5.31 20.9 7.31Z"/></svg>',
   };
 
   /** Five stars, filled to `value` out of 5. */

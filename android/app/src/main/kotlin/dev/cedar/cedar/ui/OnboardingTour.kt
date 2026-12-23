@@ -43,13 +43,14 @@ import kotlinx.coroutines.launch
 /** A page's words and picture. */
 private class TourPage(val title: Int, val text: Int, val illustration: TourIllustration)
 
+/** Privacy first (where things are kept, the encryption, asking, the memory), then what Cedar does with it. */
 private val PAGES = listOf(
     TourPage(R.string.tour_server_title, R.string.tour_server_text, TourIllustration.SERVER),
-    TourPage(R.string.tour_work_title, R.string.tour_work_text, TourIllustration.WORK),
-    TourPage(R.string.tour_cards_title, R.string.tour_cards_text, TourIllustration.CARDS),
+    TourPage(R.string.tour_lock_title, R.string.tour_lock_text, TourIllustration.LOCK),
     TourPage(R.string.tour_plans_title, R.string.tour_plans_text, TourIllustration.PLANS),
-    TourPage(R.string.tour_agents_title, R.string.tour_agents_text, TourIllustration.AGENTS),
     TourPage(R.string.tour_memory_title, R.string.tour_memory_text, TourIllustration.MEMORY),
+    TourPage(R.string.tour_work_title, R.string.tour_work_text, TourIllustration.WORK),
+    TourPage(R.string.tour_agents_title, R.string.tour_agents_text, TourIllustration.AGENTS),
     TourPage(R.string.tour_connect_title, R.string.tour_connect_text, TourIllustration.CONNECT),
 )
 
@@ -129,7 +130,7 @@ private fun PageDots(count: Int, index: Int, modifier: Modifier = Modifier) {
         repeat(count) { i ->
             val width by animateDpAsState(if (i == index) 22.dp else 7.dp, label = "dot")
             val color by animateColorAsState(if (i == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, label = "dotColor")
-            Box(Modifier.size(width, 7.dp).clip(RoundedCornerShape(50)).background(color))
+            Box(Modifier.size(width, 7.dp).clip(RoundedCornerShape(ChipRadius)).background(color))
         }
     }
 }

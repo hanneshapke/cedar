@@ -1,1 +1,1 @@
-Das ist Cedar: ein Open-Source-Assistent, der auf deinem Computer läuft und echte Arbeit für dich erledigt.
+Das ist Cedar: ein privater Assistent, der auf deinem eigenen Computer läuft, sich mit deinem Passwort abschließen lässt und echte Arbeit für dich erledigt.

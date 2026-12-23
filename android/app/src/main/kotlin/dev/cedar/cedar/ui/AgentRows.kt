@@ -47,7 +47,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -100,7 +99,7 @@ fun AgentRows(app: AppModel, onAction: (suspend () -> Unit) -> Unit) {
                 onSelect = { app.agentsTab = it },
                 modifier = Modifier.weight(1f),
             )
-            OutlinedButton(onClick = { app.agentForm = AgentFormRequest() }, enabled = app.settings.isConfigured) {
+            QuietButton(onClick = { app.agentForm = AgentFormRequest() }, enabled = app.settings.isConfigured) {
                 Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.new_agent), maxLines = 1)
@@ -382,7 +381,7 @@ fun RunCauseLine(run: AgentRun, modifier: Modifier = Modifier) {
             fontWeight = FontWeight.SemiBold,
             color = CedarColors.secondaryText,
             modifier = modifier
-                .clip(RoundedCornerShape(50))
+                .clip(RoundedCornerShape(ChipRadius))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .padding(horizontal = 8.dp, vertical = 2.dp),
         )

@@ -461,6 +461,44 @@ impl CedarClient {
         admin(self.json(self.http.delete(self.url("/admin/images/local"))).await)
     }
 
+    // -- text to speech (cedar runs it; see cedar's src/media/tts) -------------------------------
+
+    /// Where the agent has text read aloud, if anywhere.
+    pub async fn tts(&self) -> Result<Value, AppError> {
+        self.json(self.http.get(self.url("/tts"))).await
+    }
+
+    /// Chooses where, and the voice; cedar asks a provider for its models first. The status says
+    /// whether a download was started (`202`).
+    pub async fn set_tts(&self, spec: &Value) -> Result<(StatusCode, Value), AppError> {
+        let req = self.http.put(self.url("/admin/tts")).json(spec);
+        let resp = admin(self.send(req.timeout(REQUEST_TIMEOUT)).await)?;
+        let status = resp.status();
+        let body = resp.json().await.map_err(|e| AppError::BadGateway(format!("unreadable response from cedar: {e}")))?;
+        Ok((status, body))
+    }
+
+    /// Has a piece of a text read aloud. It waits its turn and the model is loaded for each, hence
+    /// the long limit.
+    pub async fn speak(&self, body: &Value) -> Result<reqwest::Response, AppError> {
+        let req = self.http.post(self.url("/tts/speak")).json(body).timeout(TRANSCRIBE_TIMEOUT);
+        let resp = req.bearer_auth(&self.api_key).send().await.map_err(|e| AppError::BadGateway(format!("could not reach cedar: {e}")))?;
+        if resp.status() == StatusCode::BAD_GATEWAY {
+            // The speech program or the provider failed; cedar says why, for the person.
+            let body: Value = resp.json().await.unwrap_or(Value::Null);
+            return Err(AppError::Unavailable(body["error"]["message"].as_str().unwrap_or("the text could not be read aloud").to_string()));
+        }
+        if !resp.status().is_success() {
+            return Err(upstream_error(resp).await);
+        }
+        Ok(resp)
+    }
+
+    /// Deletes the text-to-speech model downloaded for this computer.
+    pub async fn remove_local_tts(&self) -> Result<Value, AppError> {
+        admin(self.json(self.http.delete(self.url("/admin/tts/local"))).await)
+    }
+
     /// Has a dictated WAV recording written down. A recording waits its turn and the model is
     /// loaded for each, hence the long limit.
     pub async fn transcribe(&self, recording: Vec<u8>) -> Result<Value, AppError> {

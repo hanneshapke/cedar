@@ -21,6 +21,7 @@ struct RootView: View {
             }
         }
         .modifier(BiometricOfferModifier())
+        .cedarStyle()
         // Text looks itself up, and formats, in the picked language; a change shows at once.
         .environment(\.locale, language.locale)
     }
@@ -51,7 +52,7 @@ struct RootView: View {
                     CedarBadge(size: 88)
                     CedarWordmark(size: 28)
                     Text("Ask Cedar to look something up, work through your files, or write something for you.")
-                        .font(.subheadline)
+                        .font(.cedar(.subheadline))
                         .foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 360)

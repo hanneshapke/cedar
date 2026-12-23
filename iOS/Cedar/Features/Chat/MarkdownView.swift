@@ -107,7 +107,7 @@ private struct BlockView: View {
                         }
                     }
                 }
-                .font(.subheadline)
+                .font(.cedar(.subheadline))
                 .monospacedDigit()
                 .lineSpacing(2)
                 .padding(.vertical, 4)
@@ -117,13 +117,13 @@ private struct BlockView: View {
         }
     }
 
-    /// An answer's headings, in the display face the web uses (Bricolage Grotesque, bundled; see
-    /// Fonts/). Three sizes, each larger than the text under it, scaling with the text size setting.
+    /// An answer's headings. Three sizes, each larger than the text under it, scaling with the text
+    /// size setting.
     private static func headingFont(_ level: Int) -> Font {
         switch level {
-        case 1: return .custom("BricolageGrotesque-Bold", size: 22, relativeTo: .title2)
-        case 2: return .custom("BricolageGrotesque-SemiBold", size: 19, relativeTo: .title3)
-        default: return .custom("BricolageGrotesque-SemiBold", size: 17, relativeTo: .headline)
+        case 1: return .cedar(.title2, .medium)
+        case 2: return .cedar(.title3, .medium)
+        default: return .cedar(.headline)
         }
     }
 }

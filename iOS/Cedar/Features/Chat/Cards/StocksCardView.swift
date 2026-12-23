@@ -47,21 +47,21 @@ struct StocksCardView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
-                                Text(s.symbol).font(.subheadline.weight(.bold))
+                                Text(s.symbol).font(.cedar(.subheadline, .bold))
                                 if let rating = s.rating { CallPill(call: rating.call, small: true) }
                             }
                             .fixedSize()
                             Text(StockFormat.money(s.price, s.currency))
-                                .font(.subheadline.monospacedDigit())
+                                .font(.cedar(.subheadline).monospacedDigit())
                             Text(StockFormat.signed(s.changePct, digits: 2))
-                                .font(.caption.monospacedDigit().weight(.medium))
+                                .font(.cedar(.caption).monospacedDigit().weight(.medium))
                                 .foregroundStyle(StockFormat.color(s.changePct))
                         }
                         .padding(10)
                         .frame(minWidth: 108, alignment: .leading)
                         .background(isSelected ? Color.accentColor.opacity(0.1) : Color(.tertiarySystemFill).opacity(0.5),
-                                    in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10)
+                                    in: RoundedRectangle(cornerRadius: 4))
+                        .overlay(RoundedRectangle(cornerRadius: 4)
                             .strokeBorder(isSelected ? Color.accentColor.opacity(0.6) : Color.clear))
                     }
                     .buttonStyle(.plain)
@@ -171,13 +171,13 @@ struct StocksCardView: View {
                         .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(readings.date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: L10n.locale, timeZone: .gmt)))
-                                    .font(.caption2.weight(.semibold))
+                                    .font(.cedar(.caption2, .semibold))
                                 ForEach(readings.values, id: \.0) { label, value in
-                                    Text(verbatim: "\(label) \(format(value))").font(.caption2.monospacedDigit())
+                                    Text(verbatim: "\(label) \(format(value))").font(.cedar(.caption2).monospacedDigit())
                                 }
                             }
                             .padding(6)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
                         }
                 }
             }
@@ -235,15 +235,15 @@ struct StocksCardView: View {
                     GridRow {
                         Text(verbatim: "")
                         ForEach(StocksCard.returnPeriods, id: \.0) { _, label in
-                            Text(label).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
+                            Text(label).font(.cedar(.caption2, .semibold)).foregroundStyle(Theme.muted)
                         }
                     }
                     ForEach(card.stocks) { s in
                         GridRow {
-                            Text(s.symbol).font(.caption.weight(.semibold)).gridColumnAlignment(.leading)
+                            Text(s.symbol).font(.cedar(.caption, .semibold)).gridColumnAlignment(.leading)
                             ForEach(Array(s.returns.enumerated()), id: \.offset) { _, value in
                                 Text(StockFormat.signed(value))
-                                    .font(.caption.monospacedDigit())
+                                    .font(.cedar(.caption).monospacedDigit())
                                     .foregroundStyle(StockFormat.color(value))
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 2)
@@ -268,11 +268,11 @@ struct StocksCardView: View {
                     Link(destination: item.url) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.title)
-                                .font(.subheadline)
+                                .font(.cedar(.subheadline))
                                 .foregroundStyle(Theme.ink)
                                 .multilineTextAlignment(.leading)
                             Text(newsMeta(item))
-                                .font(.caption)
+                                .font(.cedar(.caption))
                                 .foregroundStyle(Theme.muted)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -280,10 +280,10 @@ struct StocksCardView: View {
                 }
                 if card.news.count > shown.count {
                     Button("Show all \(card.news.count) headlines") { withAnimation { allNews = true } }
-                        .font(.caption)
+                        .font(.cedar(.caption))
                 }
                 if let note = card.newsNote {
-                    Text(note).font(.caption).foregroundStyle(Theme.muted)
+                    Text(note).font(.cedar(.caption)).foregroundStyle(Theme.muted)
                 }
             }
         }
@@ -310,7 +310,7 @@ struct StocksCardView: View {
                 Text(disclaimer).foregroundStyle(Theme.muted)
             }
         }
-        .font(.caption2)
+        .font(.cedar(.caption2))
         .foregroundStyle(Theme.muted)
     }
 }
@@ -328,19 +328,19 @@ private struct RatingPanel: View {
                     CallPill(call: r.call, small: false)
                     VStack(alignment: .leading, spacing: 2) {
                         (Text(stock.symbol).bold() + Text(verbatim: " \(stock.name)"))
-                            .font(.subheadline)
+                            .font(.cedar(.subheadline))
                             .lineLimit(1)
                         HStack(spacing: 6) {
                             Text(Self.confidence(r.confidence))
                             if let lean = r.lean { Text(verbatim: "· \(lean)") }
                         }
-                        .font(.caption)
+                        .font(.cedar(.caption))
                         .foregroundStyle(Theme.muted)
                     }
                 }
                 ScoreGauge(rating: r)
                 if let summary = r.summary {
-                    Text(summary).font(.subheadline)
+                    Text(summary).font(.cedar(.subheadline))
                 }
                 if !r.factors.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
@@ -348,14 +348,14 @@ private struct RatingPanel: View {
                         ForEach(r.factors, id: \.self) { f in
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                    Text(f.name).font(.subheadline.weight(.semibold))
+                                    Text(f.name).font(.cedar(.subheadline, .semibold))
                                     if let headline = f.headline {
-                                        Text(headline).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                                        Text(headline).font(.cedar(.caption)).foregroundStyle(Theme.muted).lineLimit(1)
                                     }
                                     Spacer(minLength: 4)
                                     ScoreBar(score: f.score)
                                 }
-                                Text(f.detail).font(.caption).foregroundStyle(Theme.muted)
+                                Text(f.detail).font(.cedar(.caption)).foregroundStyle(Theme.muted)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -365,17 +365,17 @@ private struct RatingPanel: View {
                     VStack(alignment: .leading, spacing: 4) {
                         CardLabel("What would change the view")
                         ForEach(r.watch, id: \.self) { w in
-                            Label(w, systemImage: "eye").font(.caption)
+                            Label(w, systemImage: "eye").font(.cedar(.caption))
                         }
                     }
                 }
             } else {
-                (Text(stock.symbol).bold() + Text(verbatim: " ") + Text("\(stock.name): no rating")).font(.subheadline)
+                (Text(stock.symbol).bold() + Text(verbatim: " ") + Text("\(stock.name): no rating")).font(.cedar(.subheadline))
             }
             stats
         }
         .padding(12)
-        .background(Color(.systemBackground).opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color(.systemBackground).opacity(0.6), in: RoundedRectangle(cornerRadius: 4))
     }
 
     /// "High confidence", for the rating's `low`, `medium` or `high`.
@@ -404,8 +404,8 @@ private struct RatingPanel: View {
                          alignment: .leading, spacing: 8) {
             ForEach(items, id: \.0) { label, value in
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(label).font(.caption2).foregroundStyle(Theme.muted)
-                    Text(value).font(.caption.monospacedDigit().weight(.medium))
+                    Text(label).font(.cedar(.caption2)).foregroundStyle(Theme.muted)
+                    Text(value).font(.cedar(.caption).monospacedDigit().weight(.medium))
                 }
             }
         }
@@ -419,11 +419,11 @@ private struct CallPill: View {
 
     var body: some View {
         Label(call.label, systemImage: icon)
-            .font(small ? .caption2.weight(.bold) : .subheadline.weight(.bold))
+            .font(small ? .cedar(.caption2, .bold) : .cedar(.subheadline, .bold))
             .padding(.horizontal, small ? 5 : 10)
             .padding(.vertical, small ? 2 : 5)
             .foregroundStyle(StockFormat.color(call))
-            .background(StockFormat.color(call).opacity(0.15), in: Capsule())
+            .background(StockFormat.color(call).opacity(0.15), in: RoundedRectangle(cornerRadius: 3))
             .labelStyle(TightLabel(small: small))
     }
 
@@ -459,11 +459,11 @@ private struct ScoreGauge: View {
                 let edge = min(2.5, Double(rating.maxScore))
                 HStack(spacing: 0) {
                     Rectangle().fill(Theme.error.opacity(0.3)).frame(width: x(-edge))
-                    Rectangle().fill(Color.gray.opacity(0.3)).frame(width: x(edge) - x(-edge))
+                    Rectangle().fill(Theme.raised).frame(width: x(edge) - x(-edge))
                     Rectangle().fill(Theme.ok.opacity(0.3))
                 }
                 .frame(height: 8)
-                .clipShape(Capsule())
+                .clipShape(RoundedRectangle(cornerRadius: 3))
                 .frame(maxHeight: .infinity)
                 .overlay(alignment: .leading) {
                     Circle()
@@ -481,7 +481,7 @@ private struct ScoreGauge: View {
                 Spacer()
                 Text("Buy")
             }
-            .font(.caption2)
+            .font(.cedar(.caption2))
             .foregroundStyle(Theme.muted)
         }
         .accessibilityElement()
@@ -496,18 +496,18 @@ private struct ScoreBar: View {
     var body: some View {
         HStack(spacing: 4) {
             ZStack {
-                Capsule().fill(Color(.tertiarySystemFill))
+                RoundedRectangle(cornerRadius: 3).fill(Color(.tertiarySystemFill))
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    Capsule().fill(score < 0 ? Theme.error : .clear).frame(width: score < 0 ? CGFloat(-score) * 12 : 0)
+                    RoundedRectangle(cornerRadius: 3).fill(score < 0 ? Theme.error : .clear).frame(width: score < 0 ? CGFloat(-score) * 12 : 0)
                     Rectangle().fill(Color(.separator)).frame(width: 1)
-                    Capsule().fill(score > 0 ? Theme.ok : .clear).frame(width: score > 0 ? CGFloat(score) * 12 : 0)
+                    RoundedRectangle(cornerRadius: 3).fill(score > 0 ? Theme.ok : .clear).frame(width: score > 0 ? CGFloat(score) * 12 : 0)
                     Spacer(minLength: 0)
                 }
             }
             .frame(width: 50, height: 6)
             Text(score > 0 ? "+\(score)" : score < 0 ? "−\(-score)" : "0")
-                .font(.caption2.monospacedDigit().weight(.semibold))
+                .font(.cedar(.caption2).monospacedDigit().weight(.semibold))
                 .foregroundStyle(score > 0 ? Theme.ok : score < 0 ? Theme.error : Theme.muted)
                 .frame(width: 18, alignment: .trailing)
         }
@@ -551,7 +551,7 @@ enum StockFormat {
     static func color(_ call: StocksCard.Call) -> Color {
         switch call {
         case .buy: return Theme.ok
-        case .hold: return Theme.attention
+        case .hold: return Theme.muted
         case .sell: return Theme.error
         }
     }

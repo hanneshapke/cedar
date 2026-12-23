@@ -1,0 +1,202 @@
+{
+  "en": {
+    "heading": "English",
+    "language": "en",
+    "title": "Meet Cedar: your private AI assistant that runs at home",
+    "intro": "Cedar is a free, open source AI assistant that runs on your own computer. What it keeps stays there, encrypted with a password only you know, and it does real work for you.",
+    "tour": "In this tour:",
+    "points": [
+      "Your conversations, files and memories stay on the computer Cedar runs on: no account, no Cedar cloud",
+      "A model on your own computer, or one you rent from a provider, who then sees what is sent to it",
+      "Turn on encryption (AES-256) and get your one recovery key",
+      "Lock Cedar any time; it shows nothing and runs nothing until you open it",
+      "Give it something personal and see its plan before any work starts",
+      "Watch it work in an isolated container with the network off",
+      "Cedar asks before anything risky, and lists what it sent to outside services",
+      "Memory you can see, pin and remove",
+      "Agents that run on a schedule, and your whole day on one page",
+      "On a Mac: Cedar clicks for you while you watch, or shows you your next step"
+    ],
+    "chapters_heading": "Chapters",
+    "chapters": {
+      "first-run": "Your data stays with you",
+      "models": "A model at home",
+      "encrypt": "Encryption: only you hold the key",
+      "lock": "Locked until you open it",
+      "task": "Something personal",
+      "plan": "The plan",
+      "work": "Working in a sealed box",
+      "result": "The result",
+      "approval": "Asking first",
+      "memory": "Memory",
+      "outside": "What goes out",
+      "agent": "From conversation to agent",
+      "today": "Today: your day on one page",
+      "screen": "On my screen (Mac)",
+      "outro": "Where to get it"
+    },
+    "closing": [
+      "Cedar runs on Mac, Windows and Linux, with apps for iPhone and Android. Apache 2.0.\nhttps://github.com/hanneshapke/cedar",
+      "Subtitles are available in the player. Cedar, its chat, its encryption and the sandbox are the real software; the model's answers in this demo are scripted so the recording is repeatable, the spending data is invented, and \"On my screen\" is shown as an illustration."
+    ],
+    "tags": [
+      "Cedar",
+      "AIassistant",
+      "privacy",
+      "encryption",
+      "opensource",
+      "selfhosted",
+      "localAI"
+    ]
+  },
+  "de": {
+    "heading": "Deutsch",
+    "language": "de",
+    "title": "Das ist Cedar: dein privater KI-Assistent, der zu Hause läuft",
+    "intro": "Cedar ist ein kostenloser Open-Source-KI-Assistent, der auf deinem eigenen Computer läuft. Was er aufbewahrt, bleibt dort, verschlüsselt mit einem Passwort, das nur du kennst. Und er erledigt echte Arbeit für dich.",
+    "tour": "In dieser Tour:",
+    "points": [
+      "Unterhaltungen, Dateien und Erinnerungen bleiben auf dem Computer, auf dem Cedar läuft: kein Konto, keine Cedar-Cloud",
+      "Ein Modell auf deinem eigenen Computer, oder eines von einem Anbieter, der dann sieht, was an ihn geschickt wird",
+      "Die Verschlüsselung (AES-256) einschalten und den einen Wiederherstellungsschlüssel bekommen",
+      "Cedar jederzeit sperren: Es zeigt nichts, und nichts läuft, bis du es öffnest",
+      "Ihm etwas Persönliches geben und den Plan sehen, bevor die Arbeit beginnt",
+      "Cedar bei der Arbeit in einem isolierten Container ohne Netzwerk zusehen",
+      "Cedar fragt, bevor es riskant wird, und listet auf, was es an externe Dienste gesendet hat",
+      "Ein Gedächtnis, das du einsehen, anheften und löschen kannst",
+      "Agenten, die nach Zeitplan laufen, und dein ganzer Tag auf einer Seite",
+      "Auf dem Mac: Cedar klickt für dich, während du zusiehst, oder zeigt dir den nächsten Schritt"
+    ],
+    "chapters_heading": "Kapitel",
+    "chapters": {
+      "first-run": "Deine Daten bleiben bei dir",
+      "models": "Ein Modell zu Hause",
+      "encrypt": "Verschlüsselung: Nur du hast den Schlüssel",
+      "lock": "Gesperrt, bis du es öffnest",
+      "task": "Etwas Persönliches",
+      "plan": "Der Plan",
+      "work": "Arbeit in einer abgeschotteten Box",
+      "result": "Das Ergebnis",
+      "approval": "Fragt zuerst",
+      "memory": "Gedächtnis",
+      "outside": "Was hinausgeht",
+      "agent": "Von der Unterhaltung zum Agenten",
+      "today": "Heute: dein Tag auf einer Seite",
+      "screen": "Auf meinem Bildschirm (Mac)",
+      "outro": "Wo du Cedar bekommst"
+    },
+    "closing": [
+      "Cedar läuft auf Mac, Windows und Linux, mit Apps für iPhone und Android. Apache 2.0.\nhttps://github.com/hanneshapke/cedar",
+      "Untertitel sind im Player verfügbar. Cedar, der Chat, die Verschlüsselung und die Sandbox sind die echte Software; die Antworten des Modells in dieser Demo folgen einem Drehbuch, damit die Aufnahme wiederholbar ist, die Ausgabendaten sind erfunden, und „Auf meinem Bildschirm“ ist als Illustration zu sehen."
+    ],
+    "tags": [
+      "Cedar",
+      "KIAssistent",
+      "Datenschutz",
+      "Verschlüsselung",
+      "OpenSource",
+      "SelfHosted",
+      "LokaleKI"
+    ]
+  },
+  "fr": {
+    "heading": "Français",
+    "language": "fr",
+    "title": "Voici Cedar : votre assistant IA privé, chez vous",
+    "intro": "Cedar est un assistant IA gratuit et open source qui tourne sur votre propre ordinateur. Ce qu’il conserve y reste, chiffré avec un mot de passe que vous seul connaissez, et il fait un vrai travail pour vous.",
+    "tour": "Dans cette visite :",
+    "points": [
+      "Vos conversations, vos fichiers et vos souvenirs restent sur l’ordinateur où tourne Cedar : ni compte, ni cloud Cedar",
+      "Un modèle sur votre propre ordinateur, ou loué à un fournisseur, qui voit alors ce qui lui est envoyé",
+      "Activer le chiffrement (AES-256) et recevoir votre unique clé de récupération",
+      "Verrouiller Cedar à tout moment : il n’affiche rien et n’exécute rien tant que vous ne l’ouvrez pas",
+      "Lui confier quelque chose de personnel et voir son plan avant que le travail commence",
+      "Le regarder travailler dans un conteneur isolé, réseau coupé",
+      "Cedar demande avant toute action risquée et liste ce qu’il a envoyé à des services externes",
+      "Une mémoire que vous pouvez consulter, épingler et supprimer",
+      "Des agents qui s’exécutent selon un horaire, et toute votre journée sur une page",
+      "Sur Mac : Cedar clique pour vous sous vos yeux, ou vous montre l’étape suivante"
+    ],
+    "chapters_heading": "Chapitres",
+    "chapters": {
+      "first-run": "Vos données restent chez vous",
+      "models": "Un modèle à la maison",
+      "encrypt": "Chiffrement : vous seul avez la clé",
+      "lock": "Verrouillé jusqu’à ce que vous l’ouvriez",
+      "task": "Quelque chose de personnel",
+      "plan": "Le plan",
+      "work": "Le travail dans une boîte scellée",
+      "result": "Le résultat",
+      "approval": "Demander d’abord",
+      "memory": "Mémoire",
+      "outside": "Ce qui sort",
+      "agent": "De la conversation à l’agent",
+      "today": "Aujourd’hui : votre journée sur une page",
+      "screen": "Sur mon écran (Mac)",
+      "outro": "Où trouver Cedar"
+    },
+    "closing": [
+      "Cedar fonctionne sur Mac, Windows et Linux, avec des applications pour iPhone et Android. Apache 2.0.\nhttps://github.com/hanneshapke/cedar",
+      "Les sous-titres sont disponibles dans le lecteur. Cedar, son chat, son chiffrement et le bac à sable sont le vrai logiciel ; les réponses du modèle dans cette démo sont scénarisées pour que l’enregistrement soit reproductible, les données de dépenses sont inventées et « Sur mon écran » est montré sous forme d’illustration."
+    ],
+    "tags": [
+      "Cedar",
+      "AssistantIA",
+      "ViePrivée",
+      "Chiffrement",
+      "OpenSource",
+      "AutoHébergé",
+      "IALocale"
+    ]
+  },
+  "es": {
+    "heading": "Español",
+    "language": "es-419",
+    "title": "Conoce Cedar: tu asistente de IA privado, en tu casa",
+    "intro": "Cedar es un asistente de IA gratuito y de código abierto que funciona en tu propia computadora. Lo que guarda se queda ahí, cifrado con una contraseña que solo tú conoces, y hace trabajo de verdad por ti.",
+    "tour": "En este recorrido:",
+    "points": [
+      "Tus conversaciones, archivos y recuerdos se quedan en la computadora donde funciona Cedar: sin cuenta y sin nube de Cedar",
+      "Un modelo en tu propia computadora, o uno alquilado a un proveedor, que entonces ve lo que se le envía",
+      "Activar el cifrado (AES-256) y recibir tu única clave de recuperación",
+      "Bloquear Cedar cuando quieras: no muestra ni ejecuta nada hasta que lo abras",
+      "Darle algo personal y ver su plan antes de que empiece el trabajo",
+      "Verlo trabajar en un contenedor aislado, sin red",
+      "Cedar pregunta antes de cualquier cosa arriesgada y muestra qué envió a servicios externos",
+      "Una memoria que puedes ver, fijar y eliminar",
+      "Agentes que se ejecutan según un horario, y todo tu día en una página",
+      "En una Mac: Cedar hace clic por ti mientras miras, o te muestra el siguiente paso"
+    ],
+    "chapters_heading": "Capítulos",
+    "chapters": {
+      "first-run": "Tus datos se quedan contigo",
+      "models": "Un modelo en casa",
+      "encrypt": "Cifrado: solo tú tienes la clave",
+      "lock": "Bloqueado hasta que lo abras",
+      "task": "Algo personal",
+      "plan": "El plan",
+      "work": "El trabajo en una caja sellada",
+      "result": "El resultado",
+      "approval": "Preguntar primero",
+      "memory": "Memoria",
+      "outside": "Lo que sale",
+      "agent": "De la conversación al agente",
+      "today": "Hoy: tu día en una página",
+      "screen": "En mi pantalla (Mac)",
+      "outro": "Dónde conseguir Cedar"
+    },
+    "closing": [
+      "Cedar funciona en Mac, Windows y Linux, con apps para iPhone y Android. Apache 2.0.\nhttps://github.com/hanneshapke/cedar",
+      "Los subtítulos están disponibles en el reproductor. Cedar, su chat, su cifrado y el entorno aislado son el software real; las respuestas del modelo en esta demo siguen un guion para que la grabación sea repetible, los datos de gastos son inventados y «En mi pantalla» se muestra como ilustración."
+    ],
+    "tags": [
+      "Cedar",
+      "AsistenteIA",
+      "Privacidad",
+      "Cifrado",
+      "CódigoAbierto",
+      "SelfHosted",
+      "IALocal"
+    ]
+  }
+}
