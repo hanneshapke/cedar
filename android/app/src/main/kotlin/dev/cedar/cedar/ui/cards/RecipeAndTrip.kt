@@ -1,5 +1,7 @@
 package dev.cedar.cedar.ui.cards
 
+import dev.cedar.cedar.ui.CardRadius
+import dev.cedar.cedar.ui.ChipRadius
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
@@ -99,7 +100,7 @@ fun RecipeCardView(card: RecipeCard) {
                 AsyncImage(
                     model = photo.url,
                     contentDescription = photo.title ?: card.title,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).clip(RoundedCornerShape(10.dp)),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).clip(RoundedCornerShape(CardRadius)),
                     contentScale = ContentScale.Crop,
                 )
                 Text(
@@ -138,9 +139,9 @@ fun RecipeCardView(card: RecipeCard) {
                 val isDone = index in done
                 Row(verticalAlignment = Alignment.Top) {
                     Box(
-                        Modifier.size(24.dp).clip(CircleShape)
+                        Modifier.size(24.dp).clip(RoundedCornerShape(ChipRadius))
                             .background(if (isDone) MaterialTheme.colorScheme.primary else Color.Transparent)
-                            .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                            .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(ChipRadius))
                             .clickable { if (isDone) done.remove(index) else done.add(index) },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -162,7 +163,7 @@ fun RecipeCardView(card: RecipeCard) {
                 CardLabel(stringResource(if (card.tips.size == 1) R.string.recipe_tip else R.string.recipe_tips))
                 card.tips.forEach { tip ->
                     Row {
-                        Icon(Icons.Outlined.Lightbulb, null, Modifier.size(16.dp), tint = CedarColors.yellow)
+                        Icon(Icons.Outlined.Lightbulb, null, Modifier.size(16.dp), tint = CedarColors.star)
                         Spacer(Modifier.width(6.dp))
                         Text(tip, style = MaterialTheme.typography.bodyMedium)
                     }
@@ -249,7 +250,7 @@ fun TripCardView(card: TripCard) {
         }
         card.recommendedOption?.let { rec ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.1f)).padding(10.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(CardRadius)).background(accent.copy(alpha = 0.1f)).padding(10.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 Icon(modeIcon(rec.mode), null, Modifier.size(20.dp), tint = accent)
@@ -271,7 +272,7 @@ fun TripCardView(card: TripCard) {
             card.options.forEach { o ->
                 val isSelected = o.id == selected
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(CardRadius))
                         .background(if (isSelected) accent.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f))
                         .clickable { selected = o.id }.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,

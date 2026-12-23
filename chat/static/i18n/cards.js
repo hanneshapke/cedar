@@ -5,6 +5,10 @@
 
 cedarI18n.add({
   en: {
+    'trust.what.mcp': "use a tool of an MCP server",
+    'trust.held.unknown': "This may already have been sent. Check before sending it again.",
+    'trust.held.force': "Send again anyway",
+    'trust.held.labelUnknown': "May have been sent",
     // map-view.js
     'map.libraryFailed': 'Could not load the map library.',
     'map.aria': { one: 'Map of {count} place', other: 'Map of {count} places' },
@@ -357,15 +361,23 @@ cedarI18n.add({
     'trust.sandbox.approvals': { one: '{count} approval by you', other: '{count} approvals by you' },
 
     // file-viewer.js
+    'files.play': 'Play',
+    'files.playPath': 'Play {path}',
     'files.view': 'View',
     'files.viewPath': 'View {path}',
     'files.openTab': 'Open in new tab',
+    'files.openTabHint': 'Show it in a browser tab of its own, to zoom in or print it',
+    'files.downloaded': 'Downloaded {name}',
+    'files.savedIn': 'Saved {name} in {folder}',
+    'files.saveFailed': 'Could not save {name}',
     'files.download': 'Download',
     'files.close': 'Close',
     'files.tooLarge': 'This file is too large to preview. Download it instead.',
     'files.empty': 'This file is empty.',
     'files.imageTooLarge': 'This image is too large to preview. Download it instead.',
     'files.badImage': 'This file is not a valid image. You can still download it.',
+    'files.soundTooLarge': 'This recording is too large to play here. Download it instead.',
+    'files.badSound': 'This file can’t be played here. You can still download it.',
     'files.badPdf': 'This file is not a valid PDF. You can still download it.',
     'files.pdfTitle': 'PDF: {name}',
     'files.loading': 'Loading…',
@@ -500,6 +512,10 @@ cedarI18n.add({
   },
 
   de: {
+    'trust.what.mcp': "ein Werkzeug eines MCP-Servers verwenden",
+    'trust.held.unknown': "Das wurde vielleicht schon gesendet. Prüfen Sie das, bevor Sie es erneut senden.",
+    'trust.held.force': "Trotzdem erneut senden",
+    'trust.held.labelUnknown': "Vielleicht schon gesendet",
     // map-view.js
     'map.libraryFailed': 'Die Kartenbibliothek konnte nicht geladen werden.',
     'map.aria': { one: 'Karte mit {count} Ort', other: 'Karte mit {count} Orten' },
@@ -852,15 +868,23 @@ cedarI18n.add({
     'trust.sandbox.approvals': { one: '{count} Freigabe durch dich', other: '{count} Freigaben durch dich' },
 
     // file-viewer.js
+    'files.play': 'Abspielen',
+    'files.playPath': '{path} abspielen',
     'files.view': 'Ansehen',
     'files.viewPath': '{path} ansehen',
     'files.openTab': 'In neuem Tab öffnen',
+    'files.openTabHint': 'In einem eigenen Browser-Tab zeigen, zum Vergrößern oder Drucken',
+    'files.downloaded': '{name} heruntergeladen',
+    'files.savedIn': '{name} in {folder} gespeichert',
+    'files.saveFailed': '{name} konnte nicht gespeichert werden',
     'files.download': 'Herunterladen',
     'files.close': 'Schließen',
     'files.tooLarge': 'Diese Datei ist zu groß für eine Vorschau. Lade sie stattdessen herunter.',
     'files.empty': 'Diese Datei ist leer.',
     'files.imageTooLarge': 'Dieses Bild ist zu groß für eine Vorschau. Lade es stattdessen herunter.',
     'files.badImage': 'Diese Datei ist kein gültiges Bild. Du kannst sie trotzdem herunterladen.',
+    'files.soundTooLarge': 'Diese Aufnahme ist zu groß, um sie hier abzuspielen. Lade sie stattdessen herunter.',
+    'files.badSound': 'Diese Datei kann hier nicht abgespielt werden. Du kannst sie trotzdem herunterladen.',
     'files.badPdf': 'Diese Datei ist kein gültiges PDF. Du kannst sie trotzdem herunterladen.',
     'files.pdfTitle': 'PDF: {name}',
     'files.loading': 'Wird geladen…',
@@ -995,6 +1019,10 @@ cedarI18n.add({
   },
 
   fr: {
+    'trust.what.mcp': "utiliser un outil d'un serveur MCP",
+    'trust.held.unknown': "Ceci a peut-être déjà été envoyé. Vérifiez avant de l'envoyer à nouveau.",
+    'trust.held.force': "Renvoyer quand même",
+    'trust.held.labelUnknown': "Peut-être déjà envoyé",
     // map-view.js
     'map.libraryFailed': 'Impossible de charger la bibliothèque de cartes.',
     'map.aria': { one: 'Carte de {count} lieu', other: 'Carte de {count} lieux' },
@@ -1347,15 +1375,23 @@ cedarI18n.add({
     'trust.sandbox.approvals': { one: '{count} approbation de votre part', other: '{count} approbations de votre part' },
 
     // file-viewer.js
+    'files.play': 'Écouter',
+    'files.playPath': 'Écouter {path}',
     'files.view': 'Afficher',
     'files.viewPath': 'Afficher {path}',
     'files.openTab': 'Ouvrir dans un nouvel onglet',
+    'files.openTabHint': 'L’afficher seul dans un onglet du navigateur, pour l’agrandir ou l’imprimer',
+    'files.downloaded': '{name} téléchargé',
+    'files.savedIn': '{name} enregistré dans {folder}',
+    'files.saveFailed': 'Impossible d’enregistrer {name}',
     'files.download': 'Télécharger',
     'files.close': 'Fermer',
     'files.tooLarge': 'Ce fichier est trop volumineux pour être prévisualisé. Téléchargez-le plutôt.',
     'files.empty': 'Ce fichier est vide.',
     'files.imageTooLarge': 'Cette image est trop volumineuse pour être prévisualisée. Téléchargez-la plutôt.',
     'files.badImage': 'Ce fichier n’est pas une image valide. Vous pouvez tout de même le télécharger.',
+    'files.soundTooLarge': 'Cet enregistrement est trop volumineux pour être écouté ici. Téléchargez-le plutôt.',
+    'files.badSound': 'Ce fichier ne peut pas être lu ici. Vous pouvez tout de même le télécharger.',
     'files.badPdf': 'Ce fichier n’est pas un PDF valide. Vous pouvez tout de même le télécharger.',
     'files.pdfTitle': 'PDF : {name}',
     'files.loading': 'Chargement…',
@@ -1490,6 +1526,10 @@ cedarI18n.add({
   },
 
   es: {
+    'trust.what.mcp': "usar una herramienta de un servidor MCP",
+    'trust.held.unknown': "Puede que esto ya se haya enviado. Compruébalo antes de enviarlo otra vez.",
+    'trust.held.force': "Enviar de nuevo de todos modos",
+    'trust.held.labelUnknown': "Quizá ya se envió",
     // map-view.js
     'map.libraryFailed': 'No se pudo cargar la biblioteca de mapas.',
     'map.aria': { one: 'Mapa de {count} lugar', other: 'Mapa de {count} lugares' },
@@ -1842,15 +1882,23 @@ cedarI18n.add({
     'trust.sandbox.approvals': { one: '{count} aprobación tuya', other: '{count} aprobaciones tuyas' },
 
     // file-viewer.js
+    'files.play': 'Reproducir',
+    'files.playPath': 'Reproducir {path}',
     'files.view': 'Ver',
     'files.viewPath': 'Ver {path}',
     'files.openTab': 'Abrir en una pestaña nueva',
+    'files.openTabHint': 'Mostrarlo en una pestaña propia del navegador, para ampliarlo o imprimirlo',
+    'files.downloaded': '{name} descargado',
+    'files.savedIn': '{name} guardado en {folder}',
+    'files.saveFailed': 'No se pudo guardar {name}',
     'files.download': 'Descargar',
     'files.close': 'Cerrar',
     'files.tooLarge': 'Este archivo es demasiado grande para la vista previa. Descárgalo.',
     'files.empty': 'Este archivo está vacío.',
     'files.imageTooLarge': 'Esta imagen es demasiado grande para la vista previa. Descárgala.',
     'files.badImage': 'Este archivo no es una imagen válida. Aun así, puedes descargarlo.',
+    'files.soundTooLarge': 'Esta grabación es demasiado grande para reproducirla aquí. Descárgala.',
+    'files.badSound': 'Este archivo no se puede reproducir aquí. Aun así, puedes descargarlo.',
     'files.badPdf': 'Este archivo no es un PDF válido. Aun así, puedes descargarlo.',
     'files.pdfTitle': 'PDF: {name}',
     'files.loading': 'Cargando…',

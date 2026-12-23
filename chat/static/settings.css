@@ -14,7 +14,7 @@
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 4px;
   background: var(--sheet);
   color: var(--ink);
   box-shadow: var(--shadow-doc, 0 2px 4px rgba(40, 30, 10, .06), 0 14px 40px rgba(40, 30, 10, .10));
@@ -24,29 +24,42 @@
 .settings-nav { display: flex; flex-direction: column; gap: 14px; min-height: 0; padding: 18px 12px 14px; background: var(--desk); border-right: 1px solid var(--line); }
 .settings-nav h3 { margin: 0; padding: 4px 10px 0; font: 600 16px var(--sans); color: var(--ink); }
 .settings-nav-list { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
-.settings-nav-item { display: flex; flex-direction: column; gap: 1px; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: none; text-align: left; color: var(--ink-2); font: inherit; cursor: pointer; }
+.settings-nav-item { display: flex; flex-direction: column; gap: 1px; width: 100%; padding: 8px 10px; border: 0; border-radius: 3px; background: none; text-align: left; color: var(--ink-2); font: inherit; cursor: pointer; }
 .settings-nav-item:hover { background: var(--wash); }
-.settings-nav-item[aria-current="page"] { background: var(--line-soft); color: var(--ink); }
+.settings-nav-item[aria-current="page"], .settings-nav-item[aria-current="page"]:hover { background: var(--ink); color: var(--on-ink); }
+.settings-nav-item[aria-current="page"] .settings-nav-value { color: inherit; opacity: .75; }
 .settings-nav-item[aria-current="page"] .settings-nav-name { font-weight: 500; }
-.settings-nav-name { font-size: 13.5px; }
+.settings-nav-name { font-size: 14px; }
 .settings-nav-value:empty { display: none; }
 .settings-nav-value { font-size: 12px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .settings-nav-value.error { color: var(--error, #c4264b); }
+.settings-nav-value.unsaved { color: var(--warn, #4a1d06); }
+.settings-nav-list:focus { outline: none; }
+.settings-nav-item:focus-visible { outline-offset: -2px; }
+/* Scrolling an entry into view keeps its group's heading in view above it. */
+.settings-nav-item { scroll-margin-top: 28px; }
 /* Three places to look, and a fourth for whoever runs the server. */
 .settings-nav-group { display: flex; flex-direction: column; gap: 2px; }
 .settings-nav-group + .settings-nav-group { margin-top: 14px; }
-.settings-nav-heading { padding: 0 10px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
+.settings-nav-heading { padding: 0 10px 4px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
 .settings-nav-group:last-child { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
 .settings-nav-name { display: flex; align-items: baseline; gap: 8px; }
-.settings-nav-tag { font: 10.5px var(--mono); color: var(--muted); letter-spacing: .02em; } .settings-nav-tag:empty { display: none; }
+.settings-nav-tag { font: 11px var(--sans); color: var(--muted); letter-spacing: .02em; } .settings-nav-tag:empty { display: none; }
 .settings-nav-tag.on { color: var(--accent); }
 .settings-nav-note { margin: 6px 0 0; padding: 0 10px; font-size: 12px; line-height: 1.45; color: var(--muted); }
 
 .settings-main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 .settings-page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 26px 32px 16px; border-bottom: 1px solid var(--line); }
-.settings-page-head > div:first-child { flex: 1; min-width: 0; }
-.settings-page-title { font: 400 24px/1.2 var(--serif); letter-spacing: -.005em; color: var(--ink); }
-.settings-page-desc { margin-top: 4px; font-size: 13.5px; color: var(--muted); }
+.settings-page-head > .settings-page-headline { flex: 1; min-width: 0; }
+/* The way back to the list of pages, which only a phone needs (see "narrow"). */
+.settings-back { display: none; }
+/* A page that can't be used yet: said plainly, with the how for whoever runs the server folded away. */
+.settings-owner-note > .cedar-set-note { margin: 0; }
+.settings-owner-note details { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.settings-owner-note summary { cursor: pointer; }
+.settings-owner-note details .cedar-set-note { margin: 6px 0 0; }
+.settings-page-title { font: 400 22px/1.3 var(--sans); letter-spacing: -.015em; color: var(--ink); }
+.settings-page-desc { margin-top: 4px; font-size: 14px; color: var(--muted); }
 .settings-page-acts { display: flex; align-items: center; gap: 6px; flex: none; }
 .settings-page-acts:empty { display: none; }
 .settings-page-head .icon-btn, .settings-page-head .ghost.icon { flex: none; }
@@ -58,14 +71,14 @@
 .settings-page { display: flex; flex-direction: column; gap: 22px; }
 .settings-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 12px 32px; border-top: 1px solid var(--line); background: var(--paper); }
 .settings-foot .primary:disabled { opacity: .4; cursor: default; }
-.cedar-set-status { font-size: 12.5px; color: var(--muted); }
-.cedar-set-status.warn { color: var(--warn, #b84a00); }
+.cedar-set-status { font-size: 13px; color: var(--muted); }
+.cedar-set-status.warn { color: var(--warn, #4a1d06); }
 .cedar-set-status.error { color: var(--error, #c4264b); }
 
 /* shared small parts */
-.settings-eyebrow { font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink); }
-.settings-ghost { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--sheet); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-.settings-ghost:hover { background: var(--wash); }
+.settings-eyebrow { font: 500 13px var(--sans); color: var(--ink); }
+.settings-ghost { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid transparent; border-radius: 4px; background: var(--wash); color: var(--ink); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.settings-ghost:hover { background: var(--ink); color: var(--on-ink); }
 .settings-ghost:disabled { opacity: .5; cursor: default; }
 .settings-link { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; }
 .settings-link:hover { color: var(--ink); }
@@ -75,11 +88,11 @@
   min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: 3px;
   background: var(--sheet);
   color: var(--ink);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   outline: none;
 }
 /* Selects drop the platform's own look (which ignores padding and comes out shorter than the
@@ -98,22 +111,22 @@
 }
 .settings-dialog select:disabled, .cedar-set-menu select:disabled { cursor: default; }
 .cedar-set-field :focus, .cedar-set-unlock input:focus, .cedar-set-inline input:focus, .settings-input:focus { border-color: var(--accent); }
-.cedar-set-note { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
-.cedar-set-error { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--error-wash, rgba(200, 60, 40, .1)); color: var(--error, #c4264b); font-size: 13px; }
-.cedar-set-warn, .cedar-set-warn-text { color: #b0662a; }
-@media (prefers-color-scheme: dark) { .cedar-set-warn, .cedar-set-warn-text { color: #e2a66a; } }
-.cedar-set-badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); font-size: 11.5px; line-height: 1.6; color: var(--muted); white-space: nowrap; }
+.cedar-set-note { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.cedar-set-error { margin: 0; padding: 8px 10px; border-radius: 4px; background: var(--error-wash, rgba(200, 60, 40, .1)); color: var(--error, #c4264b); font-size: 13px; }
+.cedar-set-warn, .cedar-set-warn-text { color: var(--muted); }
+@media (prefers-color-scheme: dark) { .cedar-set-warn, .cedar-set-warn-text { color: var(--muted); } }
+.cedar-set-badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 4px; border: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--muted); white-space: nowrap; }
 .cedar-set-badge.ok { color: var(--accent); border-color: var(--accent); }
-.cedar-set-badge.warn { color: #b0662a; border-color: #b0662a; }
-@media (prefers-color-scheme: dark) { .cedar-set-badge.warn { color: #e2a66a; border-color: #e2a66a; } }
-.cedar-set-check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-size: 13.5px; }
+.cedar-set-badge.warn { color: var(--muted); border-color: var(--muted); }
+@media (prefers-color-scheme: dark) { .cedar-set-badge.warn { color: var(--muted); border-color: var(--muted); } }
+.cedar-set-check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-size: 14px; }
 .cedar-set-check input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); }
 .cedar-set-check > span { display: flex; flex-direction: column; min-width: 0; }
 .cedar-set-check small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.cedar-set-check.small { align-items: center; gap: 8px; font-size: 12.5px; font-family: var(--mono); }
+.cedar-set-check.small { align-items: center; gap: 8px; font-size: 13px; font-family: var(--sans); }
 .cedar-set-check.small input { margin: 0; }
 .cedar-set-check.plain { font-family: inherit; }
-.cedar-set-check .cedar-set-warn { margin-left: 4px; font-family: var(--sans); font-size: 11.5px; }
+.cedar-set-check .cedar-set-warn { margin-left: 4px; font-family: var(--sans); font-size: 12px; }
 
 /* -- the Interface page ---------------------------------------------------------------------- */
 
@@ -126,56 +139,63 @@
 }
 .settings-page .ui-option[data-ui] strong { grid-column: 2; padding-top: 6px; font-size: 14px; }
 .settings-page .ui-option[data-ui] > span { grid-column: 2; line-height: 1.45; }
-.ui-shot { grid-column: 1; grid-row: 1 / 3; display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 6px; border: 1px solid rgba(127, 127, 127, .22); background: rgba(127, 127, 127, .08); }
+.ui-shot { grid-column: 1; grid-row: 1 / 3; display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 3px; border: 1px solid rgba(127, 127, 127, .22); background: rgba(127, 127, 127, .08); }
 .ui-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .settings-page .ui-option[data-ui][aria-pressed="true"] .ui-shot { border-color: var(--accent); }
 
 /* -- the Tools page -------------------------------------------------------------------------- */
 
 .cedar-set-tools { display: flex; flex-direction: column; }
-.cedar-set-always { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; color: var(--muted); }
-.cedar-set-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.cedar-set-always { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; color: var(--muted); }
+.cedar-set-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
 /* What isn't set up yet: the switch is dimmed, the name and the way to connect it are not. */
+/* The Tools page's headings, and under each the line that folds away what is off for everyone. */
+.cedar-set-group-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; padding: 22px 0 8px; border-bottom: 1px solid var(--line-soft); }
+.cedar-set-offlist { border-bottom: 1px solid var(--line-soft); }
+.cedar-set-offlist > summary { padding: 10px 0; font-size: 13px; color: var(--muted); cursor: pointer; }
+.cedar-set-offlist .cedar-set-row { border-bottom: 0; border-top: 1px solid var(--line-soft); }
+.cedar-set-offlist .cedar-set-row { grid-template-columns: 44px auto minmax(0, 1fr); }
+.cedar-set-offlist .cedar-set-row-side { justify-content: flex-end; white-space: normal; }
 .cedar-set-row.unavailable .cedar-set-switch { opacity: .45; }
 .cedar-set-row.unavailable .cedar-set-row-name { color: var(--muted); }
 .cedar-set-row-side { display: flex; align-items: center; gap: 10px; }
-.cedar-set-connect-btn { padding: 3px 10px; font-size: 12.5px; }
-.cedar-set-connect { margin: 0 0 4px 44px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper, transparent); }
+.cedar-set-connect-btn { padding: 3px 10px; font-size: 13px; }
+.cedar-set-connect { margin: 0 0 4px 58px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper, transparent); }
 .cedar-set-connect > .cedar-set-note { margin-top: 0; }
 .cedar-set-connect .cedar-set-integration { border: 0; padding: 0; }
 .cedar-set-row-main { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.cedar-set-row-name { font-weight: 500; font-size: 13.5px; white-space: nowrap; }
-.cedar-set-row-sub { font: 12px var(--mono); color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cedar-set-row-name { font-weight: 500; font-size: 14px; white-space: nowrap; }
+.cedar-set-row-sub { font: 12px var(--sans); color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cedar-set-row-sub .settings-link { font: inherit; }
-.cedar-set-row-side { font-size: 12.5px; color: var(--muted); white-space: nowrap; text-align: right; }
-.cedar-set-row-side.warn { color: #b0662a; }
-@media (prefers-color-scheme: dark) { .cedar-set-row-side.warn { color: #e2a66a; } }
-.cedar-set-switch { position: relative; flex: none; width: 30px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: var(--line); cursor: pointer; transition: background .15s; }
-.cedar-set-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--sheet); box-shadow: 0 1px 2px rgba(0, 0, 0, .2); transition: left .15s; }
-.cedar-set-switch[aria-checked="true"] { background: var(--ink); }
-.cedar-set-switch[aria-checked="true"]::after { left: 14px; }
-.cedar-set-switch[aria-checked="mixed"] { background: var(--accent); }
-.cedar-set-switch[aria-checked="mixed"]::after { left: 8px; }
+.cedar-set-row-side { font-size: 13px; color: var(--muted); white-space: nowrap; text-align: right; }
+.cedar-set-row-side.warn { color: var(--muted); }
+@media (prefers-color-scheme: dark) { .cedar-set-row-side.warn { color: var(--muted); } }
+.cedar-set-switch { position: relative; flex: none; width: 44px; height: 22px; padding: 0; border: 0; border-radius: 3px; background: var(--switch-off, var(--line)); cursor: pointer; transition: background .15s; }
+.cedar-set-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 2px; background: var(--switch-knob, var(--sheet)); transition: left .15s, background .15s; }
+.cedar-set-switch[aria-checked="true"] { background: var(--signal); }
+.cedar-set-switch[aria-checked="true"]::after { left: 25px; background: var(--on-signal); }
+.cedar-set-switch[aria-checked="mixed"] { background: var(--warn-line); }
+.cedar-set-switch[aria-checked="mixed"]::after { left: 14px; background: var(--on-signal); }
 .cedar-set-switch:disabled { cursor: default; }
 .cedar-set-integration.unavailable .cedar-set-switch:disabled { opacity: .4; cursor: not-allowed; }
 .cedar-set-integration.unavailable .cedar-set-integration-side .cedar-set-badge { opacity: .6; }
-.cedar-set-install { flex: 1 1 100%; margin-top: 2px; font-size: 12.5px; color: var(--muted); }
+.cedar-set-install { flex: 1 1 100%; margin-top: 2px; font-size: 13px; color: var(--muted); }
 .cedar-set-install summary { cursor: pointer; color: var(--ink); font-weight: 500; }
 .cedar-set-install ol { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
 .cedar-set-install li > p { margin: 0 0 4px; }
 .cedar-set-install-code { position: relative; }
-.cedar-set-install pre { margin: 0; padding: 8px 10px; padding-right: 64px; border: 1px solid var(--line); border-radius: 8px; background: var(--sheet); color: var(--ink); font: 11.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.cedar-set-install-code .copy-btn { position: absolute; top: 4px; right: 4px; padding: 2px 8px; font-size: 11.5px; }
-.cedar-set-single-list { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px 44px; }
+.cedar-set-install pre { margin: 0; padding: 8px 10px; padding-right: 64px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); color: var(--ink); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cedar-set-install-code .copy-btn { position: absolute; top: 4px; right: 4px; padding: 2px 8px; font-size: 12px; }
+.cedar-set-single-list { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px 58px; }
 .cedar-set-single-list[hidden] { display: none; }
 
 /* -- the Model & prompt page ----------------------------------------------------------------- */
 
 .cedar-set-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.cedar-set-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+.cedar-set-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; color: var(--muted); }
 .cedar-set-field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 500; }
 .cedar-set-field-notes { display: flex; flex-direction: column; gap: 4px; margin-top: -10px; }
-.cedar-set-field-note { font-size: 12.5px; color: var(--muted); }
+.cedar-set-field-note { font-size: 13px; color: var(--muted); }
 .cedar-set-prompt-block { display: flex; flex-direction: column; gap: 10px; }
 .cedar-set-prompt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .cedar-set-prompt-head > span { display: flex; align-items: baseline; gap: 10px; }
@@ -185,9 +205,9 @@
   margin: 0;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: 3px;
   background: var(--sheet);
-  font: 400 13.5px/1.55 var(--sans);
+  font: 400 14px/1.55 var(--sans);
   color: var(--ink);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -198,7 +218,7 @@
 
 /* -- the Server page ------------------------------------------------------------------------- */
 
-.cedar-set-unlock-card { display: flex; flex-direction: column; gap: 12px; max-width: 420px; margin: 8px auto; padding: 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.cedar-set-unlock-card { display: flex; flex-direction: column; gap: 12px; max-width: 420px; margin: 8px auto; padding: 20px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
 .cedar-set-unlock { display: flex; gap: 8px; align-items: center; }
 .cedar-set-help { display: flex; flex-direction: column; gap: 8px; }
 .cedar-set-help ul { margin: 0; padding-left: 20px; font-size: 13px; color: var(--muted); }
@@ -208,17 +228,23 @@
 .cedar-set-block:first-child { padding-top: 0; border-top: 0; }
 .cedar-set-block-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cedar-set-models { display: flex; flex-direction: column; gap: 8px; }
-.cedar-set-integration { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
-.cedar-set-integration-main { display: flex; flex-direction: column; gap: 2px; flex: 1 1 240px; min-width: 0; font-size: 13.5px; }
-.cedar-set-integration-main small { color: var(--muted); font-size: 12.5px; }
+.cedar-set-integration { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
+.cedar-set-integration-main { display: flex; flex-direction: column; gap: 2px; flex: 1 1 240px; min-width: 0; font-size: 14px; }
+.cedar-set-integration-main small { color: var(--muted); font-size: 13px; }
 .cedar-set-integration-main small.cedar-set-stats { font-variant-numeric: tabular-nums; }
-.cedar-set-integration-main code { font-size: 11.5px; font-family: var(--mono); overflow-wrap: anywhere; }
+.cedar-set-integration-main code { font-size: 12px; font-family: var(--mono); overflow-wrap: anywhere; }
 .cedar-set-hint { margin-top: 4px; }
-.cedar-set-steps { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.cedar-set-steps { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); line-height: 1.5; }
 .cedar-set-steps a { color: var(--accent); }
-.cedar-set-integration-side { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.cedar-set-integration .copy-btn { border: 1px solid var(--line); background: var(--sheet); color: var(--ink); font-weight: 500; }
-.cedar-set-integration .copy-btn:hover { background: var(--wash); }
+.cedar-set-integration-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+/* A card's buttons, all one size. .primary is the card's main action: ink, as what a person can
+   act on, but outlined, since a view has one filled button (a form's, such as a provider's). */
+.cedar-set-integration .copy-btn { box-sizing: border-box; min-height: 30px; padding: 5px 12px; border: 1px solid transparent; border-radius: 3px; background: var(--wash); color: var(--ink); font-size: 13px; font-weight: 500; line-height: 1.3; white-space: nowrap; cursor: pointer; }
+.cedar-set-integration .copy-btn:hover { background: var(--ink); color: var(--on-ink); }
+.cedar-set-integration .copy-btn.primary { background: var(--primary-bg); color: var(--primary-ink); }
+.cedar-set-integration .copy-btn.primary:hover { background: var(--signal); color: var(--on-signal); }
+.cedar-set-integration .copy-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cedar-set-integration .copy-btn:disabled { opacity: .5; cursor: default; }
 /* More specific than the .cedar-set-inline rule below, which would otherwise center the children. */
 .cedar-set-inline.cedar-set-endpoint { flex: 1 1 100%; flex-direction: column; align-items: stretch; margin-top: 4px; }
 .cedar-set-inline.cedar-set-endpoint > input { flex: none; }
@@ -230,16 +256,16 @@
 .cedar-set-add { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 10px; }
 .cedar-set-add > .copy-btn { align-self: flex-start; }
 .cedar-set-choices { display: flex; flex-direction: column; gap: 8px; }
-.cedar-set-choice { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--sheet); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.cedar-set-choice strong { font-size: 13.5px; font-weight: 600; }
-.cedar-set-choice span { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.cedar-set-choice { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.cedar-set-choice strong { font-size: 14px; font-weight: 600; }
+.cedar-set-choice span { color: var(--muted); font-size: 13px; line-height: 1.4; }
 .cedar-set-choice:hover:not(:disabled), .cedar-set-choice:focus-visible, .cedar-set-choice.open { border-color: var(--accent); outline: none; }
 .cedar-set-choice:disabled { cursor: default; }
 .cedar-set-choice:disabled strong { opacity: .5; }
-.cedar-set-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; }
+.cedar-set-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 .cedar-set-presets .settings-ghost.chosen { border-color: var(--accent); }
 .cedar-set-server-models { display: flex; gap: 8px; align-items: center; }
-.cedar-set-server-models select { flex: 1 1 auto; min-width: 0; padding: 8px 30px 8px 10px; border: 1px solid var(--line); border-radius: 7px; background-color: var(--sheet); color: var(--ink); font: inherit; font-size: 13.5px; outline: none; }
+.cedar-set-server-models select { flex: 1 1 auto; min-width: 0; padding: 8px 30px 8px 10px; border: 1px solid var(--line); border-radius: 3px; background-color: var(--sheet); color: var(--ink); font: inherit; font-size: 14px; outline: none; }
 .cedar-set-server-models select:focus { border-color: var(--accent); }
 .cedar-set-server-models select:disabled { opacity: .6; }
 .cedar-set-server-models > button { flex: none; }
@@ -261,9 +287,9 @@
 .cedar-set-menu-head h3 { flex: 1; margin: 0; font-size: 16px; }
 .cedar-set-menu .cedar-set-note { margin-bottom: 10px; }
 .cedar-set-menu .cedar-set-tools { gap: 6px; }
-.cedar-set-tool { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.cedar-set-tool { padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
 .cedar-set-tool.unavailable { opacity: .65; }
-.cedar-set-tool > .cedar-set-warn { display: inline-block; margin-left: 26px; font-size: 11.5px; }
+.cedar-set-tool > .cedar-set-warn { display: inline-block; margin-left: 26px; font-size: 12px; }
 .cedar-set-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .cedar-set-actions .primary:disabled { opacity: .5; cursor: default; }
 
@@ -273,12 +299,12 @@
 .cedar-pair-acts { display: flex; gap: 8px; }
 /* Each UI's .copy-btn is a bare text button (it sits inside rows elsewhere); here it stands beside
    Show QR code as a button of its own, the same height. */
-.cedar-pair-acts .copy-btn { padding: 7px 15px; border: 1px solid var(--line); border-radius: 7px; background: var(--sheet); color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
-.cedar-pair-acts .copy-btn:hover { background: var(--wash); }
+.cedar-pair-acts .copy-btn { padding: 7px 15px; border: 1px solid transparent; border-radius: 3px; background: var(--wash); color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
+.cedar-pair-acts .copy-btn:hover { background: var(--ink); color: var(--on-ink); }
 /* Black on white whatever the theme, so cameras read it. */
 .cedar-pair-qr { display: flex; flex-direction: column; gap: 8px; }
 .cedar-pair-qr[hidden] { display: none; }
-.cedar-pair-qr-code { width: 220px; padding: 0; border-radius: 8px; overflow: hidden; line-height: 0; background: #fff; }
+.cedar-pair-qr-code { width: 220px; padding: 0; border-radius: 4px; overflow: hidden; line-height: 0; background: #fff; }
 /* Some UIs stroke every svg (their icons); the code is fills only. */
 .cedar-pair-qr-code svg { width: 220px; height: 220px; stroke: none; }
 .cedar-pair-checks { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); line-height: 1.5; }
@@ -294,25 +320,24 @@
 
 @media (max-width: 760px) {
   .settings-dialog { width: calc(100vw - 16px); height: calc(100dvh - 16px); }
-  .settings-dialog[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .settings-nav { flex-direction: row; align-items: center; gap: 2px; overflow-x: auto; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .settings-nav h3 { padding: 0 8px 0 0; font-size: 14px; }
-  .settings-nav-list { flex-direction: row; overflow: visible; }
-  .settings-nav-item { width: auto; white-space: nowrap; }
-  .settings-nav-value { display: none; }
-  .settings-nav-group { flex-direction: row; align-items: center; }
-  .settings-nav-group + .settings-nav-group, .settings-nav-group:last-child { margin: 0 0 0 6px; padding: 0 0 0 8px; border-top: 0; border-left: 1px solid var(--line); }
-  .settings-nav-heading { padding: 0 4px 0 0; white-space: nowrap; }
-  .settings-nav-tag { display: none; }
-  .settings-page-head { padding: 16px 16px 12px; }
-  /* Here the sections are a row along the top. The close button ends that row, on the row's own
-     ground, and the sections scroll out from under its soft edge. */
-  .settings-nav { min-height: 58px; padding-right: 64px; }
-  .settings-dialog #settings-close {
-    top: 0; right: 0; width: 56px; height: 58px;
-    border: 0; border-bottom: 1px solid var(--line); border-radius: 0 12px 0 0;
-    background: var(--desk); box-shadow: -18px 0 14px -6px var(--desk);
-  }
+  /* One thing at a time: the list of pages (data-view="list"), or one page with a way back. */
+  .settings-dialog[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .settings-dialog[data-view="page"] .settings-nav { display: none; }
+  .settings-nav { padding: 16px 10px 12px; border-right: 0; }
+  .settings-nav h3 { padding: 2px 10px 0; }
+  .settings-nav-item { position: relative; padding: 11px 30px 11px 10px; }
+  .settings-nav-item::after { content: "›"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 18px; color: var(--faint, var(--muted)); }
+  .settings-nav-name { font-size: 15px; }
+  .settings-nav-value { font-size: 13px; }
+  /* In the list only the close button is left of the page's side, in its corner. */
+  .settings-dialog[data-view="list"] .settings-main,
+  .settings-dialog[data-view="list"] .settings-page-head { display: contents; }
+  .settings-dialog[data-view="list"] .settings-page-head > :not(#settings-close),
+  .settings-dialog[data-view="list"] .settings-page-body,
+  .settings-dialog[data-view="list"] .settings-foot { display: none; }
+  .settings-page-head { flex-wrap: wrap; row-gap: 8px; padding: 14px 16px 12px; padding-right: 16px; }
+  .settings-back { display: block; flex: 0 0 100%; margin-right: 48px; padding: 6px 0; border: 0; background: none; text-align: left; color: var(--accent); font: inherit; font-size: 14px; cursor: pointer; }
+  .settings-back::before { content: "‹ "; font-size: 17px; }
   .settings-page-body { padding: 16px; }
   .settings-foot { padding: 10px 16px; }
   .settings-page .ui-option[data-ui] { grid-template-columns: 112px minmax(0, 1fr); column-gap: 12px; padding: 10px; }
@@ -324,9 +349,9 @@
 
 /* Settings → Records: a set's rows, shown on request. */
 .cedar-rec-meta { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
-.cedar-rec-cols { font: 12px var(--mono); color: var(--muted); word-break: break-word; }
-.cedar-rec-rows { grid-column: 1 / -1; width: 100%; overflow: auto; max-height: 320px; border: 1px solid var(--line); border-radius: 8px; }
-.cedar-rec-table { border-collapse: collapse; width: 100%; font: 12px var(--mono); }
+.cedar-rec-cols { font: 12px var(--sans); color: var(--muted); word-break: break-word; }
+.cedar-rec-rows { grid-column: 1 / -1; width: 100%; overflow: auto; max-height: 320px; border: 1px solid var(--line); border-radius: 4px; }
+.cedar-rec-table { border-collapse: collapse; width: 100%; font: 12px var(--sans); }
 .cedar-rec-table th, .cedar-rec-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
 .cedar-rec-table th { position: sticky; top: 0; background: var(--sheet); color: var(--muted); font-weight: 500; }
 .cedar-rec-table tr:last-child td { border-bottom: 0; }
@@ -337,3 +362,133 @@
 .cedar-set-reasoning { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 .cedar-set-advanced { display: flex; flex-direction: column; gap: 8px; }
 .cedar-set-advanced[hidden] { display: none; }
+
+/* Settings → MCP servers (mcp.js): the servers as cards, the way the Server page shows its
+   models; the form to add or change one as a card of its own, its fields in pairs; the review of a
+   server's tools under them. Buttons are the dialog's own: bordered, one filled for the form. */
+.cedar-mcp-title { margin: 0; font: 600 14px var(--sans); color: var(--ink); }
+.cedar-mcp-servers > .cedar-set-note { padding: 14px 16px; border: 1px dashed var(--line); border-radius: 4px; }
+.cedar-mcp-server { align-items: center; }
+.cedar-mcp-server.off .cedar-mcp-name strong, .cedar-mcp-server.off .cedar-mcp-where { opacity: .6; }
+.cedar-mcp-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.cedar-mcp-name strong { font-weight: 600; }
+.cedar-set-integration-main small.cedar-mcp-where { display: flex; min-width: 0; color: var(--muted); }
+.cedar-set-integration-main .cedar-mcp-where code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
+.cedar-mcp-where span { flex: none; padding-left: .5em; font-size: 12px; }
+.cedar-set-integration-main small.cedar-mcp-counts { font-variant-numeric: tabular-nums; }
+.cedar-mcp-counts.waiting { color: var(--muted); }
+@media (prefers-color-scheme: dark) { .cedar-mcp-counts.waiting { color: var(--muted); } }
+.cedar-mcp-status { display: inline-flex; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; line-height: 1.6; color: var(--muted); white-space: nowrap; }
+.cedar-mcp-status.ready, .cedar-mcp-status.approved { color: var(--accent); border-color: var(--accent); }
+.cedar-mcp-status.pending { color: var(--muted); border-color: var(--muted); }
+.cedar-mcp-status.blocked, .cedar-mcp-status.unreachable, .cedar-mcp-status.unauthorized, .cedar-mcp-status.open_breaker { color: var(--error, #b3261e); border-color: var(--error, #b3261e); }
+.cedar-mcp-status.gone { text-decoration: line-through; }
+@media (prefers-color-scheme: dark) { .cedar-mcp-status.pending { color: var(--muted); border-color: var(--muted); } }
+/* The filled button, the height of the bordered ones beside it. */
+.settings-page .primary.cedar-mcp-btn { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: 4px; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.settings-page .primary.cedar-mcp-btn:disabled { opacity: .5; cursor: default; }
+.cedar-mcp-unlock { align-self: flex-start; }
+
+.cedar-mcp-form { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }
+.cedar-mcp-form h4 { margin: 0; font: 600 14px var(--sans); color: var(--ink); }
+.cedar-mcp-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.cedar-mcp-form .cedar-set-field-head { color: var(--ink-2, var(--ink)); }
+.cedar-mcp-form .cedar-set-field-note { font-size: 12px; line-height: 1.4; }
+.cedar-mcp-form input:disabled { opacity: .6; cursor: default; }
+.cedar-mcp-headers { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; font-size: 13px; color: var(--muted); }
+.cedar-mcp-headers legend { padding: 0; margin-bottom: 4px; }
+.cedar-mcp-header-rows { display: flex; flex-direction: column; gap: 6px; }
+.cedar-mcp-header-rows:empty { display: none; }
+.cedar-mcp-header { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 34px; gap: 6px; }
+.cedar-mcp-header input { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--sheet); color: var(--ink); font: inherit; font-size: 14px; outline: none; }
+.cedar-mcp-header input:focus { border-color: var(--accent); }
+.cedar-mcp-header input:first-child { font-family: var(--mono); font-size: 13px; }
+.cedar-mcp-remove { display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: var(--sheet); color: var(--muted); font-size: 12px; cursor: pointer; }
+.cedar-mcp-remove:hover { background: var(--wash); color: var(--ink); }
+.cedar-mcp-add-header { align-self: flex-start; padding: 2px 0; color: var(--accent); font-size: 13px; font-weight: 500; text-decoration: none; }
+.cedar-mcp-add-header:hover { color: var(--accent); text-decoration: underline; }
+.cedar-mcp-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line-soft, var(--line)); }
+.cedar-mcp-result { flex: 1 1 200px; min-width: 0; }
+.cedar-mcp-result.ok { color: var(--accent); }
+
+.cedar-mcp-tools { gap: 8px; }
+.cedar-mcp-approve-all { align-self: flex-start; }
+.cedar-mcp-tool { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+.cedar-mcp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; }
+.cedar-mcp-head code { font: 12px var(--mono); color: var(--ink); }
+.cedar-mcp-head > span:not(.cedar-mcp-status) { font-size: 13px; color: var(--muted); }
+.cedar-mcp-head > .cedar-mcp-status { margin-left: auto; }
+.cedar-mcp-head small { font-size: 12px; color: var(--muted); }
+.cedar-mcp-tool .copy-btn { box-sizing: border-box; min-height: 30px; padding: 5px 12px; border: 1px solid transparent; border-radius: 3px; background: var(--wash); color: var(--ink); font-size: 13px; font-weight: 500; line-height: 1.3; white-space: nowrap; cursor: pointer; }
+.cedar-mcp-tool .copy-btn:hover { background: var(--ink); color: var(--on-ink); }
+.cedar-mcp-tool .primary { min-height: 30px; padding: 5px 14px; border-radius: 3px; font-size: 13px; cursor: pointer; }
+.cedar-mcp-tool .cedar-set-inline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 0; }
+.cedar-mcp-tool .cedar-set-inline select { width: auto; min-height: 30px; padding: 5px 30px 5px 10px; border: 1px solid var(--line); border-radius: 3px; background-color: var(--sheet); color: var(--ink); font: inherit; font-size: 13px; }
+/* The read-only page, for users without the admin token (mcp.js, renderShared): each server a
+   card with its approved tools. */
+.cedar-mcp-shared .cedar-set-integration-main { gap: 8px; }
+.cedar-mcp-shared-tools { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line-soft, var(--line)); }
+.cedar-mcp-shared-desc { margin-top: 3px; }
+.cedar-mcp-shared-admin { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 18px; }
+.cedar-mcp-lint { margin: 0; padding-left: 18px; font-size: 13px; }
+.cedar-mcp-diff { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.cedar-mcp-diff small { color: var(--muted); font-size: 12px; }
+.cedar-mcp-diff pre, .cedar-mcp-sees pre { margin: 4px 0 0; max-height: 320px; overflow: auto; padding: 8px; border: 1px solid var(--line-soft); border-radius: 3px; background: var(--sheet); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cedar-mcp-diff .differs { background: rgba(255, 196, 0, .25); }
+.cedar-mcp-words { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
+.cedar-mcp-words del { background: rgba(179, 38, 30, .15); }
+.cedar-mcp-words ins { background: rgba(255, 196, 0, .25); text-decoration: none; }
+.cedar-mcp-sees summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+@media (max-width: 760px) {
+  .cedar-mcp-pair { grid-template-columns: minmax(0, 1fr); }
+  .cedar-mcp-form { padding: 14px; }
+  .cedar-mcp-server .cedar-set-integration-side { justify-content: flex-start; }
+}
+/* An MCP server's group, under the MCP group in the tool picker. */
+.cedar-set-tool.child { margin-inline-start: 1.5em; }
+
+/* Settings → External requests: what was sent to outside APIs. */
+.cedar-egress-bar { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+.cedar-egress-warn { color: var(--muted); }
+@media (prefers-color-scheme: dark) { .cedar-egress-warn { color: var(--muted); } }
+.cedar-egress-rows { width: 100%; overflow: auto; max-height: 60vh; border: 1px solid var(--line); border-radius: 4px; margin-bottom: 10px; }
+.cedar-egress-table { border-collapse: collapse; width: 100%; font-size: 13px; table-layout: fixed; }
+.cedar-egress-table th, .cedar-egress-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow: hidden; }
+.cedar-egress-table th { position: sticky; top: 0; z-index: 1; background: var(--sheet); color: var(--muted); font-weight: 500; white-space: nowrap; }
+.cedar-egress-table th:nth-child(1) { width: 16%; }
+.cedar-egress-table th:nth-child(2) { width: 16%; }
+.cedar-egress-table th:nth-child(3) { width: 24%; }
+.cedar-egress-table th:nth-child(4) { width: 15%; }
+.cedar-egress-table th:nth-child(5) { width: 12%; }
+.cedar-egress-table th:nth-child(6) { width: 17%; }
+.cedar-egress-table tbody tr:last-child td { border-bottom: 0; }
+.cedar-egress-tool code { font: 12px var(--mono); word-break: break-all; }
+.cedar-egress-none, .cedar-egress-host { color: var(--muted); }
+.cedar-egress-host { font: 12px var(--mono); word-break: break-all; }
+.cedar-egress-line { font: 12px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cedar-egress-method { font-weight: 600; }
+.cedar-egress-preview { margin-top: 3px; font: 12px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cedar-egress-when { white-space: normal; font-variant-numeric: tabular-nums; color: var(--muted); }
+.cedar-egress-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.cedar-egress-actions .copy-btn { white-space: nowrap; }
+.cedar-egress-actions .copy-btn { border: 1px solid transparent; background: var(--wash); }
+.cedar-egress-actions .copy-btn.danger:hover, .cedar-egress-bar .copy-btn.danger:hover { color: var(--error); border-color: var(--error-line); }
+.cedar-egress-bar .copy-btn { border: 1px solid transparent; background: var(--wash); }
+.cedar-egress-row td { border-bottom: 1px solid var(--line); }
+.cedar-egress-details td { background: var(--wash); }
+.cedar-egress-part + .cedar-egress-part { margin-top: 8px; }
+.cedar-egress-part-label { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+.cedar-egress-body { margin: 0; font: 12px var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; }
+/* Too narrow for six columns: each request is a card, each cell under its column's name. */
+@media (max-width: 720px) {
+  .cedar-egress-rows { max-height: none; border: 0; overflow: visible; }
+  .cedar-egress-table, .cedar-egress-table tbody, .cedar-egress-table tr, .cedar-egress-table td { display: block; width: auto; }
+  .cedar-egress-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cedar-egress-row { border: 1px solid var(--line); border-radius: 4px; margin-top: 8px; padding: 4px 0; }
+  .cedar-egress-row td, .cedar-egress-table tbody tr:last-child td { border-bottom: 0; padding: 4px 10px; }
+  .cedar-egress-row td::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); }
+  .cedar-egress-when div { display: inline; margin-right: 6px; }
+  .cedar-egress-details td { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 4px 4px; padding: 8px 10px; }
+}
+.cedar-set-row-off { display: block; color: var(--muted); }
+@media (prefers-color-scheme: dark) { .cedar-set-row-off { color: var(--muted); } }

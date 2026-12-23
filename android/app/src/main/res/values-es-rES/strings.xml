@@ -30,7 +30,9 @@
     <string name="memory_unsupported">Este Cedar todavía no recuerda nada entre conversaciones. Actualiza Cedar en tu ordenador para usar la memoria.</string>
     <string name="records_unsupported">Este Cedar todavía no guarda datos entre conversaciones. Actualiza Cedar en tu ordenador para usarlos.</string>
     <string name="tour_server_title">Tu asistente, en tu propio ordenador</string>
-    <string name="tour_server_text">Cedar funciona en el ordenador que tú elijas. Esta app habla con él; tus claves, archivos y conversaciones nunca salen de ese ordenador.</string>
+    <string name="tour_server_text">Cedar funciona en el ordenador que tú elijas y guarda ahí tus conversaciones, archivos y claves. Sin cuenta, sin nube de Cedar.</string>
+    <string name="tour_plans_text">Cedar trabaja en una caja sellada, separada del resto de tu ordenador. Para todo lo grande o arriesgado, espera tu visto bueno.</string>
+    <string name="tour_memory_text">Lo que Cedar aprende sobre ti se guarda en tu ordenador, con todo lo demás. Míralo todo y borra lo que quieras.</string>
     <string name="tour_connect_text">Escanea el código QR en Configuración → Móvil en el chat de tu ordenador, o el que muestra la app de escritorio de Cedar. Esa es toda la configuración.</string>
     <string name="tour_your_server">Tu ordenador</string>
     <string name="agent_notify_footnote">Cómo te enteras de que un agente tiene algo para ti. Los métodos se configuran en Configuración → Notificaciones en el chat de tu ordenador.</string>
@@ -38,4 +40,9 @@
     <string name="today_unsupported_text">Actualiza Cedar en tu ordenador para ver tu día aquí: lo que hizo, lo que te necesita y lo que viene.</string>
     <string name="today_watch_device">Cuando mi móvil lo pida</string>
     <string name="take_photo">Hacer foto</string>
+    <plurals name="egress_footnote">
+        <item quantity="one">Las claves y contraseñas se omiten y el contenido largo se recorta. No aparecen las solicitudes a el ordenador donde se ejecuta Cedar ni lo que el código del entorno aislado o las páginas de la herramienta de navegador cargan por su cuenta. Las entradas se eliminan después de %d día. Desactivar una herramienta se aplica desde tu próximo mensaje.</item>
+        <item quantity="many">Las claves y contraseñas se omiten y el contenido largo se recorta. No aparecen las solicitudes a el ordenador donde se ejecuta Cedar ni lo que el código del entorno aislado o las páginas de la herramienta de navegador cargan por su cuenta. Las entradas se eliminan después de %d días. Desactivar una herramienta se aplica desde tu próximo mensaje.</item>
+        <item quantity="other">Las claves y contraseñas se omiten y el contenido largo se recorta. No aparecen las solicitudes a el ordenador donde se ejecuta Cedar ni lo que el código del entorno aislado o las páginas de la herramienta de navegador cargan por su cuenta. Las entradas se eliminan después de %d días. Desactivar una herramienta se aplica desde tu próximo mensaje.</item>
+    </plurals>
 </resources>

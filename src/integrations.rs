@@ -24,13 +24,18 @@ use crate::config::{
 use crate::error::AppError;
 use crate::llm::{accepts_images, detect_context_window, list_models, ChatCompletionsClient, ImageProbe, LlmClient, LlmRouter};
 use crate::mcp::http_client;
+use crate::media::images;
+use crate::media::provider::{Choice, Mode, Remote};
+use crate::media::speech;
+use crate::media::tts;
+use crate::media::Media;
 use crate::models::{ModelEntry, Price};
 use crate::secrets::{self, SecretStore};
 use crate::store::Store;
 use crate::tools::custom::SavedSecrets;
 use crate::auth::Owner;
 use crate::tools::{AccountTools, BestBuy, BraveSearch, Overrides, SearchFlights, SlackApi, Tool, ToolSet};
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Context, Result};
 use arc_swap::{ArcSwap, ArcSwapOption};
 use base64::Engine;
 use chacha20poly1305::aead::rand_core::RngCore;
@@ -57,7 +62,13 @@ const MAX_REASONING_LEVEL_LEN: usize = 32;
 /// The id the single model server saved by earlier versions becomes.
 const LEGACY_MODEL_ID: &str = "default";
 
+#[path = "integrations_mcp.rs"]
+mod mcp_admin;
+pub use mcp_admin::{ApproveTool, ProbeServer, PutServer, ReviewTool};
+
 pub struct Integrations {
+    /// The MCP servers an admin added (see [`crate::mcp::registry`]).
+    mcp: Arc<crate::mcp::McpRegistry>,
     cfg: Arc<Config>,
     store: Store,
     secrets: Option<SecretStore>,
@@ -80,6 +91,8 @@ pub struct Integrations {
     /// The registry as last loaded, in picker order. Kept here so every run creation reads it
     /// without a query.
     models: ArcSwap<Vec<ModelEntry>>,
+    /// Speech to text, text to speech and image generation: what is turned on, and what runs it.
+    media: Media,
 }
 
 /// A "Connect Google" under way: the redirect URI, when it was issued, and the user whose
@@ -134,6 +147,55 @@ pub struct ModelSpec {
     pub price: Option<Option<Price>>,
 }
 
+/// What an admin sends to choose where recordings are written down (`PUT /v1/admin/speech`):
+/// `mode` with the provider's fields, as for pictures, or, as clients before providers send it,
+/// `enabled` alone, which means this computer or off.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpeechSpec {
+    pub mode: Option<Mode>,
+    pub enabled: Option<bool>,
+    /// The provider's API: `https://api.groq.com/openai/v1`. Absent keeps the saved one.
+    pub base_url: Option<String>,
+    /// The speech model's name at the provider. Absent keeps the saved one.
+    pub model: Option<String>,
+    /// Absent keeps the saved key while the provider's host stays the same; empty removes it.
+    pub api_key: Option<String>,
+}
+
+/// What an admin sends to choose where pictures are made (`PUT /v1/admin/images`).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImagesSpec {
+    /// `off`, `local` (on this computer) or `remote` (a provider).
+    pub mode: Mode,
+    /// The provider's API, like a model server's: `https://api.together.ai/v1`. Absent keeps
+    /// the saved one.
+    pub base_url: Option<String>,
+    /// The image model's name at the provider. Absent keeps the saved one.
+    pub model: Option<String>,
+    /// Absent keeps the saved key while the provider's host stays the same; empty removes it.
+    pub api_key: Option<String>,
+}
+
+/// What an admin sends to choose where text is read aloud (`PUT /v1/admin/tts`).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TtsSpec {
+    /// `off`, `local` (on this computer) or `remote` (a provider).
+    pub mode: Mode,
+    /// The voice used when the agent names none, by the name the chosen place has for it (at
+    /// ElevenLabs, a voice's ID). Absent keeps the saved one, while the provider's host stays the
+    /// same; empty goes back to the place's own first one.
+    pub voice: Option<String>,
+    /// The provider's API: `https://api.elevenlabs.io/v1`. Absent keeps the saved one.
+    pub base_url: Option<String>,
+    /// The speech model's name at the provider. Absent keeps the saved one.
+    pub model: Option<String>,
+    /// Absent keeps the saved key while the provider's host stays the same; empty removes it.
+    pub api_key: Option<String>,
+}
+
 /// What an admin sends to see which models a server lists before registering one
 /// (`POST /v1/admin/server-models`).
 #[derive(Debug, Default, Deserialize)]
@@ -165,12 +227,16 @@ struct TokenResponse {
 impl Integrations {
     /// Starts with the tools the environment configures; [`Self::reload`] adds saved credentials.
     pub fn new(cfg: Arc<Config>, store: Store) -> Result<Self> {
-        let (shared, account) = ToolSet::build_parts(&cfg, &Overrides::default())?;
+        let media = Media::open(&cfg)?;
+        let overrides = Overrides { media: Some(media.clone()), ..Overrides::default() };
+        let (shared, account) = ToolSet::build_parts(&cfg, &overrides)?;
         let tools = match &account {
             Some(account) => shared.with_account(account),
             None => shared.with_account(&AccountTools::none()),
         };
         Ok(Self {
+            mcp: Arc::new(crate::mcp::McpRegistry::new(cfg.clone())),
+            media,
             shared: ArcSwap::from_pointee(shared),
             accounts: Mutex::default(),
             secrets: cfg
@@ -199,6 +265,353 @@ impl Integrations {
         self.models.load().iter().find(|m| m.is_default).cloned()
     }
 
+    /// The server's speech and image models (see [`crate::media`]).
+    pub fn media(&self) -> &Media {
+        &self.media
+    }
+
+    /// Choose where recordings are written down: nowhere, on this computer (what is missing is
+    /// then downloaded in the background), or by a provider, whose address and key are checked
+    /// first by asking it for its models. The microphone and `transcribe_audio` are offered or
+    /// withdrawn with it.
+    pub async fn set_speech(&self, spec: SpeechSpec) -> Result<(), AppError> {
+        let mode = match (spec.mode, spec.enabled) {
+            (Some(mode), None) => mode,
+            (None, Some(true)) => Mode::Local,
+            (None, Some(false)) => Mode::Off,
+            _ => return Err(AppError::BadRequest("send mode (off, local or remote) or enabled, not both".into())),
+        };
+        let _guard = self.changing.lock().await;
+        let speech = &self.media.speech;
+        let saved = speech.choice();
+        let (remote, key_change) = provider_from(
+            &saved,
+            spec.base_url.as_deref(),
+            spec.model.as_deref(),
+            spec.api_key.as_deref(),
+            "the speech model's name at the provider",
+        )?;
+        match mode {
+            Mode::Off => {}
+            Mode::Local => {
+                if !speech.local.available() {
+                    return Err(AppError::Conflict(
+                        "Cedar has no speech program for this kind of computer (VOICE_COMMAND can name one); choose a provider instead".into(),
+                    ));
+                }
+            }
+            Mode::Remote => {
+                let Some(remote) = &remote else {
+                    return Err(AppError::BadRequest(
+                        "a provider needs base_url and model (and api_key, where it asks for one)".into(),
+                    ));
+                };
+                if saved.remote.as_ref() != Some(remote) || saved.mode != Mode::Remote {
+                    speech.check_remote(remote).await.map_err(AppError::BadRequest)?;
+                }
+            }
+        }
+        self.save_provider_choice(speech::SETTING, secrets::SPEECH_API_KEY, mode, &remote, key_change).await?;
+        // An admin asking for the model here tries a download again that failed before.
+        if mode == Mode::Local || speech.local.wanted() {
+            speech
+                .local
+                .set_enabled(mode == Mode::Local)
+                .await
+                .map_err(|e| AppError::Internal(anyhow!("saving the speech setting: {e}")))?;
+        }
+        self.reload().await?;
+        tracing::info!(mode = ?mode, host = %remote.as_ref().map(Remote::host).unwrap_or_default(), "speech to text was set");
+        Ok(())
+    }
+
+    /// Delete the speech model that was downloaded for this computer; writing recordings down
+    /// here is then off (a provider, if chosen, stays).
+    pub async fn remove_speech(&self) -> Result<(), AppError> {
+        let _guard = self.changing.lock().await;
+        let speech = &self.media.speech;
+        let saved = speech.choice();
+        if saved.mode == Mode::Local {
+            self.save_provider_choice(speech::SETTING, secrets::SPEECH_API_KEY, Mode::Off, &saved.remote, None).await?;
+        }
+        speech
+            .local
+            .remove()
+            .await
+            .map_err(|e| AppError::Internal(anyhow!("removing speech to text: {e}")))?;
+        self.reload().await?;
+        Ok(())
+    }
+
+    /// Speech to text as the clients show it (see [`crate::media::speech::Speech::status`]).
+    pub fn speech_status(&self) -> Value {
+        self.media.speech.status(self.secrets.is_some())
+    }
+
+    /// A media model's choice as saved: the mode and the provider from the settings, the
+    /// provider's key from the secrets (only while it belongs to that provider's host). `None`
+    /// when nothing is saved; what can't be read is logged and counts as off.
+    async fn saved_provider_choice(&self, setting: &str, secret: &str) -> Option<Choice> {
+        let saved = match self.store.setting(setting).await {
+            Ok(Some(saved)) => saved,
+            Ok(None) => return None,
+            Err(e) => {
+                tracing::warn!(error = %format!("{e:#}"), setting, "ignoring a saved media setting");
+                return Some(Choice::default());
+            }
+        };
+        let text = |name: &str| saved[name].as_str().map(str::to_string).filter(|s| !s.is_empty());
+        let mut remote = match (text("base_url"), text("model")) {
+            (Some(base_url), Some(model)) => Some(Remote { base_url, model, api_key: None }),
+            _ => None,
+        };
+        if let (Some(remote), Some(secrets)) = (&mut remote, &self.secrets) {
+            let host = remote.host();
+            let for_host = secrets
+                .meta(secret)
+                .await
+                .ok()
+                .flatten()
+                .is_some_and(|meta| meta["host"] == json!(host));
+            if for_host {
+                match secrets.get(secret).await {
+                    Ok(key) => remote.api_key = key,
+                    Err(e) => tracing::warn!(error = %format!("{e:#}"), secret, "ignoring a saved provider key"),
+                }
+            }
+        }
+        let mode = serde_json::from_value(saved["mode"].clone()).unwrap_or(Mode::Off);
+        // A provider that is gone from the settings can't be the choice.
+        let mode = if mode == Mode::Remote && remote.is_none() { Mode::Off } else { mode };
+        Some(Choice { mode, remote })
+    }
+
+    /// Saves a media model's choice, and the provider's key as `key_change` says: a new key,
+    /// `Some(None)` to delete it, `None` to keep what is saved.
+    async fn save_provider_choice(
+        &self,
+        setting: &str,
+        secret: &str,
+        mode: Mode,
+        remote: &Option<Remote>,
+        key_change: Option<Option<String>>,
+    ) -> Result<(), AppError> {
+        if let Some(Some(_)) = &key_change {
+            // Refused before anything is saved, so the address and the key never part.
+            self.writable(false)?;
+        }
+        let value = json!({
+            "mode": mode,
+            "base_url": remote.as_ref().map(|r| r.base_url.clone()),
+            "model": remote.as_ref().map(|r| r.model.clone()),
+        });
+        self.store.set_setting(setting, Some(&value)).await?;
+        match (key_change, &self.secrets) {
+            (Some(Some(key)), Some(secrets)) => {
+                let host = remote.as_ref().map(Remote::host).unwrap_or_default();
+                secrets
+                    .put(secret, &key, &json!({ "host": host, "last4": secrets::last4(&key) }))
+                    .await?;
+            }
+            (Some(None), Some(secrets)) => {
+                secrets.delete(secret).await?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Image generation as the clients' settings pages show it. Never includes the key.
+    pub fn images_status(&self) -> Value {
+        let choice = self.media.images.choice();
+        let remote = choice.remote.as_ref().map(|r| {
+            json!({ "base_url": r.base_url, "model": r.model, "host": r.host(),
+                    "key_saved": r.api_key.is_some(), "leaves_computer": !r.is_loopback() })
+        });
+        json!({
+            "mode": choice.mode,
+            // Whether the agent may make pictures at all (`IMAGE_GENERATION`).
+            "tool": self.cfg.image_generation,
+            // Whether a provider's key can be saved (`CEDAR_SECRET_KEY`).
+            "storage": self.secrets.is_some(),
+            "remote": remote,
+            "local": self.media.images.local.status(),
+            "private_runs": !self.media.images.leaves_computer(),
+        })
+    }
+
+    /// Choose where pictures are made: nowhere, on this computer, or by a provider, whose
+    /// address and key are checked first by asking it for its models. `generate_image` is
+    /// offered or withdrawn with it.
+    pub async fn set_images(&self, spec: ImagesSpec) -> Result<(), AppError> {
+        if !self.cfg.image_generation {
+            return Err(AppError::Conflict(
+                "image generation is turned off in the server's environment (IMAGE_GENERATION=off)".into(),
+            ));
+        }
+        let _guard = self.changing.lock().await;
+        let saved = self.media.images.choice();
+        let (remote, key_change) = provider_from(
+            &saved,
+            spec.base_url.as_deref(),
+            spec.model.as_deref(),
+            spec.api_key.as_deref(),
+            "the image model's name at the provider",
+        )?;
+        match spec.mode {
+            Mode::Off => {}
+            Mode::Local => {
+                if !self.media.images.local.supported() {
+                    return Err(AppError::Conflict(self.media.images.local.unsupported_reason()));
+                }
+            }
+            Mode::Remote => {
+                let Some(remote) = &remote else {
+                    return Err(AppError::BadRequest(
+                        "a provider needs base_url and model (and api_key, where it asks for one)".into(),
+                    ));
+                };
+                if saved.remote.as_ref() != Some(remote) || saved.mode != Mode::Remote {
+                    self.media.images.check_remote(remote).await.map_err(AppError::BadRequest)?;
+                }
+            }
+        }
+        self.save_provider_choice(images::SETTING, secrets::IMAGE_API_KEY, spec.mode, &remote, key_change).await?;
+        // An admin asking for the model here tries a download again that failed before.
+        self.media.images.local.set_enabled(spec.mode == Mode::Local, true);
+        self.reload().await?;
+        tracing::info!(mode = ?spec.mode, host = %remote.as_ref().map(Remote::host).unwrap_or_default(), "image generation was set");
+        Ok(())
+    }
+
+    /// Delete the image model that was downloaded for this computer; making pictures here is
+    /// then off.
+    pub async fn remove_local_images(&self) -> Result<(), AppError> {
+        let _guard = self.changing.lock().await;
+        let saved = self.media.images.choice();
+        if saved.mode == Mode::Local {
+            self.save_provider_choice(images::SETTING, secrets::IMAGE_API_KEY, Mode::Off, &saved.remote, None).await?;
+        }
+        self.media
+            .images
+            .local
+            .remove()
+            .await
+            .map_err(|e| AppError::Internal(anyhow!("removing the image model: {e}")))?;
+        self.reload().await?;
+        Ok(())
+    }
+
+    /// Text to speech as the clients' settings pages show it. Never includes the key.
+    pub fn tts_status(&self) -> Value {
+        let tts = &self.media.tts;
+        let choice = tts.choice();
+        let voices = tts.voices();
+        let remote = choice.remote.as_ref().map(|r| {
+            json!({ "base_url": r.base_url, "model": r.model, "host": r.host(), "voice": voices.remote,
+                    "key_saved": r.api_key.is_some(), "leaves_computer": !r.is_loopback() })
+        });
+        let mut local = tts.local.status();
+        local["voice"] = json!(voices.local);
+        json!({
+            "mode": choice.mode,
+            // Whether the agent may read text aloud at all (`SPEECH_GENERATION`).
+            "tool": self.cfg.speech_generation,
+            // Whether a provider's key can be saved (`CEDAR_SECRET_KEY`).
+            "storage": self.secrets.is_some(),
+            "remote": remote,
+            "local": local,
+            // The voice that speaks when the agent names none.
+            "voice": tts.default_voice(),
+            "private_runs": !tts.leaves_computer(),
+        })
+    }
+
+    /// Choose where text is read aloud, and in which voice: nowhere, on this computer, or by a
+    /// provider, whose address and key are checked first by asking it for its models.
+    /// `generate_speech` is offered or withdrawn with it.
+    pub async fn set_tts(&self, spec: TtsSpec) -> Result<(), AppError> {
+        if !self.cfg.speech_generation {
+            return Err(AppError::Conflict(
+                "text to speech is turned off in the server's environment (SPEECH_GENERATION=off)".into(),
+            ));
+        }
+        let _guard = self.changing.lock().await;
+        let tts = &self.media.tts;
+        let saved = tts.choice();
+        let (remote, key_change) = provider_from(
+            &saved,
+            spec.base_url.as_deref(),
+            spec.model.as_deref(),
+            spec.api_key.as_deref(),
+            "the speech model's name at the provider",
+        )?;
+        let mut voices = (*tts.voices()).clone();
+        if saved.remote.as_ref().map(Remote::host) != remote.as_ref().map(Remote::host) {
+            // Another provider doesn't know the last one's voices.
+            voices.remote = None;
+        }
+        if let Some(voice) = spec.voice.as_deref().map(str::trim) {
+            let voice = (!voice.is_empty()).then(|| voice.to_string());
+            if voice.as_deref().is_some_and(|v| !tts::valid_voice(v)) {
+                return Err(AppError::BadRequest("voice is malformed".into()));
+            }
+            match spec.mode {
+                Mode::Off => return Err(AppError::BadRequest("a voice is chosen together with mode local or remote".into())),
+                Mode::Local => {
+                    let names = cedar_voice::release::TTS_VOICE_NAMES;
+                    if let Some(v) = voice.as_deref().filter(|v| !tts.local.custom() && !names.contains(v)) {
+                        return Err(AppError::BadRequest(format!("there is no voice {v:?}; use one of {}", names.join(", "))));
+                    }
+                    voices.local = voice;
+                }
+                Mode::Remote => voices.remote = voice,
+            }
+        }
+        match spec.mode {
+            Mode::Off => {}
+            Mode::Local => {
+                if !tts.local.supported() {
+                    return Err(AppError::Conflict(tts.local.unsupported_reason()));
+                }
+            }
+            Mode::Remote => {
+                let Some(remote) = &remote else {
+                    return Err(AppError::BadRequest(
+                        "a provider needs base_url and model (and api_key, where it asks for one)".into(),
+                    ));
+                };
+                if saved.remote.as_ref() != Some(remote) || saved.mode != Mode::Remote {
+                    tts.check_remote(remote).await.map_err(AppError::BadRequest)?;
+                }
+            }
+        }
+        self.save_provider_choice(tts::SETTING, secrets::TTS_API_KEY, spec.mode, &remote, key_change).await?;
+        self.store.set_setting(tts::VOICES_SETTING, Some(&json!(voices))).await?;
+        // An admin asking for the model here tries a download again that failed before.
+        tts.local.set_enabled(spec.mode == Mode::Local, true);
+        self.reload().await?;
+        tracing::info!(mode = ?spec.mode, host = %remote.as_ref().map(Remote::host).unwrap_or_default(), "text to speech was set");
+        Ok(())
+    }
+
+    /// Delete the text-to-speech model that was downloaded for this computer; reading aloud here
+    /// is then off (a provider, if chosen, stays).
+    pub async fn remove_local_tts(&self) -> Result<(), AppError> {
+        let _guard = self.changing.lock().await;
+        let tts = &self.media.tts;
+        let saved = tts.choice();
+        if saved.mode == Mode::Local {
+            self.save_provider_choice(tts::SETTING, secrets::TTS_API_KEY, Mode::Off, &saved.remote, None).await?;
+        }
+        tts.local
+            .remove()
+            .await
+            .map_err(|e| AppError::Internal(anyhow!("removing the text-to-speech model: {e}")))?;
+        self.reload().await?;
+        Ok(())
+    }
+
     /// The current tool set, shared with the agent.
     pub fn tools(&self) -> Arc<ArcSwap<ToolSet>> {
         self.tools.clone()
@@ -208,7 +621,35 @@ impl Integrations {
     /// be decrypted is logged and left out rather than keeping cedar from starting.
     pub async fn reload(&self) -> Result<()> {
         self.apply_models().await?;
-        let mut overrides = Overrides::default();
+        let images = self.saved_provider_choice(images::SETTING, secrets::IMAGE_API_KEY).await.unwrap_or_default();
+        // The model for this computer is on while it is the choice; what it lacks is downloaded.
+        self.media.images.local.set_enabled(images.mode == Mode::Local, false);
+        self.media.images.set_choice(images);
+        let tts = self.saved_provider_choice(tts::SETTING, secrets::TTS_API_KEY).await.unwrap_or_default();
+        let voices = match self.store.setting(tts::VOICES_SETTING).await {
+            Ok(saved) => saved.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default(),
+            Err(e) => {
+                tracing::warn!(error = %format!("{e:#}"), "ignoring the saved voices");
+                tts::Voices::default()
+            }
+        };
+        self.media.tts.local.set_enabled(tts.mode == Mode::Local, false);
+        self.media.tts.set_choice(tts, voices);
+        // Speech to text from before providers is on this computer when `state.json` says so.
+        let speech = &self.media.speech;
+        let local = speech.local.wanted();
+        let voice = self
+            .saved_provider_choice(speech::SETTING, secrets::SPEECH_API_KEY)
+            .await
+            .unwrap_or(Choice { mode: if local { Mode::Local } else { Mode::Off }, remote: None });
+        // Servers sharing VOICE_DIR share `state.json`: the model here follows this one's choice.
+        if (voice.mode == Mode::Local) != local {
+            if let Err(e) = speech.local.set_enabled(voice.mode == Mode::Local).await {
+                tracing::warn!(error = %e, "saving the speech setting");
+            }
+        }
+        speech.set_choice(voice);
+        let mut overrides = Overrides { media: Some(self.media.clone()), ..Overrides::default() };
         if let Some(secrets) = &self.secrets {
             for (name, slot) in [
                 (secrets::BRAVE_API_KEY, &mut overrides.brave_api_key),
@@ -246,6 +687,10 @@ impl Integrations {
         self.shared.store(Arc::new(shared));
         self.google_client.store(client.map(Arc::new));
         self.forget_account_tools(None);
+        self.save_file_servers().await?;
+        if let Err(e) = self.mcp.sync(&self.store, self.secrets.as_ref()).await {
+            tracing::warn!(error = %format!("{e:#}"), "loading the MCP servers");
+        }
         Ok(())
     }
 
@@ -895,8 +1340,35 @@ impl Integrations {
             ("memory", off("MEMORY")),
             ("records", off("RECORDS")),
             ("actions", off("ACTIONS")),
+            (crate::skills::GROUP, off("SKILLS")),
             ("browser", off("BROWSER")),
             ("computer", off("COMPUTER")),
+            (
+                "transcription",
+                if !cfg.transcription {
+                    off("TRANSCRIPTION")
+                } else if !self.media.speech.local.available() {
+                    "Nobody chose where recordings are written down; this computer has no speech program, so choose a provider (Settings, Voice)".to_string()
+                } else {
+                    "Nobody chose where recordings are written down (Settings, Voice)".to_string()
+                },
+            ),
+            (
+                crate::tools::IMAGE_GROUP,
+                if cfg.image_generation {
+                    "Nobody chose where pictures are made (Settings, Pictures)".to_string()
+                } else {
+                    off("IMAGE_GENERATION")
+                },
+            ),
+            (
+                crate::tools::SPEECH_GROUP,
+                if cfg.speech_generation {
+                    "Nobody chose where text is read aloud (Settings, Voice)".to_string()
+                } else {
+                    off("SPEECH_GENERATION")
+                },
+            ),
             ("gmail", google("gmail", "GMAIL")),
             ("calendar", google("calendar", "CALENDAR")),
             ("drive", google("drive", "DRIVE")),
@@ -1258,7 +1730,7 @@ impl Integrations {
         client_id: &str,
         client_secret: &str,
     ) -> Result<(), AppError> {
-        let resp = self
+        let resp = cedar_egress::send("Google sign-in", self
             .http
             .post(&self.cfg.google.token_url)
             .form(&[
@@ -1269,7 +1741,7 @@ impl Integrations {
                 ("redirect_uri", "http://127.0.0.1/"),
             ])
             .timeout(REQUEST_TIMEOUT)
-            .send()
+        )
             .await
             .map_err(|e| AppError::BadGateway(format!("could not reach Google: {e}")))?;
         let status = resp.status();
@@ -1393,7 +1865,7 @@ impl Integrations {
             return Err(AppError::BadRequest("code is missing or malformed".into()));
         }
 
-        let resp = self
+        let resp = cedar_egress::send("Google sign-in", self
             .http
             .post(&oauth.token_url)
             .form(&[
@@ -1404,7 +1876,7 @@ impl Integrations {
                 ("redirect_uri", &redirect_uri),
             ])
             .timeout(REQUEST_TIMEOUT)
-            .send()
+        )
             .await
             .map_err(|e| AppError::BadGateway(format!("could not reach Google: {e}")))?;
         let status = resp.status();
@@ -1649,6 +2121,58 @@ fn email_from_id_token(token: &str) -> Option<String> {
         .ok()?;
     let claims: Value = serde_json::from_slice(&bytes).ok()?;
     claims["email"].as_str().map(String::from)
+}
+
+
+/// The provider a media model's choice names after an admin's change: the address and model
+/// sent, else the saved ones; and what becomes of the saved key (see
+/// [`Integrations::save_provider_choice`]). Nothing named keeps the saved provider as it is.
+fn provider_from(
+    saved: &Choice,
+    base_url: Option<&str>,
+    model: Option<&str>,
+    api_key: Option<&str>,
+    model_is: &str,
+) -> Result<(Option<Remote>, Option<Option<String>>), AppError> {
+    if base_url.is_none() && model.is_none() && api_key.is_none() {
+        return Ok((saved.remote.clone(), None));
+    }
+    let base_url = match base_url {
+        Some(raw) => normalize_llm_url(raw).map_err(AppError::BadRequest)?,
+        None => saved.remote.as_ref().map(|r| r.base_url.clone()).ok_or_else(|| {
+            AppError::BadRequest("base_url is missing: the address of the provider's API".into())
+        })?,
+    };
+    let model = match model.map(str::trim) {
+        Some(model) if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) => {
+            return Err(AppError::BadRequest("model is missing or malformed".into()))
+        }
+        Some(model) => model.to_string(),
+        None => saved
+            .remote
+            .as_ref()
+            .map(|r| r.model.clone())
+            .ok_or_else(|| AppError::BadRequest(format!("model is missing: {model_is}")))?,
+    };
+    let mut next = Remote { base_url, model, api_key: None };
+    // A saved key stays with the host it was saved for, and goes nowhere else.
+    let same_host = saved.remote.as_ref().is_some_and(|r| r.host() == next.host());
+    let mut key_change = None;
+    next.api_key = match api_key.map(str::trim) {
+        None if same_host => saved.remote.as_ref().and_then(|r| r.api_key.clone()),
+        None | Some("") => {
+            key_change = Some(None);
+            None
+        }
+        Some(key) if key.len() > MAX_SECRET_LEN || key.chars().any(char::is_control) => {
+            return Err(AppError::BadRequest("api_key is malformed".into()))
+        }
+        Some(key) => {
+            key_change = Some(Some(key.to_string()));
+            Some(key.to_string())
+        }
+    };
+    Ok((Some(next), key_change))
 }
 
 #[cfg(test)]

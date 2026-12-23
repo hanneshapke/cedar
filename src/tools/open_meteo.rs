@@ -38,12 +38,12 @@ impl OpenMeteo {
         params: &[(&str, String)],
         timeout: Duration,
     ) -> Result<reqwest::Response> {
-        self.http
+        cedar_egress::send("Open-Meteo", self.http
             .get(url)
             .header("Accept", "application/json")
             .query(params)
             .timeout(timeout)
-            .send()
+        )
             .await
             .context("sending Open-Meteo request")
     }

@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
@@ -37,8 +35,6 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -211,12 +207,12 @@ private fun ChatRows(app: AppModel, onAction: (suspend () -> Unit) -> Unit, onRe
                     // Nothing to list and no server: say what went wrong and where to fix it.
                     EmptyState(Icons.Outlined.WifiOff, stringResource(R.string.no_server_title), error, Modifier.padding(top = 80.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                        Button(onClick = { app.showingSettings = true }) {
+                        CedarButton(onClick = { app.showingSettings = true }) {
                             Icon(Icons.Outlined.Settings, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.server_settings))
                         }
-                        OutlinedButton(onClick = { scope.launch { app.refresh() } }) { Text(stringResource(R.string.try_again)) }
+                        QuietButton(onClick = { scope.launch { app.refresh() } }) { Text(stringResource(R.string.try_again)) }
                     }
                 } else {
                     EmptyState(
@@ -323,7 +319,7 @@ private fun SearchField(text: String, onChange: (String) -> Unit, modifier: Modi
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(ChipRadius),
         colors = OutlinedTextFieldDefaults.colors(
             unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -456,7 +452,7 @@ fun MenuRow(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(CardRadius))
                 .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent)
                 .combinedClickable(
                     onClick = { onClick?.invoke() ?: run { if (menu.isNotEmpty()) open = true } },
@@ -575,9 +571,9 @@ private fun ConversationRow(
 fun UnreadDot(visible: Boolean, modifier: Modifier = Modifier, size: Int = 8) {
     Box(
         modifier
-            .size(size.dp)
-            .clip(CircleShape)
-            .background(if (visible) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent),
+            .size(width = (size * 1.6f).dp, height = size.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(if (visible) CedarColors.attentionFill else androidx.compose.ui.graphics.Color.Transparent),
     )
 }
 
@@ -589,7 +585,7 @@ fun NeedsAnswerChip() {
         fontWeight = FontWeight.SemiBold,
         color = CedarColors.signal,
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(ChipRadius))
             .background(MaterialTheme.colorScheme.secondaryContainer)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     )
@@ -607,7 +603,7 @@ private fun RenameDialog(initial: String, onDismiss: () -> Unit, onSave: (String
     )
 }
 
-/** A switch between a few choices (the list's Chats | Starred | Agents): a pill with the picked one raised, and a count where there is one. */
+/** A switch between a few choices (the list's Chats | Starred | Agents): a soft track with the picked one in ink, and a count where there is one. */
 @Composable
 fun <T> SegmentedSwitch(
     options: List<Pair<T, String>>,
@@ -618,8 +614,8 @@ fun <T> SegmentedSwitch(
 ) {
     Row(
         modifier
-            .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clip(RoundedCornerShape(ChipRadius))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(3.dp)
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -627,14 +623,13 @@ fun <T> SegmentedSwitch(
         options.forEach { (value, label) ->
             val picked = selected == value
             val fill by animateColorAsState(
-                if (picked) MaterialTheme.colorScheme.surfaceContainer else androidx.compose.ui.graphics.Color.Transparent,
+                if (picked) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
                 label = "segment",
             )
             Row(
                 Modifier
                     .weight(1f)
-                    .then(if (picked) Modifier.shadow(2.dp, RoundedCornerShape(50)) else Modifier)
-                    .clip(RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(ChipRadius))
                     .background(fill)
                     .selectable(selected = picked, role = Role.Tab, onClick = { onSelect(value) })
                     .padding(vertical = 8.dp),
@@ -645,7 +640,7 @@ fun <T> SegmentedSwitch(
                     label,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (picked) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (picked) MaterialTheme.colorScheme.onSurface else CedarColors.secondaryText,
+                    color = if (picked) MaterialTheme.colorScheme.onPrimary else CedarColors.secondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -658,7 +653,7 @@ fun <T> SegmentedSwitch(
                         fontWeight = FontWeight.Bold,
                         color = CedarColors.onAttentionFill,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(RoundedCornerShape(ChipRadius))
                             .background(CedarColors.attentionFill)
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                     )

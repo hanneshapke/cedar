@@ -13,18 +13,19 @@ use crate::events::EventHub;
 use crate::images;
 use crate::locale;
 use crate::timezone;
-use crate::integrations::{Integrations, ModelSpec, ServerModelsQuery};
+use crate::integrations::{ApproveTool, Integrations, ModelSpec, ProbeServer, PutServer, ReviewTool, ServerModelsQuery};
 use crate::llm::LlmRouter;
 use crate::manager::{self, RunManager};
 use crate::marketplace::{InstallRequest, Marketplace};
 use crate::memory::{self, Actor, Memories, Refused};
 use crate::records::{self, Records, SaveOptions};
 use crate::routing;
+use crate::skills;
 use crate::polls::{self, Polls};
 use crate::models::{
     Attachment, CreateRunRequest, HeldCall, ModelEntry, NewRun, Rating, Run, RunStatus,
     StoredMessage,
-    ALLOWED_ATTACHMENT_TYPES,
+    ALLOWED_ATTACHMENT_TYPES, AUDIO_ATTACHMENT_TYPES,
 };
 use crate::sandbox::{
     self, check_workspace_path, SandboxFactory, WorkspaceListing, WorkspaceMissing,
@@ -50,6 +51,8 @@ use tower_http::trace::TraceLayer;
 use uuid::Uuid;
 
 const MAX_BODY_BYTES: usize = 256 * 1024;
+/// An encrypted memory export being imported: every row an owner may keep, archive included.
+const MAX_MEMORY_IMPORT_BYTES: usize = 32 << 20;
 const MAX_PROMPT_BYTES: usize = 100_000;
 const MAX_SYSTEM_BYTES: usize = 20_000;
 pub(crate) const MAX_MODEL_LEN: usize = 100;
@@ -103,6 +106,13 @@ pub struct AppState {
     pub actions: Actions,
     /// Tool calls outside a run (`POST /v1/tools/{name}/call`).
     pub polls: Arc<Polls>,
+    /// Encryption at rest: the key file and locking. Off unless `server::serve` wires it in.
+    pub vault: Arc<crate::vault::VaultCtl>,
+    /// Where the server's skills are kept: `SKILLS_DIR`, or the folder an admin chose since
+    /// (`skills_dir`). Runs share it, so a new folder applies to the next run.
+    pub skills: crate::skills::Skills,
+    /// Where the records of what cedar sends to outside APIs go; `None` with `EGRESS_LOG=off`.
+    pub egress: Option<Arc<dyn cedar_egress::Sink>>,
 }
 
 impl AppState {
@@ -159,6 +169,7 @@ impl AppState {
         let hub = Arc::new(EventHub::new());
         let cfg = Arc::new(cfg);
         let integrations = Arc::new(Integrations::new(cfg.clone(), store.clone())?);
+        let skills = crate::skills::Skills::new(cfg.skills_dir.clone());
         let memories = Memories::new(
             store.clone(),
             memory::Limits {
@@ -169,6 +180,7 @@ impl AppState {
         );
         let records = Records::new(store.clone(), cfg.records_max_sets, cfg.records_max_items);
         let actions = Actions::new(store.clone(), cfg.secret_key.as_ref());
+        let egress = crate::egress::Log::sink(store.clone(), cfg.egress_log);
         let env = AgentEnv {
             llm: llm.clone(),
             sandbox: cfg.sandbox.clone(),
@@ -188,6 +200,8 @@ impl AppState {
             memory_consolidate_after: if cfg.memory_consolidate { cfg.memory_consolidate_after } else { 0 },
             records: cfg.records.then(|| records.clone()),
             actions: cfg.actions.then(|| actions.clone()),
+            skills: cfg.skills.then(|| skills.clone()),
+            egress: egress.clone(),
         };
         let manager = RunManager::new(
             store.clone(),
@@ -200,12 +214,9 @@ impl AppState {
             cfg.run_timeout,
         );
         let auth = AuthKeys::with_roles(&cfg.api_keys, &cfg.admin_keys, &cfg.service_keys);
-        let webhooks = Arc::new(Webhooks::new(
-            store.clone(),
-            hub.clone(),
-            cfg.webhook_allow_private,
-            cfg.webhook_retry,
-        )?);
+        let webhooks = Arc::new(
+            Webhooks::new(store.clone(), hub.clone(), cfg.webhook_allow_private, cfg.webhook_retry)?.with_egress(egress.clone()),
+        );
         let polls = Arc::new(Polls::new(&cfg)?);
         let marketplace = Arc::new(Marketplace::new(
             cfg.tools_registry_url.clone(),
@@ -228,6 +239,9 @@ impl AppState {
             records,
             actions,
             polls,
+            vault: Arc::new(crate::vault::VaultCtl::off()),
+            skills,
+            egress,
         })
     }
 }
@@ -261,6 +275,7 @@ pub fn router_with(
         .route("/runs/{id}/feedback", post(run_feedback))
         .route("/runs/{id}/plan", post(answer_plan))
         .route("/runs/{id}/approvals/{approval_id}", post(decide_approval))
+        .route("/runs/{id}/guide/{step_id}", post(answer_guide_step))
         .route("/held", get(list_held))
         .route("/held/{id}", get(get_held).post(decide_held))
         .route("/runs/{id}/files", get(list_files))
@@ -268,10 +283,15 @@ pub fn router_with(
         .route("/events", get(stream_notifications))
         .route("/compact", post(compact_conversation))
         .route("/tools", get(list_tools))
+        .route("/skills", get(list_skills))
+        .route("/skills/{name}", get(get_skill).put(put_skill))
         .route("/google", get(get_own_google).delete(delete_own_google))
         .route("/google/authorize", post(authorize_own_google))
         .route("/google/callback", post(own_google_callback))
         .route("/tools/{name}/call", post(call_tool))
+        .route("/tools/off", get(list_tools_off))
+        .route("/tools/{name}/off", axum::routing::put(put_tool_off))
+        .route("/egress", get(list_egress).delete(clear_egress))
         .route("/models", get(list_models))
         .route("/defaults", get(defaults))
         .route(
@@ -279,9 +299,9 @@ pub fn router_with(
             get(list_memory).post(add_memory).delete(forget_all),
         )
         .route("/memory/profile", get(get_profile).put(set_profile))
-        .route("/memory/export", get(export_memory))
+        .route("/memory/export", post(export_memory))
         .route("/memory/graph", get(memory_graph))
-        .route("/memory/import", post(import_memory))
+        .route("/memory/import", post(import_memory).layer(DefaultBodyLimit::max(MAX_MEMORY_IMPORT_BYTES)))
         .route("/memory/{id}", get(get_memory).patch(edit_memory).delete(forget_memory))
         .route("/memory/{id}/history", get(memory_history))
         .route("/records", get(list_records).delete(drop_all_records))
@@ -306,10 +326,28 @@ pub fn router_with(
                 .layer(DefaultBodyLimit::max(MAX_ACTION_BODY_BYTES)),
         )
         .route("/actions/{id}/frames", get(action_frames))
+        .route("/speech", get(get_speech))
+        .route(
+            "/speech/transcribe",
+            post(transcribe_recording).layer(DefaultBodyLimit::max(cedar_voice::wav::MAX_BYTES)),
+        )
+        .route(
+            "/admin/speech",
+            axum::routing::put(put_speech).delete(delete_speech),
+        )
+        .route("/images", get(get_images))
+        .route("/admin/images", axum::routing::put(put_images))
+        .route("/admin/images/local", axum::routing::delete(delete_local_images))
+        .route("/tts", get(get_tts))
+        .route("/tts/speak", post(speak_piece))
+        .route("/admin/tts", axum::routing::put(put_tts))
+        .route("/admin/tts/local", axum::routing::delete(delete_local_tts))
         .route("/admin/integrations", get(get_integrations))
         .route("/admin/models", get(get_models))
         .route("/admin/server-models", post(list_server_models))
         .route("/admin/settings", get(get_settings).put(put_settings))
+        .route("/admin/skills", post(create_skill))
+        .route("/admin/skills/{name}", axum::routing::put(edit_skill).delete(delete_skill))
         .route(
             "/admin/models/{id}",
             axum::routing::put(put_model).delete(delete_model),
@@ -356,8 +394,20 @@ pub fn router_with(
             axum::routing::delete(uninstall_tool),
         )
         .route("/admin/marketplace/{name}/install", post(install_tool))
+        .merge(crate::vault::routes())
+        .route("/admin/mcp", get(list_mcp_servers))
+        .route("/admin/mcp/probe", post(probe_mcp_server))
+        .route("/admin/mcp/{id}", axum::routing::put(put_mcp_server).delete(delete_mcp_server))
+        .route("/admin/mcp/{id}/refresh", post(refresh_mcp_server))
+        .route("/admin/mcp/{id}/tools", get(list_mcp_tools))
+        .route("/admin/mcp/{id}/tools/approve", post(approve_mcp_tools))
+        .route("/admin/mcp/{id}/tools/{remote}", axum::routing::patch(review_mcp_tool))
+        .route("/admin/mcp/{id}/reviews", get(list_mcp_reviews))
         // Before `route_layer`, so the added routes need a key like the rest.
         .merge(extra_v1)
+        // Inside `require_auth` (added after it), so the owner is known: what a request sends
+        // out is recorded as theirs.
+        .route_layer(middleware::from_fn_with_state(state.egress.clone(), crate::egress::in_scope))
         .route_layer(middleware::from_fn_with_state(
             state.auth.clone(),
             auth::require_auth,
@@ -515,9 +565,25 @@ async fn leaves_model_to_cedar(
     Ok(!named(model) && !named(reasoning) && !routing::selection_on(&state.store).await?)
 }
 
+/// The media types a prompt's files may have: recordings too while the agent can write them
+/// down (`audio`, see [`takes_audio`]).
+fn attachment_types(audio: bool) -> Vec<&'static str> {
+    let mut types = ALLOWED_ATTACHMENT_TYPES.to_vec();
+    if audio {
+        types.extend(AUDIO_ATTACHMENT_TYPES);
+    }
+    types
+}
+
+/// Whether recordings can be attached: `transcribe_audio` is offered, which takes speech to
+/// text to be turned on (and `TRANSCRIPTION` not to be off).
+fn takes_audio(state: &AppState) -> bool {
+    state.cfg.transcription && state.integrations.media().speech.enabled()
+}
+
 /// Check the files sent with a prompt: count, name, media type, that `data` is real base64, and
 /// the decoded sizes. The base64 is kept as sent; decoding here only validates it.
-fn validate_attachments(attachments: &[Attachment]) -> Result<(), AppError> {
+fn validate_attachments(attachments: &[Attachment], audio: bool) -> Result<(), AppError> {
     if attachments.len() > MAX_ATTACHMENTS {
         return Err(AppError::BadRequest(format!(
             "at most {MAX_ATTACHMENTS} attachments per run"
@@ -538,11 +604,18 @@ fn validate_attachments(attachments: &[Attachment]) -> Result<(), AppError> {
         if name.chars().count() > MAX_ATTACHMENT_NAME_CHARS || name.chars().any(char::is_control) {
             return Err(which("name is malformed"));
         }
-        if !ALLOWED_ATTACHMENT_TYPES.contains(&a.media_type.as_str()) {
+        let is_audio = AUDIO_ATTACHMENT_TYPES.contains(&a.media_type.as_str());
+        if is_audio && !audio {
+            return Err(which(
+                "a recording can be attached once speech to text is turned on, which lets the \
+                 agent write it down (Settings, Voice)",
+            ));
+        }
+        if !is_audio && !ALLOWED_ATTACHMENT_TYPES.contains(&a.media_type.as_str()) {
             return Err(which(&format!(
                 "media type {:?} is not supported (use one of {})",
                 a.media_type,
-                ALLOWED_ATTACHMENT_TYPES.join(", ")
+                attachment_types(audio).join(", ")
             )));
         }
         if a.data.is_empty() {
@@ -587,7 +660,7 @@ async fn create_run(
         )));
     }
     let attachments = req.attachments.unwrap_or_default();
-    validate_attachments(&attachments)?;
+    validate_attachments(&attachments, takes_audio(&state))?;
 
     // A continuation inherits its parent's model and system prompt unless the request overrides them.
     let parent = match req.parent_id {
@@ -600,6 +673,28 @@ async fn create_run(
     // Once private, a conversation stays so: what was said in it must not reach memory later.
     let private = req.private.unwrap_or(false) || parent.as_ref().is_some_and(|p| p.private);
     let has_images = attachments.iter().any(Attachment::is_image);
+    // A run that shows the user how needs someone to show it to, and a screen it can see.
+    let guide = req.guide.unwrap_or(false);
+    // One that does it while they watch needs the same.
+    let operate = req.operate.unwrap_or(false);
+    if guide && operate {
+        return Err(AppError::BadRequest(
+            "a run either shows how (\"guide\") or does it while the user watches (\"operate\"), not both".into(),
+        ));
+    }
+    let on_screen = guide || operate;
+    if on_screen && !req.interactive.unwrap_or(false) {
+        return Err(AppError::BadRequest(
+            "guide and operate need \"interactive\": true: the run is for a user who is at their screen".into(),
+        ));
+    }
+    if on_screen && !guide_supported(&state) {
+        return Err(AppError::Conflict(
+            "this server can't show how on the computer it runs on: that takes COMPUTER=on and a \
+             cedar built with the native-computer feature (the desktop app's is)"
+                .into(),
+        ));
+    }
     // Without a model named, and unless users choose models here, cedar chooses as the run goes
     // (see `routing`); this is the model it starts with.
     let model_auto =
@@ -607,7 +702,8 @@ async fn create_run(
     // A run that plans first starts on the biggest model.
     let plan_first = crate::plan::wanted(req.plan.unwrap_or(cfg.plan), &req.prompt);
     let model = if model_auto {
-        routed_model(&state.integrations.models(), has_images, plan_first)?
+        // Showing how is reading screenshots from start to end.
+        routed_model(&state.integrations.models(), has_images || on_screen, plan_first)?
     } else {
         resolve_model(
             &state.integrations.models(),
@@ -616,6 +712,16 @@ async fn create_run(
             parent.as_ref(),
         )?
     };
+    if on_screen && !model.multimodal {
+        return Err(AppError::Conflict(
+            "showing how takes a model that reads images, to see the screen (an admin registers \
+             one as accepting them under Settings, or with \"multimodal\": true on PUT \
+             /v1/admin/models/{id})"
+                .into(),
+        ));
+    }
+    // A guide run stays on the model that reads its screenshots.
+    let model_auto = model_auto && !on_screen;
     // PDFs are fine for any model: they are saved in the workspace for the agent to read.
     if has_images && !model.multimodal && model_auto {
         return Err(AppError::BadRequest(
@@ -664,7 +770,7 @@ async fn create_run(
     let tools = match req.tools {
         None => parent.as_ref().and_then(|p| p.tools.clone()),
         Some(mut tools) => {
-            let current = state.integrations.tools_for(&owner.0).await;
+            let current = state.integrations.tools_now(&owner.0).await;
             current
                 .validate_selection(&tools)
                 .map_err(AppError::BadRequest)?;
@@ -672,6 +778,11 @@ async fn create_run(
             tools.dedup();
             Some(tools)
         }
+    };
+
+    let skills = match req.skills {
+        None => parent.as_ref().map(|p| p.skills.clone()).unwrap_or_default(),
+        Some(names) => named_skills(cfg, &state.skills, names)?,
     };
 
     let max_turns = match req.max_turns {
@@ -726,12 +837,17 @@ async fn create_run(
         max_turns,
         parent_id: req.parent_id,
         tools,
+        skills,
         attachments,
         callback_url,
         callback_secret,
         plan: req.plan.unwrap_or(cfg.plan),
         interactive: req.interactive.unwrap_or(false),
         hold_writes: req.hold_writes.unwrap_or(false),
+        guide,
+        // Which display is only a guide run's to say.
+        guide_display: req.guide_display.filter(|_| on_screen),
+        operate,
         locale,
         timezone,
         import_attachments: !private && cfg.records && req.import_attachments.unwrap_or(cfg.records_import_attachments),
@@ -759,15 +875,102 @@ async fn create_run(
 async fn list_tools(
     State(state): State<AppState>,
     Extension(owner): Extension<Owner>,
-) -> Json<serde_json::Value> {
-    let tools = state.integrations.tools_for(&owner.0).await;
+) -> Result<Json<serde_json::Value>, AppError> {
+    let tools = state.integrations.tools_now(&owner.0).await;
     let mut catalog = tools.catalog(&state.integrations.unavailable_reasons());
+    // What the owner switched off (`PUT /v1/tools/{name}/off`): listed, and marked.
+    let off = state.store.tools_off(&owner.0).await?;
+    for group in catalog["groups"].as_array_mut().into_iter().flatten() {
+        for tool in group["tools"].as_array_mut().into_iter().flatten() {
+            let is_off = tool["name"].as_str().is_some_and(|n| off.contains(n));
+            tool["off"] = json!(is_off);
+        }
+    }
     // What can be called outside a run besides the tools marked `pollable`.
     catalog["sources"] = match state.cfg.web_fetch {
         true => json!([polls::url_source()]),
         false => json!([]),
     };
-    Json(catalog)
+    Ok(Json(catalog))
+}
+
+/// The tools this key's owner switched off, in name order.
+async fn list_tools_off(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let mut off: Vec<String> = state.store.tools_off(&owner.0).await?.into_iter().collect();
+    off.sort();
+    Ok(Json(json!({ "tools": off })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToolOffBody {
+    off: bool,
+}
+
+/// Switch a tool off, or back on, for this key's owner (a user, when the chat acts for one):
+/// their runs are not offered a tool that is off, whatever a run selects, and it can't be called
+/// outside a run. The sandbox tools can't be switched off. Switching on needs no tool of that
+/// name to be there, so one whose key was removed since can still be switched back.
+async fn put_tool_off(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Path(name): Path<String>,
+    ApiJson(body): ApiJson<ToolOffBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    if body.off {
+        let tools = state.integrations.tools_now(&owner.0).await;
+        if tools.get(&name).is_none() {
+            return Err(AppError::NotFound("no such tool"));
+        }
+        if tools.group(&name) == "core" {
+            return Err(AppError::BadRequest(format!("{name} is one of the sandbox tools, which can't be switched off")));
+        }
+    }
+    state.store.set_tool_off(&owner.0, &name, body.off).await?;
+    Ok(Json(json!({ "name": name, "off": body.off })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EgressQuery {
+    before: Option<i64>,
+    limit: Option<u32>,
+}
+
+/// What cedar sent to outside APIs for this key's owner, newest first: the tool that sent it
+/// (if one did), the API, what was sent and what came back, each cut down for reading (see
+/// [`crate::egress`]). `before` is the `next_before` of the page before (a time in unix
+/// milliseconds); `next_before` is null on the last page.
+async fn list_egress(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    ApiQuery(query): ApiQuery<EgressQuery>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
+    // More than a page, to see whether there is another and to keep the rows of one
+    // millisecond (calls made side by side) on the same page.
+    let rows = state.store.list_egress_calls(&owner.0, query.before, limit + 50).await?;
+    let (rows, next_before) = cedar_egress::page(rows, limit as usize, |(_, call)| call.started_at);
+    let off = state.store.tools_off(&owner.0).await?;
+    let calls: Vec<serde_json::Value> = rows.iter().map(|(id, call)| crate::egress::call_json(*id, call, &off)).collect();
+    Ok(Json(json!({
+        "calls": calls,
+        "next_before": next_before,
+        "recording": state.egress.is_some(),
+        "keep_days": crate::egress::KEEP.as_secs() / 86_400,
+    })))
+}
+
+/// Forget what was recorded for this key's owner.
+async fn clear_egress(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+) -> Result<StatusCode, AppError> {
+    state.store.clear_egress_calls(&owner.0).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
@@ -789,7 +992,11 @@ async fn call_tool(
     if !body.input.is_object() && !body.input.is_null() {
         return Err(AppError::BadRequest("input must be an object".into()));
     }
-    let tools = state.integrations.tools_for(&owner.0).await;
+    let tools = state.integrations.tools_now(&owner.0).await;
+    // A tool the owner switched off is as unknown outside a run as in one.
+    if state.store.tools_off(&owner.0).await?.contains(&name) {
+        return Err(AppError::NotFound("no such tool"));
+    }
     let called = state
         .polls
         .call(
@@ -845,12 +1052,14 @@ async fn defaults(State(state): State<AppState>) -> Result<Json<serde_json::Valu
         "max_turns_cap": cfg.max_turns_cap,
         "plan": cfg.plan,
         "tool_approvals": !cfg.tool_approvals.is_empty(),
+        // Whether a run can show its user how on the computer cedar runs on (`guide`).
+        "guide": guide_supported(&state),
         "always_allow_after": cfg.always_allow_after,
         "attachments": {
             "max_count": MAX_ATTACHMENTS,
             "max_bytes": MAX_ATTACHMENT_BYTES,
             "max_total_bytes": MAX_ATTACHMENTS_TOTAL_BYTES,
-            "media_types": ALLOWED_ATTACHMENT_TYPES,
+            "media_types": attachment_types(takes_audio(&state)),
             "max_image_side": images::max_side(&state.store).await?,
         },
         "memory": cfg.memory.then(|| state.memories.limits_json()),
@@ -1066,27 +1275,70 @@ async fn set_profile(
     }
 }
 
+#[derive(Deserialize)]
+struct ExportMemory {
+    passphrase: String,
+}
+
+/// Everything the owner's runs remember, as a file encrypted to `passphrase` (see
+/// [`memory::sealed`]). There is no export that isn't encrypted.
 async fn export_memory(
     State(state): State<AppState>,
     Extension(owner): Extension<Owner>,
-) -> Result<Json<serde_json::Value>, AppError> {
-    Ok(Json(state.memories.export(&owner.0).await?))
+    ApiJson(req): ApiJson<ExportMemory>,
+) -> Result<Response, AppError> {
+    if req.passphrase.chars().count() < memory::sealed::MIN_PASSPHRASE_CHARS {
+        return Err(AppError::BadRequest(format!(
+            "passphrase must have at least {} characters",
+            memory::sealed::MIN_PASSPHRASE_CHARS
+        )));
+    }
+    let plain = serde_json::to_vec(&state.memories.export(&owner.0).await?).map_err(anyhow::Error::from)?;
+    let sealed = tokio::task::spawn_blocking(move || memory::sealed::seal(&req.passphrase, &plain))
+        .await
+        .map_err(anyhow::Error::from)?
+        .map_err(anyhow::Error::from)?;
+    let name = format!("cedar-memory-{}.age", chrono::Utc::now().format("%Y-%m-%d"));
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/age".to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\"")),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        sealed,
+    )
+        .into_response())
 }
 
-/// Add what an export holds. Returns `{added}`.
+/// Bring an export back: `{"encrypted": <the file>, "passphrase"}`. Returns `{added, archived}`.
+/// A plain `{items, profile}`, as exports were before they were encrypted, is still taken.
 async fn import_memory(
     State(state): State<AppState>,
     Extension(owner): Extension<Owner>,
-    ApiJson(data): ApiJson<serde_json::Value>,
-) -> Result<Json<serde_json::Value>, AppError> {
+    ApiJson(mut data): ApiJson<serde_json::Value>,
+) -> Result<Json<memory::Imported>, AppError> {
     if !state.cfg.memory {
         return Err(AppError::Conflict("memory is turned off on this server (MEMORY=off)".into()));
     }
-    if !data["items"].is_array() {
-        return Err(AppError::BadRequest("items must be the list of an export".into()));
+    if let Some(encrypted) = data["encrypted"].as_str() {
+        let passphrase = data["passphrase"]
+            .as_str()
+            .ok_or_else(|| AppError::BadRequest("passphrase is required to open the file".into()))?
+            .to_string();
+        let encrypted = encrypted.to_string();
+        let plain = tokio::task::spawn_blocking(move || memory::sealed::open(&passphrase, &encrypted))
+            .await
+            .map_err(anyhow::Error::from)?
+            .map_err(|e| AppError::BadRequest(e.to_string()))?;
+        data = serde_json::from_slice(&plain)
+            .map_err(|_| AppError::BadRequest("the file does not hold a memory export".into()))?;
     }
-    let added = state.memories.import(&owner.0, &data).await?;
-    Ok(Json(json!({ "added": added })))
+    if !data["items"].is_array() {
+        return Err(AppError::BadRequest(
+            "send {encrypted, passphrase}: an encrypted memory export and its passphrase".into(),
+        ));
+    }
+    Ok(Json(state.memories.import(&owner.0, &data).await?))
 }
 
 #[derive(Deserialize)]
@@ -1348,7 +1600,7 @@ async fn draft_action(
     // The steps are written for the tools this owner's runs have.
     let tools: Vec<(String, String)> = state
         .integrations
-        .tools_for(&owner.0)
+        .tools_now(&owner.0)
         .await
         .definitions()
         .iter()
@@ -1405,6 +1657,193 @@ async fn delete_action(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Check the skills a run names: installed ones, at most [`skills::MAX_NAMED`], each once.
+fn named_skills(cfg: &Config, installed: &crate::skills::Skills, names: Vec<String>) -> Result<Vec<String>, AppError> {
+    let mut out: Vec<String> = Vec::new();
+    for name in names.iter().map(|n| n.trim()).filter(|n| !n.is_empty()) {
+        if !out.iter().any(|o| o == name) {
+            out.push(name.to_string());
+        }
+    }
+    if out.is_empty() {
+        return Ok(out);
+    }
+    if !cfg.skills || installed.dir().is_none() {
+        return Err(AppError::BadRequest("this server offers no skills (see SKILLS_DIR)".into()));
+    }
+    if out.len() > skills::MAX_NAMED {
+        return Err(AppError::BadRequest(format!("a run may name at most {} skills", skills::MAX_NAMED)));
+    }
+    let (installed, _) = installed.load();
+    for name in &out {
+        if !installed.iter().any(|s| &s.name == name) {
+            return Err(AppError::BadRequest(format!("there is no skill named {name:?}")));
+        }
+    }
+    Ok(out)
+}
+
+/// The server's skills, for clients that let people choose them, with what each needs. An admin
+/// also sees the folders that were left out, and why.
+async fn list_skills(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Extension(admin): Extension<Admin>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let cfg = &state.cfg;
+    let (found, left_out) = state.skills.load();
+    let off = state.store.skills_off(&owner.0).await?;
+    let dir = state.skills.dir();
+    let mut out = json!({
+        "enabled": cfg.skills && dir.is_some(),
+        // `SKILLS=off`: choosing a folder would change nothing.
+        "turned_off": !cfg.skills,
+        "skills": found.iter().map(|s| skills::summary_for(s, !off.contains(&s.name))).collect::<Vec<_>>(),
+        "limits": { "named_per_run": skills::MAX_NAMED },
+    });
+    if admin.0 {
+        out["left_out"] = json!(left_out);
+        // Where they are read from, for an admin's Settings (the desktop app's folder picker).
+        out["dir"] = json!(dir.map(|d| d.to_string_lossy().into_owned()));
+    }
+    Ok(Json(out))
+}
+
+/// One skill with its instructions.
+async fn get_skill(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Path(name): Path<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let (found, _) = state.skills.load();
+    let skill = found.into_iter().find(|s| s.name == name).ok_or(AppError::NotFound("skill not found"))?;
+    let off = state.store.skills_off(&owner.0).await?;
+    let mut out = skills::summary_for(&skill, !off.contains(&skill.name));
+    out["instructions"] = json!(skill.body);
+    Ok(Json(out))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SkillSwitch {
+    enabled: bool,
+}
+
+/// Switch a skill on or off for this key's owner (a user, when the chat acts for one): runs of
+/// theirs are not told of a skill that is off and can't read it, unless a run names it.
+async fn put_skill(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Path(name): Path<String>,
+    ApiJson(body): ApiJson<SkillSwitch>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let (found, _) = state.skills.load();
+    let skill = found.into_iter().find(|s| s.name == name).ok_or(AppError::NotFound("skill not found"))?;
+    state.store.set_skill_on(&owner.0, &skill.name, body.enabled).await?;
+    Ok(Json(skills::summary_for(&skill, body.enabled)))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewSkill {
+    name: String,
+    description: String,
+    instructions: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SkillText {
+    description: String,
+    instructions: String,
+}
+
+/// `POST /v1/admin/skills`: an admin writes a new skill (Settings → Skills → New skill), a folder
+/// with a `SKILL.md` in the skills folder. Runs have it from the next one on.
+async fn create_skill(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Extension(owner): Extension<Owner>,
+    ApiJson(body): ApiJson<NewSkill>,
+) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
+    require_admin(admin)?;
+    let out = write_skill(&state, &owner, &body.name, &body.description, &body.instructions, true).await?;
+    Ok((StatusCode::CREATED, out))
+}
+
+/// `PUT /v1/admin/skills/{name}`: an admin changes a skill's description and instructions. Its
+/// other frontmatter (license, metadata) and its files are kept.
+async fn edit_skill(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Extension(owner): Extension<Owner>,
+    Path(name): Path<String>,
+    ApiJson(body): ApiJson<SkillText>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    write_skill(&state, &owner, &name, &body.description, &body.instructions, false).await
+}
+
+/// `DELETE /v1/admin/skills/{name}`: an admin deletes a skill. Its folder is moved to `.deleted/`
+/// in the skills folder (where skills aren't read from), so it can be got back; `kept` says where.
+async fn delete_skill(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(name): Path<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    if !state.cfg.skills {
+        return Err(AppError::BadRequest("skills are turned off on this server (SKILLS=off)".into()));
+    }
+    let Some(dir) = state.skills.dir() else {
+        return Err(AppError::NotFound("skill not found"));
+    };
+    let gone = name.clone();
+    let moved = tokio::task::spawn_blocking(move || skills::remove(&dir, &gone))
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("deleting the skill: {e}")))?;
+    match moved {
+        Ok(kept) => Ok(Json(json!({ "name": name, "deleted": true, "kept": kept }))),
+        Err(skills::WriteError::Invalid(why)) => Err(AppError::BadRequest(why)),
+        Err(skills::WriteError::NotFound) => Err(AppError::NotFound("skill not found")),
+        Err(skills::WriteError::Exists) => Err(AppError::Conflict("already there".into())),
+        Err(skills::WriteError::Io(e)) => Err(AppError::Internal(e)),
+    }
+}
+
+async fn write_skill(
+    state: &AppState,
+    owner: &Owner,
+    name: &str,
+    description: &str,
+    instructions: &str,
+    create: bool,
+) -> Result<Json<serde_json::Value>, AppError> {
+    if !state.cfg.skills {
+        return Err(AppError::BadRequest("skills are turned off on this server (SKILLS=off)".into()));
+    }
+    let Some(dir) = state.skills.dir() else {
+        return Err(AppError::BadRequest("this server has no skills folder: choose one first (skills_dir)".into()));
+    };
+    let (name, description, instructions) = (name.to_string(), description.to_string(), instructions.to_string());
+    let written = tokio::task::spawn_blocking(move || skills::write(&dir, &name, &description, &instructions, create))
+        .await
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("writing the skill: {e}")))?;
+    let skill = match written {
+        Ok(skill) => skill,
+        Err(skills::WriteError::Invalid(why)) => return Err(AppError::BadRequest(why)),
+        Err(skills::WriteError::NotFound) => return Err(AppError::NotFound("skill not found")),
+        Err(skills::WriteError::Exists) => {
+            return Err(AppError::Conflict("a skill (or another folder) of that name is already there".into()))
+        }
+        Err(skills::WriteError::Io(e)) => return Err(AppError::Internal(e)),
+    };
+    let off = state.store.skills_off(&owner.0).await?;
+    let mut out = skills::summary_for(&skill, !off.contains(&skill.name));
+    out["instructions"] = json!(skill.body);
+    Ok(Json(out))
+}
+
 fn require_admin(admin: Admin) -> Result<(), AppError> {
     if admin.0 {
         Ok(())
@@ -1421,6 +1860,163 @@ async fn get_integrations(
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_admin(admin)?;
     Ok(Json(state.integrations.status().await?))
+}
+
+/// Speech to text (see [`crate::media::speech`]): where recordings are written down, how far
+/// the download for this computer is, and whether the agent may use it (`tool`). Any key may
+/// ask: clients show the microphone by it. The provider's key is never in the answer.
+async fn get_speech(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(speech_status(&state))
+}
+
+fn speech_status(state: &AppState) -> serde_json::Value {
+    let mut status = state.integrations.speech_status();
+    status["tool"] = json!(state.cfg.transcription);
+    status["tool_max_seconds"] = json!(crate::tools::TRANSCRIBE_MAX_SECONDS);
+    status
+}
+
+/// Choose where recordings are written down: `{"mode": "off" | "local" | "remote",
+/// "base_url"?, "model"?, "api_key"?}`, or `{"enabled"}` as older clients send it (this
+/// computer, or off). `202` while the model for this computer is still being downloaded.
+async fn put_speech(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<crate::integrations::SpeechSpec>,
+) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
+    require_admin(admin)?;
+    state.integrations.set_speech(body).await?;
+    let status = speech_status(&state);
+    let code = match status["state"].as_str() {
+        Some("installing") => StatusCode::ACCEPTED,
+        _ => StatusCode::OK,
+    };
+    Ok((code, Json(status)))
+}
+
+/// Delete what was downloaded for speech to text on this computer; if that was the choice,
+/// speech to text is off (a provider stays chosen).
+async fn delete_speech(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_speech().await?;
+    Ok(Json(speech_status(&state)))
+}
+
+/// Write a dictated recording down. The body is the recording itself, a WAV file (16-bit PCM or
+/// 32-bit float, at most two minutes; 16,000 samples a second on one channel is what the model
+/// takes); the answer is `{"text"}`, empty when nothing was said. Neither is stored or logged.
+async fn transcribe_recording(
+    State(state): State<AppState>,
+    recording: axum::body::Bytes,
+) -> Result<Json<serde_json::Value>, AppError> {
+    use crate::media::speech::Refusal;
+    match state.integrations.media().speech.transcribe(&recording).await {
+        Ok(text) => Ok(Json(json!({ "text": text }))),
+        Err(Refusal::NotReady) => Err(AppError::Conflict("speech to text is not turned on".into())),
+        Err(Refusal::Installing) => Err(AppError::Conflict(
+            "the speech model is still being downloaded".into(),
+        )),
+        Err(Refusal::Audio(e)) => Err(AppError::BadRequest(e.to_string())),
+        Err(Refusal::Failed(e)) => Err(AppError::BadGateway(e)),
+    }
+}
+
+/// Image generation (see [`crate::media::images`]): where pictures are made, if anywhere. Any
+/// key may ask; the provider's key is never in the answer.
+async fn get_images(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(state.integrations.images_status())
+}
+
+/// Choose where pictures are made: `{"mode": "off" | "local" | "remote", "base_url"?, "model"?,
+/// "api_key"?}`. `202` while the model for this computer is still being downloaded.
+async fn put_images(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<crate::integrations::ImagesSpec>,
+) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
+    require_admin(admin)?;
+    state.integrations.set_images(body).await?;
+    let status = state.integrations.images_status();
+    let code = match status["local"]["state"].as_str() {
+        Some("installing") => StatusCode::ACCEPTED,
+        _ => StatusCode::OK,
+    };
+    Ok((code, Json(status)))
+}
+
+/// Delete the image model that was downloaded for this computer.
+async fn delete_local_images(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_local_images().await?;
+    Ok(Json(state.integrations.images_status()))
+}
+
+/// Text to speech (see [`crate::media::tts`]): where text is read aloud, if anywhere, and in
+/// which voice. Any key may ask; the provider's key is never in the answer.
+async fn get_tts(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(state.integrations.tts_status())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SpeakBody {
+    text: String,
+    /// Which piece of the text to read, from 0.
+    #[serde(default)]
+    piece: usize,
+    voice: Option<String>,
+    language: Option<String>,
+}
+
+/// Read a piece of a text to a person: `{"text", "piece"?, "voice"?, "language"?}`. The answer is
+/// a WAV file of that piece, with the number of pieces in `x-speech-pieces`. Neither the text nor
+/// the sound is stored or logged.
+async fn speak_piece(State(state): State<AppState>, ApiJson(body): ApiJson<SpeakBody>) -> Result<Response, AppError> {
+    use crate::media::tts::{Refusal, Request};
+    if !state.cfg.speech_generation {
+        return Err(AppError::Conflict("text to speech is turned off on this server".into()));
+    }
+    let request = Request { text: body.text, voice: body.voice, language: body.language };
+    let (audio, pieces) = state.integrations.media().tts.speak_piece(&request, body.piece).await.map_err(|e| match e {
+        Refusal::NotReady(why) => AppError::Conflict(why.into()),
+        Refusal::Request(why) => AppError::BadRequest(why),
+        Refusal::Failed(why) => AppError::BadGateway(why),
+    })?;
+    let headers = [("content-type", "audio/wav".to_string()), ("cache-control", "no-store".into()), ("x-speech-pieces", pieces.to_string())];
+    Ok((headers, cedar_voice::wav::encode(&audio)).into_response())
+}
+
+/// Choose where text is read aloud: `{"mode": "off" | "local" | "remote", "voice"?, "base_url"?,
+/// "model"?, "api_key"?}`. `202` while the model for this computer is still being downloaded.
+async fn put_tts(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<crate::integrations::TtsSpec>,
+) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
+    require_admin(admin)?;
+    state.integrations.set_tts(body).await?;
+    let status = state.integrations.tts_status();
+    let code = match status["local"]["state"].as_str() {
+        Some("installing") => StatusCode::ACCEPTED,
+        _ => StatusCode::OK,
+    };
+    Ok((code, Json(status)))
+}
+
+/// Delete the text-to-speech model that was downloaded for this computer.
+async fn delete_local_tts(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_local_tts().await?;
+    Ok(Json(state.integrations.tts_status()))
 }
 
 /// The server-wide settings an admin can change (`GET`/`PUT /v1/admin/settings`). A field left
@@ -1449,6 +2045,10 @@ struct SettingsBody {
     /// among the registered models by their size (see [`crate::routing`]).
     #[serde(default, deserialize_with = "crate::integrations::present")]
     model_selection: Option<Option<bool>>,
+    /// The folder skills are read from: an absolute path to a folder on the computer cedar runs
+    /// on (the desktop app's folder picker sets it). `null` goes back to `SKILLS_DIR`.
+    #[serde(default, deserialize_with = "crate::integrations::present")]
+    skills_dir: Option<Option<String>>,
 }
 
 async fn settings_json(state: &AppState) -> Result<serde_json::Value, AppError> {
@@ -1463,8 +2063,13 @@ async fn settings_json(state: &AppState) -> Result<serde_json::Value, AppError> 
         "computer_enabled": state.computers.is_some(),
         "native_computer_supported": state.computers.as_ref().is_some_and(|c| c.native_supported()),
         "model_selection": routing::selection_on(&state.store).await?,
+        // The folder an admin chose for skills; null while `SKILLS_DIR` applies.
+        "skills_dir": crate::skills::saved_dir(&state.store).await?.map(|d| d.to_string_lossy().into_owned()),
         // Where OpenShell can't run (Windows), sandboxes always run on Docker.
         "openshell_supported": sandbox::OPENSHELL_SUPPORTED,
+        // With encryption on, sandboxes run on Docker and OpenShell can't be chosen (why:
+        // `sandbox::OPENSHELL_WITH_ENCRYPTION`).
+        "openshell_blocked_by_encryption": state.sandboxes.sealing(),
         // The OS cedar runs on (`linux`, `macos`, `windows`), for the steps that set OpenShell up.
         "server_os": std::env::consts::OS,
         "defaults": {
@@ -1481,6 +2086,8 @@ async fn settings_json(state: &AppState) -> Result<serde_json::Value, AppError> 
             "min_run_timeout_secs": manager::MIN_RUN_TIMEOUT_SECS,
             "max_run_timeout_secs": manager::MAX_RUN_TIMEOUT_SECS,
             "model_selection": false,
+            // `SKILLS_DIR`, which applies while no admin has chosen a folder.
+            "skills_dir": state.cfg.skills_dir.as_ref().map(|d| d.to_string_lossy().into_owned()),
         },
     }))
 }
@@ -1509,6 +2116,16 @@ async fn put_settings(
     if let Some(Some(secs)) = body.run_timeout_secs {
         manager::check_run_timeout_secs(secs).map_err(AppError::BadRequest)?;
     }
+    let skills_dir = match &body.skills_dir {
+        None => None,
+        Some(None) => Some(None),
+        Some(Some(path)) => {
+            if !state.cfg.skills {
+                return Err(AppError::BadRequest("skills are turned off on the server (SKILLS=off)".into()));
+            }
+            Some(Some(crate::skills::check_dir(path).map_err(AppError::BadRequest)?))
+        }
+    };
     let runtime = match &body.sandbox_runtime {
         None => None,
         Some(None) => Some(None),
@@ -1517,6 +2134,9 @@ async fn put_settings(
                 AppError::BadRequest("sandbox_runtime must be \"docker\" or \"openshell\"".into())
             })?;
             sandbox::check_platform(runtime).map_err(AppError::BadRequest)?;
+            if runtime == sandbox::Runtime::OpenShell && state.sandboxes.sealing() {
+                return Err(AppError::BadRequest(sandbox::OPENSHELL_WITH_ENCRYPTION.into()));
+            }
             // Switching to a runtime that can't start a sandbox would fail every run after it.
             if let Err(e) = state.sandboxes.check_runtime(runtime).await {
                 tracing::warn!(error = %format!("{e:#}"), runtime = runtime.as_str(), "refused to switch the sandbox runtime");
@@ -1571,6 +2191,12 @@ async fn put_settings(
     }
     if let Some(on) = body.model_selection {
         routing::set_selection(&state.store, on.unwrap_or(false)).await?;
+    }
+    if let Some(dir) = skills_dir {
+        crate::skills::save_dir(&state.store, dir.as_deref()).await?;
+        // At once, for the next run and the next list: no restart.
+        state.skills.set_dir(dir.or_else(|| state.cfg.skills_dir.clone()));
+        state.skills.check();
     }
     if let Some(runtime) = runtime {
         // Docker is the default, so it is saved as no setting at all.
@@ -1676,6 +2302,98 @@ async fn browse_marketplace(
 
 /// Install or update a community tool. The body (`{"accept": {network, secrets, pip,
 /// health_data}}`) must repeat the permissions the release asks for.
+async fn list_mcp_servers(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.mcp_servers_status().await?))
+}
+
+async fn probe_mcp_server(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<ProbeServer>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.probe_mcp_server(body).await?))
+}
+
+async fn put_mcp_server(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+    ApiJson(body): ApiJson<PutServer>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.set_mcp_server(&id, body).await?))
+}
+
+async fn delete_mcp_server(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_mcp_server(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn refresh_mcp_server(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.refresh_mcp_server(&id).await?))
+}
+
+async fn list_mcp_tools(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.mcp_tools_status(&id).await?))
+}
+
+async fn review_mcp_tool(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Extension(owner): Extension<Owner>,
+    Path((id, remote)): Path<(String, String)>,
+    ApiJson(body): ApiJson<ReviewTool>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.review_mcp_tool(&id, &remote, body, &owner.0).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ApproveTools {
+    tools: Vec<ApproveTool>,
+}
+
+async fn approve_mcp_tools(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Extension(owner): Extension<Owner>,
+    Path(id): Path<String>,
+    ApiJson(body): ApiJson<ApproveTools>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.approve_mcp_tools(&id, &body.tools, &owner.0).await?))
+}
+
+async fn list_mcp_reviews(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    Ok(Json(state.integrations.mcp_reviews_status(&id).await?))
+}
+
 async fn install_tool(
     State(state): State<AppState>,
     Extension(admin): Extension<Admin>,
@@ -2093,6 +2811,46 @@ async fn decide_approval(
     Ok((StatusCode::ACCEPTED, Json(answer)))
 }
 
+/// Whether a run can show its user how on the computer cedar runs on (`guide`).
+fn guide_supported(state: &AppState) -> bool {
+    state.computers.as_ref().is_some_and(|c| c.native_supported())
+}
+
+/// The longest note a user may send with "I'm stuck".
+const MAX_GUIDE_NOTE_CHARS: usize = 300;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GuideAnswer {
+    answer: String,
+    note: Option<String>,
+}
+
+/// Answer a `guide.step` event: `done` (the user did the step) or `stuck` (they couldn't, with a
+/// `note` saying why if they wrote one).
+async fn answer_guide_step(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Path((id, step_id)): Path<(String, String)>,
+    ApiJson(body): ApiJson<GuideAnswer>,
+) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
+    let run = owned_run(&state, &owner, &id).await?;
+    if !matches!(body.answer.as_str(), "done" | "stuck") {
+        return Err(AppError::BadRequest("answer must be done or stuck".into()));
+    }
+    let note: Option<String> = body
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty() && body.answer == "stuck")
+        .map(|n| n.chars().take(MAX_GUIDE_NOTE_CHARS).collect());
+    let answer = json!({ "answer": body.answer, "note": note });
+    if !state.manager.answer(run.id, &format!("guide:{step_id}"), answer.clone()) {
+        return Err(AppError::Conflict("the run is not waiting for that step".into()));
+    }
+    Ok((StatusCode::ACCEPTED, Json(answer)))
+}
+
 // -- the outbox -----------------------------------------------------------------------------
 
 /// At most this many held calls in one listing.
@@ -2116,9 +2874,9 @@ async fn list_held(
 ) -> Result<Json<serde_json::Value>, AppError> {
     let status = q.status.as_deref().map(str::trim).filter(|s| !s.is_empty());
     if let Some(s) = status {
-        if !matches!(s, "pending" | "sending" | "sent" | "failed" | "discarded") {
+        if !matches!(s, "pending" | "sending" | "sent" | "failed" | "unknown" | "discarded") {
             return Err(AppError::BadRequest(
-                "status must be pending, sending, sent, failed or discarded".into(),
+                "status must be pending, sending, sent, failed, unknown or discarded".into(),
             ));
         }
     }
@@ -2146,6 +2904,9 @@ struct HeldDecision {
     decision: String,
     /// For `approve`: the input to make the call with instead of the one the model wrote.
     input: Option<serde_json::Value>,
+    /// For `approve` of a call whose outcome is `unknown`: send it again anyway.
+    #[serde(default)]
+    force: bool,
 }
 
 /// `POST /v1/held/{id}`: decide about a held call. `approve` makes the call now, exactly as it
@@ -2188,16 +2949,28 @@ async fn decide_held(
                 )));
             }
             // The owner's tools as they are now: an account disconnected since can't send.
-            let tools = state.integrations.tools_for(&owner.0).await;
-            let Some(tool) = tools.get(&held.tool).filter(|t| {
-                crate::tools::ACCOUNT_GROUPS.contains(&tools.group(t.name()))
-                    && crate::tools::holdable(t.name())
-            }) else {
+            let tools = state.integrations.tools_now(&owner.0).await;
+            if held.status == "unknown" && !body.force {
+                return Err(AppError::Conflict(crate::mcp::MSG_HELD_UNKNOWN.into()));
+            }
+            let Some(tool) = tools.get(&held.tool).filter(|t| t.holdable()) else {
                 return Err(AppError::Conflict(format!(
                     "{} is not available any more (is the account still connected?); the call stays in the outbox",
                     held.tool
                 )));
             };
+            // I8: the call goes to the server and the definition it was held for, or not at all.
+            if let Some(server) = &held.server {
+                let same = tool
+                    .mcp()
+                    .is_some_and(|o| &o.server_id == server && Some(&o.sha) == held.definition_sha.as_ref());
+                if !same {
+                    return Err(AppError::Conflict(format!(
+                        "{} changed since this call was held (its server or its definition); the call stays in the outbox",
+                        held.tool
+                    )));
+                }
+            }
             if !state.store.claim_held(&owner.0, id).await? {
                 return Err(settled());
             }
@@ -2205,6 +2978,9 @@ async fn decide_held(
             let clock = std::time::Instant::now();
             let result = polls::call_without_run(&state.cfg, tool, &input).await;
             let error = result.as_ref().err().map(|e| format!("{e:#}"));
+            let lost = result.as_ref().err().is_some_and(|e| {
+                e.chain().any(|c| matches!(c.downcast_ref::<crate::mcp::McpError>(), Some(crate::mcp::McpError::Lost(_))))
+            });
             tracing::info!(owner = %owner.0, tool = %held.tool, held = %id, edited,
                 failed = error.is_some(), "held call approved and made");
             if let Err(e) = state
@@ -2216,6 +2992,7 @@ async fn decide_held(
             }
             let (status, output) = match (result, error) {
                 (Ok(output), _) => ("sent", output),
+                (Err(_), error) if lost => ("unknown", error.unwrap_or_default()),
                 (Err(_), error) => ("failed", error.unwrap_or_default()),
             };
             state.store.settle_held(id, status, &input, edited, &output).await?;
@@ -2318,6 +3095,7 @@ async fn stream_notifications(
         owner.0,
         users,
         after,
+        state.manager.stopping(),
     ))
 }
 
@@ -2579,13 +3357,13 @@ mod tests {
     #[test]
     fn attachments_are_validated() {
         let ok = att("a.png", "image/png", "iVBORw0KGgo=");
-        assert!(validate_attachments(&[]).is_ok());
+        assert!(validate_attachments(&[], false).is_ok());
         assert!(
-            validate_attachments(&[ok.clone(), att("b.pdf", "application/pdf", "JVBERi0=")])
+            validate_attachments(&[ok.clone(), att("b.pdf", "application/pdf", "JVBERi0=")], false)
                 .is_ok()
         );
 
-        let message = |atts: &[Attachment]| match validate_attachments(atts) {
+        let message = |atts: &[Attachment]| match validate_attachments(atts, false) {
             Err(AppError::BadRequest(m)) => m,
             other => panic!("expected a bad request, got {other:?}"),
         };
@@ -2594,6 +3372,12 @@ mod tests {
         assert!(message(&[att("a\nb", "image/png", "aGk=")]).contains("name is malformed"));
         assert!(message(&[att("a.txt", "text/plain", "aGk=")]).contains("not supported"));
         assert!(message(&[att("a.png", "image/png", "")]).contains("data is empty"));
+        // A recording is taken only while the agent can write it down.
+        let memo = att("memo.m4a", "audio/mp4", "AAAA");
+        assert!(message(std::slice::from_ref(&memo)).contains("once speech to text is turned on"));
+        assert!(validate_attachments(&[memo], true).is_ok());
+        assert!(!attachment_types(false).contains(&"audio/mpeg") && attachment_types(true).contains(&"audio/mpeg"));
+        assert!(validate_attachments(&[att("clip.mov", "video/quicktime", "AAAA")], true).is_err());
         assert!(message(&[att("a.png", "image/png", "not base64!")]).contains("not valid base64"));
         let huge = "A".repeat(base64::encoded_len(MAX_ATTACHMENT_BYTES + 3, true).unwrap());
         assert!(message(&[att("a.png", "image/png", &huge)]).contains("larger than"));

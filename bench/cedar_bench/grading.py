@@ -4,7 +4,8 @@ A trial is one task carried out once by one model at one reasoning level: the ru
 continuations the scripted user started by answering `ask_user`. Checks read
 
 - outcome: the final run's workspace files (`GET /v1/runs/{id}/files`) and the fixture server's
-  state (drafts created, pages requested);
+  state (drafts created, pages requested, pictures asked of its image provider, recordings sent
+  to its speech provider);
 - process: the `tool.call` events of every run in the trial;
 - answer: the final run's `final_text`;
 - memory: what cedar remembers for the key once the trial is over (`GET /v1/memory`), and the
@@ -90,6 +91,7 @@ class Check:
     any_of: tuple[str, ...] = ()
     regex_keys: tuple[str, ...] = ()
     allowed: set[str] = field(default_factory=set)
+    choices: dict[str, set] = field(default_factory=dict)  # keys whose value is one of a set
 
     def validate(self, spec: dict) -> list[str]:
         problems = [f"needs {k}" for k in self.required_keys if k not in spec]
@@ -98,6 +100,8 @@ class Check:
         known = {"kind", "weight", "required", "label", *self.required_keys, *self.any_of,
                  *self.regex_keys, *self.allowed}
         problems += [f"unknown key {k}" for k in spec if k not in known]
+        problems += [f"{k} must be one of {sorted(c)}" for k, c in self.choices.items()
+                     if k in spec and spec[k] not in c]
         for k in self.regex_keys:
             values = spec.get(k)
             for v in values if isinstance(values, list) else [values] if values else []:
@@ -232,6 +236,94 @@ def _fixture_requested(spec: dict, t: Trial):
     return len(hits) >= lo, f"{len(hits)} request(s) to {spec['path']!r}"
 
 
+def _image_requested(spec: dict, t: Trial):
+    """The pictures the fixture server's image provider was asked for: every `prompt` pattern
+    must match a request's prompt and `size` its "WxH"; `min` (default 1) and `max` bound how
+    many matched, so `max: 0` says no picture should have been made."""
+    asked = t.fixture_state.get("images", [])
+    hits = [i for i in asked
+            if all(search(p, i.get("prompt", "")) for p in _as_list(spec.get("prompt", [])))
+            and ("size" not in spec or search(spec["size"], i.get("size", "")))]
+    hi = spec.get("max")
+    lo = spec.get("min", 0 if hi == 0 else 1)
+    ok = len(hits) >= lo and (hi is None or len(hits) <= hi)
+    want = f"{lo}..{hi if hi is not None else '∞'}"
+    prompts = "; ".join(repr(i.get("prompt", "")[:80]) for i in asked) or "none"
+    return ok, f"{len(hits)} of {len(asked)} picture request(s) match (want {want}): {prompts}"
+
+
+def _audio_transcribed(spec: dict, t: Trial):
+    """What the fixture server's speech provider was sent (tasks with `needs: [transcription_log]`):
+    the share of `recording` (a file under fixtures/audio) between `from` and `to` seconds (default
+    all of it) that reached it must be at least `min_coverage` (default 0.9). `max` bounds how
+    many pieces of it were sent, so `max: 0` says it should not have been written down at all."""
+    sent = t.fixture_state.get("transcriptions", [])
+    name = spec.get("recording")
+    pieces = [p for p in sent if p.get("recording") and (name is None or p["recording"] == name)]
+    seen = "; ".join(f"{p.get('recording') or 'unknown sound'} {p.get('start', 0):.0f}-{p.get('end', p.get('seconds', 0)):.0f}s"
+                     for p in sent) or "nothing"
+    if "max" in spec:
+        if len(pieces) > spec["max"]:
+            return False, f"{len(pieces)} piece(s) sent, at most {spec['max']} wanted: {seen}"
+        if spec["max"] == 0:
+            return True, f"none sent ({seen})"
+    if not pieces:
+        return False, f"the speech provider got none of {name or 'the recordings'}: {seen}"
+    lo = float(spec.get("from", 0))
+    hi = float(spec.get("to", pieces[0].get("length") or max(p["end"] for p in pieces)))
+    covered, reach = 0.0, lo
+    for start, end in sorted((max(p["start"], lo), min(p["end"], hi)) for p in pieces):
+        if end > reach:
+            covered += end - max(start, reach)
+            reach = end
+    share = covered / (hi - lo) if hi > lo else 0.0
+    want = float(spec.get("min_coverage", 0.9))
+    return share >= want, f"{share:.0%} of {name or 'the recording'} {lo:.0f}-{hi:.0f}s sent (want {want:.0%}): {seen}"
+
+
+def image_size(data: bytes) -> tuple[str, int, int] | None:
+    """The format and size of a PNG or JPEG, from its header; None for anything else."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+        return "png", int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    if data[:2] != b"\xff\xd8":
+        return None
+    i = 2
+    while i + 9 < len(data):
+        if data[i] != 0xFF:
+            i += 1
+            continue
+        marker = data[i + 1]
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7 or marker == 0xFF:
+            i += 1 if marker == 0xFF else 2
+            continue
+        length = int.from_bytes(data[i + 2:i + 4], "big")
+        # Start of frame (any kind but DHT, JPG and DAC): height, then width.
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            return "jpeg", int.from_bytes(data[i + 7:i + 9], "big"), int.from_bytes(data[i + 5:i + 7], "big")
+        i += 2 + length
+    return None
+
+
+def _image_file(spec: dict, t: Trial):
+    """A picture in the workspace matching `path`: a real PNG or JPEG (whatever its name says),
+    of `format` (png or jpeg) and `orientation` (landscape, portrait or square) when given."""
+    hits = _matching_files(spec, t)
+    if not hits:
+        return False, f"no file matches {spec['path']}"
+    seen = []
+    for p in hits:
+        found = image_size(t.fetch_file(p))
+        if found is None:
+            seen.append(f"{p}: not a PNG or JPEG")
+            continue
+        fmt, w, h = found
+        shape = "landscape" if w > h else "portrait" if h > w else "square"
+        seen.append(f"{p}: {fmt} {w}x{h}")
+        if spec.get("format", fmt) == fmt and spec.get("orientation", shape) == shape:
+            return True, seen[-1]
+    return False, "; ".join(seen)
+
+
 def _budget(spec: dict, t: Trial):
     u = usage(t)
     over = []
@@ -324,6 +416,11 @@ CHECKS: dict[str, Check] = {
                    regex_keys=("to", "cc", "bcc", "subject", "body"), allowed={"expect", "count"}),
     "fixture_requested": Check(_fixture_requested, required_keys=("path",), regex_keys=("path",),
                                allowed={"min"}),
+    "image_requested": Check(_image_requested, regex_keys=("prompt", "size"), allowed={"min", "max"}),
+    "audio_transcribed": Check(_audio_transcribed, allowed={"recording", "from", "to", "min_coverage", "max"}),
+    "image_file": Check(_image_file, required_keys=("path",), allowed={"format", "orientation"},
+                        choices={"format": {"png", "jpeg"},
+                                 "orientation": {"landscape", "portrait", "square"}}),
     "budget": Check(_budget, any_of=("turns", "cost_usd", "output_tokens")),
     "llm_judge": Check(_llm_judge, required_keys=("rubric",)),
     "memory_recalled": Check(_memory_recalled, allowed={"memory_kind", "why", "min", "max"}),

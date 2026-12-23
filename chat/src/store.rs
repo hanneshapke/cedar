@@ -807,14 +807,39 @@ pub struct Store {
 
 impl Store {
     pub async fn connect(url: &str) -> Result<Self> {
-        let opts = SqliteConnectOptions::from_str(url)
-            .with_context(|| format!("invalid CHAT_DATABASE_URL {url:?}"))?
+        Self::connect_keyed(url, None).await
+    }
+
+    /// Open the database at `url`, encrypted under `key` if one is given (cedar hands it out, see
+    /// `crate::vault`). A plain database is encrypted in place first; without a key an encrypted
+    /// one is refused rather than misread.
+    pub async fn connect_keyed(url: &str, key: Option<&cedar_vault::DbKey>) -> Result<Self> {
+        use cedar_vault::db::{self, DbState};
+        let opts = SqliteConnectOptions::from_str(url).with_context(|| format!("invalid CHAT_DATABASE_URL {url:?}"))?;
+        let opts = match (key, db::db_path(url)?) {
+            (Some(key), Some(path)) => {
+                if db::db_state(&path)? == DbState::Plain {
+                    tracing::info!(database = %path.display(), "encrypting the database");
+                    db::encrypt_file(&path, key).await?;
+                }
+                db::keyed(opts, key)
+            }
+            (Some(_), None) => anyhow::bail!("an in-memory database can't be encrypted"),
+            (None, Some(path)) if db::db_state(&path)? == DbState::Encrypted => anyhow::bail!("{} is encrypted, and cedar gave no key for it", path.display()),
+            (None, _) => opts,
+        };
+        let opts = opts
             .create_if_missing(true)
             .journal_mode(SqliteJournalMode::Wal)
             .busy_timeout(Duration::from_secs(5))
             .foreign_keys(true);
         let pool = SqlitePoolOptions::new().max_connections(4).connect_with(opts).await.context("opening database")?;
         Self::migrated(pool).await
+    }
+
+    /// Close every connection, for a server that is about to restart itself.
+    pub async fn close(&self) {
+        self.pool.close().await;
     }
 
     pub async fn connect_memory() -> Result<Self> {
@@ -1502,6 +1527,72 @@ impl Store {
     pub async fn list_contributions(&self) -> Result<Vec<Contribution>> {
         let rows = sqlx::query("SELECT * FROM contributions WHERE user_id = ? ORDER BY submitted_at DESC, id DESC").bind(self.user.to_string()).fetch_all(&self.pool).await?;
         rows.iter().map(contribution_from_row).collect()
+    }
+
+    /// Keep the record of a request this server made to an outside API for this user, and drop
+    /// everyone's older than `keep`.
+    pub async fn insert_egress_call(&self, call: &cedar_egress::Call, keep: std::time::Duration) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO egress_calls (user_id, api, host, method, url, request, status, response, error, started_at, duration_ms) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(self.user.to_string())
+        .bind(&call.api)
+        .bind(&call.host)
+        .bind(&call.method)
+        .bind(&call.url)
+        .bind(&call.request)
+        .bind(call.status.map(i64::from))
+        .bind(&call.response)
+        .bind(&call.error)
+        .bind(call.started_at)
+        .bind(call.duration_ms)
+        .execute(&self.pool)
+        .await?;
+        sqlx::query("DELETE FROM egress_calls WHERE started_at < ?").bind(call.started_at - keep.as_millis() as i64).execute(&self.pool).await?;
+        Ok(())
+    }
+
+    /// This user's requests to outside APIs, newest first: at most `limit`, those that started
+    /// before `before` (unix milliseconds) when given. Each with its row id.
+    pub async fn list_egress_calls(&self, before: Option<i64>, limit: u32) -> Result<Vec<(i64, cedar_egress::Call)>> {
+        let rows = sqlx::query(
+            "SELECT id, api, host, method, url, request, status, response, error, started_at, duration_ms \
+             FROM egress_calls WHERE user_id = ? AND started_at < ? ORDER BY started_at DESC, id DESC LIMIT ?",
+        )
+        .bind(self.user.to_string())
+        .bind(before.unwrap_or(i64::MAX))
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter()
+            .map(|r| {
+                Ok((
+                    r.try_get("id")?,
+                    cedar_egress::Call {
+                        owner: self.user.to_string(),
+                        run_id: None,
+                        tool: None,
+                        api: r.try_get("api")?,
+                        host: r.try_get("host")?,
+                        method: r.try_get("method")?,
+                        url: r.try_get("url")?,
+                        request: r.try_get("request")?,
+                        status: r.try_get::<Option<i64>, _>("status")?.map(|s| s as u16),
+                        response: r.try_get("response")?,
+                        error: r.try_get("error")?,
+                        started_at: r.try_get("started_at")?,
+                        duration_ms: r.try_get("duration_ms")?,
+                    },
+                ))
+            })
+            .collect()
+    }
+
+    /// Forget this user's requests to outside APIs.
+    pub async fn clear_egress_calls(&self) -> Result<()> {
+        sqlx::query("DELETE FROM egress_calls WHERE user_id = ?").bind(self.user.to_string()).execute(&self.pool).await?;
+        Ok(())
     }
 
     /// The contributions of one conversation that were not withdrawn.

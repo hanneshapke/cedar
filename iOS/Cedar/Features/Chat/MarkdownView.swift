@@ -107,7 +107,7 @@ private struct BlockView: View {
                         }
                     }
                 }
-                .font(.subheadline)
+                .font(.cedar(.subheadline))
                 .monospacedDigit()
                 .lineSpacing(2)
                 .padding(.vertical, 4)
@@ -117,18 +117,18 @@ private struct BlockView: View {
         }
     }
 
-    /// An answer's headings, in the display face the web uses (Bricolage Grotesque, bundled; see
-    /// Fonts/). Three sizes, each larger than the text under it, scaling with the text size setting.
+    /// An answer's headings. Three sizes, each larger than the text under it, scaling with the text
+    /// size setting.
     private static func headingFont(_ level: Int) -> Font {
         switch level {
-        case 1: return .custom("BricolageGrotesque-Bold", size: 22, relativeTo: .title2)
-        case 2: return .custom("BricolageGrotesque-SemiBold", size: 19, relativeTo: .title3)
-        default: return .custom("BricolageGrotesque-SemiBold", size: 17, relativeTo: .headline)
+        case 1: return .cedar(.title2, .medium)
+        case 2: return .cedar(.title3, .medium)
+        default: return .cedar(.headline)
         }
     }
 }
 
-/// One cell of a table: as wide as its text, up to 240pt, where it wraps.
+/// One cell of a table: as wide as its text, up to 240pt, where it wraps and grows taller.
 private struct TableCell: View {
     let source: String
 
@@ -137,9 +137,34 @@ private struct TableCell: View {
     }
 
     var body: some View {
-        InlineText(source)
-            .frame(maxWidth: 240, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
+        CappedWidth(240) {
+            InlineText(source)
+        }
+    }
+}
+
+/// Sizes its one subview at its single-line width, capped at `max`, and as tall as the text is when
+/// wrapped at that width, whatever width it is offered. Inside the table's horizontal `ScrollView`
+/// the offer is unspecified, and `.frame(maxWidth:)` with `.fixedSize` then measured a long cell as
+/// one line (its height) but drew it wrapped, so its lines spilled over the rows below it.
+private struct CappedWidth: Layout {
+    let max: CGFloat
+
+    init(_ max: CGFloat) {
+        self.max = max
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let cell = subviews.first else { return .zero }
+        let width = min(cell.sizeThatFits(.unspecified).width, max)
+        let height = cell.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let cell = subviews.first else { return }
+        let width = min(cell.sizeThatFits(.unspecified).width, max)
+        cell.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: width, height: nil))
     }
 }
 

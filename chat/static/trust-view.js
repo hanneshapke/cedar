@@ -24,9 +24,9 @@ const cedarTrust = (() => {
     if (text !== undefined) el.textContent = text;
     return el;
   };
-  const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
-  const CHEVRON = svg('M9 6l6 6-6 6');
-  const CHECK = svg('M5 12.5l4.5 4.5L19 7');
+  const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="${d}"/></svg>`;
+  const CHEVRON = svg('M12.07 11.98 7.42 7.34 9.4 5.36 16.02 11.98 9.4 18.59 7.42 16.62Z');
+  const CHECK = svg('M9.55 18.66 3.15 12.26 5.15 10.25 9.55 14.65 18.89 5.31 20.9 7.31Z');
 
   // -- the plan ------------------------------------------------------------------------------
 
@@ -75,7 +75,7 @@ const cedarTrust = (() => {
         const del = h('button', 'cedar-plan-remove', '');
         del.type = 'button';
         del.title = tr('trust.plan.remove');
-        del.innerHTML = svg('M6 6l12 12M18 6L6 18');
+        del.innerHTML = svg('M6.31 19.7 4.34 17.69 10.01 12 4.34 6.27 6.31 4.25 12.02 9.98 17.69 4.25 19.66 6.27 13.99 12 19.66 17.69 17.69 19.7 12.02 13.98Z');
         del.addEventListener('click', () => { li.remove(); rows.delete(step.id); });
         li.append(del);
       }
@@ -149,6 +149,7 @@ const cedarTrust = (() => {
     network: 'trust.what.network',
     community: 'trust.what.community',
     computer: 'trust.what.computer',
+    mcp: 'trust.what.mcp',
   };
 
   /**
@@ -157,7 +158,7 @@ const cedarTrust = (() => {
    */
   function approvalElement(spec, { onDecide } = {}) {
     const kind = APPROVAL_KINDS[spec.tool] || { what: '', scope: () => null };
-    const whatKey = RULE_WHAT[spec.rule] || kind.what;
+    const whatKey = spec.what || RULE_WHAT[spec.rule] || kind.what;
     const what = whatKey ? tr(whatKey) : tr('trust.what.use', { tool: spec.tool });
     // A cedar that names the rule also says what "always" would cover; none means ask every time.
     const scope = spec.rule ? spec.scope : spec.scope || kind.scope(spec.input || {});
@@ -165,10 +166,17 @@ const cedarTrust = (() => {
     el.dataset.state = 'pending';
     const head = h('header', 'cedar-approval-head');
     head.append(h('span', 'cedar-approval-label', tr('trust.approval.label')), h('span', 'cedar-approval-what', `· ${what}`));
+    // A tool of an MCP server: which server, since its owner, not Cedar, decides what it does.
+    const mcp = spec.rule === 'mcp' || !!spec.server;
+    if (spec.server) head.append(h('span', 'cedar-approval-server', `· ${spec.server}`));
     el.append(head);
     const body = h('div', 'cedar-approval-body');
     body.textContent = spec.reason || describe(spec);
     el.append(body);
+    if (mcp) {
+      // Every argument, whole: the reader approves exactly what the server will receive.
+      el.append(h('pre', 'cedar-approval-args', JSON.stringify(spec.input || {}, null, 2)));
+    }
     const acts = h('div', 'cedar-approval-actions');
     const button = (label, decision, primary) => {
       const b = h('button', `cedar-approval-btn${primary ? ' primary' : ''}`, label);

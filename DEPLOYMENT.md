@@ -136,9 +136,16 @@ cd ~/cedar
 cargo build --release --workspace
 sudo install -m 0755 target/release/cedar target/release/cedar-chat /usr/local/bin/
 
-# The image the agent's tools run in (Debian with python3, pip, git, curl, jq, and the PDF renderer)
+# The image the agent's tools run in (Debian with python3, pip, git, curl, jq, ffmpeg, and the PDF renderer)
 docker build -t cedar-sandbox sandbox/
 ```
+
+Speech to text, text to speech and image generation are optional and off: turn them on later in
+the chat UI (Settings → Voice for the first two, Settings → Pictures). Run on the server itself, each downloads
+its program and model then, about 700 MB, 180 MB and 6.7 GB, into `voice/`, `tts/` and `images/`
+beside cedar's database (`VOICE_DIR`, `TTS_DIR`, `IMAGE_DIR`), so the user cedar runs as must be able to write there.
+Making pictures on the server itself needs a graphics card. Each can instead be run by a
+provider, which needs `CEDAR_SECRET_KEY` for its key. See [Speech and pictures](README.md#speech-and-pictures).
 
 The chat UI's HTML, CSS, and JavaScript are compiled into the `cedar-chat` binary, so there is
 nothing else to deploy.
@@ -437,8 +444,9 @@ sudo systemctl restart cedar
 Then open the chat, unlock Settings → Server with the admin token, and turn on **Run sandboxes
 with OpenShell** under Settings → Advanced settings. cedar checks the gateway first and says why if
 it can't use it; from the next message on, each conversation runs in an OpenShell sandbox, keeping
-its files. `SANDBOX_POLICY=packages` in `cedar.env` lets them reach PyPI and npm (with
-`SANDBOX_NETWORK=bridge` set and `SANDBOX_POLICY` unset, that is what they get). Each sandbox has an
+its files. They reach PyPI and npm, read-only and only from Python and Node.js, so the agent can
+`pip install` without asking; `SANDBOX_POLICY=offline` (or `SANDBOX_NETWORK=none`) in `cedar.env`
+takes that away. Each sandbox has an
 OpenShell supervisor container beside it (about 20 MB idle), and the gateway itself takes around
 400 MB.
 
@@ -600,6 +608,15 @@ than `cp`:
 sudo apt install -y sqlite3
 sudo -u cedar sqlite3 /var/lib/cedar/cedar-chat.db ".backup '/var/lib/cedar/cedar-chat.bak'"
 ```
+
+With [encryption at rest](README.md#encryption-at-rest) on, both files are encrypted, the
+`sqlite3` command above can't read them, and a plain `cp` of each database with its `-wal` file
+is the backup (stop the services first, or lock cedar, so nothing is being written). Copy
+`/var/lib/cedar/cedar.db.keys` with them: the databases can't be opened without it. After a
+reboot or `systemctl restart cedar` the services are locked until someone enters the password in
+the chat; to have them come back by themselves, put the password in a file only the `cedar` user
+reads and name it in `CEDAR_UNLOCK_FILE` in `/etc/cedar/cedar.env`, knowing that this protects
+backups and copied files, not the machine.
 
 Agent workspaces are Docker volumes named `cedar-ws-*`. cedar deletes them after
 `WORKSPACE_TTL_SECS` (24 h by default), so don't treat them as storage.

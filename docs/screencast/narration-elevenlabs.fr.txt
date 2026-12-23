@@ -1,25 +1,31 @@
-Voici Cedar : un assistant open source qui tourne sur votre propre ordinateur et fait un vrai travail pour vous.
+Voici Cedar : un assistant privé qui tourne sur votre propre ordinateur, se verrouille avec votre mot de passe et fait un vrai travail pour vous.
 
-La première fois que vous l’ouvrez, Cedar n’a besoin que d’une chose : un modèle avec lequel réfléchir. Il cherche s’il en tourne déjà un sur cet ordinateur, et ici, il trouve V L L M.
+La vie privée passe en premier, avant même que vous écriviez un mot. Vos conversations, vos fichiers et ce dont Cedar se souvient sont conservés sur l’ordinateur où il tourne. Pas de compte, pas de cloud Cedar, et Cedar ne collecte rien sur vous.
 
-Cedar n’est lié à aucune entreprise d’IA. Avec « Utiliser autre chose », vous collez la clé d’un fournisseur hébergé, ou vous connectez un modèle qui tourne sur un autre ordinateur. L’application Cedar pour Mac et Windows peut aussi télécharger un modèle et le faire tourner pour vous avec llama C P P. Ici, V L L M convient parfaitement. Un clic, et Cedar est prêt, avec trois premières tâches à essayer.
+Il lui faut une chose : un modèle avec lequel réfléchir. Ici, il en trouve un qui tourne déjà sur cet ordinateur : la réponse à vos questions se fait donc chez vous. Vous pouvez aussi louer un modèle avec la clé d’un fournisseur. Celui-ci voit alors ce qui lui est envoyé. C’est vous qui choisissez.
 
-Passons à une tâche. Je joins une année de dépenses du foyer et je demande à Cedar de trouver où part l’argent, d’en faire un graphique et de rédiger un résumé d’une page avec trois pistes d’économies.
+Voici l’étape la plus importante : le chiffrement. Choisissez un mot de passe, et tout ce que Cedar conserve est chiffré en A E S 256 : conversations, fichiers, souvenirs et clés enregistrées. Vous recevez une clé de récupération, affichée cette seule fois. Sans votre mot de passe ni cette clé, personne ne peut l’ouvrir. Pas même les personnes qui créent Cedar.
+
+Désormais, Cedar démarre verrouillé, et vous pouvez le verrouiller à tout moment. Tant qu’il l’est, il ne montre rien et n’exécute rien. Votre mot de passe l’ouvre. Sur votre téléphone, Face ID ou votre empreinte peut prendre le relais après la première fois.
+
+Vous pouvez donc lui confier des choses personnelles. Je joins une année de dépenses du foyer et je demande à Cedar de trouver où part l’argent, d’en faire un graphique et de rédiger un résumé d’une page avec trois pistes d’économies.
 
 Cedar ne se lance pas tout de suite. Pour une tâche importante, il vous montre d’abord son plan. Vous pouvez reformuler une étape, en supprimer une ou en ajouter. Quand tout vous convient, dites-lui de commencer.
 
 Le travail se fait dans une boîte scellée : un conteneur à part, sans réseau, qui ne voit pas le reste de votre ordinateur. Cedar fait les calculs en Python, trace le graphique et écrit le PDF. Chaque étape reste dans la conversation : vous pouvez l’ouvrir et voir exactement ce qui a été exécuté.
 
-Le graphique est interactif : pointez un mois pour lire chaque catégorie. Le résumé terminé se trouve à droite, avec les trois suggestions, prêt à être téléchargé. Et la version courte est dans la conversation.
+Le graphique est interactif : pointez un mois pour lire chaque catégorie. Le résumé terminé se trouve à droite, avec les trois suggestions, prêt à être téléchargé. Et la version courte est dans la conversation, stockée chiffrée.
 
 Certaines choses, Cedar ne les fait pas seul. Demandez-lui de supprimer un fichier : il s’arrête et demande d’abord. De même pour les téléchargements, les installations et les e-mails. Rien de risqué sans votre accord.
 
-Cedar mémorise aussi ce que vous lui demandez de retenir. Dans Réglages, Mémoire, vous voyez tout ce qu’il a gardé à votre sujet. Épinglez-le, archivez-le ou supprimez-le définitivement. Cela reste sur votre propre serveur Cedar.
+Cedar mémorise aussi ce que vous lui demandez de retenir. Dans « Ce que Cedar sait », vous voyez tout ce qu’il a gardé à votre sujet. Épinglez-le, archivez-le ou supprimez-le définitivement. C’est conservé sur votre propre serveur Cedar, chiffré comme le reste.
 
-Chaque capacité a son interrupteur. Lecture de pages web, météo, cartes, itinéraires, Bourse. Activez ce que Cedar peut atteindre. Tout le reste demeure éteint.
+Et vous pouvez vérifier ce qui sort. Chaque capacité a son interrupteur : vous décidez de ce que Cedar peut atteindre. « Requêtes externes » liste ensuite ce que Cedar a envoyé à des services extérieurs, et ce qui est revenu. Après tout ce travail : rien n’a été envoyé.
 
-Et quand une conversation a rempli son rôle, faites-en un agent. Cedar rédige le prompt à partir de la conversation. Vous choisissez le déclencheur : un horaire, un changement qu’il surveille, un nouvel e-mail, l’arrivée d’un fichier. Celui-ci s’exécutera chaque mois.
+Quand une conversation a rempli son rôle, faites-en un agent. Cedar rédige le prompt à partir de la conversation. Vous choisissez le déclencheur : un horaire, un changement qu’il surveille, un nouvel e-mail. Celui-ci s’exécutera chaque mois.
 
-Tout se retrouve sur Aujourd’hui, la page sur laquelle Cedar s’ouvre. Plus tôt liste ce qu’il a fait, chaque fois avec son résultat en une ligne. Ouvrez-en un : vous voyez la réponse, les fichiers qu’il a créés et ce qu’il a retenu, pas une transcription. Et chaque demande a son Quand : maintenant, plus tard, chaque jour de semaine à sept heures, ou quand quelque chose change. Tout sauf maintenant devient une demande permanente, un agent qui s’exécute tout seul.
+Tout se retrouve sur Aujourd’hui. Plus tôt liste ce que Cedar a fait, chaque fois avec son résultat en une ligne. Ouvrez-en un pour voir la réponse, les fichiers créés et ce qu’il a retenu. Et chaque demande a son Quand : maintenant, plus tard, chaque jour de semaine à sept heures, ou quand quelque chose change.
 
-Cedar est gratuit et open source. Il fonctionne sur Mac, Windows et Linux, avec des apps pour iPhone et Android. Votre propre assistant. Il vit chez vous, à vos ordres.
+Et sur Mac, Cedar peut vous aider dans les applications déjà ouvertes. Avec « Faites-le pour moi », il clique et écrit sous vos yeux, et marque chaque action avant de la faire. Avec « Montrez-moi comment », il ne fait que regarder et indique votre prochaine étape. Il demande avant chaque réponse qui utilise votre écran, et deux appuis sur Échap l’arrêtent. Les images de votre écran ne vont qu’à votre modèle. S’il tourne sur votre Mac, elles y restent.
+
+Cedar est gratuit et open source. Il fonctionne sur Mac, Windows et Linux, avec des apps pour iPhone et Android. Votre assistant privé. Il vit chez vous et ne s’ouvre que pour vous.

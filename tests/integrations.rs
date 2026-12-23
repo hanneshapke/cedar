@@ -220,8 +220,10 @@ async fn the_catalog_lists_every_group_and_why_some_are_missing() {
             "memory",
             "records",
             "actions",
+            "skills",
             "browser",
             "computer",
+            "transcription", "image_generation", "text_to_speech",
             "gmail",
             "calendar",
             "drive",
@@ -229,6 +231,7 @@ async fn the_catalog_lists_every_group_and_why_some_are_missing() {
             "slides",
             "tasks",
             "slack",
+            "mcp",
             "custom"
         ]
     );
@@ -236,6 +239,8 @@ async fn the_catalog_lists_every_group_and_why_some_are_missing() {
         group(&catalog, "computer")["reason"],
         "Turned off on the server (COMPUTER=off)"
     );
+    // Skills are on without SKILLS_DIR: an admin can choose the folder in Settings.
+    assert_eq!(group(&catalog, "skills")["available"], true);
     assert_eq!(
         group(&catalog, "slack")["reason"],
         "Needs a Slack bot token"
@@ -1060,7 +1065,9 @@ async fn attached_images_are_downscaled_to_the_admins_max_image_side() {
             "native_computer_supported": false,
             "model_selection": false,
             "openshell_supported": cfg!(not(windows)),
+            "openshell_blocked_by_encryption": false,
             "server_os": std::env::consts::OS,
+            "skills_dir": null,
             "defaults": {
                 "sandbox_runtime": "docker",
                 "computer_runtime": "docker",
@@ -1068,6 +1075,7 @@ async fn attached_images_are_downscaled_to_the_admins_max_image_side() {
                 "sandbox_idle_minutes": 10, "max_sandbox_idle_minutes": 1440,
                 "run_timeout_secs": 600, "min_run_timeout_secs": 60, "max_run_timeout_secs": 86400,
                 "model_selection": false,
+                "skills_dir": null,
             },
         })
     );
@@ -1303,6 +1311,43 @@ async fn an_admin_turns_openshell_on_for_the_next_runs_sandboxes() {
         .await;
     app.wait_status(KEY_A, &runtime(&third), "completed").await;
     assert!(!app.factory.sandbox(2).openshell);
+}
+
+#[tokio::test]
+async fn with_encryption_on_openshell_cannot_be_chosen_and_says_why() {
+    let app = TestApp::with_env(vec![Step::Repeat(text("ok"))], &admin_env(&[])).await;
+    let put = |body: Value| app.json(Method::PUT, "/v1/admin/settings", Some(KEY_B), Some(body));
+    app.factory
+        .sealing
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    let (_, settings) = app.get("/v1/admin/settings", KEY_B).await;
+    assert_eq!(settings["openshell_blocked_by_encryption"], true);
+    let (status, body) = put(json!({ "sandbox_runtime": "openshell" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let message = body["error"]["message"].as_str().unwrap();
+    if !cfg!(windows) {
+        assert!(message.contains("encryption is on"), "{message}");
+    }
+    let (_, settings) = app.get("/v1/admin/settings", KEY_B).await;
+    assert_eq!(settings["sandbox_runtime"], Value::Null);
+    // Docker can still be chosen (it is what runs anyway).
+    let (status, body) = put(json!({ "sandbox_runtime": "docker" })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
+async fn turning_encryption_on_turns_a_chosen_openshell_off() {
+    let store = cedar::store::Store::connect("sqlite::memory:").await.unwrap();
+    let openshell = Some(cedar::sandbox::Runtime::OpenShell);
+    cedar::sandbox::set_runtime(&store, openshell).await.unwrap();
+    // Without encryption the choice stays.
+    assert!(!cedar::sandbox::openshell_off_for_encryption(&store, false).await.unwrap());
+    assert_eq!(cedar::sandbox::saved_runtime(&store).await.unwrap(), openshell);
+    // With it, sandboxes go back to Docker, and stay there once encryption is off again.
+    assert!(cedar::sandbox::openshell_off_for_encryption(&store, true).await.unwrap());
+    assert_eq!(cedar::sandbox::saved_runtime(&store).await.unwrap(), None);
+    assert!(!cedar::sandbox::openshell_off_for_encryption(&store, true).await.unwrap());
 }
 
 #[derive(Default)]

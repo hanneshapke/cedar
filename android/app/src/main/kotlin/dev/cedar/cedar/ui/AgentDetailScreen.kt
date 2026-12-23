@@ -28,15 +28,12 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -239,12 +236,12 @@ private fun Summary(agent: Agent, onRun: () -> Unit, onEnable: (Boolean) -> Unit
             Text(stringResource(R.string.trigger_unknown_note), style = small, color = CedarColors.secondaryText)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = onRun, enabled = agent.lastRun?.isActive != true) {
+            CedarButton(onClick = onRun, enabled = agent.lastRun?.isActive != true) {
                 Icon(Icons.Outlined.PlayCircle, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.run_now))
             }
-            OutlinedButton(onClick = { onEnable(!agent.enabled) }) {
+            QuietButton(onClick = { onEnable(!agent.enabled) }) {
                 Icon(if (agent.enabled) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(if (agent.enabled) R.string.pause else R.string.resume))
@@ -295,7 +292,7 @@ private fun WebhookSection(hook: Hook, secret: String?, onRotate: () -> Unit) {
             )
             Text(stringResource(R.string.hook_secret_hidden), style = small, color = CedarColors.secondaryText)
         }
-        OutlinedButton(onClick = onRotate) { Text(stringResource(R.string.hook_new_secret)) }
+        QuietButton(onClick = onRotate) { Text(stringResource(R.string.hook_new_secret)) }
         Copyable(stringResource(R.string.hook_example), hook.curlExample(secret), scrolls = true)
         Text(stringResource(R.string.hook_reachable), style = small, color = CedarColors.secondaryText)
     }
@@ -316,7 +313,7 @@ private fun DeviceSection(agent: Agent, allowed: Boolean, onAllow: (Boolean) -> 
         Text(stringResource(R.string.device_automation_text), style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.allow_automation), Modifier.weight(1f))
-            Switch(checked = allowed, onCheckedChange = onAllow)
+            CedarSwitch(checked = allowed, onCheckedChange = onAllow)
         }
         Text(stringResource(R.string.allow_automation_footnote), style = small, color = CedarColors.secondaryText)
         Copyable(stringResource(R.string.device_action), AgentIntentReceiver.ACTION)
@@ -335,7 +332,7 @@ private fun Copyable(label: String, value: String, scrolls: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = CedarColors.secondaryText)
         Row(
-            Modifier.fillMaxWidth().surfaceCard(radius = 10.dp).padding(start = 10.dp),
+            Modifier.fillMaxWidth().surfaceCard().padding(start = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SelectionContainer(Modifier.weight(1f).then(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier)) {

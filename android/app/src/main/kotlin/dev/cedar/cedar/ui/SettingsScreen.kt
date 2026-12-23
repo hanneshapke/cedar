@@ -29,7 +29,8 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Error
@@ -44,7 +45,6 @@ import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,11 +53,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -252,7 +250,7 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().focusRequester(tokenField),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = {
+                    QuietButton(onClick = {
                         focus.clearFocus()
                         scan.launch(
                             ScanOptions()
@@ -266,7 +264,7 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.scan_qr))
                     }
-                    Button(onClick = { testConnection(draft) }, enabled = draft.isConfigured && check != Check.Checking) {
+                    CedarButton(onClick = { testConnection(draft) }, enabled = draft.isConfigured && check != Check.Checking) {
                         Text(stringResource(R.string.test_connection))
                     }
                     if (check == Check.Checking) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -334,7 +332,7 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                     Section(stringResource(R.string.memory))
                     // Opens its own screen; deletions there apply at once, not on Save.
                     SettingsRow(
-                        stringResource(R.string.memory_settings_row), Icons.Outlined.BookmarkBorder, MaterialTheme.colorScheme.primary,
+                        stringResource(R.string.memory_settings_row), Icons.Outlined.Lightbulb, MaterialTheme.colorScheme.primary,
                         value = if (app.memoryLoaded && app.memorySupported) (app.memoryTotal ?: app.memoryItems.size).let { plural(R.plurals.memory_count, it, it) } else null,
                     ) { app.showingMemory = true }
                     Footnote(stringResource(R.string.memory_settings_footnote))
@@ -351,6 +349,16 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                     Footnote(stringResource(R.string.records_settings_footnote))
                 }
 
+                if (app.serverHasEgress) {
+                    HorizontalDivider()
+                    Section(stringResource(R.string.egress))
+                    // Opens its own screen; switching a tool off there applies at once, not on Save.
+                    SettingsRow(stringResource(R.string.egress_settings_row), Icons.Outlined.CloudUpload, MaterialTheme.colorScheme.primary) {
+                        app.showingEgress = true
+                    }
+                    Footnote(stringResource(R.string.egress_settings_footnote))
+                }
+
                 if (app.serverHasContributions) {
                     HorizontalDivider()
                     Section(stringResource(R.string.contribute))
@@ -360,6 +368,12 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                         value = app.contributionSettings?.let { stringResource(if (it.enabled) R.string.contribute_on else R.string.contribute_off) },
                     ) { app.showingContribute = true }
                     Footnote(stringResource(R.string.contribute_settings_footnote))
+                }
+
+                if (app.serverHasVault) {
+                    HorizontalDivider()
+                    // Its choices apply at once, not on Save.
+                    EncryptionSection(app)
                 }
 
                 HorizontalDivider()
@@ -375,7 +389,7 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                     value = AppLocales.option(language)?.label ?: automatic,
                     options = listOf("" to automatic) + AppLocales.OPTIONS.map { it.tag to it.label },
                     icon = Icons.Outlined.Language,
-                    tint = Color(0xFF3B7DD8),
+                    tint = MaterialTheme.colorScheme.primary,
                 ) {
                     // The screen is shown again in the new language; what was typed carries over (settingsDraft).
                     if (it != language) app.chooseLanguage(it)
@@ -383,9 +397,9 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                 Footnote(stringResource(R.string.language_footnote))
                 // Applies at once too: whether other apps on this phone may start agents (AgentIntentReceiver).
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SettingsIcon(Icons.Outlined.PhoneAndroid, CedarColors.orange)
+                    SettingsIcon(Icons.Outlined.PhoneAndroid, MaterialTheme.colorScheme.primary)
                     Text(stringResource(R.string.allow_automation), Modifier.weight(1f))
-                    Switch(checked = app.allowAutomation, onCheckedChange = { app.chooseAllowAutomation(it) })
+                    CedarSwitch(checked = app.allowAutomation, onCheckedChange = { app.chooseAllowAutomation(it) })
                 }
                 Footnote(stringResource(R.string.allow_automation_footnote))
 
@@ -400,7 +414,7 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                         openUrl(context, client.baseURL.toString())
                     }
                 }
-                SettingsRow(stringResource(R.string.see_what_cedar_can_do), Icons.Outlined.AutoAwesome, Color(0xFF8E5BD6)) { app.showingTour = true }
+                SettingsRow(stringResource(R.string.see_what_cedar_can_do), Icons.Outlined.AutoAwesome, MaterialTheme.colorScheme.primary) { app.showingTour = true }
             }
         }
     }
@@ -441,7 +455,7 @@ private fun Notifications(app: AppModel, onAllowNotifications: () -> Unit, testS
     SettingsRow(
         stringResource(R.string.section_notifications),
         if (allowed) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff,
-        CedarColors.orange,
+        MaterialTheme.colorScheme.primary,
         value = stringResource(if (allowed) R.string.notifications_on else R.string.notifications_off),
         chevron = false,
         onClick = null,
@@ -476,7 +490,7 @@ private fun Notifications(app: AppModel, onAllowNotifications: () -> Unit, testS
     if (transport == Transport.UNIFIED_PUSH) {
         if (distributors.isEmpty()) {
             Footnote(stringResource(R.string.no_unifiedpush))
-            OutlinedButton(onClick = { openUrl(context, "https://ntfy.sh/docs/subscribe/phone/") }) { Text(stringResource(R.string.get_ntfy)) }
+            QuietButton(onClick = { openUrl(context, "https://ntfy.sh/docs/subscribe/phone/") }) { Text(stringResource(R.string.get_ntfy)) }
         } else if (distributors.size > 1 || push.savedDistributor == null) {
             Picker(
                 label = stringResource(R.string.unifiedpush_app),
@@ -488,7 +502,7 @@ private fun Notifications(app: AppModel, onAllowNotifications: () -> Unit, testS
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // Allowed: the phone registers itself on Save and at launch, so only the test is left to offer.
         if (!allowed) {
-            Button(onClick = {
+            CedarButton(onClick = {
                 // The system's page for this app's notifications; the permission prompt, where it has never been shown.
                 val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                 try {
@@ -498,7 +512,7 @@ private fun Notifications(app: AppModel, onAllowNotifications: () -> Unit, testS
                 }
             }) { Text(stringResource(R.string.allow_in_settings_app)) }
         }
-        OutlinedButton(
+        QuietButton(
             onClick = {
                 setTestStatus(context.getString(R.string.sending))
                 scope.launch {
@@ -537,7 +551,7 @@ private fun TailscaleMissing(onGet: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         StatusLine(Icons.Outlined.Warning, stringResource(R.string.tailscale_missing), CedarColors.error)
         Text(stringResource(R.string.tailscale_missing_text), style = MaterialTheme.typography.bodySmall, color = CedarColors.secondaryText)
-        OutlinedButton(onClick = onGet) {
+        QuietButton(onClick = onGet) {
             Icon(Icons.Outlined.OpenInBrowser, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.get_tailscale))
@@ -558,7 +572,7 @@ private fun StatusLine(icon: ImageVector, text: String, color: Color) {
 @Composable
 fun SettingsIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.primary) {
     Box(
-        Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(tint.copy(alpha = 0.14f)),
+        Modifier.size(30.dp).clip(RoundedCornerShape(CardRadius)).background(tint.copy(alpha = 0.14f)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, null, Modifier.size(17.dp), tint = tint)

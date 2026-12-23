@@ -27,7 +27,7 @@ answer (a plan to agree to, a call to allow) and for a reply that is only words,
 itself when the latest turn's first result lands, unless the reader opened it.
 
 What only means something to someone reading traces (how long a step took, token counts, a
-turn's number, tool and model ids) shows in expert mode alone (Settings → Advanced settings).
+turn's number, tool and model ids) shows in expert mode alone (Settings → Expert mode).
 
 The page's older address (`/v3/`) and the retired interfaces' addresses (`/v1/` "Claude style",
 `/v2/` "Cedar style", `/v4/` "Dossier") redirect to `/chat/`, keeping the `#/c/<id>` of a
@@ -36,12 +36,16 @@ bookmarked conversation.
 ### The first start
 
 Cedar can't answer without a model, so a browser that opens a Cedar with none registered gets a
-setup page instead of a message box that can't send (`setup.js`). It asks cedar whether a model
+setup page instead of a message box that can't send (`setup.js`). Its first page says what stays
+private: where things are kept, that a password encrypts them, that Cedar asks first. It then asks cedar whether a model
 server already runs on its computer (Ollama, LM Studio and the other presets of
 `model-servers.json`) and offers what it finds with one click; otherwise it offers the desktop
 app's own download, a hosted provider (pick it, paste a key) or the address of a server elsewhere.
 Reasoning levels, image support and the reply limit are worked out as in Settings → Models. It
-ends on three first tasks that need nothing but the sandbox; one click sends one. Someone who may
+ends on one first task, the morning briefing (today's weather where you are, what to wear and the
+headlines): the place is guessed from the browser's time zone, one click runs it, and a tick also
+saves it as an agent for every weekday at 7:00. A setup that left the page for a model (the
+desktop app's download) goes on at the briefing when the page is back. Someone who may
 not add models (`CHAT_MODELS_ACCESS=admins` without the admin password) is told who can.
 
 Nobody is asked for a language: the page starts in the browser's, or in the one another device
@@ -50,9 +54,18 @@ saved on the server, and Settings → Language changes it.
 ### Settings
 
 The dialog's pages are grouped by where a person would look, not by subsystem: **What Cedar can
-do** (Tools, Slack, Feedback), **What Cedar knows** (Memory, Records, Contribute; also linked
-beside Agents and Actions), **Your setup** (Models, Phone, Notifications, Language) and, for
-whoever runs the server, **Running Cedar** (Advanced settings, Server). A tool that isn't set up
+do** (Tools, Skills, MCP servers, Slack), **What Cedar knows** (Memory, Records, Contribute; also linked
+beside Agents and Actions), **Your setup** (Models, Voice, Pictures, Phone, Notifications, Language, Expert mode), **Privacy & activity**
+(Encryption, External requests, Feedback) and, for
+whoever runs the server, **Running Cedar** (Advanced settings, Server). While Cedar has no model
+the dialog opens on Models. A page with changes that aren't saved yet says so in the nav, and
+closing the dialog then asks whether to save or discard them. On a phone the dialog shows the
+list of pages first, each with its current value, and then one page at a time with a way back.
+The Tools page lists the tools under headings (Web & everyday, Working with you, On Cedar's
+computer, Google, Connected services); what is switched off for the whole server is folded into
+one line under its heading, and Google has one **Connect** for its six rows. A page that can't
+be used yet says so in plain words, with the variable to set folded away under *For whoever runs
+this Cedar*. A tool that isn't set up
 says so plainly and has a **Connect** button that opens the key's form in place (after the admin
 password, where keys need it); the tools' function names, the models' addresses and ids, the
 turn limit and the system prompt show in expert mode.
@@ -75,13 +88,20 @@ Every interface has all of these, except where noted:
   Agents page until you approve, edit or discard it
 - [Feedback](#feedback): when Cedar can't do something you asked for, it says so in a card you can
   send as feedback, which stays on this server
+- **Show me how**, in the Mac app: a choice under *On my screen* beside the send button. Cedar looks at your screen
+  and shows you one step at a time, marked on the screen and listed in the conversation with
+  **Done** and **I'm stuck**; you do every step yourself. It asks once whether it may look.
+  The steps of a finished guide can be saved as an [action](#actions)
+  (see [the app's README](../desktop/README.md#show-me-how))
+- **Do it for me**, the other choice there: Cedar does the steps itself on your screen while you watch. It
+  asks once, marks each action before it makes it, and pauses when you move the pointer
 - [Actions](#actions): show Cedar how to do what it couldn't, by recording your screen while you do
   it; a model writes the steps, you correct and save them, and Cedar follows them from then on,
   with a password it can type but never sees, if you store one
 - A response that needs your OK while you are away [is announced](#when-a-response-waits-for-you)
   by your notification method, and "Always allow" is offered only once you have allowed the same
   thing a few times
-- Expert mode (Settings → Advanced settings → Expert mode, saved in this browser) adds a Trace button to each message
+- Expert mode (Settings → Expert mode, saved in this browser) adds a Trace button to each message
   you send. It opens a dialog with everything the agent did for that response, from cedar's
   `GET /v1/runs/{id}/trace` (`/api/turns/{id}/trace` here): a timeline of each model call (the
   parameters and messages it was sent, with the ones new since the previous call marked, and the
@@ -328,8 +348,6 @@ remove the tool.
 | `CHAT_ACCESS_TOKEN` | unset | If set, the page asks for this token and the API requires it |
 | `CHAT_ADMIN_TOKEN` | unset | If set, Settings offers [the models](#models) and the [integrations](#integrations) (cedar's API keys and Google account) to whoever enters it. Must differ from `CHAT_ACCESS_TOKEN` |
 | `CHAT_MODELS_ACCESS` | `users` | Who may add, change and remove [the models](#models): `users` (everyone the access token lets in) or `admins` (the admin token; set this on a server several people use). API keys and the Google account stay with admins either way |
-| `CHAT_VOICE_DIR` | `voice` beside the database | Where the speech program and model of [voice input](#voice-input) are downloaded to, once someone turns it on |
-| `CHAT_VOICE_COMMAND` | unset | A program of your own that writes recordings down, in place of the downloaded model: given the path of a WAV file, it prints the text |
 | `CHAT_PUBLIC_URL` | `http://<CHAT_BIND_ADDR>` | This server's address as the browser reaches it; "Connect Google" sends Google `<CHAT_PUBLIC_URL>/api/oauth/google/callback`, except for a browser that opened the chat at a loopback address (`127.0.0.1`, `localhost`), which is sent back to that address |
 | `CHAT_ATTENTION_DELAY_SECS` | `20` | How long a response may wait for you (an approval, a plan to agree to) before you are told by your notification method (see [When a response waits for you](#when-a-response-waits-for-you)) |
 | `CHAT_FEEDBACK_ISSUES_URL` | `https://github.com/hanneshapke/cedar/issues/new` | Where *Report it to the project* opens an issue for [a report](#feedback) the person files themselves: an `https` "new issue" address that takes `title` and `body`. `off` removes the link. The server sends nothing there |
@@ -341,6 +359,7 @@ remove the tool.
 | `CHAT_GOOGLE_TOKEN_URL` | `https://oauth2.googleapis.com/token` | Where the Firebase service account's signed assertion is traded for an access token (for tests) |
 | `CHAT_TAILSCALE_CLI` | found | The `tailscale` CLI that Settings → Phone asks about Tailscale, when it isn't in the usual places or on `PATH` |
 | `CHAT_UPDATE_CHECK` | `on` | Look up the latest GitHub Release a minute after the start and every six hours, and show a banner when it is newer (see [Updates](#updates)). `off` makes no requests to GitHub. The desktop app sets it `off`, it updates itself |
+| `CHAT_EGRESS_LOG` | `on` | Keep a record of what this server itself sends to outside APIs (push services, Pushover, mail, the corpus, Slack, the update check) for [Settings → External requests](#external-requests). `off` keeps none; `all` also records requests to this computer |
 | `CHAT_UPDATE_DIR` | unset | The directory the root `cedar-update` unit watches (`/var/lib/cedar/update` in [DEPLOYMENT.md](../DEPLOYMENT.md#updates)). When set, an admin's *Update* in the banner installs the release; otherwise the banner shows the commands to run |
 | `CHAT_UPDATE_URL` | `https://api.github.com/repos/hanneshapke/cedar/releases/latest` | Where the latest release is looked up (for tests) |
 | `CHAT_CONTRIBUTIONS_URL` | the project's corpus | The base URL of a [cedar-contrib](../contrib/README.md) ingest that a conversation can be [contributed](#contributing-a-conversation) to; unset, the project's own ingest. `off`, and nothing can be sent; the review dialog still exports a bundle to a file |
@@ -955,6 +974,76 @@ sent with every message (as the entry's id and the level), cedar checks them aga
 and the conversation remembers them, so opening it again shows the choice its last message used.
 Until cedar has a model registered, the message box says so and sending is off.
 
+### Skills
+
+**Settings → Skills** lists the [skills](../README.md#skills) installed on the cedar server
+(`SKILLS_DIR`), each with its description, version and number of files, a switch, and its
+instructions to read. A skill that is on is offered to the agent by its description, and the agent
+reads it when a task calls for it; switching one off stops that for you (each user has their own
+switches, kept by cedar). With no folder of skills the page says how to add some; in the desktop
+app (which runs cedar itself) an admin chooses the folder there instead, with the system's folder
+picker (*Choose folder…*, saved as cedar's `skills_dir` setting and used from the next message) or
+the folder the app suggests, `~/.cedar/skills` (*Use suggested folder*, which makes it),
+and *Open folder* opens it in Finder or Explorer (before one is chosen, the suggested folder, to put skills in).
+
+With the admin token (Settings → Server; the desktop app hands it over), the page also writes
+skills: *New skill* opens a form for a name, the description the agent decides by and the
+instructions in Markdown, and *Edit* on a skill changes its description and instructions, keeping
+the rest of its `SKILL.md` and its files. *Delete skill* in that form asks first, then has cedar
+move the skill's folder to `.deleted/` in the skills folder, where it can be got back. Saving goes
+through cedar's `/v1/admin/skills` (`POST /api/skills`, `PUT /api/skills/{name}/text`,
+`DELETE /api/skills/{name}`), and the `/` menu follows at once.
+
+Typing `/` at the start of a word in the message box lists the skills that are on, filtered as you type;
+arrow keys move, Enter or Tab picks one (it becomes `/csv-report ` in the box) and Escape closes
+the list. A message with `/name` words naming installed skills, switched off or not, sends them as
+`skills`, wherever they are in it: at the start, or further on, as in `Summarise this, use
+/brief-messages`. A command starts a word (at the start or after a space or line break), and its
+name ends at a space, a line break, the end of the message or one of `.,;:!?)`, so `a/b`,
+`/usr/bin` and `/csv-reports` are not commands. Cedar reads the skills' instructions before the run
+starts, so the answer follows them from its first step, and the conversation's later messages keep them. The text
+goes to the model as typed. At most five skills per message, the first ones. A message of skill
+commands alone (`/brief-messages` and nothing else) isn't sent: the box keeps it and says to add
+what is to be done, here and on Today and in the phone apps (where Send waits, with the same note
+under the box). The commands that will be sent are
+drawn in the accent colour, on a tint of it, in the message box itself; a `/word` that names no
+skill stays plain text. The Mac and Windows apps show this same page, so they work the same way.
+**Today** (`/today/`) has the same commands in its ask box: the `/` list, the colour, and the
+skills sent with an ask that runs now (`POST /api/asks` takes `skills` as a message does), and with
+an answer or a follow-up typed in the river. An ask that runs later, every so often or on a change
+becomes an agent, and an agent's prompt is read for `/name` words at each of its runs, against the
+skills cedar has then: a skill added after the agent was made counts, and one deleted since is left
+out. That holds for agents made on the Agents page too. *Work out the When from what I wrote* keeps
+the `/name` words in the sentence it gives back.
+
+The iPhone and Android apps have the same commands: a `/` starting a word in the message box lists
+the skills above it, and the commands are coloured in the box (on the iPhone, as tokens before the
+text that a tap removes: those the message starts with move into their token, one further on stays
+in the text and gets a token too).
+
+### MCP servers
+
+**Settings → MCP servers** (with the admin token, like Settings → Server) adds the MCP servers
+cedar may use, through cedar's [`/v1/admin/mcp`](../README.md#mcp-servers): a server's URL, its
+headers (a saved value shows as its last four characters and is kept unless retyped), which of its
+tools to keep, and whether to ask before calls that change something or before every call.
+**Test** connects without saving. Under each server, its tools wait for review: each shows how
+Cedar will see it, what the lint found, and, for a tool that changed since it was approved, the two
+definitions side by side. **Approve** approves the definition shown, and cedar refuses it if the
+server changed the tool meanwhile; **Approve all waiting** lists the names and warnings first.
+Servers from cedar's `MCP_SERVERS_FILE` show here too, to review their tools, but are changed in
+the file.
+
+Without the admin token the page is read-only: each server's name and status, and the tools of
+its that are approved, with their descriptions and whether they read or change things. It comes
+from cedar's tool catalog (`GET /v1/tools`, which any key may read), so it shows no addresses,
+headers or tools waiting for review.
+
+An approval card for an MCP tool names its server and shows every argument the server will
+receive. In the outbox, a call cut off while it was being sent may already have gone through: it
+can be sent again only with **Send again anyway**. In the tool picker, each server is a group of
+its own under *MCP servers*.
+
 ### Memory
 
 cedar remembers you across conversations (see [Memory](../README.md#memory)): the facts,
@@ -967,8 +1056,16 @@ reply, written by cedar after a few conversations, or by you: edit it and it sta
 it), then the memories by kind (*About you*, *Conversations*, *Ways of working*) and the
 *Archive*, newest first, each with the words it was taken from, the date, a link to the
 conversation it came from and how often it was used, with **Pin** (always shown to cedar),
-**Archive** or **Restore**, and **Remove** (for good) on each, **Export** for a backup, and
-**Forget all**. **Graph** draws the same memories as a network (`memory-graph.js` and
+**Archive** or **Restore**, and **Remove** (for good) on each, **Export**, **Import** and
+**Forget all**. **Export** asks for a passphrase, twice, and saves everything cedar remembers,
+the archive included, as one encrypted file (`cedar-memory-<date>.age`, in the
+[age](https://age-encryption.org) format); nothing is exported unencrypted, and without the
+passphrase nobody can open the file, you included. **Import** takes such a file and its
+passphrase and adds what it holds: the memories with their pins, and the archive. Nothing is
+replaced, and the same file twice changes nothing. In the Cedar app for the Mac the passphrase
+can stay in the Keychain and be unlocked with Touch ID, so the next export or import asks for
+nothing typed (see [the desktop app](../desktop/README.md#the-passphrase-of-memory-exports)).
+**Graph** draws the same memories as a network (`memory-graph.js` and
 `memory-graph.css`): every memory a mark (a circle for what is about you, a square for a
 conversation, a diamond for a way of working; bigger the more it weighs in recall, ringed when
 pinned, hollow when archived) and a line between two that came from the same conversation, share a
@@ -979,7 +1076,9 @@ adds what was replaced or archived, and the picture is dragged to move and zoome
 or a pinch. A change applies from the next message on, in every conversation. The thumbs on a
 reply are passed on to cedar, which counts them for or against what it learned in that run. The
 iOS and Android apps have the same page in Settings: the profile, the kinds and the archive, with
-pin, archive, restore and delete on each memory. The graph is on the web and in the desktop app only.
+pin, archive, restore and delete on each memory, and the same export and import (on an iPhone the
+passphrase can stay in the Keychain behind Face ID). **Graph** there opens the same picture on a
+screen of its own: a tap chooses a memory, a mark or the background is dragged, and two fingers zoom.
 
 Memory is the `memory` tool group, so **Settings → Tools** turns it off for new conversations and
 the conversation's **Tools** button for one conversation. If you ever unticked a group there,
@@ -1068,6 +1167,33 @@ before records leaves them off, and the Records page says so. Everyone using thi
 shares the same records, since the chat calls cedar with one `CEDAR_API_KEY`. Records stay on
 your own cedar server and are never shared with a third party.
 
+### External requests
+
+**Settings → External requests** shows what left your server for you: a table with one row per
+request to an outside API, newest first, with the **tool** that sent it (a dash when none did:
+the model provider, a push service), the **API** and its host, the **request** (method and
+address; **Details** opens what was sent), the **response** (the status, or *Failed*; Details
+opens what came back), the **date and time**, and the **actions**. For a row a tool sent, the
+action is **Turn off**: from the next message on Cedar is not offered that tool, in your
+conversations and in your agents, until you press **Turn back on** on any of its rows.
+**Settings → Tools** shows such a tool as turned off, with a link back to this page. It is your
+own switch: another user of the same server keeps the tool. On a narrow screen each row is a
+card with the same fields.
+
+The list is two lists merged. cedar records what its tools, the model and the speech and image
+providers send (see [External requests](../README.md#external-requests) for what is recorded
+and what is left out: no headers, keys and passwords replaced, 4 KB of each body). This server
+records its own: notifications sent through Apple, Google (Firebase), a UnifiedPush or Web Push
+service or Pushover, mail it sends over SMTP (the mail server, who it went to and what it said), a
+[contributed](#contributing-a-conversation) conversation, Slack, and the
+[update](#updates) check, which belongs to no one and is listed for the first user. Calls
+between this server and cedar are not listed, nor is anything else on the same computer.
+
+**Clear log** forgets both lists; tools that are off stay off. Rows are dropped after 30 days.
+`CHAT_EGRESS_LOG=off` keeps none of this server's own (`EGRESS_LOG=off` does the same in
+cedar), and the page says when nothing is being recorded. A cedar from before the list shows
+only this server's own, and says so.
+
 ### Contributing a conversation
 
 A conversation can be given, one at a time and on purpose, to a corpus for training open-weight
@@ -1114,6 +1240,43 @@ became of each: received, accepted by its screening, held for a reviewer, reject
 (with the release's version). Deleting the conversation keeps the receipt. The withdraw token is
 kept in the chat's database like its other credentials.
 
+### Lock and encryption
+
+Settings → Encryption encrypts what Cedar keeps on its computer and puts a password in front of it
+(cedar's [encryption at rest](../README.md#encryption-at-rest), which this page drives). Setting
+a password encrypts cedar's database, the files the agent works on (its workspaces), and this server's own (`CHAT_DATABASE_URL`: conversations,
+schedules, notification credentials, users' tokens), and shows a recovery key once. From then on
+Cedar starts locked: the pages load, show a lock screen, and nothing else answers until the
+password or the recovery key is entered. Lock now, a new password, and turning it all off again are on the same page. The first-run setup
+offers it too, as its own step once a model is connected ("Cedar wants to keep your tasks
+safe"), to whoever may turn it on; "Skip" goes on without it. Both password forms show how
+hard the password would be to guess, worked out in the page. Under the last turn of a
+conversation a line says whether it is stored encrypted. The iOS and Android apps show the same
+lock screen, unlock with the password or, once enrolled, Face ID, Touch ID or a fingerprint, and
+have the same Settings → Encryption, without turning it off or changing the password (those are
+here).
+
+This server keeps no key of its own. It asks cedar for its database's key at start, which cedar
+only gives while unlocked, and only to a `CEDAR_API_KEY` that is in cedar's `CEDAR_ADMIN_KEYS` or
+`CEDAR_SERVICE_KEYS`. While cedar is locked this server is too: `/api/config` says
+`"locked": true`, `POST /api/unlock` passes the password on, and the rest of `/api` answers
+`423`. It follows cedar from then on, so locking or unlocking cedar directly reaches the chat
+within a few seconds. Both servers restart themselves in place when the state changes.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/vault` | cedar's `GET /v1/vault`, plus `manage` (whether you may change it) and `changing` (a change is still restarting the servers; wait for `false`). |
+| `POST /api/vault` | Turn encryption on with `{"password"}`. `202` with `{recovery_key}`. |
+| `POST /api/unlock` | `{"password"}`, `{"recovery_key"}` or `{"device_id", "device_secret"}`. On a locked server it needs no access token (users' tokens are in the locked database): the password is what counts, and cedar slows guessing. |
+| `POST /api/lock` | Lock now. |
+| `PUT /api/vault/password` | `{"new_password"}` with `password` or `recovery_key`. |
+| `POST /api/vault/devices`, `DELETE /api/vault/devices/{id}` | Enroll a device with `{"name", "password"}` (answers `{device_id, device_secret}`, once); remove one: the owner any, a device itself with `{"device_secret"}`. |
+| `DELETE /api/vault` | Turn encryption off with the password: this database is decrypted first, then cedar's. |
+
+Changing anything needs the admin token where one is set (`CHAT_ADMIN_TOKEN`), and otherwise the
+primary user. Enrolling a device needs only the password. While Cedar is locked, scheduled
+agents, Slack and notifications do not run.
+
 ### Pairing the iOS and Android apps
 
 **Settings → Phone** has what the [iOS app](../iOS/README.md) and the Android app need to connect: the chat's
@@ -1139,7 +1302,7 @@ in the run's workspace under `attachments/` and tells the agent, which reads a P
 `read_document` tool; a CSV or JSON file is also imported into a [record set](#records) named
 after the file, unless the cedar server has that off, and the agent is told where its rows went. Images go only to a model registered as accepting images (Cedar works that out when the model is added; see [Models](#models))), and only while the send button names it (the default model, until another is
 picked); such a model is also shown the first pages of each PDF as images. PNG, JPEG, GIF, WebP,
-PDF, CSV and JSON files are taken, at most 10 per message, 20 MB each and 32 MB together; the chosen files
+PDF, CSV and JSON files are taken, and audio recordings (MP3, M4A, AAC, WAV, Ogg, Opus, WebM, FLAC) while [voice input](#voice-input) is on, which the agent writes down with its `transcribe_audio` tool; at most 10 per message, 20 MB each and 32 MB together; the chosen files
 are shown as chips, with a thumbnail for images, until the message is sent, and a message still
 needs some text. Picking a model without the box drops chosen images and keeps the other files. The browser
 sends the files as base64 with the message, and cedar puts them in front of the prompt as
@@ -1152,15 +1315,41 @@ and the error is relayed.
 
 ### Voice input
 
-Off until someone turns it on in Settings → Voice input. Then a microphone button sits beside
-Send in the message box (and in Today's): press it, speak, press it again, and what you said is
-put into the box at the cursor for you to read and correct before you send it. Esc discards a
-recording; one may be up to 120 seconds long.
+Off until someone chooses, in Settings → Voice, where recordings are written down: on
+this computer, or by a provider. Then a microphone button sits beside Send in the message box
+(and in Today's): press it, speak, press it again. While you speak, a waveform in the button follows your voice and
+what you said appears in the box at the cursor, a few seconds behind you; when you stop, it is
+written down once more as a whole, for you to read and correct before you send it. Sending while
+you speak ends the recording and sends what was said. Esc discards a recording and its text; one
+may be up to 120 seconds long.
 
-The speech is written down on the computer cedar-chat runs on, by
+The page has three cards:
+
+- **On this computer**, the speech is written down by cedar, on the computer it runs on, by
+  [Parakeet TDT 0.6B v3] (described below). Nothing of a recording leaves that computer.
+- **A provider** is any server that speaks OpenAI's audio API (`/audio/transcriptions`), for
+  larger models and more languages than this computer runs. The page offers Groq, DeepInfra and
+  Together AI (Whisper large v3), Mistral (Voxtral) and OpenAI, each with a model to start from
+  (the `speech_providers` of [`static/model-servers.json`](static/model-servers.json)), or
+  another company's address.
+- **A server you run yourself**, as *Use a model server you already run* is for the chat
+  model: an address, and presets that fill in the address and model of
+  [Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-vllm) and its
+  Nano (Apache 2.0, 14 languages, served by vLLM on an NVIDIA GPU), Speaches (faster-whisper)
+  and whisper.cpp (the file's `speech_presets`), each with what that server needs. The page
+  shows the steps to start Cohere's model, with the commands to copy.
+
+For either of the last two, name the model and the API key, if the server asks for one; cedar
+asks the server for its models before it saves anything, keeps the key encrypted and sends it
+only to that host. The server then gets the sound of what is dictated and of the recordings the
+agent writes down, and nothing else of the conversation. While a server on another computer is
+chosen, private chats have no microphone and the agent writes no recordings down in them; one
+on this computer (`localhost`) keeps them.
+
+The model for this computer is
 [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (NVIDIA, CC-BY-4.0):
 25 European languages, English, German, French and Spanish among them, and the model finds out
-by itself which one is spoken. Turning it on downloads about 700 MB into `CHAT_VOICE_DIR`:
+by itself which one is spoken. Choosing it downloads about 700 MB into cedar's `VOICE_DIR`:
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), the program that runs the model (its
 wheels from PyPI, of which only `sherpa-onnx-offline` and its libraries are kept), and the model
 in 8-bit form (from `csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8` on Hugging Face).
@@ -1170,21 +1359,96 @@ is interrupted goes on where it stopped. There are builds for macOS (Apple Silic
 Linux (x64 and arm64) and Windows (x64); elsewhere the page says that voice input is not
 available.
 
-The browser records, converts the recording to 16 kHz mono WAV and posts it. cedar-chat writes it
-to a file only its own user can read, runs `sherpa-onnx-offline` on it, and deletes the file
-when the program ends. The program runs once per recording, on the processor: nothing listens on
-a port and no memory is held between recordings, at the price of loading the model each time, so
-the text takes a few seconds. One recording is written down at a time. Recordings and their text
-are not stored; neither goes to cedar or anywhere else until you send the message.
+The browser records, converts the recording to 16 kHz mono WAV and posts it to this server,
+which passes it to cedar (`POST /v1/speech/transcribe`), which passes it to the provider where
+one is chosen. On this computer, cedar writes it to a file only its own user can read, runs
+`sherpa-onnx-offline` on it, and deletes the file when the program ends. The
+program runs once per recording, on the processor: nothing listens on a port and no memory is
+held between recordings, at the price of loading the model each time, so the text takes a few
+seconds. One recording is written down at a time. Recordings and their text are not stored, and
+the text goes into no conversation until you send the message.
 
-*Turn off* keeps the download, *Remove the download* deletes it. Turning it on, off and removing
-it is for whoever may manage the models (`CHAT_MODELS_ACCESS`); dictating is for every user.
+The model takes whole recordings, not a stream, so the text you see while you speak comes from
+the same route: the page has the last stretch of speech written down again and again, one request
+at a time, and cuts it at a quiet moment once it is longer than 12 seconds. This keeps the processor
+busy while you speak. Where the sound goes to another computer, a request is made at most every
+four seconds, and only when something was said since the last; a provider that charges by the
+second is then sent a few times the length of what you dictate. If a request fails, the live text
+stops and the text still comes at the end. If the page got the microphone's sound too late to
+have the start of what you said, the live text begins with an ellipsis until then. The microphone is opened without the browser's echo
+cancellation and noise suppression: on a Mac they silence the first second of a recording. That also turns
+off its automatic gain, so the sound can be very quiet: the waveform, and what counts as speech
+worth sending, go by the microphone's own noise rather than by a fixed loudness. What you edit in the box meanwhile stays as you left
+it, and only what you say after it is added.
+
+While it is on, the agent can use the same model, wherever it runs: a recording attached to a message (see
+[Attachments](#attachments)), or one it finds in its files, is written down with
+`transcribe_audio`, up to two hours of it. The model can mishear, numbers and names above all.
+
+*Turn off* keeps the download and the provider for next time, *Remove the download* deletes what
+was downloaded for this computer. Choosing and removing are for whoever may manage the models (`CHAT_MODELS_ACCESS`); dictating is for every user.
 A browser gives a page the microphone only over HTTPS or on this computer itself (`localhost`, `127.0.0.1`), which the Tailscale
 address and the desktop app both are.
 
-`CHAT_VOICE_COMMAND` puts a program of your own in the model's place, and then nothing is
+cedar's `VOICE_COMMAND` puts a program of your own in the model's place, and then nothing is
 downloaded: it is run with the recording's path (16 kHz mono 16-bit WAV) as its only argument
-and prints the text, or a line of JSON with it under `text`.
+and prints the text, or a line of JSON with it under `text`. Up to 0.14.1 this server ran the
+model itself, and the settings were `CHAT_VOICE_DIR` and `CHAT_VOICE_COMMAND`; they are no longer
+read (the server says so when it starts with one set). Set `VOICE_DIR` and `VOICE_COMMAND` for
+cedar instead, and move the old `voice` folder there, or turn voice input on again to download
+it anew.
+
+### Text to speech
+
+Off until someone chooses, in Settings → Voice → Text to speech, where text is read aloud. Then
+every finished answer has a **Read aloud** button, which starts within seconds however long the
+answer is and leaves out code, tables and source numbers (`read-aloud.js`); pressing it again
+stops it. And the agent has a `generate_speech` tool: asked for a voice-over, a spoken summary or how a word is
+pronounced, it saves an MP3, WAV or Ogg file in the conversation's files, which the Play button
+on its card plays. There are two places to choose from:
+
+- **On this computer.** cedar downloads
+  [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (Supertone, OpenRAIL-M) and
+  [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), about 180 MB, pinned by size and SHA-256
+  (`voice/tts-assets.txt`, `scripts/update-voice-manifest.sh`). It speaks 31 languages in ten
+  voices, one of which the page sets as the usual one: each with a word on how it sounds, and a
+  sample to listen to. It needs no graphics card. The text and
+  the sound stay on the computer.
+- **A provider.** The page lists ElevenLabs and OpenAI, and takes any other address that speaks
+  OpenAI's audio API. **The text to be read aloud is sent to the provider**, and nothing else.
+  The key is kept as for [pictures](#pictures), and [private chats](#private-chats) read nothing
+  aloud while a provider is chosen.
+
+Choosing is for whoever may manage the models (`CHAT_MODELS_ACCESS`).
+
+### Pictures
+
+Off until someone chooses, in Settings → Pictures, where pictures are made. Then the agent has a
+`generate_image` tool: asked for an illustration, a photo-like scene or a background, it writes
+a description, the picture is saved in the conversation's files and shown under the answer like
+any image the agent makes. There are two places to choose from:
+
+- **On this computer.** cedar downloads
+  [Z-Image Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo) (Alibaba, Apache-2.0) and
+  [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), about 6.7 GB, pinned
+  by size and SHA-256 like the speech model (`image/assets.txt`,
+  `scripts/update-image-manifest.sh`). The description and the picture stay on the computer. It
+  is offered only where a picture takes seconds: an Apple Silicon Mac with 16 GB of memory or
+  more, or a Windows or Linux computer with a graphics card of 6 GB or more; elsewhere the page
+  says why not. The model shares the graphics card with the chat model, one picture at a time,
+  and gives the card back after each.
+- **A provider.** A company that hosts larger open image models (or its own) behind OpenAI's
+  images API. The page lists the ones known to work, Together AI, DeepInfra and OpenAI, with a
+  model to start from, and takes any other address that speaks that API. You need an account
+  and an API key there. The pictures are better and take seconds, and they are made on someone
+  else's computer: **the description of each picture is sent to the provider**, and nothing
+  else, not the conversation, your files or what Cedar knows about you. What the provider does
+  with it is under its terms, not Cedar's. The key is stored encrypted on the cedar server
+  (which needs `CEDAR_SECRET_KEY` for that), is shown again nowhere, and is sent only to that
+  provider. [Private chats](#private-chats) make no pictures while a provider is chosen.
+
+Choosing is for whoever may manage the models (`CHAT_MODELS_ACCESS`). See
+[Speech and pictures](../README.md#speech-and-pictures) for what cedar does with each.
 
 ### Integrations
 
@@ -1291,7 +1555,10 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/google` | The caller's own Google account, as cedar's `GET /v1/google` gives it: `{available, reason, services, connected, account?, missing_scopes?, server}`; `server: true` for the primary user, whose account is the server's |
 | `POST /api/google/connect` | Start connecting the caller's own account: `{url}` to go to (`?browser=1` from the desktop app, as for the server's). `409` for the primary user |
 | `DELETE /api/google` | Disconnect the caller's own account |
-| `GET /api/config` | `{auth_required, admin_enabled, models_access, memory, contributions, private_chats}`; `private_chats` is `true` on a chat server with [private chats](#private-chats), so the apps offer them only there; `models_access` is `admins` or `users` (`CHAT_MODELS_ACCESS`), `contributions` is whether `CHAT_CONTRIBUTIONS_URL` is set, and `memory` is `true` on a chat server with the `/api/memory` routes, so the apps can hide Memory on an older one |
+| `GET /api/egress` | [What left the server](#external-requests) for the caller, cedar's records and this server's own merged, newest first: `{supported, calls: [{id, tool, tool_off, api, host, method, url, request, status, response, error, started_at, started_ms, duration_ms}], next_before, recording, keep_days}`. `?limit=` (50, at most 200), `?before=` the `next_before` of the page before. `supported` is `false` on a cedar from before the list; ids start with `c` (cedar's) or `s` (this server's) |
+| `DELETE /api/egress` | Forget both lists. `204` |
+| `PUT /api/tools/{name}/off` | `{"off": bool}`: switch a tool off, or back on, for the caller (cedar's `PUT /v1/tools/{name}/off`) |
+| `GET /api/config` | `{auth_required, admin_enabled, models_access, memory, contributions, private_chats, egress}`; `egress` is `true` on a chat server with `/api/egress`, so the apps show External Requests only there; `private_chats` is `true` on a chat server with [private chats](#private-chats), so the apps offer them only there; `models_access` is `admins` or `users` (`CHAT_MODELS_ACCESS`), `contributions` is whether `CHAT_CONTRIBUTIONS_URL` is set, and `memory` is `true` on a chat server with the `/api/memory` routes, so the apps can hide Memory on an older one |
 | `GET /api/update` | The [update](#updates) banner's state: `{enabled, current, latest: {version, notes_url, published_at, tarball_url, checksums_url}, available, checked_at, error, can_install, install: {state, version, detail}, commands}`. `install.state` is `idle`, `requested`, `downloading`, `verifying`, `installing`, `restarting`, `done` or `failed` |
 | `POST /api/update/check` | Look the latest release up now (at most once a minute); answers like `GET` |
 | `POST /api/update` | Admin (`X-Admin-Token`): ask the `cedar-update` unit to install the latest release. 202, or 403 without `CHAT_UPDATE_DIR`, 409 when nothing newer is known or an update is running |
@@ -1300,7 +1567,7 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/conversations/{id}` | `{conversation, turns, agent?, followups, limitations}`. Unfinished turns are refreshed from cedar; each turn carries `stop_reason`, `finished_at` and `seen`. `agent` is `{id, title, trigger_kind}` when the conversation is an [agent](#agents)'s run; `followups` lists what was decided about the [follow-ups suggested](#follow-ups-the-agent-suggests) in its turns (one not listed is still open) |
 | `PATCH /api/conversations/{id}` | Rename: `{"title": "..."}` |
 | `DELETE /api/conversations/{id}` | Delete. Returns 409 while a response is running, except for a private chat, whose response is stopped |
-| `POST /api/conversations/{id}/messages` | Send `{"content": "...", "model"?: "<registry id>", "reasoning"?: "<level>", "plan"?: "off"\|"on"\|"auto"\|"tool", "locale"?: "de-CH", "attachments"?: [{"name", "media_type", "data"}]}` (`data` is base64; see [Attachments](#attachments) for the types and limits, and the body may be up to 48 MiB). Starts a cedar run with the [settings](#tools-and-settings) (`plan`, the phone apps' Plans setting, overrides the Settings one for this message; `locale`, the language the page or app is shown in, overrides the saved one) and returns the turn, whose `attachments` lists `{name, media_type, size}` for each file. `model` and `reasoning` go to cedar as they are and its verdict is relayed (400 for an unregistered model or a level it doesn't offer); the conversation then reports them as `model` and `reasoning`. Images to a model registered without "accepts images" are a 400 from cedar, relayed. Returns 409 if a response is still running |
+| `POST /api/conversations/{id}/messages` | Send `{"content": "...", "model"?: "<registry id>", "reasoning"?: "<level>", "plan"?: "off"\|"on"\|"auto"\|"tool", "locale"?: "de-CH", "attachments"?: [{"name", "media_type", "data"}], "skills"?: ["csv-report"]}` (`data` is base64; see [Attachments](#attachments) for the types and limits, and the body may be up to 48 MiB). Starts a cedar run with the [settings](#tools-and-settings) (`plan`, the phone apps' Plans setting, overrides the Settings one for this message; `locale`, the language the page or app is shown in, overrides the saved one) and returns the turn, whose `attachments` lists `{name, media_type, size}` for each file. `model` and `reasoning` go to cedar as they are and its verdict is relayed (400 for an unregistered model or a level it doesn't offer); the conversation then reports them as `model` and `reasoning`. Images to a model registered without "accepts images" are a 400 from cedar, relayed. `skills` (at most 5 [skill](#skills) names, as the `/name` slash commands send them) names skills for the run; absent or empty, the conversation keeps those it had. Returns 409 if a response is still running |
 | `PUT /api/conversations/{id}/tools` | `{"tools": [...]}` gives the conversation its own tools; `{"tools": null}` returns it to the defaults |
 | `GET /api/conversations/{id}/files` | The workspace files of the latest turn's run, as cedar reports them (`{workspace_id, files, truncated}`); empty for a conversation without turns |
 | `GET /api/conversations/{id}/files/{path}` | Download one file, relayed from cedar with its type, length, and file name |
@@ -1347,7 +1614,7 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/actions` | cedar's `GET /v1/actions` for whoever is signed in, with `supported` (`false` on a cedar from before actions) |
 | `POST /api/actions/draft` | The steps cedar's model reads from a recording (cedar's body, up to 40 MB, passed on as it is). Saves nothing |
 | `POST /api/actions`, `GET`/`PUT`/`DELETE /api/actions/{id}` | Save, read, change and delete an action, as cedar's routes do |
-| `GET /api/outbox` | `{items}`: what waits for your approval in [the outbox](#the-outbox), newest first: cedar's held calls (`{id, run_id, tool, input, reason, why, status, edited, output, created_at, decided_at}`), each with `turn_id`, `conversation_id`, `title` and `agent: {id, title}` where the run is one of this chat's. `?status=` asks for `sent`, `failed`, `discarded` or `all` instead |
+| `GET /api/outbox` | `{items}`: what waits for your approval in [the outbox](#the-outbox), newest first: cedar's held calls (`{id, run_id, tool, input, reason, why, status, edited, output, created_at, decided_at}`), each with `turn_id`, `conversation_id`, `title` and `agent: {id, title}` where the run is one of this chat's. Unset, that is the `pending` calls and the `unknown` ones (an MCP call cut off while it was sent, which goes again only with **Send again anyway**); `?status=` asks for `pending`, `sent`, `failed`, `unknown`, `discarded`, `sending` or `all` instead |
 | `GET /api/outbox/{id}` | One held call, whatever became of it |
 | `POST /api/outbox/{id}` | `{"decision": "approve" \| "discard", "input"?}`: approve a held call, which makes it now (with `input` in place of what the model wrote, if given), or discard it. Returns the call as it is afterwards; the open tabs get an `outbox.changed` notice |
 | `PUT /api/turns/{id}/followups/{call_id}` | Decide about [a follow-up the model suggested](#follow-ups-the-agent-suggests) in that turn (`call_id` is the `suggest_follow_up` call's id in the run's events): `{"decision": "accept", "title", "prompt", "at", "timezone"}` makes a one-off agent, `{"decision": "dismiss"}` records that. Returns `{followup: {turn_id, call_id, status, agent_id, decided_at}, agent}`. The first decision stands; deciding again returns it. `400` if the time has passed |
@@ -1360,12 +1627,22 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `PUT /api/settings` | Replace them (all but `locale`, which has its own route). Tool names are checked against cedar's `/v1/tools` and `model` against its `/v1/models`. A default model cedar no longer has is dropped when a message is sent, so cedar's own default applies |
 | `GET /api/pairing` | What the iOS and Android apps connect with (Settings → Phone): `{platform, server, on_tailnet, access_token, link, qr_svg, tailscale: {state, name, detail}}`. `server` (and `link`, `qr_svg`) is `null` unless `CHAT_PUBLIC_URL` is `https://`; `tailscale.state` is `missing`, `unavailable`, `logged_out`, `stopped`, `connecting`, `no_magic_dns`, `no_https` or `ready` |
 | `GET /api/tools` | cedar's tool groups (`GET /v1/tools`), relayed |
+| `GET /api/skills` | cedar's skills (`GET /v1/skills`) with this user's `enabled` for each; `{"enabled": false, "skills": []}` from a cedar without skills |
+| `GET /api/skills/{name}` | One skill with its `instructions` |
+| `PUT /api/skills/{name}` | `{"enabled": bool}`: switch a skill on or off for this user ([Skills](#skills)) |
 | `GET /api/models` | cedar's registered models (`GET /v1/models`), relayed, for the pickers: `{models, selection}`. `selection` is cedar's `model_selection` setting: `false` (the default) means cedar chooses the model of every message, the pickers are hidden, and a `model` or `reasoning` sent with a message, saved in Settings or on an agent is not passed on |
 | `PUT /api/integrations/model-selection` | Turn choosing models on or off (`{"enabled": true \| false}`, cedar's `model_selection`); open to whoever may manage the models (`CHAT_MODELS_ACCESS`). Returns `{selection}`. The Advanced settings page's "Choose the model yourself" |
-| `GET /api/voice` | [Voice input](#voice-input): `{state, enabled, installed, custom, step, got, total, error, download_bytes, model, runtime, max_seconds}`. `state` is `unsupported` (no build for this computer), `off`, `installing` (`step` is `runtime` or `model`, with `got` of `total` bytes), `ready` or `failed` (`error` says why). `/api/config` has `voice: true` on a chat server with these routes |
-| `PUT /api/voice` | Turn voice input on or off (`{"enabled": true \| false}`); on starts the download if it is not there yet (202 until it is). For whoever may manage the models (`CHAT_MODELS_ACCESS`) |
-| `DELETE /api/voice` | Turn it off and delete what was downloaded. Same access |
-| `POST /api/voice/transcribe` | The body is a WAV recording (16-bit PCM or 32-bit float, 8 to 48 kHz, at most 120 seconds; 16 kHz mono is what the model takes, so send that). Returns `{text}`, empty for silence. 409 unless the state is `ready`, 400 for a recording it cannot read, 503 if the speech program failed. Any user |
+| `GET /api/voice` | [Voice input](#voice-input): cedar's `GET /v1/speech`: `{mode, state, enabled, remote, local, storage, leaves_computer, private_runs, max_seconds, ...}`. `mode` is `off`, `local` or `remote`; `state` is that of the choice: `unsupported` (off, and no build for this computer), `off`, `installing`, `ready` or `failed` (`error` says why). `remote` is `{base_url, model, host, key_saved, leaves_computer}`, never the key; `local` is the model for this computer (`installed`, `custom`, `model`, `runtime`, `download_bytes`, and while it downloads `step` with `got` of `total` bytes), its fields also at the top as older apps read them. `/api/config` has `voice: true` on a chat server with these routes |
+| `PUT /api/voice` | Choose where recordings are written down: `{"mode": "off" \| "local" \| "remote", "base_url"?, "model"?, "api_key"?}`, or `{"enabled": true \| false}` (this computer, or off) as the apps send it. `local` starts the download if it is not there yet (202 until it is); a provider is asked for its models first (400 if it refuses). For whoever may manage the models (`CHAT_MODELS_ACCESS`) |
+| `DELETE /api/voice` | Delete what was downloaded for this computer (and turn voice input off, if that was the choice). Same access |
+| `POST /api/voice/transcribe` | The body is a WAV recording (16-bit PCM or 32-bit float, 8 to 48 kHz, at most 120 seconds; 16 kHz mono is what the model takes, so send that). Returns `{text}`, empty for silence. 409 unless the state is `ready`, 400 for a recording it cannot read, 503 if the speech program or the provider failed. Any user |
+| `GET /api/tts` | [Text to speech](#text-to-speech): where the agent has text read aloud, relayed from cedar's `GET /v1/tts`: `{mode, tool, storage, remote, local, voice, private_runs}`. Any user |
+| `POST /api/tts/speak` | Read a text to the person, a piece at a time, relayed to cedar's `POST /v1/tts/speak`: `{"text", "piece"?, "voice"?, "language"?}`, answered with a WAV file and the number of pieces in `x-speech-pieces`. Any user |
+| `PUT /api/tts` | Choose it: `{"mode": "off" \| "local" \| "remote", "voice"?, "base_url"?, "model"?, "api_key"?}`. The key is passed to cedar and comes back in no answer. 202 while the model for this computer downloads. For whoever may manage the models (`CHAT_MODELS_ACCESS`) |
+| `DELETE /api/tts/local` | Delete the text-to-speech model downloaded for this computer. Same access |
+| `GET /api/images` | [Pictures](#pictures): where the agent's pictures are made, relayed from cedar's `GET /v1/images`: `{mode, tool, storage, remote, local, private_runs}`. Any user |
+| `PUT /api/images` | Choose it: `{"mode": "off" \| "local" \| "remote", "base_url"?, "model"?, "api_key"?}`. The key is passed to cedar and comes back in no answer. 202 while the model for this computer downloads. For whoever may manage the models (`CHAT_MODELS_ACCESS`) |
+| `DELETE /api/images/local` | Delete the image model downloaded for this computer. Same access |
 | `GET /api/memory` | What cedar remembers about the user (`GET /v1/memory`): `{supported, items, limits}`, each item `{id, text, run_id, created_at, updated_at}` plus the `conversation_id` and `title` of the conversation it was saved in (`null` when there is none here). A cedar from before memory gives `supported: false` and no items. See [Memory](#memory) |
 | `GET /api/memory/graph` | Memory as a network (`GET /v1/memory/graph`): `{supported, nodes, edges, total, left_out}`, each node with its `conversation_id` and `title` as above. `?archived=true` and `?limit=` are passed on. A cedar from before the graph gives `supported: false` |
 | `POST /api/memory` | `{"text"}`: remember something by hand, relayed to `POST /v1/memory` |

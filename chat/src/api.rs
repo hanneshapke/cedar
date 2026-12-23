@@ -45,11 +45,15 @@ mod timeline;
 mod handover;
 mod slack;
 mod users;
+mod images;
+mod tts;
 mod voice;
 use users::{create_user, delete_user, get_me, list_users, rename_user, rotate_user_token};
 pub mod hooks;
 
 const MAX_BODY_BYTES: usize = 128 * 1024;
+/// An encrypted memory export being imported (cedar takes as much).
+const MAX_MEMORY_IMPORT_BYTES: usize = 32 << 20;
 const MAX_MESSAGE_BYTES: usize = 32_000;
 const MAX_TITLE_CHARS: usize = 200;
 const MAX_CONVERSATIONS: u32 = 500;
@@ -73,7 +77,15 @@ const MAX_MESSAGE_BODY_BYTES: usize = 48 << 20;
 /// 8 MiB bundles.
 const MAX_BUNDLE_BODY_BYTES: usize = 9 << 20;
 const MAX_ATTACHMENT_NAME_CHARS: usize = 200;
-const ATTACHMENT_TYPES: [&str; 7] = ["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/csv", "application/json"];
+/// The outbox statuses that wait for the person's decision: a held call, and one cut off while it
+/// was sent, which may or may not have reached the server.
+pub const WAITING: [&str; 2] = ["pending", "unknown"];
+/// What a message may come with. cedar decides about the recordings among them: it takes one
+/// only while the agent can write it down (speech to text is turned on), and says so otherwise.
+const ATTACHMENT_TYPES: [&str; 17] = [
+    "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/csv", "application/json",
+    "audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/ogg", "audio/webm", "audio/flac", "audio/opus",
+];
 /// Where Google sends the browser back after "Connect Google" (under `CHAT_PUBLIC_URL`).
 pub const GOOGLE_CALLBACK_PATH: &str = "/api/oauth/google/callback";
 const ADMIN_HEADER: &str = "x-admin-token";
@@ -161,9 +173,30 @@ const I18N_CATALOGS: &[(&str, &str)] = &[
     ("v3.js", include_str!("../static/i18n/v3.js")),
     ("today.js", include_str!("../static/i18n/today.js")),
     ("voice.js", include_str!("../static/i18n/voice.js")),
+    ("pictures.js", include_str!("../static/i18n/pictures.js")),
+    ("tts.js", include_str!("../static/i18n/tts.js")),
+    ("lock.js", include_str!("../static/i18n/lock.js")),
+    ("skills.js", include_str!("../static/i18n/skills.js")),
+    ("egress.js", include_str!("../static/i18n/egress.js")),
+    ("guide.js", include_str!("../static/i18n/guide.js")),
 ];
+/// The lock screen every page shows on a locked server, and the Encryption page of
+/// Settings (see `crate::vault`).
+const LOCK_JS: &str = include_str!("../static/lock.js");
+const LOCK_CSS: &str = include_str!("../static/lock.css");
+/// The Pictures page of Settings: where the agent's pictures are made.
+const PICTURES_JS: &str = include_str!("../static/pictures.js");
+/// The Text to speech half of Settings' Voice page: where the agent has text read aloud.
+const TTS_JS: &str = include_str!("../static/tts.js");
+/// Read aloud under an answer, and the samples of the voices in Settings.
+const READ_ALOUD_JS: &str = include_str!("../static/read-aloud.js");
 /// Voice input: the microphone button of the message boxes and the Voice page of Settings;
 /// every page with a message box loads it.
+/// Agent skills: Settings -> Skills and the message box's slash commands.
+const SKILLS_JS: &str = include_str!("../static/skills.js");
+const SKILLS_CSS: &str = include_str!("../static/skills.css");
+/// Settings -> External requests: what was sent to outside APIs, and the switch per tool.
+const EGRESS_JS: &str = include_str!("../static/egress.js");
 const VOICE_JS: &str = include_str!("../static/voice.js");
 const VOICE_CSS: &str = include_str!("../static/voice.css");
 const ATTACH_JS: &str = include_str!("../static/attach.js");
@@ -183,6 +216,8 @@ const SEARCH_CSS: &str = include_str!("../static/search.css");
 const STAR_JS: &str = include_str!("../static/star.js");
 const PRIVATE_JS: &str = include_str!("../static/private.js");
 const PRIVATE_CSS: &str = include_str!("../static/private.css");
+const GUIDE_JS: &str = include_str!("../static/guide.js");
+const GUIDE_CSS: &str = include_str!("../static/guide.css");
 const MORE_MENU_JS: &str = include_str!("../static/more-menu.js");
 const STAR_CSS: &str = include_str!("../static/star.css");
 /// The inbox of finished responses, the unread count in the title, the Notifications settings and
@@ -194,6 +229,7 @@ const UPDATE_CSS: &str = include_str!("../static/update.css");
 /// The Phone page of Settings: the QR code and token the iOS and Android apps connect with; every UI loads it.
 const PAIRING_JS: &str = include_str!("../static/pairing.js");
 const SLACK_JS: &str = include_str!("../static/slack.js");
+const MCP_JS: &str = include_str!("../static/mcp.js");
 /// The service worker that shows Web Push messages, served at the root so its scope is the whole site.
 const SW_JS: &str = include_str!("../static/sw.js");
 /// The plan, approval cards, folded reasoning, sources and citations.
@@ -207,8 +243,6 @@ const LEAFLET_CSS: &str = include_str!("../static/vendor/leaflet/leaflet.css");
 /// here so the pages load no fonts from another host. `fonts.css` holds their `@font-face` rules.
 const FONTS_CSS: &str = include_str!("../static/fonts/fonts.css");
 const FONTS: &[(&str, &[u8])] = &[
-    ("bricolage-grotesque-latin-ext.woff2", include_bytes!("../static/fonts/bricolage-grotesque-latin-ext.woff2")),
-    ("bricolage-grotesque-latin.woff2", include_bytes!("../static/fonts/bricolage-grotesque-latin.woff2")),
     ("instrument-sans-italic-latin-ext.woff2", include_bytes!("../static/fonts/instrument-sans-italic-latin-ext.woff2")),
     ("instrument-sans-italic-latin.woff2", include_bytes!("../static/fonts/instrument-sans-italic-latin.woff2")),
     ("instrument-sans-latin-ext.woff2", include_bytes!("../static/fonts/instrument-sans-latin-ext.woff2")),
@@ -268,11 +302,12 @@ async fn to_page(RawQuery(query): RawQuery) -> Redirect {
 
 /// The home screen is Today. `/` opens it, keeping the query: the desktop app's language
 /// (`?app-locale=`), which Today reads like every page. The outcome of "Connect Google"
-/// (`?integrations=`) is for Settings, on the main page, and goes there. The `#/c/<id>` of a
+/// (`?integrations=`) and the desktop app's "Settings…" menu item (`?app-settings=`) are for
+/// Settings, on the main page, and go there. The `#/c/<id>` of a
 /// notification's link stays with the browser, and the Today page hands it to the main page.
 async fn to_home(RawQuery(query): RawQuery) -> Redirect {
     let query = query.filter(|q| !q.is_empty());
-    let for_settings = query.as_deref().is_some_and(|q| q.split('&').any(|pair| pair.split('=').next() == Some("integrations")));
+    let for_settings = query.as_deref().is_some_and(|q| q.split('&').any(|pair| matches!(pair.split('=').next(), Some("integrations" | "app-settings"))));
     match query {
         Some(q) if for_settings => Redirect::temporary(&format!("/chat/?{q}")),
         Some(q) => Redirect::temporary(&format!("/today/?{q}")),
@@ -294,6 +329,9 @@ pub struct AppState {
     token_digest: Option<[u8; 32]>,
     /// SHA-256 of the admin token; `None` hides the Integrations settings.
     admin_digest: Option<[u8; 32]>,
+    /// Encryption at rest: this database's key and the switch that restarts the server. Off
+    /// unless `main` wires it in.
+    pub vault: Arc<crate::vault::VaultLink>,
     /// Serializes sending messages, so two tabs can't start overlapping runs in one conversation.
     send_lock: Arc<Mutex<()>>,
     /// Serializes starting the runs events ask for, so a webhook call and a check can't both find
@@ -309,6 +347,9 @@ pub struct AppState {
     pub desktop: broadcast::Sender<(Uuid, Value)>,
     /// For Pushover and the push services (`channels`).
     pub http: reqwest::Client,
+    /// Where the records of what this server sends to outside APIs go (`egress`); `None` with
+    /// `CHAT_EGRESS_LOG=off`.
+    pub egress: Option<Arc<dyn cedar_egress::Sink>>,
     /// The APNs connection and its provider token (`channels`).
     pub apns: Arc<channels::Apns>,
     /// The Google access token FCM (Android push) is sent with (`channels`).
@@ -324,8 +365,6 @@ pub struct AppState {
     google_in_browser: Arc<std::sync::Mutex<Vec<String>>>,
     /// The Slack app people talk to Cedar through, when one is set up (`slack`).
     pub slack: Arc<crate::slack::SlackHub>,
-    /// Voice input: whether it is on and what writes recordings down (`voice`).
-    pub voice: Arc<crate::voice::Voice>,
 }
 
 /// How many "Connect Google" sign-ins started in the browser are remembered at once.
@@ -339,11 +378,11 @@ impl AppState {
         let (notices, _) = broadcast::channel(notify::NOTICE_BUFFER);
         let (desktop, _) = broadcast::channel(channels::DESKTOP_BUFFER);
         let http = reqwest::Client::builder().connect_timeout(std::time::Duration::from_secs(10)).build()?;
+        let egress = crate::egress::Log::sink(store.clone(), cfg.egress_log);
         let apns = Arc::new(channels::Apns::new(cfg.apns_url.clone())?);
         let primary = store.user();
         let slack = Arc::new(crate::slack::SlackHub::new(cfg.slack.clone(), cfg.slack_api_url.clone())?);
-        let voice = Arc::new(crate::voice::Voice::open(cfg.voice_dir.clone(), cfg.voice_command.clone()));
-        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), google_in_browser: Arc::default(), slack, voice })
+        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, vault: Arc::new(crate::vault::VaultLink::off()), send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, egress, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), google_in_browser: Arc::default(), slack })
     }
 }
 
@@ -421,6 +460,7 @@ pub fn router(state: AppState) -> Router {
         .route("/turns/{id}/cancel", post(cancel_turn))
         .route("/turns/{id}/plan", post(approve_plan))
         .route("/turns/{id}/approvals/{approval_id}", post(decide_approval))
+        .route("/turns/{id}/guide/{step_id}", post(answer_guide_step))
         .route("/turns/{id}/followups/{call_id}", put(agents::decide_followup))
         .route("/turns/{id}/limitations/{call_id}", put(handover::decide_limitation))
         .route("/feedback", get(handover::list_feedback))
@@ -454,13 +494,24 @@ pub fn router(state: AppState) -> Router {
         .route("/pairing", get(get_pairing))
         .route("/update", get(get_update).post(install_update))
         .route("/update/check", post(check_update))
+        .route("/images", get(images::get).put(images::put))
+        .route("/images/local", axum::routing::delete(images::remove_local))
+        .route("/tts", get(tts::get).put(tts::put))
+        .route("/tts/speak", post(tts::speak))
+        .route("/tts/local", axum::routing::delete(tts::remove_local))
         .route("/voice", get(voice::get).put(voice::put).delete(voice::remove))
         .route("/voice/transcribe", post(voice::transcribe).layer(DefaultBodyLimit::max(voice::MAX_RECORDING_BYTES)))
         .route("/tools", get(list_tools))
+        .route("/tools/{name}/off", put(put_tool_off))
+        .route("/egress", get(list_egress).delete(clear_egress))
+        .route("/skills", get(list_skills).post(create_skill))
+        .route("/skills/{name}", get(get_skill).put(put_skill).delete(delete_skill))
+        .route("/skills/{name}/text", put(edit_skill))
         .route("/models", get(list_models))
         .route("/memory", get(list_memory).post(add_memory).delete(delete_all_memory))
         .route("/memory/profile", get(get_memory_profile).put(put_memory_profile))
-        .route("/memory/export", get(export_memory))
+        .route("/memory/export", post(export_memory))
+        .route("/memory/import", post(import_memory).layer(DefaultBodyLimit::max(MAX_MEMORY_IMPORT_BYTES)))
         .route("/memory/graph", get(memory_graph))
         .route("/memory/{id}", axum::routing::patch(patch_memory).delete(delete_memory))
         .route("/memory/{id}/history", get(memory_history))
@@ -471,6 +522,13 @@ pub fn router(state: AppState) -> Router {
         .route("/integrations/bestbuy", put(put_bestbuy_key).delete(delete_bestbuy_key))
         .route("/integrations/serpapi", put(put_serpapi_key).delete(delete_serpapi_key))
         .route("/integrations/slack", put(put_slack_token).delete(delete_slack_token))
+        .route("/integrations/mcp", get(get_mcp_servers))
+        .route("/integrations/mcp/probe", post(probe_mcp_server))
+        .route("/integrations/mcp/{id}", put(put_mcp_server).delete(delete_mcp_server))
+        .route("/integrations/mcp/{id}/refresh", post(refresh_mcp_server))
+        .route("/integrations/mcp/{id}/tools", get(get_mcp_tools))
+        .route("/integrations/mcp/{id}/tools/approve", post(approve_mcp_tools))
+        .route("/integrations/mcp/{id}/tools/{remote}", axum::routing::patch(review_mcp_tool))
         .route("/integrations/models", get(get_models))
         .route("/integrations/server-models", post(list_server_models))
         .route("/integrations/models/{id}", put(put_model).delete(delete_model))
@@ -488,6 +546,7 @@ pub fn router(state: AppState) -> Router {
         .route("/integrations/marketplace", get(get_marketplace))
         .route("/integrations/marketplace/{name}", axum::routing::delete(uninstall_tool))
         .route("/integrations/marketplace/{name}/install", post(install_tool))
+        .merge(crate::vault::routes())
         .route_layer(middleware::from_fn_with_state(state.clone(), require_token))
         // Public: the page needs it to know whether to ask for a token.
         .route("/config", get(client_config))
@@ -498,6 +557,17 @@ pub fn router(state: AppState) -> Router {
         // access token (see `hooks`).
         .route("/hooks/{hook_id}", post(hooks::receive).layer(DefaultBodyLimit::max(hooks::MAX_BODY_BYTES)));
 
+    pages()
+        .nest("/api", api)
+        .fallback(|| async { AppError::NotFound("no such route") })
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}
+
+/// The pages and their files, which need no state and no token: also what a locked server
+/// serves, so that the page can show its lock screen (see [`crate::vault`]).
+pub(crate) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
     let pages = Router::new()
         .route("/", get(to_home))
         .route("/setup.js", get(|| async { asset(JS, SETUP_JS) }))
@@ -541,6 +611,9 @@ pub fn router(state: AppState) -> Router {
         .route("/memory-graph.css", get(|| async { asset(CSS, MEMORY_GRAPH_CSS) }))
         .route("/records.js", get(|| async { asset(JS, RECORDS_JS) }))
         .route("/knows.js", get(|| async { asset(JS, KNOWS_JS) }))
+        .route("/skills.js", get(|| async { asset(JS, SKILLS_JS) }))
+        .route("/skills.css", get(|| async { asset(CSS, SKILLS_CSS) }))
+        .route("/egress.js", get(|| async { asset(JS, EGRESS_JS) }))
         .route("/knows.css", get(|| async { asset(CSS, KNOWS_CSS) }))
         .route("/trace-view.js", get(|| async { asset(JS, TRACE_VIEW_JS) }))
         .route("/trace-view.css", get(|| async { asset(CSS, TRACE_VIEW_CSS) }))
@@ -551,6 +624,9 @@ pub fn router(state: AppState) -> Router {
         .route("/attach.js", get(|| async { asset(JS, ATTACH_JS) }))
         .route("/attach.css", get(|| async { asset(CSS, ATTACH_CSS) }))
         .route("/voice.js", get(|| async { asset(JS, VOICE_JS) }))
+        .route("/pictures.js", get(|| async { asset(JS, PICTURES_JS) }))
+        .route("/tts.js", get(|| async { asset(JS, TTS_JS) }))
+        .route("/read-aloud.js", get(|| async { asset(JS, READ_ALOUD_JS) }))
         .route("/voice.css", get(|| async { asset(CSS, VOICE_CSS) }))
         .route("/agents.js", get(|| async { asset(JS, AGENTS_JS) }))
         .route("/agents.css", get(|| async { asset(CSS, AGENTS_CSS) }))
@@ -559,6 +635,8 @@ pub fn router(state: AppState) -> Router {
         .route("/star.js", get(|| async { asset(JS, STAR_JS) }))
         .route("/private.js", get(|| async { asset(JS, PRIVATE_JS) }))
         .route("/private.css", get(|| async { asset(CSS, PRIVATE_CSS) }))
+        .route("/guide.js", get(|| async { asset(JS, GUIDE_JS) }))
+        .route("/guide.css", get(|| async { asset(CSS, GUIDE_CSS) }))
         .route("/search.js", get(|| async { asset(JS, SEARCH_JS) }))
         .route("/search.css", get(|| async { asset(CSS, SEARCH_CSS) }))
         .route("/more-menu.js", get(|| async { asset(JS, MORE_MENU_JS) }))
@@ -568,7 +646,10 @@ pub fn router(state: AppState) -> Router {
         .route("/update.js", get(|| async { asset(JS, UPDATE_JS) }))
         .route("/update.css", get(|| async { asset(CSS, UPDATE_CSS) }))
         .route("/pairing.js", get(|| async { asset(JS, PAIRING_JS) }))
+        .route("/lock.js", get(|| async { asset(JS, LOCK_JS) }))
+        .route("/lock.css", get(|| async { asset(CSS, LOCK_CSS) }))
         .route("/slack.js", get(|| async { asset(JS, SLACK_JS) }))
+        .route("/mcp.js", get(|| async { asset(JS, MCP_JS) }))
         .route("/sw.js", get(|| async { asset(JS, SW_JS) }))
         .route("/trust-view.js", get(|| async { asset(JS, TRUST_VIEW_JS) }))
         .route("/trust-view.css", get(|| async { asset(CSS, TRUST_VIEW_CSS) }))
@@ -598,13 +679,7 @@ pub fn router(state: AppState) -> Router {
     // There is one interface, at /chat/. Its older address (/v3/) and those of the retired ones
     // ("Claude style" at /v1/, "Cedar style" at /v2/, "Dossier" at /v4/) open it.
     let pages = ["/v1", "/v1/", "/v2", "/v2/", "/v3", "/v3/", "/v4", "/v4/"].iter().fold(with_ui(pages, CHAT), |pages, path| pages.route(path, get(to_page)));
-    pages
-        .layer(middleware::from_fn(revalidate))
-        .nest("/api", api)
-        .fallback(|| async { AppError::NotFound("no such route") })
-        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
-        .layer(TraceLayer::new_for_http())
-        .with_state(state)
+    pages.layer(middleware::from_fn(revalidate))
 }
 
 const HTML: &str = "text/html; charset=utf-8";
@@ -616,7 +691,7 @@ const PNG: &str = "image/png";
 const WOFF2: &str = "font/woff2";
 
 /// Serve a front end's page at `/vN` and `/vN/`, and its script and stylesheet next to it.
-fn with_ui(router: Router<AppState>, ui: Ui) -> Router<AppState> {
+fn with_ui<S: Clone + Send + Sync + 'static>(router: Router<S>, ui: Ui) -> Router<S> {
     let Ui { prefix, index, js, css } = ui;
     router
         .route(prefix, get(move || async move { asset(HTML, index) }))
@@ -755,30 +830,43 @@ async fn refresh_all(state: &AppState, turns: Vec<Turn>) -> Vec<Turn> {
 // -- config ---------------------------------------------------------------------------------
 
 async fn client_config(State(state): State<AppState>) -> Json<serde_json::Value> {
-    Json(json!({
-        "auth_required": state.token_digest.is_some(),
-        "admin_enabled": state.admin_digest.is_some(),
+    Json(config_json(&state.cfg, false))
+}
+
+/// What the page and the apps learn before they have a token. `locked` is true on a server whose
+/// database is encrypted and not unlocked yet, which serves this and little else.
+pub(crate) fn config_json(cfg: &Config, locked: bool) -> serde_json::Value {
+    json!({
+        "auth_required": cfg.access_token.is_some(),
+        "admin_enabled": cfg.admin_token.is_some(),
+        // This chat server has the /api/vault routes (encryption at rest and the lock), and
+        // whether it is locked right now: then only /api/unlock works.
+        "vault": true,
+        "locked": locked,
         // Whether the models in Settings -> Server are open to everyone with the access token
         // ("users", the default) or need the admin token ("admins", CHAT_MODELS_ACCESS).
-        "models_access": state.cfg.models_access.as_str(),
+        "models_access": cfg.models_access.as_str(),
         // This chat server has the /api/memory routes (whether cedar has memory is in their answer).
         "memory": true,
         // Likewise the /api/records routes (whether cedar has records is in their answer).
         "records": true,
+        // This chat server has the /api/egress routes: Settings -> External requests, what was
+        // sent to outside APIs and the switch that turns the sending tool off.
+        "egress": true,
         // Whether a conversation can be sent to a corpus (CHAT_CONTRIBUTIONS_URL); the review
         // dialog exports to a file either way.
-        "contributions": state.cfg.contributions_url.is_some(),
+        "contributions": cfg.contributions_url.is_some(),
         // This chat server has private conversations (`"private": true` on a new one), so the
         // phone apps offer them; on an older server they don't.
         "private_chats": true,
         // Where the page opens an issue for a report the person wants the project to see
         // (CHAT_FEEDBACK_ISSUES_URL); null when that isn't offered. They file it themselves.
-        "feedback_issues_url": state.cfg.feedback_issues_url,
+        "feedback_issues_url": cfg.feedback_issues_url,
         // This chat server has the /api/voice routes: a recording can be written down here once
         // voice input is on (GET /api/voice says whether it is). On an older server the apps
         // offer no microphone.
         "voice": true,
-    }))
+    })
 }
 
 /// Settings -> Phone: the address, token and QR code the iOS and Android apps connect with, and
@@ -1471,7 +1559,46 @@ struct MessageBody {
     /// The device's time zone (an IANA name such as `America/Los_Angeles`). Absent: the one a
     /// message last sent.
     timezone: Option<String>,
+    /// Skills the user invoked with a slash command (`/csv-report ...`): their instructions are
+    /// in the run from the start, and later messages of the conversation keep them. Absent:
+    /// those of the conversation so far.
+    skills: Option<Vec<String>>,
+    /// Show how to do it on the computer cedar runs on instead of doing it (the Cedar app's
+    /// "Show me how"): the run looks at the screen and shows one step at a time. Absent: false.
+    guide: Option<bool>,
+    /// With `guide`: the display to look at and show the steps on, as the Cedar app lists them
+    /// (cedar's `guide_display`). Absent: the main one.
+    guide_display: Option<u32>,
+    /// Do it on the computer cedar runs on while the user watches (the Cedar app's "Do it for
+    /// me"; cedar's `operate`). Not together with `guide`. Absent: false.
+    operate: Option<bool>,
 }
+
+/// The skill names a message invokes: each a skill name as cedar takes them (lowercase letters,
+/// digits and single hyphens), at most five, each once. cedar checks that they are installed.
+fn clean_skills(skills: Option<Vec<String>>) -> Result<Vec<String>, AppError> {
+    let mut out: Vec<String> = Vec::new();
+    for name in skills.unwrap_or_default().iter().map(|s| s.trim().trim_start_matches('/')) {
+        if name.is_empty() || out.iter().any(|o| o == name) {
+            continue;
+        }
+        let ok = name.len() <= 64
+            && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+            && !name.starts_with('-')
+            && !name.ends_with('-');
+        if !ok {
+            return Err(AppError::BadRequest(format!("{name:?} is not a skill name")));
+        }
+        out.push(name.to_string());
+    }
+    if out.len() > MAX_SKILLS_PER_MESSAGE {
+        return Err(AppError::BadRequest(format!("a message may invoke at most {MAX_SKILLS_PER_MESSAGE} skills")));
+    }
+    Ok(out)
+}
+
+/// As many as cedar lets one run name.
+const MAX_SKILLS_PER_MESSAGE: usize = 5;
 
 /// The files sent with a message: checked the way cedar checks them (count, name, type, base64,
 /// sizes) so a mistake is reported before anything is sent, and summarized for the turn. The
@@ -1492,7 +1619,7 @@ fn clean_attachments(attachments: Vec<Attachment>) -> Result<(Vec<Attachment>, V
             return Err(which("name is malformed"));
         }
         if !ATTACHMENT_TYPES.contains(&a.media_type.as_str()) {
-            return Err(which("only PNG, JPEG, GIF, WebP and PDF files can be attached"));
+            return Err(which("only images (PNG, JPEG, GIF, WebP), PDF, CSV and JSON files and audio recordings can be attached"));
         }
         let data = a.data.as_bytes();
         if data.is_empty() {
@@ -1614,7 +1741,14 @@ async fn send_message(
     let timezone = agents::clean_zone(body.timezone.as_deref())?;
     // Whether the model takes them is cedar's call (its registry says), relayed as it answers.
     let (attachments, infos) = clean_attachments(body.attachments.unwrap_or_default())?;
-    let message = NewMessage { content: &content, model: requested, reasoning, plan, locale, timezone, attachments, infos };
+    let skills = clean_skills(body.skills)?;
+    let guide = match (body.guide.unwrap_or(false), body.operate.unwrap_or(false)) {
+        (true, true) => return Err(AppError::BadRequest("a message asks to be shown how or to have it done, not both".into())),
+        (true, false) => Some((crate::cedar::OnScreen::Guide, body.guide_display)),
+        (false, true) => Some((crate::cedar::OnScreen::Operate, body.guide_display)),
+        (false, false) => None,
+    };
+    let message = NewMessage { content: &content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills, guide };
     let turn = post_message(&state, ConversationRef::Id(&id), message).await?;
     // Should the response wait for an OK while nobody looks at the page, they are told. Not
     // about a private conversation, though: nothing of it leaves the app.
@@ -1636,6 +1770,11 @@ pub(crate) struct NewMessage<'a> {
     pub timezone: Option<String>,
     pub attachments: Vec<Attachment>,
     pub infos: Vec<AttachmentInfo>,
+    /// Skills the message invokes; empty leaves the conversation's.
+    pub skills: Vec<String>,
+    /// Show how on the computer cedar runs on, or do it there while the user watches, on that
+    /// display when it is not the main one.
+    pub guide: Option<(crate::cedar::OnScreen, Option<u32>)>,
 }
 
 /// Which conversation a message goes to: one the client named, or one already looked up.
@@ -1649,7 +1788,7 @@ pub(crate) enum ConversationRef<'a> {
 /// plan to be agreed to and risky calls to be approved). The page and Slack (`slack`) both send
 /// messages this way. `409` while the conversation's last response is still going.
 pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef<'_>, message: NewMessage<'_>) -> Result<Turn, AppError> {
-    let NewMessage { content, model: requested, reasoning, plan, locale, timezone, attachments, infos } = message;
+    let NewMessage { content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills, guide } = message;
     let mut prefs = state.store.preferences().await?;
     // The device's zone is kept for the runs nobody sends a message for (agents, Slack), so
     // their "today" is the user's too.
@@ -1666,15 +1805,24 @@ pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef
     let turns = settled_turns(state, &conversation).await?;
     let settings = RunSettings::resolve(state, &prefs, requested, reasoning, conversation.tools.clone()).await;
     let model = settings.model.as_deref();
+    // Showing how is done with the `computer` tool, whatever the conversation's tools are, and
+    // step by step as the screen changes, so without a plan made up front.
+    let mut guide_tools = settings.tools.clone();
+    if !guide_tools.iter().any(|t| t == "computer" || t == "*") {
+        guide_tools.push("computer".into());
+    }
     // Someone is reading along, so the run may ask: agree to its plan, approve a risky call.
     let options = |parent| RunOptions {
         attachments: Some(&attachments),
-        plan: Some(plan.as_deref().or(settings.plan.as_deref()).unwrap_or(DEFAULT_PLAN)),
+        plan: Some(if guide.is_some() { "off" } else { plan.as_deref().or(settings.plan.as_deref()).unwrap_or(DEFAULT_PLAN) }),
         interactive: true,
+        on_screen: guide,
+        tools: Some(if guide.is_some() { &guide_tools } else { &settings.tools }),
         // No memory, no records and no trace for a private conversation's runs.
         private: conversation.private,
         locale: locale.as_deref().or(settings.locale.as_deref()),
         timezone: timezone.as_deref().or(settings.timezone.as_deref()),
+        skills: Some(&skills),
         ..settings.options(parent)
     };
 
@@ -1782,9 +1930,11 @@ impl RunSettings {
             plan: None,
             interactive: false,
             hold_writes: false,
+            on_screen: None,
             private: false,
             locale: self.locale.as_deref(),
             timezone: self.timezone.as_deref(),
+            skills: None,
         }
     }
 }
@@ -1888,6 +2038,151 @@ struct SettingsBody {
 /// cedar's tool groups, for the Tools settings and the composer's tools menu.
 async fn list_tools(Scoped(state): Scoped) -> Result<Json<Value>, AppError> {
     Ok(Json(state.cedar.tools().await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToolOffBody {
+    off: bool,
+}
+
+/// Switch one of cedar's tools off, or back on, for this user: their conversations and agents
+/// are not offered a tool that is off, whatever they select.
+async fn put_tool_off(Scoped(state): Scoped, Path(name): Path<String>, ApiJson(body): ApiJson<ToolOffBody>) -> Result<Json<Value>, AppError> {
+    if name.is_empty() || name.len() > 100 || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        return Err(AppError::NotFound("no such tool"));
+    }
+    Ok(Json(state.cedar.set_tool_off(&name, body.off).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EgressQuery {
+    before: Option<i64>,
+    limit: Option<u32>,
+}
+
+/// Settings -> External requests: what was sent to outside APIs for this user, newest first.
+/// cedar's records (its tools, the model and media providers) and this server's own (push
+/// services, Pushover, mail, the corpus, Slack, the update check) in one list: `{supported,
+/// calls, next_before, recording, keep_days}`. `before` is the `next_before` of the page before.
+/// A cedar from before the records gives `supported: false` and this server's own.
+async fn list_egress(Scoped(state): Scoped, Query(query): Query<EgressQuery>) -> Result<Json<Value>, AppError> {
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
+    // More than a page from each, so the merged page can keep the rows of one millisecond
+    // together and know whether another follows.
+    let ask = limit + 50;
+    let theirs = state.cedar.egress(query.before, ask).await?;
+    let supported = theirs.is_some();
+    let mut rows: Vec<Value> = theirs
+        .as_ref()
+        .and_then(|body| body["calls"].as_array().cloned())
+        .unwrap_or_default()
+        .into_iter()
+        .map(crate::egress::cedar_json)
+        .collect();
+    rows.extend(state.store.list_egress_calls(query.before, ask).await?.iter().map(|(id, call)| crate::egress::own_json(*id, call)));
+    let started = |row: &Value| row["started_ms"].as_i64().unwrap_or_default();
+    rows.sort_by_key(|row| std::cmp::Reverse(started(row)));
+    // Either source may hold more than it gave: then nothing older than its last row is known
+    // to be complete, and the page ends there at the latest.
+    let cedar_more = theirs.as_ref().is_some_and(|body| !body["next_before"].is_null());
+    let (rows, next_before) = cedar_egress::page(rows, limit as usize, started);
+    let next_before = next_before.or_else(|| cedar_more.then(|| rows.last().map(started)).flatten());
+    let cedar_recording = theirs.as_ref().map(|body| body["recording"].as_bool().unwrap_or(true));
+    Ok(Json(json!({
+        "supported": supported,
+        "calls": rows,
+        "next_before": next_before,
+        "recording": cedar_recording.unwrap_or(false) || state.egress.is_some(),
+        "keep_days": crate::egress::KEEP.as_secs() / 86_400,
+    })))
+}
+
+/// Forget what was recorded for this user, here and in cedar.
+async fn clear_egress(Scoped(state): Scoped) -> Result<StatusCode, AppError> {
+    state.cedar.clear_egress().await?;
+    state.store.clear_egress_calls().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The skills cedar has, each with whether this user has it on: for Settings → Skills and the
+/// message box's slash commands.
+async fn list_skills(Scoped(state): Scoped) -> Result<Json<Value>, AppError> {
+    Ok(Json(state.cedar.skills().await?))
+}
+
+/// One skill with its instructions, for Settings → Skills.
+async fn get_skill(Scoped(state): Scoped, Path(name): Path<String>) -> Result<Json<Value>, AppError> {
+    clean_skills(Some(vec![name.clone()]))?;
+    Ok(Json(state.cedar.skill(&name).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SkillSwitch {
+    enabled: bool,
+}
+
+/// Switch a skill on or off for this user's messages (Settings → Skills).
+async fn put_skill(Scoped(state): Scoped, Path(name): Path<String>, ApiJson(body): ApiJson<SkillSwitch>) -> Result<Json<Value>, AppError> {
+    clean_skills(Some(vec![name.clone()]))?;
+    Ok(Json(state.cedar.set_skill(&name, body.enabled).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewSkillBody {
+    name: String,
+    description: String,
+    instructions: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SkillTextBody {
+    description: String,
+    instructions: String,
+}
+
+/// Settings → Skills → New skill: write a skill into cedar's skills folder. Every user's runs
+/// may use it, so it takes the admin token, as Settings → Server does.
+async fn create_skill(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<NewSkillBody>,
+) -> Result<(StatusCode, Json<Value>), AppError> {
+    require_admin(&state, &headers)?;
+    clean_skills(Some(vec![body.name.clone()]))?;
+    let out = state
+        .cedar
+        .create_skill(&json!({ "name": body.name, "description": body.description, "instructions": body.instructions }))
+        .await?;
+    Ok((StatusCode::CREATED, Json(out)))
+}
+
+/// Settings → Skills → Edit: a skill's new description and instructions, with the admin token.
+async fn edit_skill(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+    ApiJson(body): ApiJson<SkillTextBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    clean_skills(Some(vec![name.clone()]))?;
+    let out = state
+        .cedar
+        .edit_skill(&name, &json!({ "description": body.description, "instructions": body.instructions }))
+        .await?;
+    Ok(Json(out))
+}
+
+/// Settings → Skills → Delete, with the admin token: cedar moves the skill's folder to `.deleted/`
+/// in the skills folder, where it can be got back.
+async fn delete_skill(Scoped(state): Scoped, headers: HeaderMap, Path(name): Path<String>) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    clean_skills(Some(vec![name.clone()]))?;
+    Ok(Json(state.cedar.delete_skill(&name).await?))
 }
 
 /// The models cedar has registered, for the pickers, and whether there are pickers at all:
@@ -2025,8 +2320,39 @@ async fn put_memory_profile(Scoped(state): Scoped, ApiJson(body): ApiJson<Profil
     Ok(Json(state.cedar.set_memory_profile(&body.text).await?))
 }
 
-async fn export_memory(Scoped(state): Scoped) -> Result<Json<Value>, AppError> {
-    Ok(Json(state.cedar.memory_export().await?))
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExportBody {
+    passphrase: String,
+}
+
+/// What Cedar knows -> Memory -> Export: everything cedar remembers as a file encrypted to the
+/// passphrase (age, armored), which is the only way it leaves.
+async fn export_memory(Scoped(state): Scoped, ApiJson(body): ApiJson<ExportBody>) -> Result<Response, AppError> {
+    let file = state.cedar.memory_export(&body.passphrase).await?;
+    let name = format!("cedar-memory-{}.age", chrono::Utc::now().format("%Y-%m-%d"));
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/age".to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\"")),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        file,
+    )
+        .into_response())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImportBody {
+    /// The export file's text.
+    encrypted: String,
+    passphrase: String,
+}
+
+/// Import: an encrypted export and its passphrase; `{added, archived}`.
+async fn import_memory(Scoped(state): Scoped, ApiJson(body): ApiJson<ImportBody>) -> Result<Json<Value>, AppError> {
+    Ok(Json(state.cedar.memory_import(&body.encrypted, &body.passphrase).await?))
 }
 
 async fn delete_memory(Scoped(state): Scoped, Path(id): Path<String>) -> Result<StatusCode, AppError> {
@@ -2114,6 +2440,19 @@ fn require_admin(state: &AppState, headers: &HeaderMap) -> Result<(), AppError> 
     match presented {
         Some(digest) if bool::from(digest.as_slice().ct_eq(expected)) => Ok(()),
         _ => Err(AppError::Forbidden("wrong or missing admin token".into())),
+    }
+}
+
+/// Who may turn encryption on and off, lock, and change the password: whoever has the admin
+/// token where there is one, otherwise the primary user (whose server it is).
+pub(crate) fn require_owner(state: &AppState, headers: &HeaderMap) -> Result<(), AppError> {
+    if state.admin_digest.is_some() {
+        return require_admin(state, headers);
+    }
+    if state.user() == state.primary {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden("only the person whose server this is may change its encryption".into()))
     }
 }
 
@@ -2324,6 +2663,75 @@ async fn delete_slack_token(Scoped(state): Scoped, headers: HeaderMap) -> Result
     require_admin(&state, &headers)?;
     state.cedar.remove_slack_token().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// MCP servers (Settings -> MCP servers): passed to cedar's /v1/admin/mcp as they are, for an admin.
+
+async fn mcp_call(
+    state: &AppState,
+    headers: &HeaderMap,
+    method: reqwest::Method,
+    segments: &[&str],
+    body: Option<&Value>,
+) -> Result<axum::response::Response, AppError> {
+    require_admin(state, headers)?;
+    // The URL would drop a `.` or `..` segment, so the call would reach another route of cedar's.
+    if let Some(bad) = segments.iter().find(|s| s.is_empty() || **s == "." || **s == "..") {
+        return Err(AppError::BadRequest(format!("{bad:?} is not a server or tool name")));
+    }
+    let out = state.cedar.mcp_admin(method, segments, body).await?;
+    Ok(if out.is_null() { StatusCode::NO_CONTENT.into_response() } else { Json(out).into_response() })
+}
+
+async fn get_mcp_servers(Scoped(state): Scoped, headers: HeaderMap) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::GET, &[], None).await
+}
+
+async fn probe_mcp_server(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<Value>,
+) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::POST, &["probe"], Some(&body)).await
+}
+
+async fn put_mcp_server(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    ApiJson(body): ApiJson<Value>,
+) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::PUT, &[&id], Some(&body)).await
+}
+
+async fn delete_mcp_server(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::DELETE, &[&id], None).await
+}
+
+async fn refresh_mcp_server(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::POST, &[&id, "refresh"], None).await
+}
+
+async fn get_mcp_tools(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::GET, &[&id, "tools"], None).await
+}
+
+async fn approve_mcp_tools(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    ApiJson(body): ApiJson<Value>,
+) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::POST, &[&id, "tools", "approve"], Some(&body)).await
+}
+
+async fn review_mcp_tool(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Path((id, remote)): Path<(String, String)>,
+    ApiJson(body): ApiJson<Value>,
+) -> Result<axum::response::Response, AppError> {
+    mcp_call(&state, &headers, reqwest::Method::PATCH, &[&id, "tools", &remote], Some(&body)).await
 }
 
 /// Tool and secret names go into cedar's URLs, so only the characters cedar allows pass.
@@ -3037,6 +3445,28 @@ async fn decide_approval(
 #[serde(deny_unknown_fields)]
 struct ApprovalBody {
     decision: String,
+}
+
+/// Answer the step a "Show me how" response is showing: the user did it (`done`) or couldn't
+/// (`stuck`, with a `note` if they wrote why).
+async fn answer_guide_step(
+    Scoped(state): Scoped,
+    Path((id, step_id)): Path<(String, String)>,
+    ApiJson(body): ApiJson<GuideStepBody>,
+) -> Result<(StatusCode, Json<Value>), AppError> {
+    let turn = find_turn(&state, &id).await?;
+    if !matches!(body.answer.as_str(), "done" | "stuck") {
+        return Err(AppError::BadRequest("answer must be done or stuck".into()));
+    }
+    let answer = json!({ "answer": body.answer, "note": body.note });
+    Ok((StatusCode::ACCEPTED, Json(state.cedar.answer_guide_step(turn.run_id, &step_id, &answer).await?)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GuideStepBody {
+    answer: String,
+    note: Option<String>,
 }
 
 #[cfg(test)]

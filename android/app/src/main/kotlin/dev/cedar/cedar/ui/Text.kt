@@ -59,7 +59,11 @@ fun Context.describe(error: Throwable): String = when (error) {
     )
     is ChatException.BadResponse -> getString(R.string.error_bad_response, error.detail)
     // The server's message is for developers and stays as it is; the app words only its own fallback.
-    is ChatException.Api -> if (error.code == "http_${error.status}") getString(R.string.error_http_status, error.status) else error.text
+    is ChatException.Api -> when {
+        error.isLocked -> getString(R.string.lock_locked_error)
+        error.code == "http_${error.status}" -> getString(R.string.error_http_status, error.status)
+        else -> error.text
+    }
     else -> error.message ?: error.toString()
 }
 

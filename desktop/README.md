@@ -143,8 +143,8 @@ docker build -t cedar-sandbox:latest sandbox/
 ```
 
 Cedar finds the `openshell` command in Homebrew's folder (set `OPENSHELL_BIN` in cedar's
-environment otherwise). To let the agent `pip install` packages, set `SANDBOX_POLICY=packages`
-there too.
+environment otherwise). OpenShell sandboxes reach PyPI and npm (read-only, only from Python and
+Node.js), so the agent can `pip install` packages; set `SANDBOX_POLICY=offline` there to stop it.
 
 **Windows** has no OpenShell support, so the switch in Settings → Advanced settings stays off
 there and sandboxes run on Docker.
@@ -219,7 +219,10 @@ is registered with the running cedar, so nothing restarts. The chat's own Settin
 adds further models to the registry: *Add a model* there offers the same three options. Its
 llama.cpp option, and *Manage…* on the model the app runs, bring the window back to this page,
 where the download and *Remove* are. That option is greyed out while the app already runs a
-model: the GPU's memory holds one at a time. Also, Settings → Server manages the Brave Search key and the Google account: cedar
+model: the GPU's memory holds one at a time. Settings → Skills suggests `~/.cedar/skills` (beside `~/.cedar/tools`;
+*Use suggested folder* makes it) and has *Choose folder…*, the system's
+folder picker for the folder of [skills](../README.md#skills) cedar reads (kept by cedar as its
+`skills_dir` setting, used from the next message, no restart), and *Open folder* (the suggested folder until one is chosen). Also, Settings → Server manages the Brave Search key and the Google account: cedar
 runs with `CEDAR_SECRET_KEY`, the chat's key is an admin key, and the app hands the chat page its
 admin token, so Settings works without typing anything. A phone or a browser that connects with
 the access token can add models too (cedar-chat's default, `CHAT_MODELS_ACCESS=users`); the API
@@ -346,11 +349,12 @@ Under the offer is **Allow experimental models**, where one fits the GPU. Experi
 newer ones that have not been run with Cedar for long, or whose support in llama.cpp is new
 (`EXPERIMENTAL` in `llama/src/catalog.rs`). With the box ticked, the offer becomes an
 experimental model, the page says what to expect of it, and *Recommended* moves to the hosted
-provider. Where both fit, a list beside the box picks one; Inkling 2 Mini is the one it starts on.
+provider. Where several fit, a list beside the box picks one; Inkling 2 Mini is the one it starts on.
 
 | GPU memory | Experimental model | Download |
 | --- | --- | --- |
 | 21 to 80 GB (a Mac with 32 to 96 GB) | Inkling 2 Mini | 18 GB |
+| 23.5 to 80 GB (a Mac with 36 to 96 GB) | Muse Glimmer 1.5 30B | 21.5 GB |
 | 24 to 80 GB (a Mac with 36 to 96 GB) | Qwen4 35B-A3B | 33.5 GB |
 
 Inkling 2 Mini is a looped model: half of its layers run three times for each word. Its makers
@@ -361,6 +365,13 @@ it and never loads, so the model asks for little more memory than Qwen3.6 does. 
 this design for days, and its memory at Cedar's context has been measured on a CPU only (22.5 GB),
 so it is not offered on a 32 GB Mac. Inkling 2 Mini's has been worked out from its configuration,
 not measured, so it is not offered on a 20 GB card.
+Muse Glimmer 1.5 30B, from Meta, came out in December 2026 too. It is a dense model, which the
+tested list avoids: all of it works on every word, so it answers several times slower than the
+others of its size, and on a Mac without a Max or Ultra chip a long reply can run into cedar's
+300 seconds. In its makers' tests it does more with fewer words of thinking than the other two.
+Nobody has run it with Cedar yet, and its memory at Cedar's context has not been measured: its
+files are the size of Qwen3.6 35B-A3B's, so it is offered where that one is. llama.cpp reads its
+images from b13556 on; this version of Cedar installs b13559.
 Where Qwen3.5 122B-A10B fits, that stays the offer. The box only changes what is offered: a model
 that is installed stays until you remove it.
 
@@ -498,6 +509,13 @@ While it is connected:
   app opens Tailscale's app (macOS and Windows) or runs `tailscale up`, waits up to 45 seconds
   for it to connect, and checks the server again. A Tailscale that is logged out is yours to
   log in.
+- When the server is encrypted and locked (it restarted, or someone locked it; see
+  [Encryption at rest](../README.md#encryption-at-rest)), it answers `423` and the page says so
+  and asks for its password, with *Use the recovery key* as the other way in. *Unlock* sends it
+  to that chat's `POST /api/unlock`, as its own lock screen and the phone apps do, waits for the
+  server to start unlocked, and shows the chat. A wrong password, or too many of them, is said
+  under the box. *Connect* takes a locked server too: its access token is checked once it is
+  unlocked, since the tokens are in the locked database.
 - Conversations, agents, memory, records, workspaces and personal tools all live on that server.
   Agents run there whether or not this computer is on.
 - The app follows that server's desktop notification stream, so its responses and agents notify
@@ -635,6 +653,67 @@ there the app records for the page (`src/recorder.rs`):
 
 On Windows the window (WebView2) records like a browser, so the app does nothing there.
 
+## Show me how
+
+With **Show me how** chosen under **On my screen**, beside the send button, Cedar shows you how to do something
+on your Mac instead of doing it: it looks at the screen, marks the next thing to click and
+says the step, and you do it (cedar's [guide runs](../README.md#showing-the-user-how)). The
+menu is there on a Mac, for the Cedar this app runs, with *Let Cedar use this computer* on
+and a model that reads images. The app's part is in `src/guide.rs`:
+
+- Cedar asks once whether it may look at your screen. When you allow it, Cedar's window hides
+  and the application you were in comes forward.
+- **The mark** is drawn in a transparent window that covers the main display, above the menu
+  bar, and lets every click through to what is under it. **The panel**, bottom right, says
+  the step and has **Done**, **I'm stuck** and **Stop**; a click on it does not take the
+  keyboard away from the application you work in. Both are left out of screenshots and
+  recordings, so Cedar sees your screen and not its own marks.
+- With more than one display connected, the same menu names them as System
+  Settings does, and you choose the one Cedar looks at and shows the steps on (the main one
+  unless you say; the choice is remembered). Cedar sees only that display, so have the
+  application you want to be shown on it.
+- The steps are also listed in the conversation, with the same buttons, and stay there. When
+  the reply is finished the windows go, Cedar comes back, and steps you did can be saved as an
+  [action](../chat/README.md#actions).
+- **Do it for me**, the other choice in the same menu, is the other way round: Cedar does each step itself
+  with your mouse and keyboard while you watch (cedar's
+  [operator runs](../README.md#doing-it-while-the-user-watches)). It asks once for the whole
+  reply, marks each action in blue just before it makes it, and the panel has only **Stop**.
+  Move the pointer and it pauses, with **Go on** in the panel; it then looks at the screen
+  again before it does anything. It needs **Accessibility** as well. For something online
+  Cedar first asks whether to use your own browser, where you are signed in, or to do it
+  without your screen.
+- **Esc twice** stops either one, in whatever application you are: the app looks at the key
+  (`CGEventSourceKeyState`) while the panel is up, which needs no permission and takes no
+  press away from the application it was meant for.
+- It needs **Screen & System Audio Recording** to look. **Accessibility** is not needed, but
+  with it Cedar reads the names of buttons and menus, so the mark lands on them; without it
+  the model places the mark from the picture alone, which is less exact.
+
+Only on a Mac so far. The transparent window and the panel that
+doesn't take the keyboard use private macOS interfaces (`macOSPrivateApi` in
+`tauri.conf.json`), which rules the app out of the Mac App Store. `spike-overlay/` is the
+experiment that tried each of these on macOS 15 and 26; its README has what was found.
+
+## The passphrase of memory exports
+
+The chat's [Memory](../chat/README.md#memory) page exports what Cedar remembers as a file
+encrypted with a passphrase, and imports such a file with it. In a browser you type the
+passphrase each time. In the app on a Mac the export dialog offers *Keep it in this Mac's
+Keychain and unlock it with Touch ID* (`src/keychain.rs`): the passphrase is saved as an item in
+your login keychain that Cedar alone reads, and before the app reads it, macOS asks you to
+confirm with Touch ID, an Apple Watch, or your account's password on a Mac without either. The
+next export then needs one touch, and an import tries the kept passphrase before asking for
+another. **Forget kept passphrase** on the Memory page removes it.
+
+The item is not synced to iCloud or to another device, so write the passphrase down as well: a
+file exported here opens on another computer, or in the iPhone app, only with the passphrase
+typed there. One passphrase is kept per chat address, so the one for this Mac's Cedar is never
+handed to a [Cedar on another computer](#using-cedar-that-runs-on-another-computer). The page
+reaches the Keychain only through the window (`/__cedar-app/passphrase/…`, see
+`src/window.rs`), as it does the screen recorder. On Windows the app keeps no passphrase and the
+page asks as a browser does.
+
 ## Where things are
 
 Tauri derives both folders from the bundle identifier, `io.github.hanneshapke.cedar`.
@@ -648,7 +727,8 @@ Tauri derives both folders from the bundle identifier, `io.github.hanneshapke.ce
 | cedar-chat's database (the sidebar, schedules) | `…/cedar-chat.db` |
 | Logs | `~/Library/Logs/io.github.hanneshapke.cedar/cedar.log` and `cedar-chat.log` (*Open Logs Folder* in the menu) |
 | llama.cpp and its model, if the app set them up | `…/llama/` and `…/models/` beside `config.json`; `llama-server.log` in the logs folder |
-| The speech program and model, if [voice input](../chat/README.md#voice-input) was turned on | `…/voice/` beside `cedar-chat.db` |
+| The speech program and model, if [voice input](../chat/README.md#voice-input) was turned on | `…/voice/` beside `cedar.db` |
+| The image program and model, if [pictures](../chat/README.md#pictures) are made on this computer | `…/images/` beside `cedar.db` |
 | The app and the two servers | `/Applications/Cedar.app` (the servers are in `Contents/MacOS/`) |
 | Agent workspaces | Docker volumes named `cedar-ws-*`, removed after `WORKSPACE_TTL_SECS` |
 
@@ -663,6 +743,7 @@ Tauri derives both folders from the bundle identifier, `io.github.hanneshapke.ce
 | The Docker setup's script and log | `docker-setup.ps1` and `docker-setup.log` in the logs folder |
 | llama.cpp and its model, if the app set them up | `%APPDATA%\io.github.hanneshapke.cedar\llama\` and `…\models\`; `llama-server.log` in the logs folder |
 | The speech program and model, if [voice input](../chat/README.md#voice-input) was turned on | `%APPDATA%\io.github.hanneshapke.cedar\voice\` |
+| The image program and model, if [pictures](../chat/README.md#pictures) are made on this computer | `%APPDATA%\io.github.hanneshapke.cedar\images\` |
 | The app and the two servers | `C:\Program Files\Cedar\` (`Cedar.exe`, `cedar.exe`, `cedar-chat.exe`) |
 | Agent workspaces | Docker volumes named `cedar-ws-*`, removed after `WORKSPACE_TTL_SECS` |
 

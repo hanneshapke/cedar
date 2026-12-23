@@ -14,13 +14,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -104,7 +102,7 @@ fun ContributeSettingsScreen(app: AppModel) {
                         Text(stringResource(R.string.contribute_license), style = MaterialTheme.typography.labelLarge)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (license in s.licenses) {
-                                FilterChip(
+                                ChoiceChip(
                                     selected = s.license == license,
                                     onClick = { act { app.updateContributionSettings(buildJsonObject { put("license", license) }) } },
                                     label = { Text(stringResource(if (license == "cc0") R.string.contribute_license_cc0 else R.string.contribute_license_ccby)) },
@@ -178,7 +176,7 @@ private fun SwitchRow(title: String, description: String, on: Boolean, onChange:
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(description, style = MaterialTheme.typography.bodySmall, color = CedarColors.secondaryText)
         }
-        Switch(checked = on, onCheckedChange = onChange)
+        CedarSwitch(checked = on, onCheckedChange = onChange)
     }
 }
 

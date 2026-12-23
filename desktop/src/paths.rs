@@ -15,6 +15,19 @@ pub struct Paths {
     pub logs: PathBuf,
     /// Personal tools (cedar's `TOOLS_DIR`): `~/.cedar/tools`.
     pub tools: PathBuf,
+    /// The folder Settings → Skills suggests for skills, made only once chosen: see
+    /// [`suggested_skills`].
+    pub skills: PathBuf,
+}
+
+/// Where Settings → Skills suggests keeping skills: `~/.cedar/skills` (`%USERPROFILE%\.cedar\skills`
+/// on Windows), beside the personal tools and where the README's layout has them. Not Documents:
+/// on a Mac that folder is behind a privacy prompt that cedar, running in the background, can't
+/// answer, and both there and on Windows it is often synced to iCloud or OneDrive, which may keep
+/// only a placeholder of a file on this computer. Not the app's own data folder either, which
+/// people don't look in.
+pub fn suggested_skills(home: &std::path::Path) -> PathBuf {
+    home.join(".cedar").join("skills")
 }
 
 impl Paths {
@@ -23,9 +36,11 @@ impl Paths {
         let logs = app.path().app_log_dir().context("no logs directory")?;
         std::fs::create_dir_all(&data).with_context(|| format!("creating {}", data.display()))?;
         std::fs::create_dir_all(&logs).with_context(|| format!("creating {}", logs.display()))?;
-        let tools = app.path().home_dir().context("no home directory")?.join(".cedar").join("tools");
+        let home = app.path().home_dir().context("no home directory")?;
+        let tools = home.join(".cedar").join("tools");
         std::fs::create_dir_all(&tools).with_context(|| format!("creating {}", tools.display()))?;
-        Ok(Self { data, logs, tools })
+        let skills = suggested_skills(&home);
+        Ok(Self { data, logs, tools, skills })
     }
 
     pub fn config(&self) -> PathBuf {

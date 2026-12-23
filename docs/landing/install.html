@@ -3,192 +3,141 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#F5F6FB">
+<meta name="theme-color" content="#ffffff">
 <title>Install Cedar</title>
 <script src="./i18n.js"></script>
 <script src="./i18n/common.js"></script>
 <script src="./i18n/install.js"></script>
 <meta name="description" data-i18n-attr="content:install.meta" content="Tell us about your computer, pick how Cedar gets its model, and get the install steps in order.">
-<link rel="icon" href="docs/assets/cedar-mark.svg" type="image/svg+xml">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="icon" href="docs/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@24,500,1,200&display=block">
+<link rel="stylesheet" href="./site.css">
 <style>
-:root{--bg:#F5F6FB;--desk:#ECEEF7;--wash:#EEF0F9;--ink:#0D1020;--muted:#3A4058;--faint:#5C6380;--line:#DDE0EE;--accent:#2438C8;--accent-dark:#1B2B9E;--accent-wash:#E6EAFF;--accent-line:#C3CCFF;--signal:#FF7A1A;--signal-text:#B84A00;--signal-wash:#FFF0E3;--ok:#0B7A5C;--ok-wash:#E0F4EC;--card:#FFFFFF}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
-a{color:var(--accent);text-decoration:none}a:hover{color:var(--accent-dark)}
-::selection{background:var(--accent);color:#FFFFFF}
-code{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;background:var(--wash);padding:1px 6px;border-radius:6px}
-.wrap{max-width:1000px;margin:0 auto;padding:0 28px}
-/* Header and footer: the same as the landing page's (index.html) */
-html{scroll-padding-top:96px}
-.site-header-bar{position:sticky;top:0;z-index:50;background:rgba(245,246,251,.86);-webkit-backdrop-filter:saturate(1.4) blur(12px);backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid var(--line)}
-.site-header{max-width:1160px;margin:0 auto;padding:22px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:10px;color:var(--ink)}
-.brand span{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:23px;letter-spacing:-.02em}
-.site-header nav{display:flex;gap:26px;font-size:15px;font-weight:500;align-items:center;flex-wrap:wrap}
-.site-header nav a{color:var(--ink)}.site-header nav a:hover,.site-header nav a[aria-current]{color:var(--accent)}
-.site-header nav a.dl{background:var(--ink);color:#FFFFFF;padding:10px 18px;border-radius:999px;font-weight:600;transition:transform .2s,background .2s}
-.site-header nav a.dl:hover{background:var(--accent);color:#FFFFFF;transform:translateY(-2px)}
-@media (max-width:720px){html{scroll-padding-top:120px}.site-header-bar header{padding:12px 16px;gap:8px}.site-header-bar nav{flex-wrap:nowrap;gap:18px;width:100%;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding:4px 0}.site-header-bar nav::-webkit-scrollbar{display:none}}
-.site-footer{max-width:1160px;margin:0 auto;padding:30px 28px 40px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px;color:var(--faint);border-top:1px solid var(--line)}
-.site-footer span{display:flex;align-items:center;gap:8px}
-.site-footer .links{gap:20px;flex-wrap:wrap}
-.site-footer .links a{color:var(--ink)}.site-footer .links a:hover{color:var(--accent)}
-.back{display:inline-block;margin:6px 0 18px;font-weight:600;font-size:15px}
-.eyebrow{font-size:13px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--signal-text)}
-h1{margin:10px 0 12px;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:clamp(36px,5.4vw,60px);line-height:1;letter-spacing:-.03em}
-.lede{margin:0;font-size:18px;line-height:1.5;color:var(--muted);max-width:640px}
+/* ---------- Questions ---------- */
+.intro{padding-block:clamp(40px,6vw,104px) clamp(48px,5vw,88px);align-items:end;row-gap:24px}
+.back{grid-column:1/-1;justify-self:start;margin-bottom:clamp(8px,2vw,32px)}
+.intro h1{grid-column:1/9;max-width:9.4em}.intro .lead{grid-column:9/13}
+.picker,.share{grid-column:1/-1}
+.q{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:24px;row-gap:12px;padding-block:22px;border-top:1px solid var(--line)}
+.q-label{grid-column:1/5;font-weight:500;font-size:20px;letter-spacing:-.015em;line-height:1.25;display:grid;gap:6px;align-content:start;max-width:19em}
+.q-label small{font-size:15px;font-weight:400;letter-spacing:0;line-height:1.4;color:var(--mid)}
+.q-opts{display:flex;flex-wrap:wrap;gap:6px;align-content:start}.q>.q-opts{grid-column:5/13}
+.opt{min-height:52px;padding:8px 18px;border:0;border-radius:var(--r);background:var(--soft);color:inherit;font:500 17px/1.2 "Instrument Sans",sans-serif;text-align:left;cursor:pointer;transition:background .2s}
+.opt:hover{background:var(--line)}.opt[aria-pressed=true]{background:var(--ink);color:#fff}
+.opt small{display:block;margin-top:3px;font-size:14px;font-weight:400;color:var(--mid)}.opt[aria-pressed=true] small{color:#a5aba8}
+.share{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-block:22px clamp(56px,6vw,104px);border-top:1px solid var(--line);font-size:15px;color:var(--mid)}
+.share button{min-height:32px;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-weight:500;text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1px;cursor:pointer}.share button:hover{text-decoration-color:var(--hot);text-decoration-thickness:2px}
 
-/* The question matrix */
-.picker{margin:36px 0 0;background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden}
-.q{display:grid;grid-template-columns:230px 1fr;border-top:1px solid var(--line)}
-.q:first-child{border-top:0}
-.q-label{padding:18px 20px;background:var(--wash);font-weight:600;font-size:15px;line-height:1.35;display:flex;flex-direction:column;justify-content:center;gap:3px}
-.q-label small{font-weight:400;color:var(--faint);font-size:13px}
-.q-opts{padding:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
-.opt{font:inherit;font-size:15px;font-weight:600;padding:12px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;transition:background .15s,border-color .15s,transform .15s;text-align:center;line-height:1.2}
-.opt:hover{border-color:var(--accent);transform:translateY(-1px)}
-.opt:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.opt[aria-pressed="true"]{background:var(--accent-wash);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:var(--ink)}
-.opt small{display:block;font-weight:400;font-size:12px;opacity:.75;margin-top:3px}
-@media (max-width:720px){.q{grid-template-columns:1fr}.q-label{padding:14px 16px 6px;background:none}.q-opts{padding:6px 12px 14px}}
+/* ---------- Your model: three ways to get one, as the app's setup window offers them; the chosen one opens below ---------- */
+#model-section{background:var(--soft)}
+#model-section .g{padding-block:clamp(72px,8vw,140px);row-gap:24px;align-items:end}
+#model-title{grid-column:1/9}.model-lede{grid-column:9/13}
+#model{grid-column:1/-1;margin-top:clamp(16px,2vw,40px)}
+.ways{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.way{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:clamp(18px,1.6vw,28px);border:0;border-radius:var(--r);background:var(--paper);color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .2s,color .2s}
+.way:hover:not(:disabled,[aria-pressed=true]){background:var(--line)}
+.way-num{color:var(--mid);font-weight:500}
+.way-title{font-size:var(--sub);font-weight:500;line-height:1.06;letter-spacing:-.035em;text-wrap:balance}
+.way-what{color:var(--mid)}
+.way-verdict{margin-top:auto;padding-top:16px;font-size:15px;line-height:1.4;font-weight:500}.way-verdict.no{color:var(--mid)}
+.way[aria-pressed=true]{background:var(--ink);color:#fff}.way[aria-pressed=true] :is(.way-num,.way-what){color:#a5aba8}
+.way:disabled{cursor:default;background:none;box-shadow:inset 0 0 0 1px var(--line)}.way:disabled .way-title{color:var(--mid)}
+.way-panel{margin-top:8px;padding:clamp(20px,2.6vw,44px);border-radius:var(--r);background:var(--paper)}
+.way-panel>p{max-width:44em;margin:0 0 20px}
+.way-panel h3.sub{margin:36px 0 14px}
+.way-panel .q-opts{margin-bottom:20px}
+.model{padding-block:26px;border-top:1px solid var(--line)}
+.model-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+.model h3{font-size:var(--sub);letter-spacing:-.035em;line-height:1.06}.model.top h3{font-size:var(--title);letter-spacing:-.05em;line-height:1}
+.model .by{color:var(--mid)}
+.model p{max-width:44em;margin:12px 0 0}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.badge,.chip,.tag{display:inline-block;padding:5px 10px;border-radius:3px;background:var(--soft);font:500 15px/1.3 "Instrument Sans",sans-serif;letter-spacing:0}
+.badge.pick{background:var(--ink);color:#fff}
+.facts{display:flex;flex-wrap:wrap;gap:12px 48px;margin-top:20px}.facts div{display:grid}.facts span{font-size:15px;color:var(--mid)}
 
-.share{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 2px 0;font-size:14px;color:var(--faint)}
-.share button{font:inherit;font-size:14px;font-weight:600;background:none;border:0;color:var(--accent);cursor:pointer;padding:0}
-
-/* The generated steps */
-.summary{margin:48px 0 18px;display:flex;flex-wrap:wrap;gap:8px}
-.chip{padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;background:var(--card);border:1px solid var(--line)}
-.chip.todo{background:var(--accent-wash);border-color:var(--accent-line);color:var(--accent-dark)}
-.chip.done{background:var(--ok-wash);border-color:#B5E0D0;color:var(--ok)}
-.chip.skip{color:var(--faint)}
-ol.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:18px;counter-reset:step}
-.step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:26px 28px;display:grid;grid-template-columns:44px 1fr;gap:6px 18px;counter-increment:step;animation:popin .35s ease both}
-.step::before{content:counter(step);width:44px;height:44px;border-radius:12px;background:var(--ink);color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:18px;grid-row:span 2}
-.step.ok::before{content:"✓";background:var(--ok)}
-.step.optional::before{background:var(--signal);color:var(--ink)}
-.step.final{border:2px solid var(--accent)}
-.step.final::before{content:"↓";background:var(--accent)}
-.step h2{margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:23px;letter-spacing:-.01em;line-height:1.2;align-self:center}
-.step h2 .tag{font-family:'Instrument Sans',sans-serif;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px;background:var(--signal-wash);color:var(--signal-text);vertical-align:4px;margin-left:8px}
-.body{grid-column:2;font-size:16px;line-height:1.55;color:var(--muted);min-width:0}
-.body p{margin:8px 0}
-.body ul,.body ol{margin:8px 0;padding-left:22px}
-.body li{margin:4px 0}
+/* ---------- The steps the answers lead to ---------- */
+.do{padding-block:clamp(72px,8vw,140px) clamp(48px,5vw,88px)}
+.do h2.section{grid-column:1/-1}
+.summary{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin:28px 0 clamp(32px,4vw,64px)}
+/* Orange is for what still waits on the reader. */
+.chip.todo{background:var(--hot)}.chip.skip{color:var(--mid)}
+.steps{grid-column:1/-1;margin:0;padding:0;list-style:none;counter-reset:step}
+.step{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:24px;row-gap:16px;padding-block:clamp(28px,3vw,48px);border-top:1px solid var(--line);counter-increment:step}
+.step::before{content:counter(step);grid-column:1/2;font-size:var(--sub);font-weight:500;line-height:1.06;letter-spacing:-.035em;color:var(--mid)}
+.step.ok::before{content:"check";font:normal 30px/1 "Material Symbols Sharp";font-variation-settings:"FILL" 1,"wght" 500,"GRAD" 200,"opsz" 24;font-feature-settings:"liga";letter-spacing:0;color:var(--ink);width:1em;overflow:hidden}
+.step h2{grid-column:2/6;font-size:var(--sub);line-height:1.06;letter-spacing:-.035em;max-width:12em;overflow-wrap:break-word}
+.step .tag{display:table;margin-top:12px}
+.step.final{border-top:6px solid var(--hot)}
+.body{grid-column:6/13;max-width:47em}
+.body>:first-child{margin-top:0}.body>:last-child{margin-bottom:0}
+.body p{margin:12px 0}.body ul,.body ol{margin:12px 0;padding-left:1.4em}.body ul{list-style:disc}.body li{margin:6px 0}.body li::marker{color:var(--mid)}
+.body strong{font-weight:600}
 /* A code block inside a list item lines up with the step's other code blocks, not the item text */
-.body li .code{margin-left:-22px}
-.body strong{color:var(--ink);font-weight:600}
-@media (max-width:560px){.step{grid-template-columns:1fr;padding:22px 18px}.step::before{grid-row:auto}.body{grid-column:1}}
-.explain{background:var(--wash);border-left:4px solid var(--accent-line);border-radius:0 12px 12px 0;padding:12px 16px;margin:10px 0}
-.explain code{background:var(--card)}
-.explain b{color:var(--ink)}
-.note{font-size:14px;color:var(--faint)}
-.btn{display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:#FFFFFF;padding:11px 20px;border-radius:999px;font-weight:600;font-size:15px;margin:6px 8px 6px 0;transition:transform .2s,background .2s}
-.btn:hover{background:var(--accent-dark);color:#FFFFFF;transform:translateY(-2px)}
-.btn.ghost{background:none;border:2px solid var(--ink);color:var(--ink)}
-.btn.ghost:hover{background:none;border-color:var(--accent);color:var(--accent)}
-.code{position:relative;margin:10px 0}
-.code pre{margin:0;background:#0B0D1A;color:#EEF0FA;border-radius:12px;padding:16px 18px;padding-right:76px;font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13.5px;line-height:1.6;overflow-x:auto;white-space:pre}
-.code pre .c{color:#A3A9C7}
-.code button{position:absolute;top:10px;right:10px;font:inherit;font-size:12px;font-weight:600;background:#14172A;color:#EEF0FA;border:1px solid #262A45;border-radius:8px;padding:5px 10px;cursor:pointer}
-.code button:hover{background:#1B1F36}
-.code .shell{position:absolute;top:-9px;left:14px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:#1B1F36;color:#C9CEE6;border:1px solid #262A45;border-radius:6px;padding:1px 7px}
-details{margin:10px 0}
-summary{cursor:pointer;font-weight:600;color:var(--ink)}
-/* "Your model": three ways to get one, as the app's setup window offers them; the chosen one opens below. */
-h2.section{margin:40px 0 14px;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:28px;letter-spacing:-.02em}
-.models{display:grid;gap:16px}
-.model{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px 26px;animation:popin .35s ease both}
-.model.top{border:2px solid var(--ink)}
-.model-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
-.model h3{margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:23px;letter-spacing:-.01em}
-.model .by{font-size:14px;color:var(--faint)}
-.badges{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
-.badge{font-size:12px;font-weight:700;letter-spacing:.04em;padding:3px 9px;border-radius:999px;background:var(--wash);box-shadow:inset 0 0 0 1px var(--line);color:var(--muted)}
-.badge.pick{background:var(--ink);box-shadow:none;color:#FFFFFF}
-.badge.img{background:var(--accent-wash);box-shadow:inset 0 0 0 1px var(--accent-line);color:var(--accent-dark)}
-.badge.txt{background:var(--card);color:var(--muted)}
-.model p{margin:8px 0;font-size:16px;line-height:1.55;color:var(--muted)}
-.model p strong{color:var(--ink);font-weight:600}
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px 18px;margin:12px 0 6px;font-size:14px}
-.facts div{display:flex;flex-direction:column;gap:2px}
-.facts span{color:var(--faint);font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
-ol.setup{margin:0;padding-left:22px;font-size:16px;line-height:1.55;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 26px 22px 46px}
-ol.setup li{margin:8px 0}
-ol.setup strong{color:var(--ink);font-weight:600}
-.model-lede{margin:0 0 16px;font-size:16px;line-height:1.5;color:var(--muted);max-width:680px}
-.ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-.way{font:inherit;text-align:left;display:flex;flex-direction:column;gap:8px;padding:18px 18px 20px;border-radius:16px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;transition:border-color .15s,transform .15s}
-.way:hover:not(:disabled){border-color:var(--accent);transform:translateY(-2px)}
-.way:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.way[aria-pressed="true"]{border:2px solid var(--accent);padding:17.5px 17.5px 19.5px}
-.way:disabled{cursor:default;background:var(--wash)}
-.way:disabled .way-title,.way:disabled .way-what{opacity:.5}
-.way-num{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:13px;letter-spacing:.08em;color:var(--faint)}
-.way-title{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:20px;line-height:1.15;letter-spacing:-.01em}
-.way-what{font-size:14.5px;line-height:1.45;color:var(--muted)}
-.way-verdict{margin-top:auto;padding-top:8px;font-size:13.5px;line-height:1.4;color:var(--ink);font-weight:600}
-.way-verdict.no{color:var(--faint);font-weight:500}
-.way .badge{align-self:flex-start}
-.way-panel{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:22px 24px;animation:popin .3s ease both}
-.way-panel>p{margin:8px 0;font-size:16px;line-height:1.55;color:var(--muted)}
-.way-panel .model{border-radius:16px;padding:18px 20px;background:var(--bg);animation:none}
-.way-panel h3.sub{margin:18px 0 8px;font-family:'Instrument Sans',sans-serif;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
-.way-panel .q-opts{padding:0;margin:4px 0 6px}
-@media (max-width:820px){.ways{grid-template-columns:1fr}}
-.help{margin:56px 0 48px;display:flex;flex-wrap:wrap;gap:12px 24px;font-size:15px;color:var(--faint)}
-@keyframes popin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.step{animation:none}.opt,.btn{transition:none}}
+.body li .code{margin-left:-1.4em}
+.body .b{margin:4px 6px 4px 0}
+.explain{margin:16px 0;padding:16px 18px;border-radius:var(--r);background:var(--soft)}.explain code{background:var(--paper)}
+.note{font-size:15px;color:var(--mid)}
+.code{position:relative;margin:16px 0;border-radius:var(--r);background:var(--ink);color:var(--soft);overflow:hidden}
+.code .shell{display:block;padding:12px 18px 0;font-size:15px;color:#a5aba8}
+.code pre{margin:0;padding:16px 18px 18px;font:15px/1.6 var(--mono);overflow-x:auto;white-space:pre}.code .shell+pre{padding-top:8px}
+.code:not(:has(.shell)) pre{padding-right:104px}
+.code pre .c{color:#a5aba8}
+.code button{position:absolute;top:8px;right:8px;min-height:32px;padding:0 12px;border:0;border-radius:3px;background:#2b3230;color:#fff;font:500 15px/1 "Instrument Sans",sans-serif;cursor:pointer}.code button:hover{background:var(--hot);color:var(--ink)}
+.body details{margin:16px 0}.body summary{cursor:pointer;font-weight:500}
+.help{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 24px;padding-top:28px;border-top:1px solid var(--line);color:var(--mid)}.help a{color:var(--ink)}
+@media(max-width:900px){
+ .intro h1,.intro .lead,#model-title,.model-lede,.q-label,.q>.q-opts{grid-column:1/-1}
+ .ways{grid-template-columns:1fr}.way-verdict{padding-top:0}
+ .step::before{grid-column:1/3}.step h2{grid-column:3/13}.body{grid-column:1/-1}
+}
 </style>
 </head>
 <body>
-<div class="site-header-bar">
-<header class="site-header">
-  <a class="brand" href="./"><img src="docs/assets/cedar-mark.svg" width="30" height="30" alt="Cedar"><span>Cedar</span></a>
-  <nav>
-    <a href="./#does" data-i18n="install.nav.does">What it does</a>
-    <a href="./#private" data-i18n="install.nav.private">Private by design</a>
-    <a href="./#apps" data-i18n="install.nav.apps">Mac, Windows, Linux &amp; phones</a>
-    <a href="./#compare" data-i18n="install.nav.compare">Compared</a>
-    <a href="install.html" aria-current="page" data-i18n="install.nav.install">Install</a>
-    <span data-lang-switch></span>
-    <a class="dl" id="header-dl" href="https://github.com/hanneshapke/cedar/releases/latest">Download Cedar</a>
-  </nav>
-</header>
+<header class="site"><div class="g">
+<a class="logo" href="./" aria-label="Cedar"><img src="docs/assets/cedar-lockup.svg" width="518" height="103" alt=""></a>
+<nav><a href="./#private" data-i18n="site.nav.private">Privacy</a><a href="./#does" data-i18n="site.nav.does">What it does</a><a href="./#model" data-i18n="site.nav.models">Models</a><a href="./#compare" data-i18n="site.nav.compare">Compare</a>
+<a class="b" id="header-dl" href="https://github.com/hanneshapke/cedar/releases/latest" data-i18n="site.nav.download">Download</a>
+<details class="menu"><summary data-i18n-attr="aria-label:site.nav.menu" aria-label="Menu"><span class="i open" aria-hidden="true">menu</span><span class="i shut" aria-hidden="true">close</span></summary><div><a href="./#private" data-i18n="site.nav.private">Privacy</a><a href="./#does" data-i18n="site.nav.does">What it does</a><a href="./#model" data-i18n="site.nav.models">Models</a><a href="./#compare" data-i18n="site.nav.compare">Compare</a></div></details>
+</nav>
+</div></header>
+<main>
+<div class="g intro">
+<a class="back" href="./" data-i18n="install.back">← Back to the Cedar home page</a>
+<h1 data-i18n="install.h1">Install Cedar, model included.</h1>
+<p class="lead" id="lede" data-i18n="install.lede">Tell us about the computer, then pick how Cedar gets its model: it can run one for you, use a provider, or use a server you already have. The steps below follow your answers, and the page address remembers them.</p>
 </div>
-<div class="wrap">
-  <main>
-    <a class="back" href="./" data-i18n="install.back">← Back to the Cedar home page</a><br>
-    <span class="eyebrow" data-i18n="install.eyebrow">Install guide</span>
-    <h1 data-i18n="install.h1">Install Cedar, model included.</h1>
-    <p class="lede" id="lede" data-i18n="install.lede">Tell us about the computer, then pick how Cedar gets its model: it can run one for you, use a provider, or use a server you already have. The steps below follow your answers, and the page address remembers them.</p>
+<div class="g">
+<section class="picker" id="picker" data-i18n-attr="aria-label:install.pickerLabel" aria-label="Your setup"></section>
+<div class="share"><span id="share-hint" data-i18n="install.share.hint">This page's address now holds your answers.</span><button type="button" id="copy-link" data-i18n="install.share.copy">Copy link</button><button type="button" id="reset" data-i18n="install.share.reset">Start over</button></div>
 
-    <section class="picker" id="picker" data-i18n-attr="aria-label:install.pickerLabel" aria-label="Your setup"></section>
-    <div class="share"><span id="share-hint" data-i18n="install.share.hint">This page's address now holds your answers.</span><button type="button" id="copy-link" data-i18n="install.share.copy">Copy link</button><button type="button" id="reset" data-i18n="install.share.reset">Start over</button></div>
+</div>
 
-    <div id="model-section">
-    <h2 class="section" id="model-title" data-i18n="install.model.title">Your model</h2>
-    <p class="model-lede" id="model-lede" data-i18n="install.model.lede">Cedar needs an AI model to think with. There are three ways to give it one, the same three its setup window offers.</p>
-    <section id="model" aria-labelledby="model-title" aria-live="polite"></section>
-    </div>
+<section id="model-section"><div class="g">
+<h2 id="model-title" data-i18n="install.model.title">Your model</h2>
+<p class="lead model-lede" id="model-lede" data-i18n="install.model.lede">Cedar needs an AI model to think with. There are three ways to give it one, the same three its setup window offers.</p>
+<div id="model" role="region" aria-labelledby="model-title" aria-live="polite"></div>
+</div></section>
 
-    <h2 class="section" data-i18n="install.steps.title">Your steps</h2>
-    <div class="summary" id="summary" aria-live="polite" style="margin-top:0"></div>
-    <ol class="steps" id="steps"></ol>
-  </main>
-
-  <div class="help">
+<div class="g do">
+<h2 class="section" data-i18n="install.steps.title">Your steps</h2>
+<div class="summary" id="summary" aria-live="polite"></div>
+<ol class="steps" id="steps"></ol>
+<div class="help">
     <span data-i18n="install.help.stuck">Stuck?</span>
     <a href="https://github.com/hanneshapke/cedar/blob/main/desktop/README.md#troubleshooting" data-i18n="install.help.desktop">Mac &amp; Windows troubleshooting</a>
     <a href="https://github.com/hanneshapke/cedar/blob/main/DEPLOYMENT.md#troubleshooting" data-i18n="install.help.linux">Linux troubleshooting</a>
     <a href="https://github.com/hanneshapke/cedar/discussions" data-i18n="install.help.discussions">Ask in Discussions</a>
-  </div>
 </div>
+</div>
+</main>
 
-<footer class="site-footer">
-  <span><img src="docs/assets/cedar-mark.svg" width="18" height="18" alt=""><span data-i18n-html="install.footer.license">Free and open source · Apache 2.0 · by <a href="https://github.com/hanneshapke" style="color:var(--ink)">@hanneshapke</a> and contributors</span></span>
-  <span class="links"><a href="https://github.com/hanneshapke/cedar">GitHub</a><a href="https://github.com/hanneshapke/cedar/discussions/51" data-i18n="install.footer.iphoneInvite">iPhone invite</a><a href="./#iphone-private" data-i18n="install.footer.iphonePrivate">iPhone, privately</a><a id="footer-apk" href="https://github.com/hanneshapke/cedar/releases/latest" data-i18n="install.footer.android">Android app</a><a href="https://github.com/hanneshapke/cedar/blob/main/desktop/README.md" data-i18n="install.footer.desktop">Mac &amp; Windows guide</a><a href="https://github.com/hanneshapke/cedar/blob/main/DEPLOYMENT.md" data-i18n="install.footer.linux">Linux guide</a><a href="privacy.html" data-i18n="site.footer.privacy">Privacy</a><a href="https://github.com/hanneshapke/cedar/blob/main/README.md" data-i18n="install.footer.developers">For developers</a><span data-lang-switch></span></span>
-</footer>
+<footer class="foot"><div class="g">
+<img src="docs/assets/cedar-lockup-on-dark.svg" width="518" height="103" alt="">
+<p data-i18n-html="site.footer.license">Apache 2.0, by <a href="https://github.com/hanneshapke">@hanneshapke</a> and contributors</p>
+<nav><a href="https://github.com/hanneshapke/cedar">GitHub</a><a href="https://github.com/hanneshapke/cedar/discussions/51" data-i18n="install.footer.iphoneInvite">iPhone invite</a><a href="https://github.com/hanneshapke/cedar/blob/main/iOS/README.md#sideloading" data-i18n="install.footer.iphonePrivate">iPhone, privately</a><a id="footer-apk" href="https://github.com/hanneshapke/cedar/releases/latest" data-i18n="install.footer.android">Android app</a><a href="https://github.com/hanneshapke/cedar/blob/main/desktop/README.md" data-i18n="install.footer.desktop">Mac &amp; Windows guide</a><a href="https://github.com/hanneshapke/cedar/blob/main/DEPLOYMENT.md" data-i18n="install.footer.linux">Linux guide</a><a href="privacy.html" data-i18n="site.footer.privacy">Privacy</a><a href="https://github.com/hanneshapke/cedar/blob/main/README.md" data-i18n="site.footer.developers">Developers</a><span data-lang-switch></span></nav>
+</div></footer>
 
 <script src="./version.js"></script>
 <script>
@@ -349,7 +298,7 @@ ol.setup strong{color:var(--ink);font-weight:600}
     return `<div class="code">${shell ? `<span class="shell">${esc(shell)}</span>` : ''}<pre>${html}</pre><button type="button" data-copy>${esc(tr('install.copy'))}</button></div>`;
   }
   const explain = (html) => `<div class="explain">${html}</div>`;
-  const btn = (href, label, ghost) => `<a class="btn${ghost ? ' ghost' : ''}" href="${esc(href)}">${label}</a>`;
+  const btn = (href, label, ghost) => `<a class="b${ghost ? ' two' : ''}" href="${esc(href)}">${label}</a>`;
   const step = (title, body, kind, tag) => ({ title, body, kind, tag });
 
   function renderPicker() {
@@ -400,7 +349,7 @@ ol.setup strong{color:var(--ink);font-weight:600}
       linux: [tr('install.dl.linux'), release[state.arch === 'arm64' ? 'linux-arm64' : 'linux-x64']],
     }[state.os] || [tr('install.dl.cedar'), ''];
     const a = document.getElementById('header-dl');
-    a.textContent = dl[0];
+    a.title = dl[0];
     a.href = dl[1] || RELEASES;
     if (release.apk) document.getElementById('footer-apk').href = release.apk;
   }
@@ -434,6 +383,8 @@ ol.setup strong{color:var(--ink);font-weight:600}
       gguf: 'ggml-org/Qwen3.6-35B-A3B-GGUF:Q4_K_M', lms: 'Qwen3.6 35B A3B', hf: 'Qwen/Qwen3.6-35B-A3B' },
     'qwen4-35b': { name: 'Qwen4 35B-A3B', org: 'Alibaba Qwen', date: '2026-12', images: true, total: 35, active: 3, gb: 34,
       gguf: 'ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M', hf: 'Qwen/Qwen4-35B-A3B' },
+    'muse-glimmer-1.5': { name: 'Muse Glimmer 1.5 30B', org: 'Meta', date: '2026-12', images: true, total: 30, gb: 21,
+      gguf: 'ggml-org/Muse-Glimmer-1.5-30B-GGUF:Q4_K_M' },
     'inkling-2-mini': { name: 'Inkling 2 Mini', org: 'Thinking Machines', date: '2026-11', images: true, total: 26.4, active: 3.4, gb: 18,
       gguf: 'ggml-org/Inkling-2-Mini-GGUF:IQ4_NL', hf: 'thinkingmachines/Inkling-2-Mini' },
     'gemma4-26b': { name: 'Gemma 4 26B-A4B', org: 'Google', date: '2026-04', images: true, total: 26, active: 4, gb: 15,
@@ -482,8 +433,8 @@ ol.setup strong{color:var(--ink);font-weight:600}
   // [top pick, alternatives...] for each machine, memory and input.
   const PICKS = {
     'mac:24': { text: ['gpt-oss-20b', 'gemma4-e4b'], images: ['gemma4-e4b'] },
-    'mac:48': { text: ['qwen3.6-35b', 'gpt-oss-20b', 'qwen4-35b', 'inkling-2-mini'], images: ['qwen3.6-35b', 'gemma4-26b', 'qwen4-35b', 'inkling-2-mini'] },
-    'mac:96': { text: ['qwen3.6-35b', 'qwen4-35b', 'inkling-2-mini', 'gpt-oss-120b'], images: ['qwen3.6-35b', 'qwen4-35b', 'inkling-2-mini', 'gemma4-31b'] },
+    'mac:48': { text: ['qwen3.6-35b', 'gpt-oss-20b', 'qwen4-35b', 'muse-glimmer-1.5', 'inkling-2-mini'], images: ['qwen3.6-35b', 'gemma4-26b', 'qwen4-35b', 'muse-glimmer-1.5', 'inkling-2-mini'] },
+    'mac:96': { text: ['qwen3.6-35b', 'qwen4-35b', 'muse-glimmer-1.5', 'inkling-2-mini', 'gpt-oss-120b'], images: ['qwen3.6-35b', 'qwen4-35b', 'muse-glimmer-1.5', 'inkling-2-mini', 'gemma4-31b'] },
     'mac:128': { text: ['gpt-oss-120b', 'qwen3.5-122b', 'qwen3.6-35b'], images: ['qwen3.5-122b', 'mistral-small-4', 'qwen3.6-35b'] },
     'ryzen:64': { text: ['qwen3.6-35b', 'gpt-oss-20b', 'gemma4-26b', 'inkling-2-mini'], images: ['qwen3.6-35b', 'gemma4-26b', 'inkling-2-mini'] },
     'ryzen:128': { text: ['gpt-oss-120b', 'qwen3.5-122b', 'qwen3.6-35b'], images: ['qwen3.5-122b', 'qwen3.6-35b', 'mistral-small-4'] },
@@ -492,7 +443,7 @@ ol.setup strong{color:var(--ink);font-weight:600}
     'jetson:8': { text: ['qwen3.5-4b'], images: ['qwen3.5-4b'] },
     'gpu:12': { text: ['gemma4-12b', 'gemma4-e4b', 'qwen3.5-4b'], images: ['gemma4-12b', 'gemma4-e4b', 'qwen3.5-4b'] },
     'gpu:16': { text: ['gpt-oss-20b', 'gemma4-12b'], images: ['gemma4-12b', 'gemma4-e4b'] },
-    'gpu:24': { text: ['qwen3.6-35b', 'gpt-oss-20b', 'qwen4-35b', 'inkling-2-mini'], images: ['qwen3.6-35b', 'gemma4-26b', 'qwen4-35b', 'inkling-2-mini'] },
+    'gpu:24': { text: ['qwen3.6-35b', 'muse-glimmer-1.5', 'gpt-oss-20b', 'qwen4-35b', 'inkling-2-mini'], images: ['qwen3.6-35b', 'muse-glimmer-1.5', 'gemma4-26b', 'qwen4-35b', 'inkling-2-mini'] },
   };
   const HOSTED_PICKS = { text: ['deepseek-v4.1-flash', 'glm-5.3', 'kimi-k2.6', 'deepseek-v4-pro'], images: ['deepseek-v4.1-flash', 'kimi-k2.6', 'qwen3.6-35b-hosted', 'gemma4-31b-hosted'] };
 
@@ -617,7 +568,7 @@ ol.setup strong{color:var(--ink);font-weight:600}
       return `<div class="way-panel">
         <p>${tr('install.panel.hosted')}</p>
         <h3 class="sub">${tr('install.q.provider')}</h3>
-        ${opts('provider', [{ v: 'baseten', t: 'Baseten' }, { v: 'nebius', t: 'Nebius' }, { v: 'doubleword', t: 'Doubleword' }, { v: 'other', t: tr('install.opt.otherProvider'), s: tr('install.opt.otherProviderHint') }], s.provider)}
+        ${opts('provider', [{ v: 'doubleword', t: 'Doubleword' }, { v: 'baseten', t: 'Baseten' }, { v: 'nebius', t: 'Nebius' }, { v: 'other', t: tr('install.opt.otherProvider'), s: tr('install.opt.otherProviderHint') }], s.provider)}
         <h3 class="sub">${tr('install.panel.hostedModels')}</h3>
         <div class="models">${list.map((m, i) => hostedCard(m, i === 0)).join('')}</div>
       </div>`;

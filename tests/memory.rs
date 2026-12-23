@@ -54,6 +54,23 @@ async fn add_with(app: &TestApp, key: &str, body: Value) -> (StatusCode, Value) 
         .await
 }
 
+/// The owner's memory as the encrypted file `POST /v1/memory/export` answers with.
+async fn export(app: &TestApp, key: &str, passphrase: &str) -> String {
+    let (status, headers, file) = app
+        .call(
+            Method::POST,
+            "/v1/memory/export",
+            Some(key),
+            Some(json!({ "passphrase": passphrase })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{file}");
+    assert_eq!(headers["content-type"], "application/age");
+    assert!(headers["content-disposition"].to_str().unwrap().ends_with(".age\""));
+    assert!(file.starts_with("-----BEGIN AGE ENCRYPTED FILE-----"), "{file}");
+    file
+}
+
 fn system(app: &TestApp, request: usize) -> String {
     app.llm.requests()[request]["system"]
         .as_str()
@@ -512,10 +529,7 @@ async fn the_api_lists_adds_changes_and_deletes_per_owner() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 
     // Export, delete all, import.
-    let (status, export) = app.get("/v1/memory/export", KEY_A).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(export["profile"]["text"], "Ana, in Zurich.");
-    assert_eq!(export["items"].as_array().unwrap().len(), 5);
+    let export = export(&app, KEY_A, "correct horse battery").await;
     let (status, _) = app.json(Method::DELETE, &a_uri, Some(KEY_A), None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _) = app
@@ -526,16 +540,125 @@ async fn the_api_lists_adds_changes_and_deletes_per_owner() {
     assert!(archived(&app, KEY_A).await.is_empty());
     assert_eq!(memories(&app, KEY_B).await.len(), 1);
     let (status, imported) = app
-        .json(Method::POST, "/v1/memory/import", Some(KEY_A), Some(export))
+        .json(
+            Method::POST,
+            "/v1/memory/import",
+            Some(KEY_A),
+            Some(json!({ "encrypted": export, "passphrase": "correct horse battery" })),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{imported}");
-    // The archived row stays out.
-    assert_eq!(imported["added"], 4);
+    // The archived row goes back into the archive.
+    assert_eq!(imported, json!({ "added": 4, "archived": 1 }));
+    assert_eq!(archived(&app, KEY_A).await.len(), 1);
     let (_, list) = app.get("/v1/memory", KEY_A).await;
     assert_eq!(list["profile"]["text"], "Ana, in Zurich.");
 
     let (status, _) = app.json(Method::GET, "/v1/memory", None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn an_export_is_encrypted_and_comes_back_whole() {
+    let app = TestApp::new(vec![]).await;
+    let home = |city: &str| json!({ "text": format!("Lives in {city}"), "subject": "user", "relation": "home" });
+    let (_, berlin) = add_with(&app, KEY_A, home("Berlin")).await;
+    let (_, zurich) = add_with(&app, KEY_A, home("Zurich")).await;
+    let (_, pinned) = add_with(&app, KEY_A, json!({ "text": "Drinks oolong tea", "pinned": true })).await;
+    let (_, rule) = add_with(&app, KEY_A, json!({ "text": "Answer in metric units", "kind": "instruction" })).await;
+    assert_eq!(rule["pinned"], true);
+    let (_, gone) = add(&app, KEY_A, "Plays the cello").await;
+    let (_, gone_pinned) = add_with(&app, KEY_A, json!({ "text": "Has a cat called Momo", "pinned": true })).await;
+    for item in [&gone, &gone_pinned] {
+        let uri = format!("/v1/memory/{}", item["id"].as_str().unwrap());
+        let (status, _) = app
+            .json(Method::PATCH, &uri, Some(KEY_A), Some(json!({ "archived": true })))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    app.json(
+        Method::PUT,
+        "/v1/memory/profile",
+        Some(KEY_A),
+        Some(json!({ "text": "Ana, in Zurich." })),
+    )
+    .await;
+
+    // Nothing leaves in the clear, and not under a passphrase too short to be one.
+    let (status, _) = app.json(Method::GET, "/v1/memory/export", Some(KEY_A), None).await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+    for body in [json!({}), json!({ "passphrase": "short" })] {
+        let (status, _) = app
+            .json(Method::POST, "/v1/memory/export", Some(KEY_A), Some(body))
+            .await;
+        assert!(status.is_client_error(), "{status}");
+    }
+    let file = export(&app, KEY_A, "correct horse battery").await;
+    for word in ["Zurich", "oolong", "Momo", "items"] {
+        assert!(!file.contains(word), "{word} is readable in the export");
+    }
+
+    // It opens with its passphrase only, and only as a whole.
+    let import = |key: &'static str, body: Value| {
+        let app = &app;
+        async move { app.json(Method::POST, "/v1/memory/import", Some(key), Some(body)).await }
+    };
+    let (status, err) = import(KEY_B, json!({ "encrypted": file, "passphrase": "wrong horse battery" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    assert_eq!(err["error"]["message"], "wrong passphrase");
+    let (status, _) = import(KEY_B, json!({ "encrypted": file })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = import(KEY_B, json!({ "encrypted": "not a file", "passphrase": "correct horse battery" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let cut = &file[..file.len() / 2];
+    let (status, _) = import(KEY_B, json!({ "encrypted": cut, "passphrase": "correct horse battery" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(memories(&app, KEY_B).await.is_empty());
+
+    // On another account everything is back: active rows with their pins, the archive, and the
+    // row a newer one replaced, pointing at it.
+    let (status, imported) = import(KEY_B, json!({ "encrypted": file, "passphrase": "correct horse battery" })).await;
+    assert_eq!(status, StatusCode::OK, "{imported}");
+    assert_eq!(imported, json!({ "added": 3, "archived": 3 }));
+    let active = memories(&app, KEY_B).await;
+    let find = |rows: &[Value], text: &str| rows.iter().find(|m| m["text"] == text).cloned().unwrap_or_else(|| panic!("no {text}"));
+    assert_eq!(active.len(), 3);
+    assert_eq!(find(&active, "Drinks oolong tea")["pinned"], true);
+    assert_eq!(find(&active, "Answer in metric units")["pinned"], true);
+    assert_eq!(find(&active, "Answer in metric units")["kind"], "instruction");
+    let new_zurich = find(&active, "Lives in Zurich");
+    assert_eq!(new_zurich["pinned"], false);
+    assert_eq!(new_zurich["relation"], "home");
+    assert_eq!(new_zurich["created_at"], zurich["created_at"]);
+    let archive = archived(&app, KEY_B).await;
+    assert_eq!(archive.len(), 3);
+    let new_berlin = find(&archive, "Lives in Berlin");
+    assert_eq!(new_berlin["superseded_by"], new_zurich["id"]);
+    assert_ne!(new_berlin["id"], berlin["id"]);
+    assert!(new_berlin["valid_until"].is_string());
+    assert!(find(&archive, "Plays the cello")["archived_at"].is_string());
+    let momo = find(&archive, "Has a cat called Momo");
+    assert_eq!(momo["pinned"], true);
+    assert!(momo["archived_at"].is_string());
+    assert_eq!(pinned["pinned"], true);
+    let (_, list) = app.get("/v1/memory", KEY_B).await;
+    assert_eq!(list["profile"]["text"], "Ana, in Zurich.");
+    assert_eq!(list["profile"]["user_edited"], true);
+    // The first account is as it was.
+    assert_eq!(memories(&app, KEY_A).await.len(), 3);
+    assert_eq!(archived(&app, KEY_A).await.len(), 3);
+
+    // The same file again changes nothing.
+    let (status, again) = import(KEY_B, json!({ "encrypted": file, "passphrase": "correct horse battery" })).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again, json!({ "added": 0, "archived": 0 }));
+    assert_eq!(memories(&app, KEY_B).await.len(), 3);
+    assert_eq!(archived(&app, KEY_B).await.len(), 3);
+
+    // An export from before they were encrypted is still taken.
+    let (status, old) = import(KEY_B, json!({ "version": 2, "profile": null, "items": [{ "text": "Rides a gravel bike", "kind": "fact" }] })).await;
+    assert_eq!(status, StatusCode::OK, "{old}");
+    assert_eq!(old, json!({ "added": 1, "archived": 0 }));
 }
 
 #[tokio::test]

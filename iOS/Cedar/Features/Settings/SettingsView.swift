@@ -42,15 +42,20 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                server
-                model
-                plans
-                if app.serverHasMemory { memory }
-                if app.serverHasRecords { records }
-                if app.serverHasContributions { contribute }
-                notificationsSection
-                language
-                about
+                Group {
+                    server
+                    model
+                    plans
+                    if app.serverHasMemory { memory }
+                    if app.serverHasRecords { records }
+                    if app.serverHasEgress { externalRequests }
+                    if app.serverHasContributions { contribute }
+                    if app.serverHasVault { encryption }
+                    notificationsSection
+                    language
+                    about
+                }
+                .listRowBackground(Theme.surface)
             }
             .scrollContentBackground(.hidden)
             .background(Theme.canvas)
@@ -141,7 +146,7 @@ struct SettingsView: View {
         Section {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Address")
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
                 TextField(ServerSettings.defaultServerURL, text: $draft.serverURL)
                     .keyboardType(.URL)
@@ -154,7 +159,7 @@ struct SettingsView: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Access Token")
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
                 HStack {
                     Group {
@@ -214,10 +219,10 @@ struct SettingsView: View {
     private var tailscaleMissing: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label("Tailscale isn't installed", systemImage: "exclamationmark.triangle.fill")
-                .font(.footnote.weight(.semibold))
+                .font(.cedar(.footnote, .semibold))
                 .foregroundStyle(Theme.attention)
             Text("Cedar usually reaches your computer through Tailscale, a private connection between your devices. Install the Tailscale app on this device and sign in with the same account as on your computer.")
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
             Button {
                 openURL(TailscaleApp.appStoreURL)
@@ -242,7 +247,7 @@ struct SettingsView: View {
             } icon: {
                 Image(systemName: "checkmark.circle.fill")
             }
-            .font(.footnote)
+            .font(.cedar(.footnote))
             .foregroundStyle(Theme.accent)
         case .failed(let message):
             Label {
@@ -250,7 +255,7 @@ struct SettingsView: View {
             } icon: {
                 Image(systemName: "xmark.circle.fill")
             }
-            .font(.footnote)
+            .font(.cedar(.footnote))
             .foregroundStyle(Theme.attention)
         }
     }
@@ -263,7 +268,7 @@ struct SettingsView: View {
             // The server picks the model: there is nothing to choose here.
             Section {
                 Text(L10n.string("Cedar picks the AI model for each message: a bigger one for planning and complex tasks, a smaller one for everyday requests. To choose yourself, turn on \u{201C}Choose the model yourself\u{201D} under Advanced settings in the web chat."))
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.muted)
             } header: {
                 Text("AI Model")
@@ -333,13 +338,48 @@ struct SettingsView: View {
         }
     }
 
+    private var externalRequests: some View {
+        Section {
+            // Its own screen; switching a tool off there applies at once, not on Save.
+            NavigationLink {
+                ExternalRequestsView()
+            } label: {
+                SettingsRow("What Cedar Sends Out", systemImage: "arrow.up.forward.circle", tint: Theme.accent)
+            }
+        } header: {
+            Text("External Requests")
+        } footer: {
+            Text("Every request Cedar makes to a service outside your server, with what was sent and what came back. Turn off a tool there to stop it sending.")
+        }
+    }
+
+    private var encryption: some View {
+        Section {
+            // Its own screen; its choices apply at once, not on Save.
+            NavigationLink {
+                EncryptionSettingsView()
+            } label: {
+                SettingsRow("Encryption", systemImage: "lock", tint: Theme.ok) {
+                    if let vault = app.vault, vault.available {
+                        Text(vault.enabled ? LocalizedStringKey("Stored encrypted") : LocalizedStringKey("Not encrypted"))
+                    }
+                }
+            }
+        } header: {
+            Text("Encryption")
+        } footer: {
+            Text("Keeps what Cedar stores encrypted, behind a password or Face ID.")
+        }
+        .task { await app.refreshVault() }
+    }
+
     private var memory: some View {
         Section {
             // Its own screen; deletions there apply at once, not on Save.
             NavigationLink {
                 MemoryView()
             } label: {
-                SettingsRow("What Cedar Remembers", systemImage: "bookmark", tint: Theme.accent) {
+                SettingsRow("What Cedar Remembers", systemImage: "lightbulb", tint: Theme.accent) {
                     if app.memoryLoaded && app.memorySupported {
                         // Every kind, not just the ones the Memory screen's picker shows.
                         let count = app.memoryTotal ?? app.memoryItems.count
@@ -377,11 +417,11 @@ struct SettingsView: View {
         Section {
             switch notifications {
             case .authorized, .provisional, .ephemeral:
-                SettingsRow("Notifications", systemImage: "bell.badge", tint: .orange) {
+                SettingsRow("Notifications", systemImage: "bell.badge", tint: Theme.accent) {
                     Text("Turned on")
                 }
             case .denied:
-                SettingsRow("Notifications", systemImage: "bell.slash", tint: .orange) {
+                SettingsRow("Notifications", systemImage: "bell.slash", tint: Theme.accent) {
                     Text("Turned off")
                 }
                 Button("Allow in the Settings App") {
@@ -396,7 +436,7 @@ struct SettingsView: View {
                         await readNotificationStatus()
                     }
                 } label: {
-                    SettingsRow("Allow Notifications", systemImage: "bell.badge", tint: .orange)
+                    SettingsRow("Allow Notifications", systemImage: "bell.badge", tint: Theme.accent)
                 }
             }
         } header: {
@@ -417,7 +457,7 @@ struct SettingsView: View {
                     Text(verbatim: language.name).tag(language.tag)
                 }
             } label: {
-                SettingsRow("Language", systemImage: "globe", tint: .blue)
+                SettingsRow("Language", systemImage: "globe", tint: Theme.accent)
             }
             .pickerStyle(.navigationLink)
         } header: {
@@ -440,7 +480,7 @@ struct SettingsView: View {
             Button {
                 showingTour = true
             } label: {
-                SettingsRow("See What Cedar Can Do", systemImage: "sparkles", tint: .purple)
+                SettingsRow("See What Cedar Can Do", systemImage: "sparkles", tint: Theme.accent)
             }
         } header: {
             Text("About")
@@ -544,7 +584,7 @@ struct SettingsIcon: View {
             .font(.system(size: 15, weight: .medium))
             .foregroundStyle(tint)
             .frame(width: 30, height: 30)
-            .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             .accessibilityHidden(true)
     }
 }

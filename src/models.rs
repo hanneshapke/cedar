@@ -89,6 +89,9 @@ pub struct Run {
     pub workspace_reused: bool,
     /// The tool groups and tools the run may use besides the sandbox tools; `None` means all.
     pub tools: Option<Vec<String>>,
+    /// Skills whose instructions are in the run's system prompt from the start (see
+    /// [`crate::skills`]).
+    pub skills: Vec<String>,
     /// Where a notification is POSTed when the run ends (see [`crate::webhooks`]). The secret
     /// its deliveries are signed with is never returned.
     pub callback_url: Option<String>,
@@ -101,6 +104,16 @@ pub struct Run {
     /// approve instead of done (see [`HeldCall`]). It applies while nobody answers the run: one
     /// that isn't interactive.
     pub hold_writes: bool,
+    /// The run shows the user how to do something on their own computer and never does it for
+    /// them: its `computer` tool only looks and points (see [`crate::tools::ComputerTool`]).
+    pub guide: bool,
+    /// The display a guide run looks at, or an operator run works on, as the system numbers it
+    /// (see `guide_display` of [`CreateRun`]); `None` is the main one.
+    pub guide_display: Option<u32>,
+    /// The run works the user's own computer for them while they watch: asked once, each
+    /// action marked on the screen before it is made (see "Doing it while the user watches" in
+    /// the README).
+    pub operate: bool,
     /// The user's language and region (a BCP 47 tag such as `de-CH`; see [`crate::locale`]).
     pub locale: String,
     /// The user's time zone (an IANA name such as `America/Los_Angeles`; see
@@ -134,6 +147,8 @@ pub struct NewRun {
     /// Continue this run: its conversation, and its workspace if that hasn't expired.
     pub parent_id: Option<Uuid>,
     pub tools: Option<Vec<String>>,
+    /// Skills to read before the run starts.
+    pub skills: Vec<String>,
     /// Files sent with the prompt (images only for a multimodal model).
     pub attachments: Vec<Attachment>,
     /// A webhook to call when the run ends, and the secret to sign the call with.
@@ -142,6 +157,12 @@ pub struct NewRun {
     pub plan: PlanMode,
     pub interactive: bool,
     pub hold_writes: bool,
+    /// Show the user how on their own computer; the `computer` tool only looks and points.
+    pub guide: bool,
+    /// The display a guide run looks at, or an operator run works on; `None` is the main one.
+    pub guide_display: Option<u32>,
+    /// Work the user's own computer for them while they watch.
+    pub operate: bool,
     pub locale: String,
     pub timezone: Option<String>,
     /// Import CSV and JSON attachments into record sets when the run starts.
@@ -280,6 +301,22 @@ pub const ALLOWED_ATTACHMENT_TYPES: [&str; 7] = [
     "application/json",
 ];
 
+/// Recordings a prompt may come with while the agent can write them down (speech to text is
+/// turned on, see [`crate::media::speech`]): what phones' voice memos, browsers' recorders and
+/// meeting tools save.
+pub const AUDIO_ATTACHMENT_TYPES: [&str; 10] = [
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/x-m4a",
+    "audio/aac",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/ogg",
+    "audio/webm",
+    "audio/flac",
+    "audio/opus",
+];
+
 /// A file sent with a run's prompt, base64 as received (an image over the `max_image_side`
 /// setting downscaled first, see [`crate::images`]). It is saved in the workspace when the run
 /// starts, and an image is shown to the model in the opening user message (see
@@ -308,6 +345,11 @@ impl Attachment {
         self.media_type == "application/pdf"
     }
 
+    /// A recording, for `transcribe_audio` (see [`AUDIO_ATTACHMENT_TYPES`]).
+    pub fn is_audio(&self) -> bool {
+        self.media_type.starts_with("audio/")
+    }
+
     /// The content block the attachment becomes in the conversation: `image` for images,
     /// `document` for PDFs, each with a base64 `source` and the file name as `title`.
     pub fn to_block(&self) -> Value {
@@ -330,6 +372,10 @@ pub mod event {
     pub const PLAN_UPDATED: &str = "plan.updated";
     pub const APPROVAL_REQUIRED: &str = "approval.required";
     pub const APPROVAL_RESOLVED: &str = "approval.resolved";
+    /// A guide run shows the user a step and waits for them to do it.
+    pub const GUIDE_STEP: &str = "guide.step";
+    /// The user answered a step (or nobody did in time).
+    pub const GUIDE_ANSWERED: &str = "guide.answered";
     /// A call was not made but kept for the user to approve later (see `HeldCall`).
     pub const CALL_HELD: &str = "call.held";
     /// The sandbox's policy refused a connection or request while a call ran.
@@ -344,6 +390,10 @@ pub mod event {
     /// Records the run saved outside a tool call: attachments imported at its start
     /// (`{imported: [{file, set, added, updated}]}`).
     pub const RECORDS_UPDATED: &str = "records.updated";
+    /// A skill's instructions were given to the run: `{name, version, how}`, with `how` either
+    /// `named` (the run named it, so it was read before the run started) or `read` (the model
+    /// read it with the `skill` tool).
+    pub const SKILL_LOADED: &str = "skill.loaded";
     pub const RUN_COMPLETED: &str = "run.completed";
     pub const RUN_FAILED: &str = "run.failed";
     pub const RUN_CANCELLED: &str = "run.cancelled";
@@ -417,8 +467,9 @@ pub struct HeldCall {
     pub reason: String,
     /// `unattended` or `timeout`.
     pub why: String,
-    /// `pending`, `sending`, `sent`, `failed` (the tool refused; it can be approved again) or
-    /// `discarded`.
+    /// `pending`, `sending`, `sent`, `failed` (the tool refused; it can be approved again),
+    /// `unknown` (the call may or may not have reached the server; approving it again needs
+    /// `force`) or `discarded`.
     pub status: String,
     /// Whether the owner changed the input before sending.
     pub edited: bool,
@@ -426,6 +477,11 @@ pub struct HeldCall {
     pub output: Option<String>,
     pub created_at: DateTime<Utc>,
     pub decided_at: Option<DateTime<Utc>>,
+    /// The MCP server an admin added that the tool belongs to.
+    pub server: Option<String>,
+    /// The definition of that tool the call was made for.
+    #[serde(skip_serializing)]
+    pub definition_sha: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -452,6 +508,10 @@ pub struct CreateRunRequest {
     /// Tool groups (`web_search`, `gmail`, ...) and tool names the run may use, on top of the
     /// sandbox tools; `*` means all. Absent: the parent's selection for a continuation, else all.
     pub tools: Option<Vec<String>>,
+    /// Skills (see "Skills" in the README) whose instructions the run is given from the start,
+    /// rather than leaving it to the model to read them. Absent: the parent's for a
+    /// continuation, else none.
+    pub skills: Option<Vec<String>>,
     /// Images and PDFs to show the model with the prompt (see [`Attachment`]).
     pub attachments: Option<Vec<Attachment>>,
     /// An http(s) URL that is POSTed a notification when the run ends (see
@@ -471,6 +531,23 @@ pub struct CreateRunRequest {
     /// Slack) for them to approve later (`GET /v1/held`), instead of doing it, when the run
     /// isn't interactive. Absent: false, and an unattended run acts at once.
     pub hold_writes: Option<bool>,
+    /// Show the user how to do it on their own computer instead of doing it: the run looks at
+    /// their screen, points at what to click and waits for them to do each step
+    /// (`POST /v1/runs/{id}/guide/{step_id}`). Needs `interactive` and a server that can see the
+    /// computer it runs on (see "Showing the user how" in the README). Absent: false; a
+    /// continuation does not inherit it.
+    pub guide: Option<bool>,
+    /// With `guide`: the display to look at and show the steps on, when the computer has more
+    /// than one, as the system numbers it (on a Mac its `CGDirectDisplayID`; the desktop app
+    /// lists them for the user to choose). Absent, or a display that is not connected: the
+    /// main one.
+    pub guide_display: Option<u32>,
+    /// Do it on the user's own computer while they watch, instead of showing them how: the run
+    /// asks once, then uses their mouse and keyboard, marks each action on the screen before
+    /// it makes it (`guide.step` events of kind `acting`), and pauses when they move the
+    /// pointer. Needs what `guide` needs and can't be combined with it; `guide_display` says
+    /// which display. Absent: false; a continuation does not inherit it.
+    pub operate: Option<bool>,
     /// The user's language and region, a BCP 47 tag such as `de` or `fr-CH` (see
     /// [`crate::locale`]). Absent: the parent's for a continuation, else `DEFAULT_LOCALE`.
     pub locale: Option<String>,

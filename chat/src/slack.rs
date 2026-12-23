@@ -264,7 +264,7 @@ impl Slack {
     async fn call_get(&self, method: &str, query: &[(&str, &str)]) -> Result<Value> {
         let url = format!("{}/{method}", self.cfg.api_url);
         for attempt in 0..2 {
-            let resp = self.http.get(&url).bearer_auth(&self.cfg.bot_token).query(query).timeout(CALL_TIMEOUT).send().await?;
+            let resp = cedar_egress::send("Slack", self.http.get(&url).bearer_auth(&self.cfg.bot_token).query(query).timeout(CALL_TIMEOUT)).await?;
             match self.answer(method, resp).await? {
                 Some(v) => return Ok(v),
                 None if attempt == 0 => continue,
@@ -277,7 +277,7 @@ impl Slack {
     async fn send(&self, method: &str, build: impl Fn(reqwest::RequestBuilder) -> reqwest::RequestBuilder) -> Result<Value> {
         let url = format!("{}/{method}", self.cfg.api_url);
         for attempt in 0..2 {
-            let resp = build(self.http.post(&url)).timeout(CALL_TIMEOUT).send().await?;
+            let resp = cedar_egress::send("Slack", build(self.http.post(&url)).timeout(CALL_TIMEOUT)).await?;
             match self.answer(method, resp).await? {
                 Some(v) => return Ok(v),
                 None if attempt == 0 => continue,
@@ -464,7 +464,10 @@ fn normalize_code(entered: &str) -> Option<String> {
 /// Keep a Socket Mode connection to Slack open until `stop`, opening it again when Slack ends it or
 /// it breaks, and with the new app when Settings changes it. Waits while there is no app.
 pub fn start(state: AppState, stop: CancellationToken) -> JoinHandle<()> {
-    tokio::spawn(async move {
+    // What the connection itself sends Slack is for no one in particular: recorded as the
+    // primary user's (see `crate::egress`).
+    let scope = state.as_user(state.primary).egress_scope();
+    tokio::spawn(cedar_egress::scope_opt(scope, async move {
         if let Err(e) = state.slack.load_saved(&state.store).await {
             tracing::warn!(error = %e, "could not read the Slack app's saved tokens");
         }
@@ -483,7 +486,7 @@ pub fn start(state: AppState, stop: CancellationToken) -> JoinHandle<()> {
                 } => return,
             }
         }
-    })
+    }))
 }
 
 /// Connect with one app until `stop`, again and again.
@@ -557,12 +560,12 @@ async fn connect(state: &AppState, slack: &Arc<Slack>, stop: &CancellationToken,
             "events_api" => {
                 let (state, slack) = (state.clone(), slack.clone());
                 let payload = envelope["payload"].clone();
-                tokio::spawn(async move { on_event(&state, &slack, &payload).await });
+                tokio::spawn(cedar_egress::scope_opt(cedar_egress::current(), async move { on_event(&state, &slack, &payload).await }));
             }
             "interactive" => {
                 let (state, slack) = (state.clone(), slack.clone());
                 let payload = envelope["payload"].clone();
-                tokio::spawn(async move { on_interaction(&state, &slack, &payload).await });
+                tokio::spawn(cedar_egress::scope_opt(cedar_egress::current(), async move { on_interaction(&state, &slack, &payload).await }));
             }
             _ => {}
         }
@@ -762,7 +765,9 @@ fn watch(state: AppState, slack: Arc<Slack>, turn: Turn, st: SlackTurn) {
     if !slack.watching.lock().unwrap().insert(turn.id) {
         return;
     }
-    tokio::spawn(async move {
+    // What is posted for a turn is recorded as its owner's.
+    let scope = state.egress_scope();
+    tokio::spawn(cedar_egress::scope_opt(scope, async move {
         let turn_id = turn.id;
         let shutdown = state.shutdown.clone();
         tokio::select! {
@@ -770,7 +775,7 @@ fn watch(state: AppState, slack: Arc<Slack>, turn: Turn, st: SlackTurn) {
             _ = follow(&state, &slack, &turn, &st) => {}
         }
         slack.watching.lock().unwrap().remove(&turn_id);
-    });
+    }));
 }
 
 async fn follow(state: &AppState, slack: &Slack, turn: &Turn, st: &SlackTurn) {

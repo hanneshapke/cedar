@@ -153,7 +153,7 @@
       times(n(['web_search']), 'v3.work.searched'),
       times(n(['fetch_url', 'download_file', 'read_file', 'read_document']), 'v3.work.read'),
       times(n(['bash', 'run_python']), 'v3.work.ran'),
-      times(n(['write_file', 'generate_pdf', 'generate_chart']), 'v3.work.wrote'),
+      times(n(['write_file', 'generate_pdf', 'generate_chart', 'generate_speech']), 'v3.work.wrote'),
       times(tools.filter((tool) => tool.is_error).length, 'v3.count.failed'),
     ].filter(Boolean);
     text.textContent = `${tr('v3.work.summary', { count: tools.length })}${parts.length ? ` · ${parts.join(', ')}` : ''}`;
@@ -281,7 +281,39 @@
 
   /** The bar shows a short total ("128K tokens"); the split and the price are in its tooltip and
    *  in More › Run details. */
+  // -- whether the conversation is kept encrypted (lock.js), said once after its last turn ----------
+
+  const LOCK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3.15 23.12V7.44H6.31V5.61Q6.31 3.21 7.97 1.54Q9.63 -.14 12 -.14Q14.37 -.14 16.03 1.54Q17.69 3.21 17.69 5.61V7.44H20.85V23.12ZM14.3 15.32Q14.3 14.37 13.62 13.7Q12.95 13.03 12 13.03Q11.04 13.03 10.37 13.7Q9.7 14.38 9.7 15.33Q9.7 16.28 10.38 16.95Q11.05 17.62 12 17.62Q12.96 17.62 13.63 16.95Q14.3 16.27 14.3 15.32ZM9.14 7.44H14.86V5.61Q14.86 4.41 14.03 3.55Q13.19 2.69 12 2.69Q10.8 2.69 9.97 3.55Q9.14 4.41 9.14 5.61Z"/></svg>';
+  const OPEN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3.15 23.12V7.44H14.86V5.61Q14.86 4.41 14.03 3.55Q13.19 2.69 12 2.69Q10.8 2.69 9.97 3.55Q9.14 4.41 9.14 5.61H6.31Q6.31 3.21 7.97 1.54Q9.63 -.14 12 -.14Q14.37 -.14 16.03 1.54Q17.69 3.21 17.69 5.61V7.44H20.85V23.12ZM14.3 15.32Q14.3 14.37 13.62 13.7Q12.95 13.03 12 13.03Q11.04 13.03 10.37 13.7Q9.7 14.38 9.7 15.33Q9.7 16.28 10.38 16.95Q11.05 17.62 12 17.62Q12.96 17.62 13.63 16.95Q14.3 16.27 14.3 15.32Z"/></svg>';
+  let encNote = null;      // made at first use: h() is app.js's, loaded after this file
+  let encWatched = false;
+
+  /** At the end of an open conversation that has a finished turn, unless one is being written:
+   *  "Stored encrypted", or "Stored unencrypted" with a way to turn it on. Nothing while
+   *  it isn't known, or this Cedar can't encrypt. */
+  function placeEncryption(c) {
+    const lock = typeof cedarLock === 'undefined' ? null : cedarLock;
+    if (lock && !encWatched) { encWatched = true; lock.onChange(() => placeEncryption(state.current)); }
+    const kind = lock?.encryption();
+    if (!c || !kind || state.activeTurn || !state.order.length) { encNote?.remove(); return; }
+    encNote ||= h('div', 'enc-note');
+    if (encNote.dataset.kind !== kind) {
+      encNote.dataset.kind = kind;
+      encNote.replaceChildren();
+      encNote.append(h('span', 'enc-icon', kind === 'on' ? LOCK_ICON : OPEN_ICON), t('span', '', tr(`lock.chat.${kind}`)));
+      encNote.title = tr(`lock.chat.${kind}Title`);
+      if (kind === 'off') {
+        const turnOn = t('button', 'enc-turn-on', tr('lock.chat.turnOn'));
+        turnOn.type = 'button';
+        turnOn.addEventListener('click', () => lock.openSettings());
+        encNote.append(t('span', 'enc-sep', '·'), turnOn);
+      }
+    }
+    if (els.notes.lastElementChild !== encNote) els.notes.append(encNote);
+  }
+
   function chromeChanged(c, total) {
+    placeEncryption(c);
     const used = c && (total.input || total.output);
     const full = used ? cedarTrust.cost.text(total) : '';
     els.cost.textContent = used ? tr('v3.tokensShort', { n: compactNumber(total.input + total.output) }) : '';

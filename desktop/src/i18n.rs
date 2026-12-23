@@ -104,6 +104,16 @@ pub fn known(english: &str) -> String {
 /// Spanish is neutral Latin American (*computadora*, *celular*, *esta Mac*); a Windows PC is
 /// *este equipo* in both, as Windows says.
 const STRINGS: &[(&str, [&str; 4])] = &[
+    // What macOS's Touch ID prompt says Cedar is trying to do (keychain.rs).
+    (
+        "keychain.reason",
+        [
+            "unlock the passphrase for exporting and importing Cedar’s memory",
+            "die Passphrase für den Export und Import von Cedars Gedächtnis entsperren",
+            "déverrouiller la phrase secrète pour exporter et importer la mémoire de Cedar",
+            "desbloquear la frase de contraseña para exportar e importar la memoria de Cedar",
+        ],
+    ),
     // The tray menu.
     ("tray.open", ["Open Cedar", "Cedar öffnen", "Ouvrir Cedar", "Abrir Cedar"]),
     ("tray.browser", ["Open in Browser", "Im Browser öffnen", "Ouvrir dans le navigateur", "Abrir en el navegador"]),
@@ -135,6 +145,11 @@ const STRINGS: &[(&str, [&str; 4])] = &[
     ("remote.answered", ["{server} answered {status}, not like a Cedar chat server", "{server} hat mit {status} geantwortet, nicht wie ein Cedar-Chatserver", "{server} a répondu {status}, pas comme un serveur de chat Cedar", "{server} respondió {status}, no como un servidor de chat de Cedar"]),
     ("remote.none", ["Cedar isn't connected to a server on another computer", "Cedar ist mit keinem Server auf einem anderen Computer verbunden", "Cedar n’est connecté à aucun serveur sur un autre ordinateur", "Cedar no está conectado a ningún servidor en otra computadora"]),
     ("remote.in_use", ["Cedar uses the server at {server}; change this in that server's Settings, or disconnect from it first", "Cedar nutzt den Server unter {server}. Ändere das in dessen Einstellungen oder trenne zuerst die Verbindung", "Cedar utilise le serveur {server}. Modifiez ce réglage dans ses paramètres, ou déconnectez-vous d’abord", "Cedar usa el servidor en {server}. Cambia esto en su configuración, o desconéctate primero"]),
+    ("remote.need_password", ["enter the password", "Gib das Passwort ein", "Saisissez le mot de passe", "Escribe la contraseña"]),
+    ("remote.need_recovery_key", ["enter the recovery key", "Gib den Wiederherstellungsschlüssel ein", "Saisissez la clé de récupération", "Escribe la clave de recuperación"]),
+    ("remote.wrong_secret", ["That does not unlock Cedar. Check it and try again.", "Damit lässt sich Cedar nicht entsperren. Prüfe die Eingabe und versuche es noch einmal.", "Cela ne déverrouille pas Cedar. Vérifiez et réessayez.", "Eso no desbloquea Cedar. Revísalo e inténtalo de nuevo."]),
+    ("remote.too_many", ["Too many wrong attempts. Wait a minute, then try again.", "Zu viele falsche Versuche. Warte eine Minute und versuche es dann noch einmal.", "Trop de tentatives erronées. Patientez une minute, puis réessayez.", "Demasiados intentos fallidos. Espera un minuto e inténtalo de nuevo."]),
+    ("remote.not_open", ["{server} took the password but has not opened yet; check again in a moment", "{server} hat das Passwort angenommen, ist aber noch nicht geöffnet; prüfe gleich noch einmal", "{server} a accepté le mot de passe mais n’est pas encore ouvert\u{a0}; vérifiez de nouveau dans un instant", "{server} aceptó la contraseña pero aún no se abrió; vuelve a comprobar en un momento"]),
     ("cmd.llama_busy", ["llama.cpp is already being set up", "llama.cpp wird bereits eingerichtet", "llama.cpp est déjà en cours de configuration", "llama.cpp ya se está configurando"]),
     // llama.cpp as the model server (llamasetup.rs, llamaserver.rs).
     ("llama.loading", ["loading {model} into the GPU's memory", "{model} wird in den Speicher der GPU geladen", "chargement de {model} dans la mémoire du GPU", "cargando {model} en la memoria de la GPU"]),
@@ -171,6 +186,7 @@ const STRINGS: &[(&str, [&str; 4])] = &[
     ("services.gave_up", ["{detail}. Gave up after {count} crashes in a row; use Restart Services once the cause is fixed", "{detail}. Nach {count} Abstürzen in Folge aufgegeben; nutze „Dienste neu starten“, sobald die Ursache behoben ist", "{detail}. Abandon après {count}\u{a0}plantages consécutifs\u{a0}; utilisez «\u{a0}Redémarrer les services\u{a0}» une fois la cause corrigée", "{detail}. Se dejó de intentar tras {count} fallos seguidos; usa «Reiniciar servicios» cuando hayas corregido la causa"]),
     // Installing Docker Desktop and Tailscale.
     ("setup.starting", ["Starting", "Wird gestartet", "Démarrage", "Iniciando"]),
+    ("skills.choose_title", ["Choose the skills folder", "Skills-Ordner wählen", "Choisir le dossier des skills", "Elegir la carpeta de skills"]),
     ("setup.checking_mac", ["Checking this Mac", "Dieser Mac wird geprüft", "Vérification de ce Mac", "Verificando esta Mac"]),
     ("setup.checking_pc", ["Checking this PC", "Dieser PC wird geprüft", "Vérification de ce PC", "Verificando este equipo"]),
     ("setup.downloading_of", ["Downloading {what}: {got} of {total} MB", "{what} wird heruntergeladen: {got} von {total} MB", "Téléchargement de {what}\u{a0}: {got} sur {total}\u{a0}Mo", "Descargando {what}: {got} de {total} MB"]),

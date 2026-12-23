@@ -10,8 +10,10 @@ mod app;
 mod commands;
 mod config;
 mod docker;
+mod guide;
 mod i18n;
 mod installer;
+mod keychain;
 mod llamaserver;
 mod llamasetup;
 mod macsetup;
@@ -22,6 +24,7 @@ mod proc;
 mod pull;
 mod recorder;
 mod remote;
+mod skillsdir;
 mod supervisor;
 mod tailscale;
 mod tray;
@@ -46,6 +49,8 @@ fn main() {
     }));
     builder
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // The folder picker of Settings → Skills (skillsdir.rs).
+        .plugin(tauri_plugin_dialog::init())
         // Where the chat's Actions page fetches a screen recording the app made for it.
         .register_uri_scheme_protocol(recorder::SCHEME, |ctx, request| {
             recorder::serve(ctx.app_handle(), &request)
@@ -65,6 +70,7 @@ fn main() {
                 .ok_or("the executable has no parent directory")?
                 .to_path_buf();
             app.manage(AppState::new(paths, cfg.clone(), exe_dir));
+            app.manage(guide::Guide::default());
 
             tray::build(&handle)?;
             let win = window::create(&handle, &cfg)?;
@@ -110,7 +116,10 @@ fn main() {
             commands::connect_remote,
             commands::choose_local,
             commands::disconnect_remote,
+            commands::unlock_remote,
             commands::connect_tailscale,
+            guide::guide_ready,
+            guide::guide_answer,
         ])
         .build(tauri::generate_context!())
         .expect("Cedar could not start")

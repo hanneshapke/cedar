@@ -109,10 +109,48 @@ final class AppModel {
     /// False when the chat server's cedar has no records yet.
     private(set) var recordsSupported = true
     private(set) var recordsLimits: RecordsList.Limits?
+    /// The server has `/api/egress` (its `/api/config` says so); Settings shows External Requests only then.
+    private(set) var serverHasEgress = false
+    /// What was sent to outside APIs for the user, newest first, as far as it is loaded
+    /// (Settings → External Requests).
+    private(set) var egressCalls: [EgressCall] = []
+    /// Where the next page starts; nil when everything is loaded.
+    private(set) var egressNextBefore: Int64?
+    private(set) var egressLoaded = false
+    var egressError: String?
+    /// False when the chat server's cedar doesn't list its own requests yet.
+    private(set) var egressSupported = true
+    /// False when the server keeps no list.
+    private(set) var egressRecording = true
+    /// How long the server keeps an entry.
+    private(set) var egressKeepDays = 30
     /// The server can send conversations to a corpus (`/api/config` says so); Settings shows Contribute only then.
     private(set) var serverHasContributions = false
     /// The server has private chats (`/api/config` says so); a new chat offers one only then.
     private(set) var serverHasPrivateChats = false
+    /// The server has encryption at rest and the lock (`/api/vault`); Settings offers it.
+    private(set) var serverHasVault = false
+
+    // The lock: see "MARK: The lock".
+    /// The server is locked (its data is encrypted at rest, and nobody has entered the password
+    /// since it started): the lock screen covers the app until it is unlocked, here or elsewhere.
+    private(set) var locked = false
+    /// An unlock is on its way (the servers restart, which takes a few seconds).
+    private(set) var unlocking = false
+    var unlockError: String?
+    /// Encryption as the server has it, for Settings; nil until read.
+    private(set) var vault: VaultStatus?
+    var vaultError: String?
+    /// Just unlocked with the password, on a device that could use Face ID instead: the
+    /// password, held until the offer to enroll is answered.
+    private(set) var biometricOffer: String?
+    /// Bumped when this device's enrollment changes, so views read `unlocksWithBiometrics` again.
+    private(set) var enrollmentVersion = 0
+    /// The recovery key is on screen after turning encryption on: the lock screen waits for it to
+    /// be seen, since covering Settings would close it, and it is shown only once.
+    var showingRecoveryKey = false
+    @ObservationIgnored private var lockWatch: Task<Void, Never>?
+    @ObservationIgnored private var lockObserver: NSObjectProtocol?
     private(set) var contributionSettings: ContributionSettings?
     private(set) var contributions: [Contribution] = []
     var contributionsError: String?
@@ -138,6 +176,10 @@ final class AppModel {
         settings = ServerSettings.load()
         tourSeen = UserDefaults.standard.bool(forKey: "tourSeen")
         showingSettings = !settings.isConfigured
+        // Any request that finds the server locked brings up the lock screen.
+        lockObserver = NotificationCenter.default.addObserver(forName: .cedarLocked, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.becameLocked() }
+        }
     }
 
     /// The tour ended. On a new install, Settings opens next so the server can be entered.
@@ -191,6 +233,10 @@ final class AppModel {
             serverHasMemory = false
             serverHasContributions = false
             serverHasPrivateChats = false
+            serverHasVault = false
+            vault = nil
+            locked = false
+            lockWatch?.cancel()
             contributionSettings = nil
             contributions = []
             contributionsError = nil
@@ -208,6 +254,13 @@ final class AppModel {
             recordsError = nil
             recordsSupported = true
             recordsLimits = nil
+            serverHasEgress = false
+            egressCalls = []
+            egressNextBefore = nil
+            egressLoaded = false
+            egressError = nil
+            egressSupported = true
+            egressRecording = true
             selection = nil
             inboxUnread = 0
             PushRegistrar.shared?.serverChanged(from: old, to: new)
@@ -331,6 +384,26 @@ final class AppModel {
         memoryProfile = try await client.setMemoryProfile(text)
     }
 
+    /// What Cedar remembers as a network, with the archive when asked (Settings → Memory → Graph).
+    func memoryGraph(archived: Bool) async throws -> MemoryGraph {
+        guard let client else { throw ChatError.notConfigured }
+        return try await client.memoryGraph(archived: archived)
+    }
+
+    /// Everything Cedar remembers, encrypted to `passphrase`, as the bytes of the file to save.
+    func exportMemory(passphrase: String) async throws -> Data {
+        guard let client else { throw ChatError.notConfigured }
+        return try await client.exportMemory(passphrase: passphrase)
+    }
+
+    /// Brings an export file back and shows the result.
+    func importMemory(encrypted: String, passphrase: String) async throws -> MemoryImported {
+        guard let client else { throw ChatError.notConfigured }
+        let imported = try await client.importMemory(encrypted: encrypted, passphrase: passphrase)
+        await refreshMemory()
+        return imported
+    }
+
     // MARK: Records
 
     func refreshRecords() async {
@@ -370,6 +443,46 @@ final class AppModel {
         guard let client else { throw ChatError.notConfigured }
         try await client.deleteAllRecords()
         recordSets = []
+    }
+
+    // MARK: External requests
+
+    /// Loads the newest page, or with `more` the one after what is loaded.
+    func refreshEgress(more: Bool = false) async {
+        guard let client else { return }
+        if more && egressNextBefore == nil { return }
+        do {
+            let page = try await client.egress(before: more ? egressNextBefore : nil)
+            egressCalls = more ? egressCalls + page.calls : page.calls
+            egressNextBefore = page.nextBefore
+            egressSupported = page.supported
+            egressRecording = page.recording
+            egressKeepDays = page.keepDays
+            egressLoaded = true
+            egressError = nil
+        } catch is CancellationError {
+        } catch let error as URLError where error.code == .cancelled {
+        } catch {
+            egressError = error.localizedDescription
+        }
+    }
+
+    /// Switches a tool off, or back on, at once (no Save): from the next message on Cedar goes
+    /// without it, in the user's conversations and agents.
+    func setToolOff(_ tool: String, off: Bool) async throws {
+        guard let client else { throw ChatError.notConfigured }
+        try await client.setToolOff(name: tool, off: off)
+        for index in egressCalls.indices where egressCalls[index].tool == tool {
+            egressCalls[index].toolOff = off
+        }
+    }
+
+    /// Forgets the list; tools that were switched off stay off.
+    func clearEgress() async throws {
+        guard let client else { throw ChatError.notConfigured }
+        try await client.clearEgress()
+        egressCalls = []
+        egressNextBefore = nil
     }
 
     // MARK: Contributing a conversation
@@ -449,8 +562,10 @@ final class AppModel {
                 let config = try? await client.config()
                 serverHasMemory = config?.memory ?? false
                 serverHasRecords = config?.records ?? false
+                serverHasEgress = config?.egress ?? false
                 serverHasContributions = config?.contributions ?? false
                 serverHasPrivateChats = config?.privateChats ?? false
+                serverHasVault = config?.vault ?? false
             }
         } catch is CancellationError {
         } catch {
@@ -983,12 +1098,224 @@ final class AppModel {
         }
     }
 
+    // MARK: The lock
+
+    /// Whether this device unlocks this server with Face ID.
+    var unlocksWithBiometrics: Bool {
+        _ = enrollmentVersion
+        return DeviceUnlock.enrollment(server: serverKey) != nil
+    }
+
+    /// The server an enrollment belongs to.
+    private var serverKey: String { settings.serverURL.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func becameLocked() {
+        guard !locked else { return }
+        locked = true
+        unlockError = nil
+        noticesTask?.cancel()
+        noticesTask = nil
+        chats.values.forEach { $0.stopStreaming() }
+        // Copies of workspace files opened on this device go with the lock.
+        try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appendingPathComponent("workspace-files"))
+        watchLock()
+    }
+
+    /// While locked, follow the server: unlocked elsewhere (a browser, another device) opens here too.
+    private func watchLock() {
+        lockWatch?.cancel()
+        lockWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                guard let self, self.locked else { return }
+                if self.unlocking { continue }
+                if let config = try? await self.client?.config(), !config.locked {
+                    self.opened()
+                }
+            }
+        }
+    }
+
+    /// The server answers again: back to what the app was showing.
+    private func opened() {
+        locked = false
+        unlocking = false
+        unlockError = nil
+        lockWatch?.cancel()
+        lockWatch = nil
+        modelsLoaded = false
+        start()
+    }
+
+    /// Unlocks with the password; on a device that could, then offers Face ID.
+    func unlock(password: String) async {
+        guard let client, !unlocking else { return }
+        unlocking = true
+        unlockError = nil
+        defer { unlocking = false }
+        do {
+            try await client.unlock(password: password)
+            if await waitUntilOpen(client) {
+                if DeviceUnlock.biometry != nil && !unlocksWithBiometrics { biometricOffer = password }
+                opened()
+            }
+        } catch {
+            unlockError = describeUnlock(error)
+        }
+    }
+
+    /// Unlocks with Face ID, if this device is enrolled.
+    func unlockWithBiometrics() async {
+        guard let client, !unlocking, let enrollment = DeviceUnlock.enrollment(server: serverKey) else { return }
+        unlocking = true
+        unlockError = nil
+        defer { unlocking = false }
+        do {
+            guard let secret = try await DeviceUnlock.secret(
+                for: enrollment,
+                reason: L10n.string("Unlock your Cedar's encrypted data"),
+                fallback: L10n.string("Use Password")
+            ) else { return }
+            try await client.unlock(deviceId: enrollment.deviceId, deviceSecret: secret)
+            if await waitUntilOpen(client) { opened() }
+        } catch DeviceUnlock.Failure.changed {
+            enrollmentVersion += 1
+            unlockError = L10n.string("The faces or fingerprints on this device changed, so it needs the password once more.")
+        } catch DeviceUnlock.Failure.failed(let message) {
+            unlockError = message
+        } catch let error as ChatError where error.isWrongCredential {
+            // The server no longer knows this device (removed in the browser): the password it is.
+            DeviceUnlock.forget()
+            enrollmentVersion += 1
+            unlockError = L10n.string("Cedar no longer knows this device. Enter the password.")
+        } catch {
+            unlockError = describeUnlock(error)
+        }
+    }
+
+    /// The servers restart after an unlock, so they are away for a moment: waits for the config
+    /// to say it is open (up to two minutes), and says so if it never does.
+    private func waitUntilOpen(_ client: ChatClient) async -> Bool {
+        for _ in 0..<120 {
+            if let config = try? await client.config(), !config.locked { return true }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        unlockError = L10n.string("Cedar took the password but hasn't started yet. Try again in a moment.")
+        return false
+    }
+
+    private func describeUnlock(_ error: Error) -> String {
+        if let error = error as? ChatError, error.isWrongCredential {
+            return L10n.string("That's not the password.")
+        }
+        return error.localizedDescription
+    }
+
+    /// The offer after a password unlock was answered: enroll this device, or not.
+    func answerBiometricOffer(accept: Bool) async {
+        guard let password = biometricOffer else { return }
+        biometricOffer = nil
+        if accept { _ = await enrollThisDevice(password: password) }
+    }
+
+    /// Enrolls this device to unlock with Face ID: a check first, then the server gives it a
+    /// secret (for the password), which goes into the Keychain behind Face ID.
+    func enrollThisDevice(password: String) async -> Bool {
+        guard let client else { return false }
+        vaultError = nil
+        do {
+            let name = DeviceUnlock.biometry?.name ?? "Face ID"
+            guard try await DeviceUnlock.confirm(reason: L10n.format("Use %@ to unlock Cedar on this device", name)) else { return false }
+            let device = try await client.enrollDevice(name: UIDevice.current.name, password: password)
+            try DeviceUnlock.save(server: serverKey, deviceId: device.deviceId, secret: device.deviceSecret)
+            enrollmentVersion += 1
+            await refreshVault()
+            return true
+        } catch DeviceUnlock.Failure.failed(let message) {
+            vaultError = message
+        } catch {
+            vaultError = describeUnlock(error)
+        }
+        return false
+    }
+
+    /// Stops unlocking with Face ID: the server forgets this device (it proves it with its own
+    /// secret, after Face ID), and so does the device. Forgotten here even when the server can't
+    /// be told; it can be removed in the browser then.
+    func forgetThisDevice() async {
+        guard let enrollment = DeviceUnlock.enrollment(server: serverKey) else { return }
+        vaultError = nil
+        do {
+            // Backed out of Face ID: nothing changes.
+            guard let secret = try await DeviceUnlock.secret(
+                for: enrollment,
+                reason: L10n.string("Cedar forgets this device"),
+                fallback: ""
+            ) else {
+                enrollmentVersion += 1
+                return
+            }
+            try await client?.removeDevice(id: enrollment.deviceId, deviceSecret: secret)
+        } catch DeviceUnlock.Failure.changed {
+            // Nothing left to prove it with; the browser can remove it.
+        } catch {
+            vaultError = L10n.string("This device stopped, but Cedar couldn't be told. Remove it in Settings → Encryption in a browser.")
+        }
+        DeviceUnlock.forget()
+        enrollmentVersion += 1
+        await refreshVault()
+    }
+
+    /// Reads encryption as the server has it, for Settings.
+    func refreshVault() async {
+        guard let client else { return }
+        do {
+            vault = try await client.vault()
+            vaultError = nil
+        } catch is CancellationError {
+        } catch {
+            vaultError = error.localizedDescription
+        }
+    }
+
+    /// Locks the server now (the owner only): it restarts locked, and the lock screen comes up.
+    func lockNow() async {
+        guard let client else { return }
+        do {
+            try await client.lock()
+            showingSettings = false
+            becameLocked()
+        } catch {
+            vaultError = error.localizedDescription
+        }
+    }
+
+    /// Turns encryption on with `password` (the owner only). Answers the recovery key, shown this
+    /// once; the server restarts locked meanwhile (see `encryptionShown`).
+    func turnOnEncryption(password: String) async -> String? {
+        guard let client else { return nil }
+        vaultError = nil
+        do {
+            return try await client.turnOnEncryption(password: password).recoveryKey
+        } catch {
+            vaultError = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// The recovery key was seen: the server is locked by now, so show the lock screen.
+    func encryptionShown() {
+        showingRecoveryKey = false
+        showingSettings = false
+        becameLocked()
+    }
+
     // MARK: Notices
 
     /// Follows `GET /api/events` for as long as the app runs, reconnecting with a growing wait.
     private func startNotices() {
         noticesTask?.cancel()
-        guard client != nil else { return }
+        guard client != nil, !locked else { return }
         noticesTask = Task { [weak self] in
             var failures = 0
             while !Task.isCancelled {
@@ -1003,6 +1330,8 @@ final class AppModel {
                 } catch {
                     failures += 1
                 }
+                // Locked: the lock screen follows the server until it opens, and starts this again.
+                if self.locked { return }
                 let delay = min(60.0, pow(2.0, Double(min(failures, 6))))
                 try? await Task.sleep(for: .seconds(delay))
                 // Whatever was missed while disconnected is in the list and the inbox.

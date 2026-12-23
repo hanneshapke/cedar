@@ -5,8 +5,8 @@
 #   ELEVENLABS_API_KEY=... voice.sh [voice-id] [lang] [out-dir]
 #
 # lang is en (default), de, fr or es; the texts come from ../narration (en) or ../narration/<lang>.
-# English has a default voice, so `voice.sh` and `voice.sh en` work without a voice ID; the other
-# languages need one (`voice.sh <voice-id> de`).
+# Each language has its voice in voices.json, so `voice.sh` and `voice.sh de` work without a voice
+# ID; `voice.sh <voice-id> de` uses another.
 # out-dir defaults to ../audio (en) or ../audio-<lang>. A clip that already exists is kept, so a
 # run that failed half way can be repeated; delete a clip to make it again.
 #
@@ -16,15 +16,13 @@
 #   ELEVENLABS_URL     the API's address (default https://api.elevenlabs.io)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-DEFAULT_EN_VOICE=itMkRQx56fOF4CJe1D0C
 USAGE="usage: ELEVENLABS_API_KEY=... voice.sh [voice-id] [en|de|fr|es] [out-dir]"
 # A first argument that is a language means the voice ID was left out.
 case ${1:-} in ''|en|de|fr|es) VOICE='' ;; *) VOICE=$1; shift ;; esac
 LANG_=${1:-en}
 case $LANG_ in en|de|fr|es) ;; *) echo "unknown language '$LANG_'; $USAGE" >&2; exit 1 ;; esac
 if [[ -z $VOICE ]]; then
-    [[ $LANG_ == en ]] || { echo "'$LANG_' has no default voice: give a voice ID; $USAGE" >&2; exit 1; }
-    VOICE=$DEFAULT_EN_VOICE
+    VOICE=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$HERE/voices.json" "$LANG_")
 fi
 : "${ELEVENLABS_API_KEY:?set ELEVENLABS_API_KEY to your ElevenLabs API key}"
 MODEL=${ELEVENLABS_MODEL:-eleven_multilingual_v2}

@@ -4,31 +4,31 @@
    the flags) are set for both; each always comes with a word. */
 
 .cedar-flights {
-  --fl-line: rgba(128, 128, 128, .26);
-  --fl-soft: rgba(128, 128, 128, .07);
-  --fl-muted: var(--muted, #5c6380);
-  --fl-accent: var(--accent, #2438c8);
-  --fl-good: #1d7a3e;
-  --fl-warn: #a35a00;
-  --fl-bad: #b23a2e;
+  --fl-line: var(--line, #dfe0dc);
+  --fl-soft: var(--wash, #f7f6f3);
+  --fl-muted: var(--muted, #5b615f);
+  --fl-accent: var(--accent, #0f1413);
+  --fl-good: #0f1413;
+  --fl-warn: #4a1d06;
+  --fl-bad: #c4264b;
   --fl-on-accent: #fff;
   container-type: inline-size;
   margin: 12px 0;
-  border: 1px solid rgba(128, 128, 128, .32);
-  border-radius: 12px;
+  border: 1px solid var(--line, #dfe0dc);
+  border-radius: 4px;
   overflow: hidden;
-  background: rgba(128, 128, 128, .04);
-  font-size: 13.5px;
+  background: var(--sheet, transparent);
+  font-size: 14px;
   line-height: 1.45;
 }
 
 @media (prefers-color-scheme: dark) {
   .cedar-flights {
-    --fl-good: #5fc77f;
-    --fl-warn: #e0a046;
-    --fl-bad: #ef7676;
+    --fl-good: #f7f6f3;
+    --fl-warn: #ffb67f;
+    --fl-bad: #ff8fa6;
     /* Dark themes use a light accent: dark text on it reads better than white. */
-    --fl-on-accent: #0b0d1a;
+    --fl-on-accent: #0f1413;
   }
 }
 
@@ -180,7 +180,7 @@
 }
 
 .cedar-flights-row {
-  border-bottom: 1px solid rgba(128, 128, 128, .16);
+  border-bottom: 1px solid var(--line, #dfe0dc);
 }
 
 .cedar-flights-row:last-child {
@@ -208,13 +208,13 @@
 }
 
 .cedar-flights-sum:hover {
-  background: rgba(128, 128, 128, .07);
+  background: var(--wash, #f7f6f3);
 }
 
 .cedar-flights-logo {
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: 3px;
   overflow: hidden;
   display: inline-flex;
   align-items: center;
@@ -230,7 +230,7 @@
 }
 
 .cedar-flights-logo.empty {
-  background: rgba(128, 128, 128, .14);
+  background: var(--line, #dfe0dc);
   color: var(--fl-muted);
 }
 
@@ -283,8 +283,8 @@
   align-items: center;
   gap: 3px;
   padding: 0 7px 0 5px;
-  border-radius: 999px;
-  border: 1px solid rgba(128, 128, 128, .32);
+  border-radius: 4px;
+  border: 1px solid var(--line, #dfe0dc);
   font-size: 11px;
   line-height: 18px;
   color: var(--fl-muted);
@@ -321,7 +321,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -464,7 +464,7 @@
 .cedar-flights-seg-line .cedar-flights-logo {
   width: 18px;
   height: 18px;
-  border-radius: 4px;
+  border-radius: 3px;
 }
 
 .cedar-flights-seg-facts {
@@ -478,7 +478,7 @@
   margin: 4px 0 4px 18px;
   padding: 5px 10px;
   border: 1px dashed var(--fl-line);
-  border-radius: 8px;
+  border-radius: 4px;
   font-size: 12px;
   color: var(--fl-muted);
 }
@@ -509,7 +509,7 @@
 .cedar-flights-empty {
   padding: 8px 14px;
   border-top: 1px solid var(--fl-line);
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--fl-muted);
 }
 
@@ -534,8 +534,8 @@
   padding: 8px 14px 2px;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: .06em;
-  text-transform: uppercase;
+ 
+ 
   color: var(--fl-muted);
 }
 
@@ -550,7 +550,7 @@
   align-items: flex-start;
   gap: 12px;
   padding: 9px 14px;
-  border-bottom: 1px solid rgba(128, 128, 128, .16);
+  border-bottom: 1px solid var(--line, #dfe0dc);
 }
 
 .cedar-flights-seller:last-child {
@@ -608,15 +608,15 @@
   gap: 5px;
   padding: 5px 11px;
   border: 1px solid var(--fl-line);
-  border-radius: 8px;
+  border-radius: 4px;
   color: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   text-decoration: none;
 }
 
 .cedar-flights-link:hover {
-  background: rgba(128, 128, 128, .08);
+  background: var(--wash, #f7f6f3);
 }
 
 .cedar-flights-link.primary {
@@ -635,7 +635,7 @@
 }
 
 .cedar-flights-asof {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--fl-muted);
 }
 

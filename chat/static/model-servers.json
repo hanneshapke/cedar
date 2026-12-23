@@ -1,8 +1,8 @@
 {
   "providers": [
+    { "name": "Doubleword", "base_url": "https://api.doubleword.ai/v1", "docs": "https://docs.doubleword.ai/" },
     { "name": "Baseten", "base_url": "https://inference.baseten.co/v1", "docs": "https://docs.baseten.co/" },
     { "name": "Nebius", "base_url": "https://api.tokenfactory.nebius.com/v1", "docs": "https://docs.tokenfactory.nebius.com/" },
-    { "name": "Doubleword", "base_url": "https://api.doubleword.ai/v1", "docs": "https://docs.doubleword.ai/" },
     { "name": "Cerebras", "base_url": "https://api.cerebras.ai/v1", "docs": "https://inference-docs.cerebras.ai/" },
     { "name": "DeepInfra", "base_url": "https://api.deepinfra.com/v1/openai", "docs": "https://docs.deepinfra.com/" },
     { "name": "DeepSeek", "base_url": "https://api.deepseek.com/v1", "docs": "https://api-docs.deepseek.com/" },
@@ -15,6 +15,28 @@
     { "name": "SambaNova", "base_url": "https://api.sambanova.ai/v1", "docs": "https://docs.sambanova.ai/" },
     { "name": "Scaleway", "base_url": "https://api.scaleway.ai/v1", "docs": "https://www.scaleway.com/en/docs/generative-apis/" },
     { "name": "Together AI", "base_url": "https://api.together.ai/v1", "docs": "https://docs.together.ai/" }
+  ],
+  "image_providers": [
+    { "name": "Together AI", "base_url": "https://api.together.ai/v1", "model": "black-forest-labs/FLUX.1-schnell", "docs": "https://docs.together.ai/docs/images-overview" },
+    { "name": "DeepInfra", "base_url": "https://api.deepinfra.com/v1/openai", "model": "black-forest-labs/FLUX-1-schnell", "docs": "https://deepinfra.com/models/text-to-image" },
+    { "name": "OpenAI", "base_url": "https://api.openai.com/v1", "model": "gpt-image-1-mini", "docs": "https://platform.openai.com/docs/guides/image-generation" }
+  ],
+  "tts_providers": [
+    { "name": "ElevenLabs", "base_url": "https://api.elevenlabs.io/v1", "model": "eleven_multilingual_v2", "voice": "JBFqnCBsd6RMkjVDRZzb", "voice_id": true, "docs": "https://elevenlabs.io/docs/models" },
+    { "name": "OpenAI", "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini-tts", "voice": "alloy", "docs": "https://platform.openai.com/docs/guides/text-to-speech" }
+  ],
+  "speech_providers": [
+    { "name": "Groq", "base_url": "https://api.groq.com/openai/v1", "model": "whisper-large-v3-turbo", "docs": "https://console.groq.com/docs/speech-to-text" },
+    { "name": "DeepInfra", "base_url": "https://api.deepinfra.com/v1/openai", "model": "openai/whisper-large-v3-turbo", "docs": "https://deepinfra.com/openai/whisper-large-v3-turbo" },
+    { "name": "Together AI", "base_url": "https://api.together.ai/v1", "model": "openai/whisper-large-v3", "docs": "https://docs.together.ai/docs/speech-to-text" },
+    { "name": "Mistral", "base_url": "https://api.mistral.ai/v1", "model": "voxtral-mini-latest", "docs": "https://docs.mistral.ai/capabilities/audio_transcription" },
+    { "name": "OpenAI", "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini-transcribe", "docs": "https://platform.openai.com/docs/guides/speech-to-text" }
+  ],
+  "speech_presets": [
+    { "name": "Cohere Transcribe 2", "base_url": "http://127.0.0.1:8000/v1", "model": "cohere", "hint": "voice.preset.cohere", "repo": "CohereLabs/cohere-transcribe-2.0-vllm" },
+    { "name": "Cohere Transcribe 2 Nano", "base_url": "http://127.0.0.1:8000/v1", "model": "cohere-nano", "hint": "voice.preset.cohereNano", "repo": "CohereLabs/cohere-transcribe-2.0-nano-vllm" },
+    { "name": "Speaches", "base_url": "http://127.0.0.1:8000/v1", "model": "Systran/faster-whisper-large-v3", "hint": "voice.preset.speaches" },
+    { "name": "whisper.cpp", "base_url": "http://127.0.0.1:8080/v1", "model": "whisper-1", "hint": "voice.preset.whispercpp" }
   ],
   "presets": [
     { "name": "Ollama", "base_url": "http://127.0.0.1:11434/v1", "hint": "preset.ollama" },

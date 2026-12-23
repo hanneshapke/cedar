@@ -243,6 +243,12 @@ impl RunManager {
                 tracing::warn!(error = %format!("{e:#}"), "could not clean up leftover sandboxes")
             }
         }
+        // Encryption was turned on since: the workspaces still on disk are sealed.
+        match self.0.sandboxes.prepare_workspaces().await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(count = n, "sealed workspaces that were on disk"),
+            Err(e) => tracing::warn!(error = %format!("{e:#}"), "could not seal the workspaces on disk; they are sealed when next used"),
+        }
         if let Some(browsers) = &self.0.browsers {
             match browsers.cleanup_orphans().await {
                 Ok(0) => {}
@@ -358,6 +364,11 @@ impl RunManager {
         }
     }
 
+    /// Cancelled when the server begins to shut down ([`Self::begin_shutdown`]).
+    pub fn stopping(&self) -> CancellationToken {
+        self.0.stop.clone()
+    }
+
     /// First phase of shutdown: cancel every active run so streams and tasks wind down.
     pub fn begin_shutdown(&self) {
         self.0.shutting_down.store(true, Ordering::SeqCst);
@@ -378,11 +389,15 @@ impl RunManager {
             tracing::warn!("runs were still finishing after the shutdown grace period");
         }
         let parked = std::mem::take(&mut *self.0.parked.lock().unwrap());
-        join_all(
-            parked
-                .into_values()
-                .map(|p| async move { p.take().await.destroy().await }),
-        )
+        let sandboxes = &self.0.sandboxes;
+        join_all(parked.into_iter().map(|(workspace_id, p)| async move {
+            let sandbox = p.take().await;
+            // What a kept sandbox changed since its run ended (a server it left running).
+            if let Err(e) = sandboxes.seal_workspace(workspace_id).await {
+                tracing::error!(%workspace_id, error = %format!("{e:#}"), "could not seal the workspace; its last seal stands");
+            }
+            sandbox.destroy().await
+        }))
         .await;
     }
 }
@@ -400,7 +415,7 @@ impl Inner {
         // Nor until it first uses the computer: a desktop in a container on the conversation's
         // files, or the user's own, whichever is in force as the run starts.
         let computer: Option<Arc<ComputerSession>> = match &self.computers {
-            Some(computers) => Some(Arc::new(computers.session(run.id, run.workspace_id, run.interactive).await)),
+            Some(computers) => Some(Arc::new(computers.session(run.id, run.workspace_id, run.interactive, crate::computer::OnScreen::of(&run)).await)),
             None => None,
         };
         let child = {
@@ -412,7 +427,9 @@ impl Inner {
                 browser.clone(),
                 computer.clone(),
             );
-            tokio::spawn(async move { inner.drive(&run, &token, &slot, browser, computer).await })
+            // What the run sends to outside APIs is recorded as its owner's.
+            let scope = crate::egress::scope_for(&inner.env.egress, &run.owner).map(|s| s.run(run.id.to_string()));
+            tokio::spawn(cedar_egress::scope_opt(scope, async move { inner.drive(&run, &token, &slot, browser, computer).await }))
         };
         let outcome = match child.await {
             Ok(outcome) => outcome,
@@ -423,6 +440,11 @@ impl Inner {
         };
         let leftover = sandbox.lock().unwrap().take();
         if let Some(sandbox) = leftover {
+            // With encryption on, the files are sealed while the sandbox still holds them,
+            // whichever way the run ended (see `sandbox::seal`).
+            if let Err(e) = self.sandboxes.seal_workspace(run.workspace_id).await {
+                tracing::error!(run_id = %run.id, workspace_id = %run.workspace_id, error = %format!("{e:#}"), "could not seal the workspace; its last seal stands");
+            }
             // Kept before the run is finalized, so a continuation (which can only be created
             // once it is) finds it. Shutdown destroys whatever is kept once runs have drained.
             if outcome.is_ok() && !self.shutting_down.load(Ordering::SeqCst) {
@@ -474,6 +496,9 @@ impl Inner {
                     "interactive": run.interactive,
                     "hold_writes": run.hold_writes,
                     "private": run.private,
+                    "guide": run.guide,
+                    "guide_display": run.guide_display,
+                    "operate": run.operate,
                 }),
             )
             .await?;

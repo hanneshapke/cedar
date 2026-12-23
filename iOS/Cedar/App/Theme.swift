@@ -1,60 +1,62 @@
 import SwiftUI
 import UIKit
 
-/// cedar's look, "Cobalt & Resin": a cool paper page with white cards (light) or a blue-black one
-/// with raised sheets (dark). Cobalt blue is what a person can act on (links, selection, toggles,
-/// the filled button, their own bubble); resin orange is Cedar working or waiting on them; the
-/// rest is neutral. Red is for what failed, never for attention. The same tokens as the web's.
+/// cedar's look: ink on paper. White or stone grounds (light), ink ones (dark), flat fills with
+/// small corners and no outlines, and orange for the one thing that matters now: Cedar working or
+/// waiting on the person. Red is for what failed, never for attention. The same tokens as the web's.
 enum Theme {
     /// Paper: the screen behind everything.
-    static let canvas = dynamic(light: 0xF5F6FB, dark: 0x0B0D1A)
-    /// Desk: one step deeper than the canvas.
-    static let desk = dynamic(light: 0xECEEF7, dark: 0x070812)
-    /// Sheet: cards, bubbles, bars and the composer's field.
-    static let surface = dynamic(light: 0xFFFFFF, dark: 0x14172A)
-    /// Wash, a step up from `surface`: code, chips, the sidebar switch.
-    static let raised = dynamic(light: 0xEEF0F9, dark: 0x1B1F36)
+    static let canvas = dynamic(light: 0xFFFFFF, dark: 0x0F1413)
+    /// Desk: the soft ground beside the paper.
+    static let desk = dynamic(light: 0xF7F6F3, dark: 0x0F1413)
+    /// Soft: cards, bubbles, buttons and the composer's field.
+    static let surface = dynamic(light: 0xF7F6F3, dark: 0x232A28)
+    /// A step up from `surface`: chips, code and tracks that sit on it.
+    static let raised = dynamic(light: 0xDFE0DC, dark: 0x4B5350)
     /// Primary text, secondary text, and labels (the lightest text there is).
-    static let ink = dynamic(light: 0x0D1020, dark: 0xEEF0FA)
-    static let ink2 = dynamic(light: 0x3A4058, dark: 0xC9CEE6)
-    static let muted = dynamic(light: 0x5C6380, dark: 0xA3A9C7)
-    /// Hairlines around cards and between rows, and a softer one.
-    static let line = dynamic(light: 0xDDE0EE, dark: 0x262A45)
-    static let lineSoft = dynamic(light: 0xE9EBF5, dark: 0x1F2340)
-    /// The accent, cobalt: what a person can act on. The asset catalog's accent color, read
+    static let ink = dynamic(light: 0x0F1413, dark: 0xF7F6F3)
+    static let ink2 = dynamic(light: 0x2B3230, dark: 0xDFE0DC)
+    static let muted = dynamic(light: 0x5B615F, dark: 0xA5ABA8)
+    /// Hairlines between rows, and the same line where it should recede.
+    static let line = dynamic(light: 0xDFE0DC, dark: 0x2B3230)
+    static let lineSoft = dynamic(light: 0xDFE0DC, dark: 0x2B3230)
+    /// The accent, ink: what a person can act on. The asset catalog's accent color, read
     /// directly so a `.tint` doesn't change it.
     static let accent = Color("AccentColor")
-    /// Text on an accent fill: white on the cobalt, dark ink on the pale cobalt of dark mode.
-    static let onAccent = dynamic(light: 0xFFFFFF, dark: 0x0B0D1A)
-    /// A container tinted with the accent, and its hairline.
-    static let accentWash = dynamic(light: 0xE6EAFF, dark: 0x1C2250)
-    static let accentLine = dynamic(light: 0xC3CCFF, dark: 0x343C7A)
-    /// The signal, resin orange, as text and tints: what needs the user (answers, approvals),
-    /// what is running, and unread. Never red, which is for what failed.
-    static let attention = dynamic(light: 0xB84A00, dark: 0xFF8A3D)
-    /// The signal as a fill, with `onAttention` (dark ink, never white) on it.
-    static let attentionFill = dynamic(light: 0xFF7A1A, dark: 0xFF8A3D)
-    static let onAttention = dynamic(light: 0x0D1020, dark: 0x0B0D1A)
+    /// Text on an accent fill.
+    static let onAccent = dynamic(light: 0xFFFFFF, dark: 0x0F1413)
+    /// A quiet ground for a chosen thing, and its hairline.
+    static let accentWash = dynamic(light: 0xF7F6F3, dark: 0x232A28)
+    static let accentLine = dynamic(light: 0xA5ABA8, dark: 0x5B615F)
+    /// The signal, orange, as text and tints: what needs the user (answers, approvals), what is
+    /// running, and unread. Orange itself is too light to read as small text on white, so as text
+    /// it is its darkest step. Never red, which is for what failed.
+    static let attention = dynamic(light: 0x4A1D06, dark: 0xFFB67F)
+    /// The signal as a fill, with `onAttention` (ink, never white) on it.
+    static let attentionFill = dynamic(light: 0xFF7A1A, dark: 0xFF7A1A)
+    static let onAttention = dynamic(light: 0x0F1413, dark: 0x0F1413)
     /// A pale ground in the signal's hue, and its hairline.
-    static let attentionWash = dynamic(light: 0xFFF0E3, dark: 0x3A2210)
-    static let attentionLine = dynamic(light: 0xFFD2AD, dark: 0x6B3D17)
-    /// Done, success.
-    static let ok = dynamic(light: 0x0B7A5C, dark: 0x4FD1A5)
-    static let okWash = dynamic(light: 0xE0F4EC, dark: 0x0F2E26)
+    static let attentionWash = dynamic(light: 0xFFE9D8, dark: 0x4A1D06)
+    static let attentionLine = dynamic(light: 0xFFB67F, dark: 0xD9560A)
+    /// Done, success: ink, as a finished bar is.
+    static let ok = dynamic(light: 0x0F1413, dark: 0xF7F6F3)
+    static let okWash = dynamic(light: 0xF7F6F3, dark: 0x232A28)
     /// What failed, and what destroys. Never for attention.
     static let error = dynamic(light: 0xC4264B, dark: 0xFF8FA6)
     static let errorWash = dynamic(light: 0xFCE8ED, dark: 0x3A1622)
     static let errorLine = dynamic(light: 0xF3C2CE, dark: 0x6B2A3C)
-    /// A primary action's fill and the text on it: the accent, with `onAccent`, in both modes.
-    static let primaryFill = dynamic(light: 0x2438C8, dark: 0x93A0FF)
-    static let primaryInk = dynamic(light: 0xFFFFFF, dark: 0x0B0D1A)
-    /// The mark drawn on a page: cobalt bars (ink-white in the dark) and the resin dash.
-    static let markInk = dynamic(light: 0x2438C8, dark: 0xEEF0FA)
-    static let markDash = dynamic(light: 0xFF7A1A, dark: 0xFF8A3D)
-    /// What a shadow is tinted with (at a low opacity): cobalt on the page, black in the dark.
-    static let shadow = dynamic(light: 0x2438C8, dark: 0x000000)
+    /// A primary action's fill and the text on it: ink, with `onAccent`, in both modes.
+    static let primaryFill = dynamic(light: 0x0F1413, dark: 0xF7F6F3)
+    static let primaryInk = dynamic(light: 0xFFFFFF, dark: 0x0F1413)
+    /// The mark drawn on a page: ink bars (paper in the dark) and the orange one, always orange.
+    static let markInk = dynamic(light: 0x0F1413, dark: 0xF7F6F3)
+    static let markDash = dynamic(light: 0xFF7A1A, dark: 0xFF7A1A)
+    /// A switch that is off.
+    static let switchOff = dynamic(light: 0xDFE0DC, dark: 0x4B5350)
 
-    static let cardRadius: CGFloat = 16
+    /// Buttons, cards and fields. What sits inside one (chips, tags) is a step tighter.
+    static let cardRadius: CGFloat = 4
+    static let chipRadius: CGFloat = 3
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(UIColor { traits in
@@ -72,36 +74,160 @@ private extension UIColor {
     }
 }
 
-extension View {
-    /// A card: surface fill, a hairline and a soft shadow.
-    func surfaceCard(radius: CGFloat = Theme.cardRadius, fill: Color = Theme.surface, stroke: Color = Theme.line) -> some View {
-        background(fill, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(stroke, lineWidth: 1))
-            .shadow(color: Theme.shadow.opacity(0.05), radius: 8, y: 2)
+extension Font {
+    /// Instrument Sans at a system text style's size, growing with the text size setting. The
+    /// faces are bundled (Fonts/, Info.plist). `.headline` is semibold on its own.
+    static func cedar(_ style: TextStyle, _ weight: Weight = .regular) -> Font {
+        let size: CGFloat
+        switch style {
+        case .largeTitle: size = 34
+        case .title: size = 28
+        case .title2: size = 22
+        case .title3: size = 20
+        case .headline, .body: size = 17
+        case .callout: size = 16
+        case .subheadline: size = 15
+        case .footnote: size = 13
+        case .caption: size = 12
+        case .caption2: size = 11
+        default: size = 17
+        }
+        let weight = style == .headline && weight == .regular ? .semibold : weight
+        return .custom(CedarFace.name(weight), size: size, relativeTo: style)
+    }
+
+    /// Instrument Sans at a fixed size, for drawings that don't grow with the text size setting.
+    static func cedar(size: CGFloat, _ weight: Weight = .regular) -> Font {
+        .custom(CedarFace.name(weight), fixedSize: size)
     }
 }
 
-/// cedar's mark: a "c" of four bars with the resin dash, drawn from docs/assets/cedar-mark.svg.
+/// The bundled faces of Instrument Sans. Semibold is the heaviest the interface uses; Bold and the
+/// italics are there for emphasis in an answer's Markdown.
+enum CedarFace {
+    static func name(_ weight: Font.Weight) -> String {
+        switch weight {
+        case .semibold, .bold, .heavy, .black: return "InstrumentSans-SemiBold"
+        case .medium: return "InstrumentSans-Medium"
+        default: return "InstrumentSans-Regular"
+        }
+    }
+
+    /// The navigation bar and segmented pickers draw their own text, outside SwiftUI's font
+    /// environment.
+    static func styleBars() {
+        let bar = UINavigationBar.appearance()
+        if let title = UIFont(name: name(.semibold), size: 17) {
+            bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: title)]
+        }
+        if let large = UIFont(name: name(.medium), size: 32) {
+            bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large), .kern: -1]
+        }
+        let segments = UISegmentedControl.appearance()
+        segments.selectedSegmentTintColor = UIColor(Theme.ink)
+        if let label = UIFont(name: name(.medium), size: 14) {
+            segments.setTitleTextAttributes([.font: label, .foregroundColor: UIColor(Theme.ink)], for: .normal)
+            segments.setTitleTextAttributes([.font: label, .foregroundColor: UIColor(Theme.onAccent)], for: .selected)
+        }
+    }
+}
+
+extension View {
+    /// What every screen starts from: the typeface, square buttons, and the switch.
+    func cedarStyle() -> some View {
+        font(.cedar(.body))
+            .buttonBorderShape(.roundedRectangle(radius: Theme.cardRadius))
+            .toggleStyle(CedarToggleStyle())
+    }
+
+    /// A card: a flat fill. It has no outline unless it needs one (`stroke`), such as the signal
+    /// around what waits for the person.
+    func surfaceCard(radius: CGFloat = Theme.cardRadius, fill: Color = Theme.surface, stroke: Color = .clear) -> some View {
+        background(fill, in: RoundedRectangle(cornerRadius: radius))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(stroke, lineWidth: 1))
+    }
+}
+
+/// The switch: a flat track with a square knob, orange when on. VoiceOver reads and works it as the
+/// system's own.
+struct CedarToggleStyle: ToggleStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.label
+            Spacer(minLength: 0)
+            Button {
+                configuration.isOn.toggle()
+            } label: {
+                RoundedRectangle(cornerRadius: Theme.chipRadius)
+                    .fill(configuration.isOn ? Theme.attentionFill : Theme.switchOff)
+                    .frame(width: 48, height: 26)
+                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(configuration.isOn ? Theme.onAttention : Color.white)
+                            .frame(width: 20, height: 20)
+                            .padding(3)
+                    }
+                    .padding(.vertical, 9)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.vertical, -9)
+        .opacity(isEnabled ? 1 : 0.4)
+        .animation(.snappy(duration: 0.15), value: configuration.isOn)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+                .toggleStyle(.switch)
+        }
+    }
+}
+
+/// How a thing stands, as one of the mark's bars: ink when done, orange and longer while it is on,
+/// grey while it is ahead.
+struct CedarBar: View {
+    enum State { case done, now, ahead, failed }
+    let state: State
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 2)
+            .fill(color)
+            .frame(width: state == .now ? 38 : 20, height: 12)
+            .accessibilityHidden(true)
+    }
+
+    private var color: Color {
+        switch state {
+        case .done: return Theme.ink
+        case .now: return Theme.attentionFill
+        case .ahead: return Theme.raised
+        case .failed: return Theme.error
+        }
+    }
+}
+
+/// cedar's mark: a "c" of four bars with the orange one, drawn from docs/assets/cedar-mark.svg.
 struct CedarMark: View {
     var size: CGFloat = 28
 
     var body: some View {
-        let s = size / 48
+        let s = size / 102.5
         ZStack(alignment: .topLeading) {
-            bar(x: 6, y: 6, width: 36, Theme.markInk, s)
-            bar(x: 6, y: 16, width: 12, Theme.markInk, s)
-            bar(x: 6, y: 26, width: 12, Theme.markInk, s)
-            bar(x: 6, y: 36, width: 36, Theme.markInk, s)
-            bar(x: 33, y: 21, width: 9, Theme.markDash, s)
+            bar(x: 0, y: 0, width: 100, Theme.markInk, s)
+            bar(x: 0, y: 27.5, width: 35, Theme.markInk, s)
+            bar(x: 0, y: 55, width: 35, Theme.markInk, s)
+            bar(x: 0, y: 82.5, width: 100, Theme.markInk, s)
+            bar(x: 70, y: 41.25, width: 30, Theme.markDash, s)
         }
-        .frame(width: size, height: size, alignment: .topLeading)
+        .frame(width: 100 * s, height: size, alignment: .topLeading)
         .accessibilityHidden(true)
     }
 
     private func bar(x: CGFloat, y: CGFloat, width: CGFloat, _ color: Color, _ s: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 2 * s, style: .continuous)
+        RoundedRectangle(cornerRadius: 2.5 * s)
             .fill(color)
-            .frame(width: width * s, height: 6 * s)
+            .frame(width: width * s, height: 20 * s)
             .offset(x: x * s, y: y * s)
     }
 }
@@ -111,15 +237,15 @@ struct CedarWordmark: View {
     var size: CGFloat = 22
 
     var body: some View {
-        HStack(spacing: size * 0.3) {
-            CedarMark(size: size * 1.15)
-            Text(verbatim: "cedar")
-                .font(.system(size: size, weight: .semibold))
-                .kerning(-0.4)
+        HStack(spacing: size * 0.4) {
+            CedarMark(size: size * 0.82)
+            Text(verbatim: "Cedar")
+                .font(.cedar(size: size, .medium))
+                .kerning(-0.03 * size)
                 .foregroundStyle(Theme.markInk)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "cedar"))
+        .accessibilityLabel(Text(verbatim: "Cedar"))
         .accessibilityAddTraits(.isHeader)
     }
 }
@@ -129,21 +255,16 @@ struct CedarBadge: View {
     var size: CGFloat = 72
 
     var body: some View {
-        CedarMark(size: size * 0.62)
+        CedarMark(size: size * 0.5)
             .frame(width: size, height: size)
-            .background(
-                RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-                    .fill(Theme.surface)
-                    .shadow(color: Theme.shadow.opacity(0.08), radius: 14, y: 6)
-            )
-            .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(Theme.line))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
     }
 }
 
 extension View {
     /// The app's filled button: the system's `.borderedProminent` in the primary colours, the
-    /// accent with `onAccent` text. On its own the system style draws its label white, which
-    /// can't be read on the pale cobalt the accent is in dark mode.
+    /// ink with `onAccent` text. On its own the system style draws its label white, which can't be
+    /// read on the paper the accent is in dark mode.
     func primaryButton() -> some View {
         buttonStyle(.borderedProminent)
             .tint(Theme.primaryFill)
@@ -151,19 +272,18 @@ extension View {
     }
 }
 
-/// A primary action, full width: the accent fill with `onAccent` text, in both modes.
+/// A primary action, full width: the ink fill with `onAccent` text, in both modes.
 struct ProminentButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
+            .font(.cedar(.headline))
             .foregroundStyle(Theme.primaryInk)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 15)
-            .background(Theme.primaryFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(Theme.primaryFill, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
             .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.snappy(duration: 0.15), value: configuration.isPressed)
     }
 }

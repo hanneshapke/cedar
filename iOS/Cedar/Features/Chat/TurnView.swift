@@ -91,20 +91,20 @@ private struct StatusFooter: View {
         switch turn.turn.status {
         case .queued:
             Label { Text("Queued") } icon: { ProgressView().controlSize(.small) }
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
         case .running:
             Label { Text(turn.pendingApproval != nil ? "Needs your OK" : turn.awaitingPlan != nil ? "Waiting for the plan" : "Working…") } icon: { ProgressView().controlSize(.small) }
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
         case .failed:
             Label(turn.turn.error ?? L10n.string("Cedar couldn't finish this."), systemImage: "exclamationmark.triangle.fill")
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.error)
                 .textSelection(.enabled)
         case .cancelled:
             Label(turn.cancelReason.map { L10n.format("Stopped: %@", $0) } ?? L10n.string("Stopped"), systemImage: "stop.circle")
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
         case .completed:
             HStack(spacing: 12) {
@@ -132,7 +132,7 @@ private struct StatusFooter: View {
                     Text("Cut short")
                 }
             }
-            .font(.caption)
+            .font(.cedar(.caption))
             .foregroundStyle(Theme.muted)
         }
     }
@@ -147,13 +147,13 @@ private struct ReasoningView: View {
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
             Text(text)
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
                 .textSelection(.enabled)
                 .padding(.top, 4)
         } label: {
             Label(title, systemImage: "brain")
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
         }
     }
@@ -182,7 +182,7 @@ private struct PlanView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(title, systemImage: "list.number")
-                .font(.subheadline.weight(.semibold))
+                .font(.cedar(.subheadline, .semibold))
                 .foregroundStyle(Theme.accent)
             ForEach(Array(plan.steps.enumerated()), id: \.offset) { offset, step in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -191,7 +191,7 @@ private struct PlanView: View {
                         .foregroundStyle(Theme.muted)
                     Text(step.title)
                 }
-                .font(.subheadline)
+                .font(.cedar(.subheadline))
             }
             if plan.awaiting && canAgree {
                 Button(sent ? "Sent" : plan.isProposed ? "Go on" : "Go ahead") {
@@ -218,11 +218,11 @@ private struct ApprovalView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(approval.isPending ? "May Cedar do this?" : "Asked: \(approval.reason)", systemImage: "hand.raised")
-                .font(.subheadline.weight(.semibold))
+                .font(.cedar(.subheadline, .semibold))
                 .foregroundStyle(approval.isPending ? Theme.attention : Theme.ink)
             if approval.isPending {
                 Text(approval.reason)
-                    .font(.subheadline)
+                    .font(.cedar(.subheadline))
             }
             CodeBox(label: stepLabel(approval.tool), text: summary)
             if approval.isPending {
@@ -239,14 +239,14 @@ private struct ApprovalView: View {
                 }
             } else {
                 Text(decisionText)
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
             }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCard(fill: approval.isPending ? Theme.attention.opacity(0.08) : Theme.surface,
-                   stroke: Theme.attention.opacity(approval.isPending ? 0.45 : 0.2))
+        .surfaceCard(fill: Theme.surface,
+                   stroke: approval.isPending ? Theme.attentionFill : .clear)
     }
 
     private var summary: String {
@@ -285,17 +285,17 @@ struct QuestionsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Label("Cedar asks", systemImage: "questionmark.bubble")
-                .font(.subheadline.weight(.semibold))
+                .font(.cedar(.subheadline, .semibold))
                 .foregroundStyle(Theme.attention)
             ForEach(Array(questions.questions.enumerated()), id: \.offset) { index, question in
                 VStack(alignment: .leading, spacing: 8) {
                     if let header = question.header, !header.isEmpty {
                         Text(header.uppercased())
-                            .font(.caption2.weight(.semibold))
+                            .font(.cedar(.caption2, .semibold))
                             .foregroundStyle(Theme.muted)
                     }
                     Text(question.question)
-                        .font(.subheadline)
+                        .font(.cedar(.subheadline))
                     ForEach(question.options, id: \.self) { option in
                         let chosen = answers[index].chosen.contains(option.label)
                         Button {
@@ -308,7 +308,7 @@ struct QuestionsView: View {
                                     Text(option.label)
                                     if let description = option.description, !description.isEmpty {
                                         Text(description)
-                                            .font(.caption)
+                                            .font(.cedar(.caption))
                                             .foregroundStyle(Theme.muted)
                                     }
                                 }
@@ -322,12 +322,12 @@ struct QuestionsView: View {
                         .lineLimit(1...4)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 9)
-                        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                 }
             }
             if let note = questions.note, !note.isEmpty {
                 Text(note)
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
             }
             Button(sent ? "Sent" : "Answer") {
@@ -369,21 +369,21 @@ struct ToolCallView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: icon)
-                        .font(.footnote.weight(.medium))
+                        .font(.cedar(.footnote, .medium))
                         .foregroundStyle(Theme.accent)
                         .frame(width: 28, height: 28)
-                        .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                     Text(label)
-                        .font(.subheadline.weight(.medium))
+                        .font(.cedar(.subheadline, .medium))
                     Text(call.summary)
-                        .font(call.isCard ? .caption : .caption.monospaced())
+                        .font(call.isCard ? .cedar(.caption) : .caption.monospaced())
                         .foregroundStyle(Theme.muted)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 4)
                     statusIcon
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                        .font(.cedar(.caption, .semibold))
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
@@ -400,7 +400,7 @@ struct ToolCallView: View {
                     if call.isCard, call.name != "generate_chart", call.isFinished, !call.isError, call.card == nil, let webURL {
                         Link(destination: webURL) {
                             Label(openOnTheWeb, systemImage: "safari")
-                                .font(.subheadline)
+                                .font(.cedar(.subheadline))
                         }
                     }
                     CodeBox(label: L10n.string("Input"), text: inputText)
@@ -416,7 +416,7 @@ struct ToolCallView: View {
                             ForEach(call.sources, id: \.n) { source in
                                 if let url = URL(string: source.url) {
                                     Link("[\(source.n)] \(source.title ?? source.url)" as String, destination: url)
-                                        .font(.caption)
+                                        .font(.cedar(.caption))
                                         .lineLimit(1)
                                 }
                             }
@@ -424,7 +424,7 @@ struct ToolCallView: View {
                     }
                     if let ms = call.durationMs {
                         Text(Duration.milliseconds(ms).formatted(.units(allowed: [.seconds, .milliseconds], width: .abbreviated).locale(L10n.locale)))
-                            .font(.caption2)
+                            .font(.cedar(.caption2))
                             .foregroundStyle(Theme.muted)
                     }
                 }
@@ -456,7 +456,7 @@ struct ToolCallView: View {
         case "ask_user": return "questionmark.bubble"
         case FollowUp.tool: return "calendar.badge.plus"
         case LimitationReport.tool: return "hand.raised"
-        case "remember", "forget", "recall": return "bookmark"
+        case "remember", "forget", "recall": return "lightbulb"
         case "browser": return "safari"
         default: return "wrench.and.screwdriver"
         }
@@ -517,14 +517,14 @@ struct CodeBox: View {
             HStack {
                 if let label {
                     Text(label)
-                        .font(.caption.weight(.medium))
+                        .font(.cedar(.caption, .medium))
                         .foregroundStyle(isError ? Theme.error : Theme.muted)
                 }
                 Spacer()
                 Button {
                     UIPasteboard.general.string = text
                 } label: {
-                    Image(systemName: "doc.on.doc").font(.caption)
+                    Image(systemName: "doc.on.doc").font(.cedar(.caption))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.muted)
@@ -540,7 +540,7 @@ struct CodeBox: View {
                     .padding(10)
             }
         }
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
     }
 
     private var displayText: String {

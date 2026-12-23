@@ -1,7 +1,7 @@
 //! The agent loop: call the model, run the tools it asks for, feed the results back, and stop
 //! when the model stops asking for tools.
 
-use crate::approvals::{self, Gate, Rules};
+use crate::approvals::{self, Gate, Rule, Rules};
 use crate::attachments;
 use crate::browser::BrowserSession;
 use crate::computer::ComputerSession;
@@ -18,11 +18,12 @@ use crate::plan;
 use crate::routing;
 use crate::policy::Endpoint;
 use crate::sandbox::{Reach, Runtime, Sandbox, SandboxFatal};
+use crate::skills::{self, Skills};
 use crate::sources::{Sources, CITE_NOTE};
 use crate::store::Store;
 use crate::tools::{
-    question_text, Handover, ToolContext, ToolModel, ToolOutput, ToolView, ACCOUNT_GROUPS, ASK_USER,
-    RECORDS_SAVE, REMEMBER, SAVED_ACTIONS,
+    question_text, Handover, SkillsContext, ToolContext, ToolModel, ToolOutput, ToolView, ASK_USER,
+    RECORDS_SAVE, REMEMBER, SAVED_ACTIONS, SKILL,
 };
 use crate::trace;
 use crate::waits::{Answer, Waits};
@@ -70,6 +71,10 @@ pub struct AgentEnv {
     pub records: Option<Records>,
     /// What owners showed the agent how to do; `None` when actions are turned off.
     pub actions: Option<Actions>,
+    /// The server's skills; `None` when skills are turned off.
+    pub skills: Option<Skills>,
+    /// Where the records of what a run sends to outside APIs go; `None` with `EGRESS_LOG=off`.
+    pub egress: Option<Arc<dyn cedar_egress::Sink>>,
     /// `RUN_TIMEOUT_SECS`: how long a run may take (time spent waiting for the user not counted)
     /// while no admin has saved `run_timeout_secs`; the model is told when little of the limit is
     /// left (see [`time_note`]).
@@ -165,6 +170,8 @@ pub async fn run_agent(
             owner: run.owner.clone(),
             hands: Hands::default(),
         }),
+        // Which skills the run may read is known once its tools are (see below).
+        skills: None,
     };
     // Connections the key's owner always allows, which the sandbox's base policy doesn't. Only an
     // OpenShell policy can let them through one by one.
@@ -183,14 +190,13 @@ pub async fn run_agent(
             tracing::warn!(run_id = %run.id, error = %format!("{e:#}"), "could not apply the connections this key always allows");
         }
     }
-    // The owner's tools: a user's act for the Google account they connected themselves.
-    let tool_set = env.integrations.tools_for(&run.owner).await;
-    // Picks up MCP servers that weren't reachable (or not tried) when earlier runs started.
-    tokio::select! {
+    // The owner's tools, the Google account's MCP servers discovered, and the admin's MCP servers
+    // listed again where their listing is stale (see `Integrations::run_tools`).
+    let tool_set = tokio::select! {
         biased;
         _ = cancel.cancelled() => return Err(AgentError::Cancelled),
-        _ = tool_set.connect_remote(env.tool_timeout) => {}
-    }
+        set = env.integrations.run_tools(&run.owner, env.tool_timeout) => set,
+    };
     // How much of the model's window the run's requests may take (see [`context`]).
     let mut budget = Budget::new(
         model_entry(env, run).and_then(|m| m.context_window),
@@ -207,9 +213,26 @@ pub async fn run_agent(
     }
     // A private run keeps nothing about the user: it gets no memory or records tools, and with
     // them goes everything below that reads or writes either.
-    let tools = tool_set
-        .select(narrowed.as_deref().or(created.tools.as_deref()))
-        .without(if run.private { crate::tools::KEEPING_GROUPS } else { &[] });
+    // Nor does it describe pictures, send recordings or have text read aloud by a provider:
+    // `generate_image`, `transcribe_audio` and `generate_speech` are its only while they run on
+    // this computer.
+    let media = env.integrations.media();
+    let kept_private: Vec<&'static str> = if run.private {
+        crate::tools::private_without(media.images.leaves_computer(), media.speech.leaves_computer(), media.tts.leaves_computer())
+    } else {
+        vec![]
+    };
+    let allow = narrowed.as_deref().or(created.tools.as_deref());
+    // Which of the admin's MCP tools the requests carry, and `mcp_search` for the others, when
+    // all of them would take too much of the window (see `crate::mcp::budget`).
+    // What the owner switched off (Settings -> External requests), whatever the run selects.
+    let tools_off = env.store.tools_off(&run.owner).await?;
+    let mcp_plan = plan_mcp(&tool_set, &tool_set.select(allow).without(&kept_private).without_tools(&tools_off), &budget, run, created.tools.as_deref(), &messages);
+    let tool_set = match &mcp_plan.search {
+        Some(search) => Arc::new(tool_set.with_mcp_search(search.clone())),
+        None => tool_set,
+    };
+    let tools = tool_set.select(allow).without(&kept_private).without_tools(&tools_off);
     // Looked up now, so an admin's change since the run was created applies. A model that reads
     // no images gets no tool that answers with one, and none of the screenshots an earlier run
     // of the conversation took on another model.
@@ -239,14 +262,63 @@ pub async fn run_agent(
     if let Some(actions) = &mut ctx.actions {
         actions.hands = hands;
     }
+    // The server's skills, read again for every run so a folder added or changed applies at
+    // once. The run may read those whose tools it has; those it named are read now.
+    let installed = env.skills.as_ref().map(|s| s.load().0).unwrap_or_default();
+    // Those the owner switched off are neither listed nor readable, unless the run names them.
+    let off = if installed.is_empty() { Default::default() } else { env.store.skills_off(&run.owner).await? };
+    let usable: Vec<skills::Skill> = if tools.get(SKILL).is_some() {
+        skills::usable(&installed, |entry| tools.offers(entry))
+            .into_iter()
+            .filter(|s| !off.contains(&s.name))
+            .cloned()
+            .collect()
+    } else {
+        Vec::new()
+    };
+    if tools.get(SKILL).is_some() {
+        // Those it named too, so their files can be read with the tool.
+        let mut readable = usable.clone();
+        readable.extend(installed.iter().filter(|s| run.skills.contains(&s.name) && !usable.contains(s)).cloned());
+        ctx.skills = Some(SkillsContext { skills: Arc::new(readable) });
+    }
     let mut tool_defs = tools.definitions();
-    // On the user's own computer the tool is described as what it is there.
+    // With no skills to read (no folder yet, or an empty one), the tool would only say so.
+    if ctx.skills.as_ref().is_none_or(|c| c.skills.is_empty()) {
+        tool_defs.retain(|d| d["name"] != SKILL);
+    }
+    // On the user's own computer the tool is described as what it is there: theirs to be worked
+    // for them, or, in a run that shows them how, only looked at.
+    let guides = ctx.computer.as_ref().is_some_and(|c| c.guide()) && tools.get("computer").is_some();
     if own_computer {
         for def in tool_defs.iter_mut().filter(|d| d["name"] == "computer") {
-            *def = crate::tools::ComputerTool::native_definition();
+            *def = if guides {
+                crate::tools::ComputerTool::guide_definition()
+            } else {
+                crate::tools::ComputerTool::native_definition()
+            };
         }
     }
+    let operates = ctx.computer.as_ref().is_some_and(|c| c.operate()) && tools.get("computer").is_some();
+    if let Some(computer) = ctx.computer.as_ref().filter(|_| guides || operates) {
+        computer.guide_through(Arc::new(Steps {
+            waits: env.waits.clone(),
+            events: events.clone(),
+            cancel: cancel.clone(),
+            run_id: run.id,
+            timeout: env.approval_timeout,
+            shown: Default::default(),
+        }));
+    }
     let mut note = tools.environment_note(&Reach::of(sandbox.runtime(), &env.sandbox));
+    if guides {
+        note.push(' ');
+        note.push_str(GUIDE_NOTE);
+    }
+    if operates {
+        note.push(' ');
+        note.push_str(OPERATE_NOTE);
+    }
     // How this run hands over to its user: what waits for their OK, what is held for them.
     note.push(' ');
     note.push_str(&tools.handover_note(Handover {
@@ -301,6 +373,44 @@ pub async fn run_agent(
             note.push_str("\n\n");
             note.push_str(&crate::actions::note(&saved, hands));
         }
+    }
+    // Skills: those the run named, whole, and the others it may read, by name and description.
+    if env.skills.is_some() && !run.skills.is_empty() {
+        let mut loaded = Vec::new();
+        let mut missing = Vec::new();
+        for name in &run.skills {
+            let Some(skill) = installed.iter().find(|s| &s.name == name) else {
+                missing.push(name.clone());
+                continue;
+            };
+            let load = skills::load(skill, sandbox.as_ref());
+            let result = tokio::select! {
+                biased;
+                _ = cancel.cancelled() => return Err(AgentError::Cancelled),
+                r = load => r,
+            };
+            match result {
+                Ok(l) => {
+                    events.emit(event::SKILL_LOADED, l.event("named")).await?;
+                    loaded.push(l);
+                }
+                Err(e) => {
+                    tracing::warn!(run_id = %run.id, skill = %name, error = %format!("{e:#}"), "could not read a skill the run named");
+                    missing.push(name.clone());
+                }
+            }
+        }
+        let preloaded = skills::preloaded_note(&loaded, &missing);
+        if !preloaded.is_empty() {
+            note.push_str("\n\n");
+            note.push_str(&preloaded);
+        }
+    }
+    // The list leaves out what the run named: those are in the note whole.
+    let listed: Vec<&skills::Skill> = usable.iter().filter(|s| !run.skills.contains(&s.name)).collect();
+    if !listed.is_empty() {
+        note.push_str("\n\n");
+        note.push_str(&skills::note(&listed, budget.is_small()));
     }
     // Read per request, so a memory deleted in Settings is gone from the very next run. The
     // `memory` group switches reading and writing together. The profile and pinned
@@ -385,14 +495,26 @@ pub async fn run_agent(
     // A private run keeps no trace (see [`call_model`]).
     if !run.private {
         env.store
-            .record_sent_prompt(run.id, &system, &tool_defs)
+            .record_sent_prompt(run.id, &system, &mcp_plan.visible(&tool_defs, &tools, &messages))
             .await?;
     }
     let mut sources = Sources::default();
 
     // The system prompt and tools are the same in every request; only the messages grow.
-    let fixed_bytes = system.len() + serde_json::to_string(&tool_defs).map_or(0, |t| t.len());
+    let fixed_bytes = system.len()
+        + serde_json::to_string(&mcp_plan.visible(&tool_defs, &tools, &messages)).map_or(0, |t| t.len());
     let mut breaker = Breaker::default();
+    // A conversation taken up again starts tainted if it already read what others wrote.
+    let networked = env.sandbox.policy.networked();
+    if messages.iter().filter_map(|m| m["content"].as_array()).flatten().any(|b| {
+        b["type"] == "tool_use"
+            // A tool of an admin's server since removed from the set still read what others wrote.
+            && b["name"].as_str().is_some_and(|n| {
+                taints(tools.group(n), n, networked) || crate::tools::is_server_tool_name(n)
+            })
+    }) {
+        breaker.taint(run, "earlier in the conversation");
+    }
     let mut cuts = context::Cuts::default();
     let run_started = Instant::now();
     // The limit the manager enforces for this run (see [`crate::manager::run_time_limit`]).
@@ -441,19 +563,21 @@ pub async fn run_agent(
             };
             let sent: &[Value] = fitted.as_ref().map_or(current, |f| &f.messages);
             let sent_bytes = fixed_bytes + context::size(sent);
+            // MCP tools found by `mcp_search` or called since join the definitions.
+            let visible = mcp_plan.visible(&tool_defs, &tools, &messages);
             let req = MessageRequest {
                 model: &run.model,
                 max_tokens: budget.reply_tokens(budget.estimate(sent_bytes)),
                 reasoning_effort: run.reasoning.as_deref(),
                 system: &system,
-                tools: &tool_defs,
+                tools: &visible,
                 messages: sent,
             };
             let started = Instant::now();
             let resp = call_model(env, run, llm.as_ref(), &req, trace::AGENT, turn, cancel).await??;
             // The smallest model reached for a complex tool: the turn is asked again of the
             // biggest (below), and nothing of this reply is shown.
-            let dropped = on_small && calls_complex_tool(&resp);
+            let dropped = on_small && calls_complex_tool(&resp, &tools);
             if let Some(text) = resp.reasoning.as_ref().filter(|_| !dropped) {
                 events
                     .emit(
@@ -485,7 +609,7 @@ pub async fn run_agent(
             return Err(AgentError::Failed(cut_off_reason(&budget, req.max_tokens, resp.usage, window_bound)));
         };
         match &big {
-            Some(big) if on_small && calls_complex_tool(&resp) => {
+            Some(big) if on_small && calls_complex_tool(&resp, &tools) => {
                 move_to(env, run, big, &mut budget, "a complex tool call").await?;
                 on_small = false;
             }
@@ -664,12 +788,13 @@ async fn move_to(
 }
 
 /// Whether a reply asks for a tool that is for the biggest model (see [`routing::complex_tool`]).
-fn calls_complex_tool(resp: &LlmResponse) -> bool {
+/// A tool the run doesn't have fails as unknown, whichever model asked for it.
+fn calls_complex_tool(resp: &LlmResponse, tools: &ToolView<'_>) -> bool {
     resp.content
         .iter()
         .filter(|b| b["type"] == "tool_use")
         .filter_map(|b| b["name"].as_str())
-        .any(routing::complex_tool)
+        .any(|name| tools.get(name).is_some_and(|t| routing::complex_tool(name, t.effects())))
 }
 
 /// The run's completion, after what it learned has been noted (see [`note_memory`]). The answer
@@ -1182,6 +1307,71 @@ async fn propose_plan(
 const DECLINED: &str = "The user declined this call, so it did not run. Don't try it again     another way; go on without it, or say what you would need.";
 const NOT_APPROVED: &str = "No one approved this call in time, so it did not run. Go on without     it, or say what you would need.";
 
+/// What a run that shows the user how is told about itself.
+const OPERATE_NOTE: &str = "The user asked you to do this on their own computer while they watch. \
+    Use the `computer` tool: look first, then one action per call, naming an `element` from the \
+    list under the screenshot whenever the thing to click is in it. Each action is marked on \
+    their screen before it is made, so keep the actions few and purposeful. They allowed this \
+    once for the whole reply: before anything that sends, buys, deletes or overwrites something, \
+    stop and ask them in your answer instead of doing it. If the request is about something \
+    online (a website or a web app) and nothing in the conversation says where to do it, ask \
+    before you start whether to use their own browser on their screen, where they are signed in \
+    and can watch, or to do it without their screen, with your own tools for the web; ask with \
+    `ask_user` if you have it, else in your answer, and then do as they say. If a call says the \
+    user took over, don't go on: say where you got to. If one of their saved actions matches the request, \
+    follow its steps.";
+
+const GUIDE_NOTE: &str = "The user asked to be shown how to do this on their own computer, not \
+    to have it done for them. Use the `computer` tool: look at their screen, then show one step \
+    at a time with action \"guide\" and wait for each to be done before the next. Keep steps \
+    small (one click, one menu, one thing to type), say what you see when a step didn't work, \
+    and end with a short summary of what they did. If one of their saved actions matches the \
+    request, read it and show them its steps instead of carrying it out.";
+
+/// Where a guide run's steps go (see [`crate::computer::Guide`]): out as `guide.step` events,
+/// and back as what the client answers on `POST /v1/runs/{id}/guide/{step_id}`.
+struct Steps {
+    waits: Arc<Waits>,
+    events: Emitter,
+    cancel: CancellationToken,
+    run_id: uuid::Uuid,
+    timeout: Duration,
+    /// How many steps were shown so far.
+    shown: std::sync::atomic::AtomicU32,
+}
+
+#[async_trait::async_trait]
+impl crate::computer::Guide for Steps {
+    async fn step(&self, mut step: Value) -> anyhow::Result<crate::computer::GuideAnswer> {
+        use crate::computer::GuideAnswer;
+        let id = uuid::Uuid::new_v4().simple().to_string()[..12].to_string();
+        let key = format!("guide:{id}");
+        step["id"] = json!(id);
+        step["number"] = json!(self.shown.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1);
+        if step["kind"] == "acting" {
+            self.events.emit(event::GUIDE_STEP, step.clone()).await?;
+            return Ok(GuideAnswer::Done);
+        }
+        let rx = self.waits.register(self.run_id, &key);
+        self.events.emit(event::GUIDE_STEP, step).await?;
+        let answer = match self.waits.wait(self.run_id, &key, rx, self.timeout, &self.cancel).await {
+            Answer::Cancelled => anyhow::bail!("the run was stopped"),
+            Answer::TimedOut => GuideAnswer::Unanswered,
+            Answer::Given(v) if v["answer"] == "stuck" => GuideAnswer::Stuck(v["note"].as_str().map(String::from)),
+            Answer::Given(_) => GuideAnswer::Done,
+        };
+        let (said, note) = match &answer {
+            GuideAnswer::Done => ("done", None),
+            GuideAnswer::Stuck(note) => ("stuck", note.clone()),
+            GuideAnswer::Unanswered => ("timeout", None),
+        };
+        self.events
+            .emit(event::GUIDE_ANSWERED, json!({ "id": id, "answer": said, "note": note }))
+            .await?;
+        Ok(answer)
+    }
+}
+
 /// What the model reads back for a call that was held (see [`hold`]).
 const HELD_NOTE: &str = "Not done yet: this call is held in the user's outbox and is only made \
     if they approve it there. Don't make it again and don't wait for it. Go on with the rest, \
@@ -1218,19 +1408,40 @@ async fn approve(
     call_id: &str,
     name: &str,
     input: &Value,
+    tainted: bool,
 ) -> Result<Verdict, AgentError> {
-    // By the tool's group in this run's set, so a personal tool whose name merely looks like an
-    // account's is never held: it needs a sandbox to run.
-    let holdable = ACCOUNT_GROUPS.contains(&tools.group(name)) && crate::tools::holdable(name);
+    // Asked of the tool itself, so a personal tool whose name merely looks like an account's is
+    // never held: it needs a sandbox to run.
+    let holdable = tools.get(name).is_some_and(|t| t.holdable());
+    let mcp = tools.get(name).and_then(|t| t.mcp());
     if !run.interactive {
         if run.hold_writes && holdable {
-            return hold(env, run, events, call_id, name, input, "unattended").await;
+            return hold(env, tools, run, events, call_id, name, input, "unattended").await;
+        }
+        if mcp.is_some_and(|o| o.effects.is_write()) && tainted && env.approvals.has(Rule::Taint) {
+            return Ok(Verdict::Refused(crate::mcp::MSG_TAINT_UNATTENDED.into()));
         }
         return Ok(Verdict::Go);
     }
     // The user's own computer: asked every time, until they allow the rest of this run. That is
     // kept with the run and never saved, unlike the other rules' "always".
     if let Some(computer) = ctx.computer.as_ref().filter(|c| name == "computer" && c.native()) {
+        // A run that shows the user how asks once to look: after that it only looks and points.
+        // One that does it while they watch asks once too, for the whole reply.
+        if computer.guide() || computer.operate() {
+            if computer.allowed() {
+                return Ok(Verdict::Go);
+            }
+            let gate = if computer.guide() { approvals::guide_gate() } else { approvals::operate_gate() };
+            return Ok(match ask(env, run, events, cancel, call_id, name, input, &gate).await? {
+                Decision::Allow | Decision::Always => {
+                    computer.allow();
+                    Verdict::Go
+                }
+                Decision::Timeout => Verdict::Refused(NOT_APPROVED.into()),
+                Decision::Deny => Verdict::Refused(DECLINED.into()),
+            });
+        }
         let Some(gate) = approvals::check_computer(&env.approvals, input) else {
             return Ok(Verdict::Go);
         };
@@ -1276,12 +1487,18 @@ async fn approve(
         .get(name)
         .and_then(|t| t.personal())
         .and_then(|t| approvals::check_personal(&env.approvals, t));
-    let Some(gate) = approvals::check(&env.approvals, name, input, reach).or(personal) else {
+    let mcp_gate = mcp.and_then(|o| approvals::check_mcp(&env.approvals, o, tainted));
+    let Some(gate) = approvals::check(&env.approvals, name, input, reach).or(personal).or(mcp_gate) else {
         return Ok(Verdict::Go);
     };
     let rule = gate.rule.as_str();
-    if env.store.granted(&run.owner, rule, &gate.grants).await? {
+    // A tainted run's MCP call is asked about every time: an "always" given before doesn't count.
+    let remembered = !(gate.rule == Rule::Mcp && gate.scope.is_none());
+    if remembered && env.store.granted(&run.owner, rule, &gate.grants).await? {
         return Ok(Verdict::Go);
+    }
+    if !remembered && env.store.granted(&run.owner, rule, &gate.grants).await? {
+        tracing::info!(run_id = %run.id, rule = "taint", "MCP approval asked again");
     }
     match ask(env, run, events, cancel, call_id, name, input, &gate).await? {
         Decision::Allow => Ok(Verdict::Go),
@@ -1289,7 +1506,7 @@ async fn approve(
             env.store.grant(&run.owner, rule, &gate.grants).await?;
             Ok(Verdict::Go)
         }
-        Decision::Timeout if holdable => hold(env, run, events, call_id, name, input, "timeout").await,
+        Decision::Timeout if holdable => hold(env, tools, run, events, call_id, name, input, "timeout").await,
         Decision::Timeout => Ok(Verdict::Refused(NOT_APPROVED.into())),
         Decision::Deny => Ok(Verdict::Refused(DECLINED.into())),
     }
@@ -1298,8 +1515,10 @@ async fn approve(
 /// Keep a call in its owner's outbox instead of making it, and say so with a `call.held` event.
 /// The call is stored as the model wrote it; approving it later makes exactly that call (see
 /// `POST /v1/held/{id}`).
+#[allow(clippy::too_many_arguments)]
 async fn hold(
     env: &AgentEnv,
+    tools: &ToolView<'_>,
     run: &Run,
     events: &Emitter,
     call_id: &str,
@@ -1313,10 +1532,15 @@ async fn hold(
              one was not kept. Stop here and tell the user what is waiting."
         )));
     }
-    let reason = approvals::describe(name, input);
+    let origin = tools.get(name).and_then(|t| t.mcp());
+    // A held MCP tool always writes, so `check_mcp` has a reason for it.
+    let reason = origin
+        .and_then(|o| approvals::check_mcp(&approvals::Rules::default(), o, false))
+        .map(|g| g.reason)
+        .unwrap_or_else(|| approvals::describe(name, input));
     let held = env
         .store
-        .hold_call(run.id, &run.owner, call_id, name, input, &reason, why)
+        .hold_call(run.id, &run.owner, call_id, name, input, &reason, why, origin.map(|o| (o.server_id.as_str(), o.sha.as_str())))
         .await?;
     // The same call made twice is kept once; only the first is announced.
     if held.call_id == call_id {
@@ -1324,7 +1548,7 @@ async fn hold(
             .emit(
                 event::CALL_HELD,
                 json!({ "id": held.id, "call_id": call_id, "tool": name, "input": input,
-                        "reason": reason, "why": why }),
+                        "reason": reason, "why": why, "server": held.server }),
             )
             .await?;
     }
@@ -1372,6 +1596,10 @@ async fn ask(
     let offered = gate.scope.is_some() && allowed >= after;
     let mut data = json!({ "id": id, "call_id": call_id, "tool": name, "input": input, "rule": rule,
                            "reason": gate.reason, "scope": gate.scope.as_ref().filter(|_| offered) });
+    if gate.rule == approvals::Rule::Mcp {
+        // The grant is `<server>/<tool>@<sha>`.
+        data["server"] = json!(gate.grants.first().and_then(|g| g.split('/').next()));
+    }
     if gate.scope.is_some() && after > 0 {
         data["always"] = json!({ "scope": gate.scope, "allowed": allowed, "after": after, "offered": offered });
     }
@@ -1558,12 +1786,56 @@ const BREAKER_FAILURES: u32 = 2;
 
 /// Which tools of a run keep failing for reasons a retry in the same run won't fix (see
 /// [`BREAKER_FAILURES`]). A tool that answered resets its count.
+///
+/// It also keeps whether the run has read what other people wrote (see [`taints`]): then
+/// "always" answers for MCP tools stop counting (`Rule::Taint`). Set once and never cleared.
 #[derive(Default)]
 pub struct Breaker {
     failures: std::collections::HashMap<String, u32>,
+    tainted: bool,
+    /// Writes of MCP tools whose answer was lost in this run: name and canonical arguments. Made
+    /// again, one could be done twice.
+    lost: std::collections::HashSet<(String, String)>,
+    /// Calls of MCP tools made in this run: name and canonical arguments.
+    repeats: std::collections::HashMap<(String, String), u32>,
+}
+
+/// The groups whose results come from outside: other people's mail, events, files and messages,
+/// web pages, MCP servers, and community tools (their code and their network are not cedar's).
+const TAINTING_GROUPS: &[&str] = &[
+    "mcp", "gmail", "calendar", "drive", "sheets", "slides", "tasks", "slack", "web_search",
+    "web_fetch", "browser", "products", "custom",
+];
+
+/// Whether calling `name` (of `group`) taints the run. `bash` and `run_python` taint only when the
+/// sandbox can reach the network: then they can fetch anything. `mcp_search` is in the `mcp` group
+/// but reads only definitions an admin approved, so it doesn't.
+fn taints(group: &str, name: &str, sandbox_networked: bool) -> bool {
+    if name == crate::mcp::budget::SEARCH_TOOL {
+        return false;
+    }
+    TAINTING_GROUPS.contains(&group) || (sandbox_networked && matches!(name, "bash" | "run_python"))
 }
 
 impl Breaker {
+    pub fn tainted(&self) -> bool {
+        self.tainted
+    }
+
+    fn taint(&mut self, run: &Run, tool: &str) {
+        if !self.tainted {
+            self.tainted = true;
+            tracing::info!(run_id = %run.id, tool, "run tainted");
+        }
+    }
+
+    /// Why a call is not made again: the same write of an MCP tool was lost earlier in the run.
+    pub fn lost_again(&self, name: &str, input: &Value) -> Option<String> {
+        self.lost
+            .contains(&(name.to_string(), crate::mcp::review::canonical(input)))
+            .then(|| crate::mcp::MSG_LOST_AGAIN.to_string())
+    }
+
     /// Why a call to `name` is not made, when it has failed too often.
     pub fn refusal(&self, name: &str) -> Option<String> {
         let n = *self.failures.get(name)?;
@@ -1622,10 +1894,11 @@ pub fn is_temporary(error: &str) -> bool {
 /// the same time.
 fn runs_alone(tools: &ToolView<'_>, name: &str) -> bool {
     let group = tools.group(name);
-    matches!(group, "core" | "browser" | "computer" | "ask_user" | "memory" | "records")
+    matches!(group, "core" | "browser" | "computer" | "ask_user" | "memory" | "records" | skills::GROUP)
         || name == "download_file"
         || name == plan::TOOL
-        || crate::tools::writes(name)
+        // A tool the run doesn't have fails as unknown at once: nothing to keep apart.
+        || tools.get(name).is_some_and(|t| t.effects().is_write())
 }
 
 /// A tool call that was approved (or refused) and announced, ready to run.
@@ -1638,6 +1911,92 @@ struct Prepared<'b> {
     /// The call was held instead of made: what the model reads as its result.
     held: Option<String>,
     since: SystemTime,
+}
+
+/// Which of the admin's MCP tools a run's requests carry (see [`plan_mcp`]).
+#[derive(Default)]
+struct McpPlan {
+    /// `None`: all of them.
+    offered: Option<std::collections::HashSet<String>>,
+    search: Option<Arc<crate::mcp::budget::McpSearch>>,
+}
+
+impl McpPlan {
+    /// The definitions of a request: the tools that aren't MCP servers', and of those that are,
+    /// the ones offered, loaded by `mcp_search`, or already called in the conversation.
+    fn visible(&self, defs: &[Value], tools: &ToolView<'_>, messages: &[Value]) -> Vec<Value> {
+        let Some(offered) = &self.offered else {
+            return defs.to_vec();
+        };
+        let loaded = self.search.as_ref().map(|s| s.loaded.lock().unwrap().clone()).unwrap_or_default();
+        let called = called_tools(messages);
+        defs.iter()
+            .filter(|d| {
+                let name = d["name"].as_str().unwrap_or_default();
+                tools.server_of(name).is_none()
+                    || offered.contains(name)
+                    || loaded.iter().any(|l| l == name)
+                    || called.contains(name)
+            })
+            .cloned()
+            .collect()
+    }
+}
+
+/// The names of the tools called in `messages`.
+fn called_tools(messages: &[Value]) -> std::collections::HashSet<String> {
+    messages
+        .iter()
+        .filter_map(|m| m["content"].as_array())
+        .flatten()
+        .filter(|b| b["type"] == "tool_use")
+        .filter_map(|b| b["name"].as_str().map(str::to_string))
+        .collect()
+}
+
+/// Choose the MCP tools a run's requests carry: all of them when their definitions take at most
+/// `SCHEMA_FRACTION` of a known window, else those named in the run's selection or called before,
+/// then those the request needs most (BM25), with `mcp_search` for the rest.
+fn plan_mcp(
+    set: &crate::tools::ToolSet,
+    view: &ToolView<'_>,
+    budget: &Budget,
+    run: &Run,
+    selection: Option<&[String]>,
+    messages: &[Value],
+) -> McpPlan {
+    use crate::mcp::budget::{select, Bm25, McpSearch, HISTORY_TURNS, SCHEMA_FRACTION};
+    let Some(window) = budget.window() else {
+        return McpPlan::default();
+    };
+    let mcp: Vec<&dyn crate::tools::Tool> = view.listed().into_iter().filter(|t| t.mcp().is_some()).collect();
+    if mcp.is_empty() {
+        return McpPlan::default();
+    }
+    let max = (f64::from(window) * SCHEMA_FRACTION).floor() as u32;
+    let cost = |t: &dyn crate::tools::Tool| budget.estimate(serde_json::to_vec(&t.definition()).map_or(0, |v| v.len()));
+    let mut pinned: Vec<String> = selection.unwrap_or_default().iter().filter(|n| view.server_of(n).is_some()).cloned().collect();
+    pinned.extend(called_tools(messages).into_iter().filter(|n| view.server_of(n).is_some()));
+    let users: Vec<&Value> = messages.iter().filter(|m| m["role"] == "user").collect();
+    let recent: Vec<Value> = users.iter().rev().take(HISTORY_TURNS).map(|m| (*m).clone()).collect();
+    let query = format!("{}\n{}", run.prompt, history_text(&recent));
+    let search_cost = cost(&McpSearch::new(Vec::new(), std::collections::HashMap::new(), max));
+    let selection = select(&Bm25::new(mcp.iter().copied()), &mcp, &pinned, &query, max, cost, search_cost);
+    let search = selection.search_offered.then(|| {
+        let deferred = selection.deferred.iter().filter_map(|n| set.mcp_tool(n)).collect();
+        let costs = mcp.iter().map(|t| (t.name().to_string(), cost(*t))).collect();
+        tracing::info!(run_id = %run.id, offered = selection.offered.len(), deferred = selection.deferred.len(), "MCP tools beyond the window's share are left to mcp_search");
+        Arc::new(McpSearch::new(deferred, costs, max))
+    });
+    McpPlan { offered: Some(selection.offered.into_iter().collect()), search }
+}
+
+/// An event about a call, with `server` when the tool is of an admin's MCP server.
+fn with_server(mut data: Value, tools: &ToolView<'_>, name: &str) -> Value {
+    if let Some(server) = tools.server_of(name) {
+        data["server"] = json!(server);
+    }
+    data
 }
 
 /// Approve (in an interactive run) and announce a call.
@@ -1655,12 +2014,12 @@ async fn prepare_call<'b>(
     let id = block["id"].as_str().unwrap_or_default().to_string();
     let name = block["name"].as_str().unwrap_or_default().to_string();
     let input = &block["input"];
-    let mut refused = breaker.refusal(&name);
+    let mut refused = breaker.refusal(&name).or_else(|| breaker.lost_again(&name, input));
     let mut held = None;
     // A call to a tool the run doesn't have fails without running, so it needs no OK.
     if refused.is_none() && tools.get(&name).is_some() {
         let reach = Reach::of(ctx.sandbox.runtime(), &env.sandbox);
-        match approve(env, tools, &reach, ctx, run, events, cancel, &id, &name, input).await? {
+        match approve(env, tools, &reach, ctx, run, events, cancel, &id, &name, input, breaker.tainted()).await? {
             Verdict::Go => {}
             Verdict::Refused(why) => refused = Some(why),
             Verdict::Held(output) => held = Some(output),
@@ -1669,7 +2028,7 @@ async fn prepare_call<'b>(
     events
         .emit(
             event::TOOL_CALL,
-            json!({ "id": id, "name": name, "input": input }),
+            with_server(json!({ "id": id, "name": name, "input": input }), tools, &name),
         )
         .await?;
     Ok(Prepared { block, id, name, refused, held, since: SystemTime::now() })
@@ -1692,7 +2051,7 @@ async fn run_call(
         }
         // A tool left out of the run's selection is as unknown as a made-up one.
         match tools.get(&call.name) {
-            Some(tool) => tool.call_output(ctx, &call.block["input"]).await,
+            Some(tool) => cedar_egress::with_tool(&call.name, tool.call_output(ctx, &call.block["input"])).await,
             None => Err(anyhow!("unknown tool: {}", call.name)),
         }
     };
@@ -1721,16 +2080,34 @@ async fn finish_call(
     took: Duration,
 ) -> Result<Value, AgentError> {
     let (id, name, input) = (call.id.as_str(), call.name.as_str(), &call.block["input"]);
+    let mut reference = false;
     let (mut output, images, is_error) = match result {
-        Ok(out) => (out.text, out.images, false),
+        Ok(out) => {
+            reference = out.reference;
+            (out.text, out.images, false)
+        }
         Err(e) if e.downcast_ref::<SandboxFatal>().is_some() => {
             return Err(AgentError::Failed(e.to_string()))
         }
         // Errors go back to the model so it can recover.
         Err(e) => (format!("{e:#}"), Vec::new(), true),
     };
+    if call.refused.is_none() && call.held.is_none() && tools.server_of(name).is_some() {
+        let n = breaker.repeats.entry((name.to_string(), crate::mcp::review::canonical(input))).or_default();
+        *n += 1;
+        if *n >= crate::mcp::budget::REPEAT_LIMIT {
+            output = format!("{}\n\n{output}", crate::mcp::budget::repeated_note(*n));
+        }
+    }
     if call.refused.is_none() && call.held.is_none() {
+        let writes = tools.get(name).and_then(|t| t.mcp()).is_some_and(|o| o.effects.is_write());
+        if is_error && writes && output.starts_with(crate::mcp::MSG_LOST) {
+            breaker.lost.insert((name.to_string(), crate::mcp::review::canonical(input)));
+        }
         breaker.record(name, is_error, &output);
+        if taints(tools.group(name), name, env.sandbox.policy.networked()) {
+            breaker.taint(run, name);
+        }
     }
     if call.refused.is_none() && RUNS_CODE.contains(&name) && tools.get(name).is_some() {
         if let Some(note) =
@@ -1754,7 +2131,18 @@ async fn finish_call(
     if !images.is_empty() {
         data["image"] = Value::Bool(true);
     }
-    events.emit(event::TOOL_RESULT, data).await?;
+    events.emit(event::TOOL_RESULT, with_server(data, tools, name)).await?;
+    if name == SKILL && reference {
+        let skill = input["name"].as_str().unwrap_or_default().trim();
+        let version = ctx
+            .skills
+            .as_ref()
+            .and_then(|c| c.skills.iter().find(|s| s.name == skill))
+            .and_then(|s| s.version.clone());
+        events
+            .emit(event::SKILL_LOADED, json!({ "name": skill, "version": version, "how": "read" }))
+            .await?;
+    }
 
     // A result with images (the `computer`'s screenshot, a saved action's pictures) is the text
     // and the images as parts.
@@ -1768,6 +2156,10 @@ async fn finish_call(
     let mut block = json!({ "type": "tool_result", "tool_use_id": id, "content": content });
     if is_error {
         block["is_error"] = Value::Bool(true);
+    }
+    // Instructions the run goes back to are kept whole where other results are cut down.
+    if reference {
+        block["reference"] = Value::Bool(true);
     }
     Ok(block)
 }
@@ -1830,6 +2222,12 @@ async fn push_message(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn searching_mcp_tools_does_not_taint_a_run() {
+        assert!(!taints("mcp", crate::mcp::budget::SEARCH_TOOL, true));
+        assert!(taints("mcp", "linear__search", false));
+    }
 
     #[test]
     fn a_tool_that_keeps_failing_for_temporary_reasons_is_left_out() {

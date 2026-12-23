@@ -26,11 +26,52 @@ data class ServerConfig(
     val memory: Boolean = false,
     /** The server has `/api/records`; an older one leaves it out, so Settings hides Records. */
     val records: Boolean = false,
+    /** The server has `/api/egress`; an older one leaves it out, so Settings hides External Requests. */
+    val egress: Boolean = false,
     /** The server can send a conversation to a training corpus (`CHAT_CONTRIBUTIONS_URL`). */
     val contributions: Boolean = false,
     /** The server has private chats; an older one leaves it out, so the app doesn't offer them. */
     @SerialName("private_chats") val privateChats: Boolean = false,
+    /** The server has `/api/vault` (encryption at rest and the lock); an older one leaves it out. */
+    val vault: Boolean = false,
+    /** The server is locked: only `/api/config` and `/api/unlock` answer until it is unlocked. */
+    val locked: Boolean = false,
 )
+
+// -- encryption at rest and the lock (chat/README.md, "Lock and encryption") ------------------
+
+/** `GET /api/vault`. */
+@Serializable
+data class VaultStatus(
+    /** False where the server keeps its database in memory: there is nothing to encrypt. */
+    val available: Boolean = false,
+    val enabled: Boolean = false,
+    val locked: Boolean = false,
+    /** A change is still restarting the servers. */
+    val changing: Boolean = false,
+    /** Whether whoever asks may change it (turn it on or off, lock now). */
+    val manage: Boolean = false,
+    val devices: List<VaultDevice> = emptyList(),
+)
+
+/** A device enrolled to unlock with its own secret (the apps keep it behind biometrics). */
+@Serializable
+data class VaultDevice(
+    val id: String,
+    val name: String = "",
+    @SerialName("created_at") val createdAt: String? = null,
+)
+
+/** `POST /api/vault/devices`: the secret is shown this once. */
+@Serializable
+data class DeviceEnrollment(
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("device_secret") val deviceSecret: String,
+)
+
+/** `POST /api/vault`: encryption is on; the recovery key is shown this once. */
+@Serializable
+data class EncryptionTurnedOn(@SerialName("recovery_key") val recoveryKey: String)
 
 // -- contributing a conversation (chat/README.md, "Contributing a conversation") --------------
 
@@ -182,6 +223,10 @@ data class MemoryItem(
     /** Out of cedar's prompt, kept until deleted; `supersededBy` names the newer version. */
     @SerialName("archived_at") val archivedAt: Instant? = null,
     @SerialName("superseded_by") val supersededBy: String? = null,
+    /** The tags cedar filed it under. */
+    val topics: List<String> = emptyList(),
+    /** How much it weighs in recall, now; only the graph (`GET /api/memory/graph`) says. */
+    val rank: Double = 0.0,
 ) {
     val isActive: Boolean get() = archivedAt == null && supersededBy == null
     val isAboutUser: Boolean get() = kind != "episode" && kind != "procedure"
@@ -197,6 +242,31 @@ data class MemoryProfile(
     @SerialName("user_edited") val userEdited: Boolean = false,
     @SerialName("updated_at") val updatedAt: Instant = Instant.EPOCH,
 )
+
+/**
+ * What an import brought back (`POST /api/memory/import`): rows added to what Cedar remembers, and
+ * rows put in the archive.
+ */
+@Serializable
+data class MemoryImported(val added: Int = 0, val archived: Int = 0)
+
+/** What every memory export file has in common: it is encrypted to a passphrase (age, armored). */
+object MemoryExport {
+    /** Its first line. */
+    const val HEADER = "-----BEGIN AGE ENCRYPTED FILE-----"
+
+    /** The fewest characters cedar takes as a passphrase. */
+    const val MIN_PASSPHRASE = 8
+
+    /** The largest file an import reads: cedar takes no more. */
+    const val MAX_BYTES = 24 * 1024 * 1024
+
+    /** The name a file exported on `date` (yyyy-MM-dd) gets. */
+    fun filename(date: String): String = "cedar-memory-$date.age"
+
+    /** Whether `text` is an export file at all, before a passphrase is asked for. */
+    fun looksLikeOne(text: String): Boolean = text.trimStart().startsWith(HEADER)
+}
 
 /** The answer to `GET` and `PUT /api/memory/profile`. */
 @Serializable
@@ -285,6 +355,48 @@ data class RecordRow(
 data class RecordSetDetail(
     val set: RecordSet,
     val records: List<RecordRow> = emptyList(),
+)
+
+/**
+ * One request sent to an outside API for the user (`GET /api/egress`): a tool's, a model
+ * provider's, or one the chat server made itself (a push service, mail). What was sent and what
+ * came back are cut down for reading on the server: no headers, credentials replaced, the start
+ * of each body.
+ */
+@Serializable
+data class EgressCall(
+    /** Unique in the list; prefixed by which server recorded it. */
+    val id: String,
+    /** The tool that sent it; null when none did. */
+    val tool: String? = null,
+    /** The user switched that tool off. */
+    @SerialName("tool_off") val toolOff: Boolean = false,
+    /** The API's name as people know it ("Brave Search"). */
+    val api: String = "",
+    val host: String = "",
+    val method: String = "",
+    val url: String = "",
+    val request: String? = null,
+    /** Null when no answer came. */
+    val status: Int? = null,
+    val response: String? = null,
+    val error: String? = null,
+    @SerialName("started_at") val startedAt: Instant = Instant.EPOCH,
+    @SerialName("duration_ms") val durationMs: Long = 0,
+)
+
+/**
+ * A page of them, newest first. `nextBefore` is where the next page starts (null: the last
+ * page); `supported` is false on a cedar from before the records, which lists only what the chat
+ * server sent itself; `recording` is false when the server keeps none.
+ */
+@Serializable
+data class EgressList(
+    val supported: Boolean = false,
+    val calls: List<EgressCall> = emptyList(),
+    @SerialName("next_before") val nextBefore: Long? = null,
+    val recording: Boolean = true,
+    @SerialName("keep_days") val keepDays: Int = 30,
 )
 
 /** One of the models cedar has registered (`GET /api/models`). */

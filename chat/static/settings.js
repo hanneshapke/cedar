@@ -79,6 +79,8 @@ const cedarSettings = (() => {
       else sessionStorage.removeItem(ADMIN_KEY);
     } catch { /* then it lasts until the page is reloaded */ }
     memoryAdmin = token;
+    // Pages of other files (MCP servers) draw themselves again once the token changes.
+    document.dispatchEvent(new CustomEvent('cedar-admin-changed'));
   }
 
   async function adminApi(method, path, body) {
@@ -105,27 +107,68 @@ const cedarSettings = (() => {
   // A selection is what cedar takes: group ids ("weather"), single tool names ("gmail_get_thread"),
   // or null for every tool. In the UI each group is fully on, partly on (some of its tools), or off.
 
+  /** The catalog's groups, each one's children (an MCP server's group) right after it: cedar lists
+   * them last. */
   function groups() {
-    return catalog?.groups || [];
+    const all = catalog?.groups || [];
+    const top = all.filter((g) => !g.parent || !all.some((p) => p.id === g.parent));
+    return top.flatMap((g) => [g, ...all.filter((c) => c.parent === g.id)]);
+  }
+
+  /** The groups under `id` in the catalog (an MCP server's group is under `mcp`). */
+  function childrenOf(id) {
+    return groups().filter((g) => g.parent === id);
+  }
+
+  /** A parent group from its children: 'all' or 'none' when they all are, else their tools that are on. */
+  function fromChildren(state, id) {
+    const values = childrenOf(id).map((c) => [c, state.get(c.id)]);
+    if (values.every(([, v]) => v === 'all')) return 'all';
+    if (values.every(([, v]) => v === 'none')) return 'none';
+    const on = new Set();
+    for (const [c, v] of values) {
+      if (v === 'all') for (const t of c.tools || []) on.add(t.name);
+      else if (v instanceof Set) for (const t of v) on.add(t);
+    }
+    return on;
   }
 
   /** Per group: 'all', 'none', or a Set of the tool names that are on. */
   function decode(tools) {
     const state = new Map();
+    const every = !tools || tools.includes(ALL);
     for (const g of groups()) {
-      if (!tools || tools.includes(ALL) || tools.includes(g.id)) { state.set(g.id, 'all'); continue; }
+      if (g.parent) {
+        if (every || tools.includes(g.id) || tools.includes(g.parent)) { state.set(g.id, 'all'); continue; }
+        const some = new Set(tools.filter((t) => (g.tools || []).some((x) => x.name === t)));
+        state.set(g.id, some.size ? some : 'none');
+        continue;
+      }
+      if (every || tools.includes(g.id)) { state.set(g.id, 'all'); continue; }
       const some = new Set(tools.filter((t) => t.startsWith(`${g.id}_`) || (g.tools || []).some((x) => x.name === t)));
       state.set(g.id, some.size ? some : 'none');
     }
+    for (const g of groups()) if (childrenOf(g.id).length) state.set(g.id, fromChildren(state, g.id));
     return state;
   }
 
-  /** Back to a selection; null when every group is fully on, so later groups are on too. */
+  /**
+   * Back to a selection; null when every group is fully on, so later groups are on too. A parent
+   * that is fully on is named alone; otherwise its children speak for themselves.
+   */
   function encode(state) {
     if ([...state.values()].every((v) => v === 'all')) return null;
+    const byId = new Map(groups().map((g) => [g.id, g]));
     const out = [];
     for (const [id, v] of state) {
-      if (v === 'all') out.push(id);
+      const g = byId.get(id);
+      if (g?.parent) {
+        if (state.get(g.parent) === 'all') continue;
+        if (v === 'all') out.push(id);
+        else if (v instanceof Set) out.push(...v);
+      } else if (childrenOf(id).length) {
+        if (v === 'all') out.push(id);
+      } else if (v === 'all') out.push(id);
       else if (v instanceof Set) out.push(...v);
     }
     return out;
@@ -149,8 +192,17 @@ const cedarSettings = (() => {
   /** Checkboxes for every group (and the single tools of Gmail and Calendar); calls onChange(state). */
   function toolPicker(state, onChange, { detailed }) {
     const list = el('div', 'cedar-set-tools');
+    const boxes = new Map();
+    // A parent's box and its children's follow one another.
+    const sync = () => {
+      for (const [id, b] of boxes) {
+        const v = state.get(id);
+        b.checked = v !== 'none';
+        b.indeterminate = v instanceof Set;
+      }
+    };
     for (const g of groups()) {
-      const row = el('div', `cedar-set-tool${g.available ? '' : ' unavailable'}`);
+      const row = el('div', `cedar-set-tool${g.available ? '' : ' unavailable'}${g.parent ? ' child' : ''}`);
       const label = el('label', 'cedar-set-check');
       const box = el('input');
       box.type = 'checkbox';
@@ -165,9 +217,15 @@ const cedarSettings = (() => {
       text.append(el('small', '', sub));
       label.append(box, text);
       row.append(label);
+      boxes.set(g.id, box);
       box.addEventListener('change', async () => {
-        if (box.checked && !(await confirmWrites(writesIn(g)))) { box.checked = false; return; }
+        const kids = childrenOf(g.id);
+        const writes = kids.length ? kids.flatMap(writesIn) : writesIn(g);
+        if (box.checked && !(await confirmWrites(writes))) { box.checked = false; return; }
         state.set(g.id, box.checked ? 'all' : 'none');
+        for (const c of kids) state.set(c.id, box.checked ? 'all' : 'none');
+        if (g.parent) state.set(g.parent, fromChildren(state, g.parent));
+        sync();
         onChange(state);
       });
 
@@ -263,11 +321,11 @@ const cedarSettings = (() => {
       draft.tools = encode(toolState);
       shell()?.setDirty('tools', toolChanges());
     };
-    for (const g of groups()) list.append(toolRow(g, changed));
+    for (const part of toolSections(changed)) list.append(part);
     section.replaceChildren(list);
     const own = await ownGoogleRow();
     if (own && list.isConnected) list.before(own);
-    const registry = await registryBlock();
+    const registry = await toolRegistryBlock();
     if (registry && list.isConnected) section.append(registry);
   }
 
@@ -321,7 +379,7 @@ const cedarSettings = (() => {
   /** Under the tool list: the community registry's tools, with a link to it, to install from.
    *  `null` without the admin token (its address and its tools come from cedar's admin API) or
    *  when cedar has no registry. */
-  async function registryBlock() {
+  async function toolRegistryBlock() {
     if (!deps.config().admin_enabled || !unlocked()) return null;
     const market = await marketplaceBlock();
     if (!market) return null;
@@ -347,8 +405,73 @@ const cedarSettings = (() => {
     return `https://github.com/${m[1]}/${m[2]}/tree/${m[3]}${m[4] ? `/${m[4]}` : ''}`;
   }
 
-  /** One switch row of the Tools page. */
-  function toolRow(g, onChange) {
+  // The Tools page's headings, in order, with the groups under each; a group cedar adds later, an
+  // MCP server's and personal tools land under the last one.
+  const TOOL_SECTIONS = [
+    { id: 'web', groups: ['web_search', 'web_fetch', 'weather', 'maps', 'recipes', 'transit', 'flights', 'stocks', 'products'] },
+    { id: 'assist', groups: ['ask_user', 'follow_up', 'feedback', 'memory', 'records', 'actions', 'skills'] },
+    { id: 'computer', groups: ['browser', 'computer', 'transcription', 'text_to_speech', 'image_generation'] },
+    { id: 'google', groups: ['gmail', 'calendar', 'drive', 'sheets', 'slides', 'tasks'] },
+    { id: 'services', groups: [] },
+  ];
+
+  /**
+   * The tool rows under their headings. What is switched off for the whole Cedar, which nobody
+   * can change from this page, is folded into one line at the end of its heading; Google, which
+   * is one account behind six rows, has its Connect once, beside the heading.
+   */
+  function toolSections(onChange) {
+    const sectionOf = (g) => {
+      const id = g.parent && groups().some((p) => p.id === g.parent) ? g.parent : g.id;
+      return TOOL_SECTIONS.find((sec) => sec.groups.includes(id)) || TOOL_SECTIONS[TOOL_SECTIONS.length - 1];
+    };
+    const out = [];
+    for (const sec of TOOL_SECTIONS) {
+      const mine = groups().filter((g) => sectionOf(g) === sec);
+      if (!mine.length) continue;
+      const head = el('div', 'cedar-set-group-head');
+      head.append(el('span', 'settings-eyebrow', tr(`settings.tools.group.${sec.id}`)));
+      out.push(head);
+      const once = sec.id === 'google' && mine.some((g) => !g.available && missing(g).connect === 'google');
+      if (once) {
+        const side = el('span', 'cedar-set-row-side', tr('settings.tools.needsGoogle'));
+        const panel = el('div', 'cedar-set-connect');
+        side.append(connectButton('google', panel));
+        head.append(side);
+        out.push(panel);
+      }
+      const off = [];
+      for (const g of mine) {
+        const why = g.available ? null : missing(g);
+        if (why && !why.connect && !why.page) off.push(g);
+        else out.push(toolRow(g, onChange, once && why?.connect === 'google'));
+      }
+      if (off.length) {
+        const fold = el('details', 'cedar-set-offlist');
+        const names = new Intl.ListFormat(cedarI18n.locale, { type: 'conjunction' }).format(off.map((g) => g.label));
+        fold.append(el('summary', '', tr('settings.tools.turnedOffList', { tools: names })));
+        for (const g of off) fold.append(toolRow(g, onChange, false, true));
+        out.push(fold);
+      }
+    }
+    return out;
+  }
+
+  /** The Connect button of an ability, which opens `panel` (hidden until then) with the key's form. */
+  function connectButton(kind, panel) {
+    panel.hidden = true;
+    const connect = button(tr('settings.tools.connect'), () => {
+      panel.hidden = !panel.hidden;
+      connect.setAttribute('aria-expanded', String(!panel.hidden));
+      if (!panel.hidden) connectPanel(kind, panel);
+    }, 'settings-ghost cedar-set-connect-btn');
+    connect.setAttribute('aria-expanded', 'false');
+    return connect;
+  }
+
+  /** One switch row of the Tools page. `quiet` leaves out why it isn't there and its Connect (the
+   *  heading above has both); `spelled` gives the server's own reason in place of the plain one. */
+  function toolRow(g, onChange, quiet = false, spelled = false) {
     const row = el('div', `cedar-set-row${g.available ? '' : ' unavailable'}`);
     const sw = el('button', 'cedar-set-switch');
     sw.type = 'button';
@@ -379,20 +502,18 @@ const cedarSettings = (() => {
       // Said plainly, with a way to set it up where there is one; the server's own wording
       // (which key, which flag) is for expert mode and the tooltip.
       const why = missing(g);
-      sub.textContent = g.reason || '';
-      sub.classList.add('dbg');
-      side.textContent = why.text;
+      if (!spelled) {
+        sub.textContent = g.reason || '';
+        sub.classList.add('dbg');
+      }
+      if (!quiet) side.textContent = spelled ? g.reason || why.text : why.text;
       side.title = g.reason || '';
-      if (why.connect) {
+      if (why.connect && !quiet) {
         panel = el('div', 'cedar-set-connect');
-        panel.hidden = true;
-        const connect = button(tr('settings.tools.connect'), () => {
-          panel.hidden = !panel.hidden;
-          connect.setAttribute('aria-expanded', String(!panel.hidden));
-          if (!panel.hidden) connectPanel(why.connect, panel);
-        }, 'settings-ghost cedar-set-connect-btn');
-        connect.setAttribute('aria-expanded', 'false');
-        side.append(connect);
+        side.append(connectButton(why.connect, panel));
+      } else if (why.page) {
+        // Set up on a page of its own (where recordings are written down, text is read aloud, pictures are made).
+        side.append(button(tr('settings.tools.setUp'), () => (why.half ? cedarVoice.openPage(why.half) : shell()?.go(why.page)), 'settings-ghost cedar-set-connect-btn'));
       }
     } else if (single) {
       sub.append(`${tr('settings.tools.count', { count: g.tools.length })} · `);
@@ -434,6 +555,16 @@ const cedarSettings = (() => {
       side.classList.add('warn');
     }
     main.append(sub);
+    // Switched off for good under External requests, whatever is ticked here.
+    const off = (g.tools || []).filter((t) => t.off).map((t) => t.name);
+    if (off.length) {
+      const hard = el('span', 'cedar-set-row-sub cedar-set-row-off', `${tr('settings.tools.offElsewhere', { tools: off.join(', ') })} `);
+      const go = el('button', 'settings-link', tr('settings.tools.offElsewhere.open'));
+      go.type = 'button';
+      go.addEventListener('click', () => cedarSettingsShell.go('egress'));
+      hard.append(go);
+      main.append(hard);
+    }
     row.append(sw, main, side);
     syncSwitch();
     const under = singles || panel;
@@ -444,9 +575,12 @@ const cedarSettings = (() => {
   }
 
   /** Why an ability isn't there, in plain words, and what "Connect" would set up ('' when only
-   *  whoever runs this Cedar can turn it on). */
+   *  whoever runs this Cedar can turn it on), or the Settings `page` it is set up on
+   *  (and which `half` of Voice). */
   function missing(g) {
     const reason = g.reason || '';
+    const page = { transcription: 'voice', text_to_speech: 'voice', image_generation: 'pictures' }[g.id];
+    if (page && /^Nobody chose/.test(reason)) return { text: tr('settings.tools.notSetUp'), connect: '', page, half: { transcription: 'in', text_to_speech: 'out' }[g.id] };
     if (/Google/.test(reason)) return { text: tr('settings.tools.needsGoogle'), connect: 'google' };
     if (/^Needs /.test(reason)) {
       return { text: tr('settings.tools.needsKey'), connect: { web_search: 'brave', flights: 'serpapi', products: 'brave', slack: 'slack' }[g.id] || '' };
@@ -614,7 +748,7 @@ const cedarSettings = (() => {
     if (modelsOpen() || (cfg.admin_enabled && unlocked())) return modelsSection(null);
     const wrap = el('div', 'cedar-set-models');
     const entries = cedarModels.all();
-    wrap.append(note(tr(cfg.admin_enabled ? 'settings.models.locked' : 'settings.models.lockedNoAdmin')));
+    wrap.append(cfg.admin_enabled ? note(tr('settings.models.locked')) : shell().ownerNote(tr('settings.models.lockedNoAdmin'), tr('settings.models.lockedNoAdmin.how')));
     if (cedarModels.loaded() && !entries.length) wrap.append(note(tr('settings.model.noneRegistered'), 'cedar-set-error'));
     for (const m of entries) {
       const levels = m.reasoning_levels || [];
@@ -778,20 +912,18 @@ const cedarSettings = (() => {
   /** cedar's server settings as last loaded for the Advanced page, for its nav line. */
   let advancedSettings = null;
 
-  /** Expert mode (trace-view.js), for this browser and so open to everyone, and whether models
-   *  are chosen by hand, open to whoever may manage the models; then the server-wide options most
+  /** Whether models are chosen by hand, open to whoever may manage the models; then the server-wide options most
    *  setups leave alone, which need the admin token: how long a run may take, and what runs the
    *  sandboxes. */
   async function renderAdvanced(section = advancedSection) {
     if (!section) return;
     advancedSection = section;
-    const expert = typeof cedarTrace === 'undefined' ? [] : [cedarTrace.settingsBlock()];
-    expert.push(advancedBlock(tr('settings.advanced.models'), modelSelectionRow()));
+    const expert = [advancedBlock(tr('settings.advanced.models'), modelSelectionRow())];
     const cfg = deps.config();
     if (!cfg.admin_enabled || !unlocked()) {
       advancedSettings = null;
       const card = el('div', 'cedar-set-help');
-      card.append(note(tr(cfg.admin_enabled ? 'settings.advanced.locked' : 'settings.advanced.noAdmin')));
+      card.append(cfg.admin_enabled ? note(tr('settings.advanced.locked')) : shell().ownerNote(tr('settings.advanced.noAdmin'), tr('settings.advanced.noAdmin.how')));
       if (cfg.admin_enabled) card.append(button(tr('settings.advanced.unlock'), () => shell()?.go('server'), 'primary'));
       section.replaceChildren(...expert, sandboxBlock(card));
       shell()?.refresh('advanced');
@@ -910,8 +1042,10 @@ const cedarSettings = (() => {
 
   /** The switch between Docker (off, the default) and OpenShell (on) for conversations' sandboxes. */
   function openShellRow(settings) {
-    const supported = settings.openshell_supported !== false;
-    const on = settings.sandbox_runtime === 'openshell';
+    // With encryption on, sandboxes run on Docker: only there are workspaces kept encrypted.
+    const encrypted = settings.openshell_blocked_by_encryption === true;
+    const supported = settings.openshell_supported !== false && !encrypted;
+    const on = settings.sandbox_runtime === 'openshell' && !encrypted;
     const { row, main, side } = integrationRow(tr('settings.advanced.openshell.title'), tr('settings.advanced.openshell.desc'));
     const sw = el('button', 'cedar-set-switch');
     sw.type = 'button';
@@ -922,13 +1056,21 @@ const cedarSettings = (() => {
     const state = badge(on ? 'OpenShell' : 'Docker', 'ok');
     const problem = el('small', 'cedar-set-error');
     problem.hidden = true;
-    if (!supported) {
+    if (encrypted) {
+      // Greyed out, with the reason in view and a way to the setting that causes it.
+      row.classList.add('unavailable');
+      sw.title = tr('settings.advanced.openshell.encrypted');
+      const open = el('div');
+      open.append(button(tr('settings.advanced.openshell.encryptionOpen'), () => shell()?.go('security'), 'settings-ghost'));
+      main.append(el('small', 'cedar-set-hint', tr('settings.advanced.openshell.encrypted')), open);
+    } else if (!supported) {
       // Greyed out: OpenShell has no Windows release, so there is nothing to switch to.
       row.classList.add('unavailable');
       sw.title = tr('settings.advanced.openshell.unsupported');
     }
     main.append(problem);
-    row.append(installSteps(settings.server_os || '', supported && !on));
+    // Nothing to install while encryption keeps sandboxes on Docker.
+    if (!encrypted) row.append(installSteps(settings.server_os || '', supported && !on));
     const show = (now) => {
       sw.setAttribute('aria-checked', String(now));
       state.textContent = now ? 'OpenShell' : 'Docker';
@@ -1111,11 +1253,14 @@ const cedarSettings = (() => {
 
   /** The Advanced page's nav line: the sandbox runtime, once known. */
   function advancedSummary() {
-    const expert = typeof cedarTrace !== 'undefined' && cedarTrace.enabled() ? tr('trace.settings.summaryOn') : null;
-    let sandbox = null;
-    if (!deps?.config()?.admin_enabled || !unlocked()) sandbox = tr('shell.tag.ADMIN');
-    else if (advancedSettings) sandbox = advancedSettings.sandbox_runtime === 'openshell' ? 'OpenShell' : 'Docker';
-    return [expert, sandbox].filter(Boolean).join(' · ') || null;
+    if (!deps?.config()?.admin_enabled || !unlocked()) return tr('shell.tag.ADMIN');
+    if (advancedSettings) return advancedSettings.sandbox_runtime === 'openshell' ? 'OpenShell' : 'Docker';
+    return null;
+  }
+
+  /** Expert mode (trace-view.js): for this browser only, so a page of its own that anyone changes. */
+  function renderExpert(section) {
+    section.replaceChildren(cedarTrace.settingsBlock());
   }
 
   /** The page head's Lock button, when the admin token is in. */
@@ -2410,6 +2555,9 @@ const cedarSettings = (() => {
     browserSignIn = stop;
   }
 
+  // Another page changed what cedar offers (MCP servers): the next picker shows the new list.
+  document.addEventListener('cedar-tools-changed', () => { refreshTools(); });
+
   async function refreshTools() {
     try { await loadCatalog(true); } catch { /* the next render retries */ }
     if (!document.getElementById('settings-dialog')?.open) return;
@@ -2532,6 +2680,20 @@ const cedarSettings = (() => {
         tag: () => (deps?.config()?.admin_enabled && unlocked() ? 'UNLOCKED' : 'ADMIN'),
         actions: serverActions, footer: false,
       });
+      if (typeof cedarTrace !== 'undefined') {
+        const body = document.getElementById('settings-body');
+        if (body && !body.querySelector('.settings-page[data-page="expert"]')) {
+          const page = el('section', 'settings-page');
+          page.dataset.page = 'expert';
+          page.hidden = true;
+          body.append(page);
+        }
+        s.register({
+          id: 'expert', label: tr('trace.settings.title'), title: tr('trace.settings.title'),
+          description: tr('trace.settings.description'),
+          render: renderExpert, summary: () => tr(cedarTrace.enabled() ? 'settings.on' : 'settings.off'), footer: false,
+        });
+      }
       s.register({
         id: 'advanced', label: tr('settings.advanced.title'), title: tr('settings.advanced.title'),
         description: tr('settings.advanced.description'),
@@ -2629,5 +2791,6 @@ const cedarSettings = (() => {
 
   const setup = { canAddModels, servers: modelServers, modelsAt, suggestedAmong, addFirstModel, appModel };
 
-  return { init, start, beforeSend, conversationChanged, setup };
+  // The admin token for the other Settings pages (MCP servers, Slack), memoryAdmin included.
+  return { init, start, beforeSend, conversationChanged, setup, adminToken: () => adminToken() || memoryAdmin };
 })();

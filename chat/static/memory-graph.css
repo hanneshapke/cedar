@@ -1,18 +1,18 @@
 /* Memory as a network (see memory-graph.js), in Settings → Memory, shared by every UI. It draws
    with the variables each UI defines (--sheet, --ink, --muted, --line, --wash, --accent). The
-   three kinds of mark take three hues of the chart card's palette, stepped for light and dark and
+   three kinds of mark take the first three colours of the chart card's palette, stepped for light and dark and
    apart for colour-blind readers too, and each has its own shape, so colour never stands alone.
    Lines are grey; what tells them apart is how they are drawn. Text stays in the text colours. */
 
 .cedar-mgraph {
-  --mg-about: #2a78d6;
-  --mg-episodes: #eb6834;
+  --mg-about: #0f1413;
+  --mg-episodes: #ff7a1a;
   --mg-procedures: #1baf7a;
   --mg-surface: var(--sheet, #fff);
-  --mg-ink: var(--ink, #0d1020);
-  --mg-muted: var(--muted, #5c6380);
-  --mg-line: var(--line, rgba(128, 128, 128, .3));
-  --mg-edge: rgba(110, 108, 100, .5);
+  --mg-ink: var(--ink, #0f1413);
+  --mg-muted: var(--muted, #5b615f);
+  --mg-line: var(--line, #dfe0dc);
+  --mg-edge: rgba(91, 97, 95, .5);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -20,10 +20,10 @@
 
 @media (prefers-color-scheme: dark) {
   .cedar-mgraph {
-    --mg-about: #3987e5;
-    --mg-episodes: #d95926;
+    --mg-about: #f7f6f3;
+    --mg-episodes: #ff7a1a;
     --mg-procedures: #199e70;
-    --mg-edge: rgba(170, 168, 160, .5);
+    --mg-edge: rgba(165, 171, 168, .5);
   }
 }
 
@@ -33,7 +33,8 @@
 
 /* ---- legend ---- */
 
-.cedar-mgraph-legend { display: flex; flex-direction: column; gap: 6px; }
+/* Marks, then lines, in one row; it wraps where the width runs out. */
+.cedar-mgraph-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .cedar-mgraph-keys { display: flex; flex-wrap: wrap; gap: 6px; }
 .cedar-mgraph-key {
   display: inline-flex;
@@ -42,30 +43,32 @@
   min-height: 26px;
   padding: 0 9px;
   border: 1px solid var(--mg-line);
-  border-radius: 999px;
+  border-radius: 4px;
   background: none;
   color: var(--mg-ink);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
 }
-.cedar-mgraph-key:hover { background: var(--wash, rgba(128, 128, 128, .08)); }
+.cedar-mgraph-key:hover { background: var(--wash, #f7f6f3); }
 .cedar-mgraph-key[aria-pressed="false"] { color: var(--mg-muted); text-decoration: line-through; }
 .cedar-mgraph-key[aria-pressed="false"] svg { opacity: .3; }
 .cedar-mgraph-key:focus-visible,
-.cedar-mgraph-zoom-btn:focus-visible { outline: 2px solid var(--accent, #2438c8); outline-offset: 1px; }
+.cedar-mgraph-zoom-btn:focus-visible { outline: 2px solid var(--accent, #0f1413); outline-offset: 1px; }
 
 /* ---- the picture ---- */
 
 .cedar-mgraph-stage {
   position: relative;
   border: 1px solid var(--mg-line);
-  border-radius: 10px;
+  border-radius: 4px;
   background: var(--mg-surface);
   overflow: hidden;
 }
 .cedar-mgraph-svg { display: block; width: 100%; height: min(420px, 56vh); cursor: grab; touch-action: none; user-select: none; }
-.cedar-mgraph-svg:active { cursor: grabbing; }
+.cedar-mgraph-svg:active,
+.cedar-mgraph-svg.dragging,
+.cedar-mgraph-svg.dragging .mg-node { cursor: grabbing; }
 
 .cedar-mgraph .mg-edge { stroke: var(--mg-edge); stroke-width: 1; stroke-linecap: round; fill: none; vector-effect: non-scaling-stroke; }
 .cedar-mgraph .mg-edge.k-topic { stroke-opacity: .6; }
@@ -80,8 +83,32 @@
 .cedar-mgraph .mg-shape { fill: var(--mg-k); stroke: var(--mg-surface); stroke-width: 2; }
 .cedar-mgraph .mg-pin { fill: none; stroke: var(--mg-ink); stroke-width: 1.25; }
 .cedar-mgraph .mg-node.inactive .mg-shape { fill: var(--mg-surface); stroke: var(--mg-k); stroke-width: 1.5; }
-.cedar-mgraph .mg-node:focus-visible .mg-hit { stroke: var(--accent, #2438c8); stroke-width: 2; }
+.cedar-mgraph .mg-node:focus-visible .mg-hit { stroke: var(--accent, #0f1413); stroke-width: 2; }
 .cedar-mgraph .mg-node.sel .mg-hit { fill: color-mix(in srgb, var(--mg-k) 22%, transparent); stroke: var(--mg-k); stroke-width: 1.5; }
+
+/* The mark under the pointer grows a little; marks and lines fade rather than snap when one is lit. */
+.cedar-mgraph .mg-body { transition: transform .18s ease-out; }
+.cedar-mgraph .mg-node.main .mg-body { transform: scale(1.3); }
+.cedar-mgraph .mg-node { transition: opacity .2s ease; }
+.cedar-mgraph .mg-edge, .cedar-mgraph .mg-arrow { transition: stroke-opacity .2s ease, fill-opacity .2s ease; }
+
+/* A new picture: the marks grow into place as they spread out, the biggest first. */
+.cedar-mgraph-svg.arriving .mg-body { animation: mg-arrive .45s cubic-bezier(.2, .9, .3, 1.3) backwards; animation-delay: var(--mg-delay, 0ms); }
+@keyframes mg-arrive { from { transform: scale(0); opacity: 0; } }
+.cedar-mgraph-svg.arriving .mg-edge,
+.cedar-mgraph-svg.arriving .mg-arrow { animation: mg-fade .8s ease-in .3s backwards; }
+@keyframes mg-fade { from { opacity: 0; } }
+
+/* A replacement or merge that is lit runs toward where it leads. */
+.cedar-mgraph-svg.lit .mg-edge.hot.k-superseded,
+.cedar-mgraph-svg.lit .mg-edge.hot.k-merged { animation: mg-flow .6s linear infinite; }
+@keyframes mg-flow { to { stroke-dashoffset: -5; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cedar-mgraph .mg-body, .cedar-mgraph .mg-node, .cedar-mgraph .mg-edge, .cedar-mgraph .mg-arrow { transition: none; }
+  .cedar-mgraph-svg.arriving .mg-body, .cedar-mgraph-svg.arriving .mg-edge, .cedar-mgraph-svg.arriving .mg-arrow,
+  .cedar-mgraph-svg.lit .mg-edge.hot { animation: none; }
+}
 
 /* One memory lit: the rest steps back. */
 .cedar-mgraph-svg.lit .mg-node:not(.hot) { opacity: .22; }
@@ -105,13 +132,28 @@
   width: 28px;
   height: 28px;
   border: 1px solid var(--mg-line);
-  border-radius: 7px;
+  border-radius: 3px;
   background: var(--mg-surface);
   color: var(--mg-ink);
   font: 15px/1 var(--sans, system-ui, sans-serif);
   cursor: pointer;
 }
-.cedar-mgraph-zoom-btn:hover { background: var(--wash, rgba(128, 128, 128, .08)); }
+.cedar-mgraph-zoom-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.cedar-mgraph-zoom-btn:hover { background: var(--wash, #f7f6f3); }
+
+/* ---- full window ---- */
+
+/* The picture over the whole window, its legend above it; the page under it does not scroll. */
+.cedar-mgraph.expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  padding: 16px;
+  background: var(--mg-surface);
+}
+.cedar-mgraph.expanded > .cedar-mgraph-stage { flex: 1; min-height: 0; }
+.cedar-mgraph.expanded .cedar-mgraph-svg { height: 100%; }
+html.cedar-mgraph-open, html.cedar-mgraph-open body { overflow: hidden; }
 
 /* ---- tooltip ---- */
 
@@ -121,16 +163,16 @@
   max-width: min(280px, calc(100% - 12px));
   padding: 7px 10px;
   border: 1px solid var(--mg-line);
-  border-radius: 8px;
+  border-radius: 4px;
   background: var(--mg-surface);
   color: var(--mg-ink);
   box-shadow: 0 4px 14px rgba(0, 0, 0, .12);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.4;
   pointer-events: none;
 }
-.cedar-mgraph-tip .head { display: flex; align-items: center; gap: 5px; color: var(--mg-muted); font-size: 11.5px; }
-.cedar-mgraph-tip .meta { margin-top: 2px; color: var(--mg-muted); font-size: 11.5px; }
+.cedar-mgraph-tip .head { display: flex; align-items: center; gap: 5px; color: var(--mg-muted); font-size: 12px; }
+.cedar-mgraph-tip .meta { margin-top: 2px; color: var(--mg-muted); font-size: 12px; }
 
 /* ---- what the chosen memory is linked to (drawn by memory.js) ---- */
 
@@ -142,7 +184,7 @@
   width: 100%;
   padding: 6px 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 3px;
   background: none;
   color: var(--ink);
   font: inherit;
@@ -150,7 +192,7 @@
   text-align: left;
   cursor: pointer;
 }
-.cedar-mgraph-link:hover { background: var(--wash, rgba(128, 128, 128, .08)); }
+.cedar-mgraph-link:hover { background: var(--wash, #f7f6f3); }
 .cedar-mgraph-link .mg-swatch { flex: none; align-self: center; }
 .cedar-mgraph-link .what { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cedar-mgraph-link .why { flex: none; max-width: 45%; color: var(--muted); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

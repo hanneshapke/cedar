@@ -24,7 +24,11 @@ const CEDAR_KEY: &str = "cedar-key";
 
 #[derive(Default)]
 struct FakeCedar {
+    /// The catalog lists an MCP server (`mcp`, `mcp:linear`).
+    mcp_catalog: std::sync::atomic::AtomicBool,
     runs: Mutex<HashMap<Uuid, Value>>,
+    /// Skills switched off (`PUT /v1/skills/{name}`).
+    skills_off: Mutex<std::collections::HashSet<String>>,
     prompts: Mutex<Vec<String>>,
     parents: Mutex<Vec<Option<String>>>,
     deleted: Mutex<Vec<Uuid>>,
@@ -37,6 +41,12 @@ struct FakeCedar {
     bodies: Mutex<Vec<Value>>,
     /// cedar's `model_selection` setting, once set; a cedar from before it reports none.
     model_selection: Mutex<Option<bool>>,
+    /// Speech to text as cedar reports it; nothing until someone switched it.
+    speech: Mutex<Value>,
+    /// Image generation as cedar reports it; nothing until someone chose.
+    images: Mutex<Value>,
+    /// What `GET /v1/tts` answers; null is off.
+    tts: Mutex<Value>,
     /// Admin calls: (route, body).
     admin_calls: Mutex<Vec<(String, Value)>>,
     /// When set, the admin routes refuse the key, as cedar does for a key not in CEDAR_ADMIN_KEYS.
@@ -62,6 +72,11 @@ struct FakeCedar {
     /// The record sets cedar keeps (`/v1/records`), each `{set, records}`; unset, the routes are
     /// unknown, as on a cedar from before records.
     records: Mutex<Option<Vec<Value>>>,
+    /// What cedar recorded of requests to outside APIs (`/v1/egress`), newest first; unset, the
+    /// routes are unknown, as on a cedar from before the records. `tools_off` is every switch
+    /// made (`PUT /v1/tools/{name}/off`): (name, off, whose).
+    egress: Mutex<Option<Vec<Value>>>,
+    tools_off: Mutex<Vec<(String, bool, Option<String>)>>,
     /// The actions cedar keeps (`/v1/actions`); unset, the routes are unknown, as on a cedar
     /// from before actions. `action_calls` is every request that reached them: (method, path
     /// or what it was, whose it was, body).
@@ -608,8 +623,8 @@ async fn models(State(s): State<Shared>) -> Json<Value> {
     Json(body)
 }
 
-async fn tools() -> Json<Value> {
-    Json(json!({ "groups": [
+async fn tools(State(s): State<Shared>) -> Json<Value> {
+    let mut catalog = json!({ "groups": [
         { "id": "web_search", "label": "Web search", "available": false, "reason": "Needs a Brave Search API key", "tools": [] },
         { "id": "weather", "label": "Weather", "available": true, "tools": [{ "name": "weather_forecast", "description": "d", "writes": false, "pollable": true }] },
         { "id": "web_fetch", "label": "Read web pages", "available": true, "tools": [{ "name": "fetch_url", "description": "d", "writes": false, "pollable": false }] },
@@ -618,7 +633,76 @@ async fn tools() -> Json<Value> {
             { "name": "calendar_list_events", "description": "d", "writes": false, "pollable": true },
             { "name": "calendar_create_event", "description": "d", "writes": true, "pollable": false } ] },
         { "id": "custom", "label": "Personal tools", "available": true, "tools": [{ "name": "air_quality", "description": "d", "writes": false, "pollable": true }] },
-    ], "sources": [{ "name": "url", "description": "Read a web address." }] }))
+    ], "sources": [{ "name": "url", "description": "Read a web address." }] });
+    if s.mcp_catalog.load(std::sync::atomic::Ordering::SeqCst) {
+        let groups = catalog["groups"].as_array_mut().unwrap();
+        groups.push(json!({ "id": "mcp", "label": "MCP servers", "available": true, "tools": [], "servers": [{ "id": "linear", "label": "Linear" }] }));
+        groups.push(json!({ "id": "mcp:linear", "label": "Linear", "parent": "mcp", "available": true, "tools": [{ "name": "linear__create_issue", "description": "d", "writes": true, "pollable": false }] }));
+    }
+    Json(catalog)
+}
+
+/// One installed skill as cedar summarizes it, switched on or off.
+fn skill(name: &str, enabled: bool) -> Value {
+    json!({ "name": name, "description": "Profile a CSV file.", "version": "1.0", "files": [{ "path": "scripts/profile.py", "bytes": 120 }], "source": "server", "enabled": enabled })
+}
+
+/// `GET /v1/skills`: one skill, `csv-report`, on unless switched off.
+async fn list_skills(State(s): State<Shared>) -> Json<Value> {
+    let off = s.skills_off.lock().unwrap().contains("csv-report");
+    Json(json!({ "enabled": true, "skills": [skill("csv-report", !off)] }))
+}
+
+async fn get_skill(State(s): State<Shared>, Path(name): Path<String>) -> axum::response::Response {
+    if name != "csv-report" {
+        return cedar_error(StatusCode::NOT_FOUND, "not_found", "no such skill");
+    }
+    let off = s.skills_off.lock().unwrap().contains(&name);
+    let mut one = skill(&name, !off);
+    one["instructions"] = json!("# CSV report\nRun scripts/profile.py.");
+    Json(one).into_response()
+}
+
+/// cedar's answer to a skill written in Settings: what was sent, as cedar would echo it.
+async fn admin_create_skill(Json(body): Json<Value>) -> axum::response::Response {
+    if body["name"] == "csv-report" {
+        return cedar_error(StatusCode::CONFLICT, "conflict", "a skill of that name is already there");
+    }
+    let mut one = skill(body["name"].as_str().unwrap(), true);
+    one["description"] = body["description"].clone();
+    one["instructions"] = body["instructions"].clone();
+    (StatusCode::CREATED, Json(one)).into_response()
+}
+
+async fn admin_delete_skill(Path(name): Path<String>) -> axum::response::Response {
+    if name != "csv-report" {
+        return cedar_error(StatusCode::NOT_FOUND, "not_found", "no such skill");
+    }
+    Json(json!({ "name": name, "deleted": true, "kept": ".deleted/csv-report-1" })).into_response()
+}
+
+async fn admin_edit_skill(Path(name): Path<String>, Json(body): Json<Value>) -> axum::response::Response {
+    if name != "csv-report" {
+        return cedar_error(StatusCode::NOT_FOUND, "not_found", "no such skill");
+    }
+    let mut one = skill(&name, true);
+    one["description"] = body["description"].clone();
+    one["instructions"] = body["instructions"].clone();
+    Json(one).into_response()
+}
+
+async fn put_skill(State(s): State<Shared>, Path(name): Path<String>, Json(body): Json<Value>) -> axum::response::Response {
+    if name != "csv-report" {
+        return cedar_error(StatusCode::NOT_FOUND, "not_found", "no such skill");
+    }
+    let on = body["enabled"].as_bool().unwrap();
+    let mut off = s.skills_off.lock().unwrap();
+    if on {
+        off.remove(&name);
+    } else {
+        off.insert(name.clone());
+    }
+    Json(skill(&name, on)).into_response()
 }
 
 /// `POST /v1/tools/{name}/call`: the next answer queued for the tool.
@@ -672,6 +756,22 @@ async fn forget_memory(State(s): State<Shared>, Path(id): Path<String>) -> axum:
         return cedar_error(StatusCode::NOT_FOUND, "not_found", "memory not found");
     }
     StatusCode::NO_CONTENT.into_response()
+}
+
+/// cedar's encrypted export, stood in for by a file that names its passphrase.
+async fn export_memory(Json(body): Json<Value>) -> axum::response::Response {
+    match body["passphrase"].as_str() {
+        Some(p) if p.len() >= 8 => format!("-----BEGIN AGE ENCRYPTED FILE-----\n{p}\n-----END AGE ENCRYPTED FILE-----\n").into_response(),
+        _ => cedar_error(StatusCode::BAD_REQUEST, "bad_request", "passphrase must have at least 8 characters"),
+    }
+}
+
+async fn import_memory(Json(body): Json<Value>) -> axum::response::Response {
+    let (file, passphrase) = (body["encrypted"].as_str().unwrap_or_default(), body["passphrase"].as_str().unwrap_or_default());
+    if file.lines().nth(1) != Some(passphrase) {
+        return cedar_error(StatusCode::BAD_REQUEST, "bad_request", "wrong passphrase");
+    }
+    Json(json!({ "added": 3, "archived": 1 })).into_response()
 }
 
 async fn forget_all_memory(State(s): State<Shared>, headers: HeaderMap) -> axum::response::Response {
@@ -739,6 +839,39 @@ async fn one_action(State(s): State<Shared>, method: Method, headers: HeaderMap,
         }
         _ => Json(actions[at].clone()).into_response(),
     }
+}
+
+fn started_ms(call: &Value) -> i64 {
+    chrono::DateTime::parse_from_rfc3339(call["started_at"].as_str().unwrap()).unwrap().timestamp_millis()
+}
+
+async fn list_egress(State(s): State<Shared>, Query(q): Query<HashMap<String, String>>) -> axum::response::Response {
+    let Some(calls) = s.egress.lock().unwrap().clone() else { return no_route() };
+    let before = q.get("before").map(|b| b.parse::<i64>().unwrap()).unwrap_or(i64::MAX);
+    let limit: usize = q["limit"].parse().unwrap();
+    let older: Vec<Value> = calls.into_iter().filter(|c| started_ms(c) < before).collect();
+    let next = (older.len() > limit).then(|| started_ms(&older[limit - 1]));
+    let page: Vec<Value> = older.into_iter().take(limit).collect();
+    Json(json!({ "calls": page, "next_before": next, "recording": true, "keep_days": 30 })).into_response()
+}
+
+async fn clear_egress(State(s): State<Shared>) -> axum::response::Response {
+    match s.egress.lock().unwrap().as_mut() {
+        Some(calls) => {
+            calls.clear();
+            StatusCode::NO_CONTENT.into_response()
+        }
+        None => no_route(),
+    }
+}
+
+async fn put_tool_off(State(s): State<Shared>, Path(name): Path<String>, headers: HeaderMap, Json(body): Json<Value>) -> axum::response::Response {
+    if name == "no_such_tool" {
+        return (StatusCode::NOT_FOUND, Json(json!({ "error": { "type": "not_found", "message": "no such tool" } }))).into_response();
+    }
+    let off = body["off"].as_bool().unwrap();
+    s.tools_off.lock().unwrap().push((name.clone(), off, user_of(&headers)));
+    Json(json!({ "name": name, "off": off })).into_response()
 }
 
 async fn list_records(State(s): State<Shared>) -> axum::response::Response {
@@ -816,6 +949,19 @@ async fn put_slack(State(s): State<Shared>, Json(body): Json<Value>) -> axum::re
         return refused;
     }
     Json(json!({ "slack": { "configured": true, "source": "ui", "last4": "4321", "team": "Acme", "user": "cedar", "enabled": true } })).into_response()
+}
+
+/// Any call under /v1/admin/mcp: recorded as "METHOD /path" with its body, answered with them.
+async fn mcp_admin(State(s): State<Shared>, method: Method, uri: axum::http::Uri, body: axum::body::Bytes) -> axum::response::Response {
+    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let route = format!("{method} {}", uri.path());
+    if let Some(refused) = admin(&s, &route, body.clone()).await {
+        return refused;
+    }
+    if method == Method::DELETE {
+        return StatusCode::NO_CONTENT.into_response();
+    }
+    Json(json!({ "route": route, "body": body })).into_response()
 }
 
 async fn delete_integration(s: Shared, which: &str) -> axum::response::Response {
@@ -909,6 +1055,12 @@ impl Harness {
                     answer(s, id, format!("approvals/{aid}"), b)
                 }),
             )
+            .route(
+                "/v1/runs/{id}/guide/{sid}",
+                post(|State(s): State<Shared>, Path((id, sid)): Path<(Uuid, String)>, Json(b): Json<Value>| {
+                    answer(s, id, format!("guide/{sid}"), b)
+                }),
+            )
             .route("/v1/runs/{id}/events", get(events))
             .route("/v1/held", get(list_held))
             .route("/v1/held/{id}", get(get_held).post(decide_held))
@@ -918,14 +1070,22 @@ impl Harness {
             .route("/v1/runs/{id}/files/{*path}", get(download_file))
             .route("/v1/compact", post(compact))
             .route("/v1/tools", get(tools))
+            .route("/v1/skills", get(list_skills))
+            .route("/v1/skills/{name}", get(get_skill).put(put_skill))
+            .route("/v1/admin/skills", post(admin_create_skill))
+            .route("/v1/admin/skills/{name}", axum::routing::put(admin_edit_skill).delete(admin_delete_skill))
             .route("/v1/tools/{name}/call", post(call_tool))
             .route("/v1/models", get(models))
             .route("/v1/memory", get(list_memory).post(add_memory).delete(forget_all_memory))
             .route("/v1/memory/graph", get(memory_graph))
+            .route("/v1/memory/export", post(export_memory))
+            .route("/v1/memory/import", post(import_memory))
             .route("/v1/memory/{id}", axum::routing::delete(forget_memory))
             .route("/v1/actions", get(list_actions).post(save_action))
             .route("/v1/actions/draft", post(draft_action))
             .route("/v1/actions/{id}", get(one_action).put(one_action).delete(one_action))
+            .route("/v1/egress", get(list_egress).delete(clear_egress))
+            .route("/v1/tools/{name}/off", axum::routing::put(put_tool_off))
             .route("/v1/records", get(list_records).delete(drop_all_records))
             .route("/v1/records/{name}", get(get_record_set).delete(drop_record_set))
             .route("/v1/defaults", get(|| async { Json(json!({ "model": "org/model-a", "model_id": "model-a", "system": "You are helpful.", "max_turns_cap": 25 })) }))
@@ -994,7 +1154,120 @@ impl Harness {
                     Json(json!({ "base_url": body["base_url"], "models": ["m-1", "m-2"] })).into_response()
                 }),
             )
+            // Speech to text, as cedar answers it: off until an admin's PUT, which this mock
+            // answers as a download under way; a recording is "written down" as its size.
+            .route("/v1/speech", get(|State(s): State<Shared>| async move {
+                let status = s.speech.lock().unwrap().clone();
+                Json(if status.is_null() { json!({ "state": "off", "enabled": false, "max_seconds": 120 }) } else { status })
+            }))
+            .route(
+                "/v1/admin/speech",
+                axum::routing::put(|State(s): State<Shared>, Json(body): Json<Value>| async move {
+                    if let Some(refused) = admin(&s, "put_speech", body.clone()).await {
+                        return refused;
+                    }
+                    let mode = body["mode"].as_str().unwrap_or(if body["enabled"] == true { "local" } else { "off" }).to_string();
+                    let on = mode != "off";
+                    let remote = (mode == "remote").then(|| json!({ "base_url": body["base_url"], "model": body["model"], "key_saved": body["api_key"].is_string() }));
+                    let state = match mode.as_str() { "local" => "installing", "remote" => "ready", _ => "off" };
+                    let status = json!({ "mode": mode, "state": state, "enabled": on, "remote": remote, "max_seconds": 120 });
+                    let on = mode == "local";
+                    *s.speech.lock().unwrap() = status.clone();
+                    (if on { StatusCode::ACCEPTED } else { StatusCode::OK }, Json(status)).into_response()
+                })
+                .delete(|State(s): State<Shared>| async move {
+                    if let Some(refused) = admin(&s, "delete_speech", Value::Null).await {
+                        return refused;
+                    }
+                    let status = json!({ "state": "off", "enabled": false, "installed": false, "max_seconds": 120 });
+                    *s.speech.lock().unwrap() = status.clone();
+                    Json(status).into_response()
+                }),
+            )
+            // Image generation, as cedar answers it: off until an admin's PUT; the key is kept
+            // and never answered.
+            .route("/v1/images", get(|State(s): State<Shared>| async move {
+                let status = s.images.lock().unwrap().clone();
+                Json(if status.is_null() { json!({ "mode": "off", "remote": null }) } else { status })
+            }))
+            .route(
+                "/v1/admin/images",
+                axum::routing::put(|State(s): State<Shared>, Json(body): Json<Value>| async move {
+                    if let Some(refused) = admin(&s, "put_images", body.clone()).await {
+                        return refused;
+                    }
+                    let status = json!({ "mode": body["mode"], "remote": { "base_url": body["base_url"], "model": body["model"],
+                                         "key_saved": body["api_key"].is_string() } });
+                    *s.images.lock().unwrap() = status.clone();
+                    Json(status).into_response()
+                }),
+            )
+            .route(
+                "/v1/admin/images/local",
+                axum::routing::delete(|State(s): State<Shared>| async move {
+                    if let Some(refused) = admin(&s, "delete_local_images", Value::Null).await {
+                        return refused;
+                    }
+                    Json(json!({ "mode": "off", "remote": null })).into_response()
+                }),
+            )
+            // Text to speech, as cedar answers it: off until an admin's PUT; the key is kept
+            // and never answered.
+            .route("/v1/tts", get(|State(s): State<Shared>| async move {
+                let status = s.tts.lock().unwrap().clone();
+                Json(if status.is_null() { json!({ "mode": "off", "remote": null }) } else { status })
+            }))
+            .route(
+                "/v1/admin/tts",
+                axum::routing::put(|State(s): State<Shared>, Json(body): Json<Value>| async move {
+                    if let Some(refused) = admin(&s, "put_tts", body.clone()).await {
+                        return refused;
+                    }
+                    let status = json!({ "mode": body["mode"], "remote": { "base_url": body["base_url"], "model": body["model"], "voice": body["voice"],
+                                         "key_saved": body["api_key"].is_string() } });
+                    *s.tts.lock().unwrap() = status.clone();
+                    Json(status).into_response()
+                }),
+            )
+            .route(
+                "/v1/tts/speak",
+                post(|State(s): State<Shared>, Json(body): Json<Value>| async move {
+                    if s.tts.lock().unwrap()["mode"] != "remote" {
+                        return cedar_error(StatusCode::CONFLICT, "conflict", "text to speech is not turned on");
+                    }
+                    if body["voice"] == "gone" {
+                        return cedar_error(StatusCode::BAD_GATEWAY, "bad_gateway", "no such voice");
+                    }
+                    ([("content-type", "audio/wav"), ("x-speech-pieces", "3")], format!("RIFF {body}")).into_response()
+                }),
+            )
+            .route(
+                "/v1/admin/tts/local",
+                axum::routing::delete(|State(s): State<Shared>| async move {
+                    if let Some(refused) = admin(&s, "delete_local_tts", Value::Null).await {
+                        return refused;
+                    }
+                    Json(json!({ "mode": "off", "remote": null })).into_response()
+                }),
+            )
+            .route(
+                "/v1/speech/transcribe",
+                post(|State(s): State<Shared>, headers: axum::http::HeaderMap, body: axum::body::Bytes| async move {
+                    if s.speech.lock().unwrap()["enabled"] != true {
+                        return cedar_error(StatusCode::CONFLICT, "conflict", "speech to text is not turned on");
+                    }
+                    if body.starts_with(b"fail") {
+                        return cedar_error(StatusCode::BAD_GATEWAY, "bad_gateway", "the speech program failed: the model file is missing");
+                    }
+                    if !body.starts_with(b"RIFF") {
+                        return cedar_error(StatusCode::BAD_REQUEST, "bad_request", "not a WAV recording: it does not start as one");
+                    }
+                    Json(json!({ "text": format!("heard {} bytes of {}", body.len(), headers["content-type"].to_str().unwrap()) })).into_response()
+                }),
+            )
             .route("/v1/admin/integrations", get(integrations))
+            .route("/v1/admin/mcp", axum::routing::any(mcp_admin))
+            .route("/v1/admin/mcp/{*rest}", axum::routing::any(mcp_admin))
             .route(
                 "/v1/admin/integrations/brave",
                 axum::routing::put(put_brave).delete(|State(s): State<Shared>| delete_integration(s, "brave")),
@@ -1315,6 +1588,89 @@ async fn attachments_are_forwarded_to_a_model_that_takes_them() {
 }
 
 #[tokio::test]
+async fn skills_are_listed_switched_and_invoked_with_a_message() {
+    let h = Harness::new(&[]).await;
+    let (status, list) = h.json(Method::GET, "/api/skills", None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(list["skills"][0]["name"], "csv-report");
+    assert_eq!(list["skills"][0]["enabled"], true);
+
+    let (status, one) = h.json(Method::GET, "/api/skills/csv-report", None).await;
+    assert_eq!(status, StatusCode::OK, "{one}");
+    assert!(one["instructions"].as_str().unwrap().contains("profile.py"));
+    let (status, _) = h.json(Method::GET, "/api/skills/nope", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = h.json(Method::GET, "/api/skills/Not%20A%20Name", None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, off) = h.json(Method::PUT, "/api/skills/csv-report", Some(json!({ "enabled": false }))).await;
+    assert_eq!(status, StatusCode::OK, "{off}");
+    assert_eq!(off["enabled"], false);
+    let (_, list) = h.json(Method::GET, "/api/skills", None).await;
+    assert_eq!(list["skills"][0]["enabled"], false);
+    let (status, _) = h.json(Method::PUT, "/api/skills/csv-report", Some(json!({ "enabled": true, "extra": 1 }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "unknown fields are refused");
+
+    // A message that invokes skills names them on its run, once each, without the slash.
+    let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
+    let msgs = format!("/api/conversations/{}/messages", conv["id"].as_str().unwrap());
+    let (status, turn) = h.json(Method::POST, &msgs, Some(json!({ "content": "profile sales.csv", "skills": ["/csv-report", "csv-report"] }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    let (prompt, sent) = h.last_run_request();
+    assert_eq!(prompt, "profile sales.csv");
+    assert_eq!(sent["skills"], json!(["csv-report"]));
+
+    // A follow-up naming none sends none: cedar keeps the conversation's.
+    h.finish(turn["run_id"].as_str().unwrap(), "completed", Some("done"));
+    let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "and again" }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert!(h.last_run_request().1.get("skills").is_none());
+
+    // Names are checked before anything is sent.
+    let (status, err) = h.json(Method::POST, &msgs, Some(json!({ "content": "x", "skills": ["Bad Name"] }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+    let six: Vec<String> = (0..6).map(|i| format!("s{i}")).collect();
+    let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "x", "skills": six }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn an_admin_writes_skills_through_the_chat() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin")]).await;
+    let new = json!({ "name": "tidy-notes", "description": "Tidy notes.", "instructions": "Actions first." });
+    // Every user's runs may use a skill, so writing one takes the admin token.
+    let (status, _) = admin_call(&h, Method::POST, "/api/skills", None, Some(new.clone())).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, made) = admin_call(&h, Method::POST, "/api/skills", Some("admin"), Some(new)).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    assert_eq!(made["name"], "tidy-notes");
+    assert_eq!(made["instructions"], "Actions first.");
+    let dup = json!({ "name": "csv-report", "description": "d", "instructions": "i" });
+    let (status, _) = admin_call(&h, Method::POST, "/api/skills", Some("admin"), Some(dup)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let bad = json!({ "name": "Bad Name", "description": "d", "instructions": "i" });
+    let (status, _) = admin_call(&h, Method::POST, "/api/skills", Some("admin"), Some(bad)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let text = json!({ "description": "Profile a CSV.", "instructions": "Run it." });
+    let (status, _) = admin_call(&h, Method::PUT, "/api/skills/csv-report/text", None, Some(text.clone())).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, edited) = admin_call(&h, Method::PUT, "/api/skills/csv-report/text", Some("admin"), Some(text.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["description"], "Profile a CSV.");
+    let (status, _) = admin_call(&h, Method::PUT, "/api/skills/nope/text", Some("admin"), Some(text)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = admin_call(&h, Method::DELETE, "/api/skills/csv-report", None, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, gone) = admin_call(&h, Method::DELETE, "/api/skills/csv-report", Some("admin"), None).await;
+    assert_eq!(status, StatusCode::OK, "{gone}");
+    assert_eq!(gone["kept"], ".deleted/csv-report-1");
+    let (status, _) = admin_call(&h, Method::DELETE, "/api/skills/nope", Some("admin"), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn images_are_refused_by_cedar_for_a_model_that_takes_none() {
     let h = Harness::new(&[]).await;
     let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
@@ -1345,7 +1701,7 @@ async fn attachment_messages_are_validated() {
     for (attachments, needle) in [
         (json!(vec![png(); 11]), "at most 10"),
         (json!([file("  ", "image/png", "aGk=")]), "name must not be empty"),
-        (json!([file("a.txt", "text/plain", "aGk=")]), "only PNG"),
+        (json!([file("a.txt", "text/plain", "aGk=")]), "audio recordings can be attached"),
         (json!([file("a.png", "image/png", "")]), "empty"),
         (json!([file("a.png", "image/png", "aGk")]), "not valid base64"),
         (json!([file("a.png", "image/png", "a Gk=")]), "not valid base64"),
@@ -1466,7 +1822,7 @@ async fn validation_and_upstream_errors() {
 
     let (_, cfg) = h.json(Method::GET, "/api/config", None).await;
     assert_eq!(cfg["feedback_issues_url"], "https://github.com/hanneshapke/cedar/issues/new", "where a report can be filed as an issue");
-    assert_eq!(cfg, json!({ "auth_required": false, "admin_enabled": false, "models_access": "users", "memory": true, "records": true, "contributions": false, "private_chats": true, "feedback_issues_url": "https://github.com/hanneshapke/cedar/issues/new", "voice": true }));
+    assert_eq!(cfg, json!({ "auth_required": false, "admin_enabled": false, "vault": true, "locked": false, "models_access": "users", "memory": true, "records": true, "egress": true, "contributions": false, "private_chats": true, "feedback_issues_url": "https://github.com/hanneshapke/cedar/issues/new", "voice": true }));
     // The pickers take cedar's registry, relayed.
     let (status, listed) = h.json(Method::GET, "/api/models", None).await;
     assert_eq!(status, StatusCode::OK);
@@ -1666,6 +2022,10 @@ async fn the_ui_is_served() {
             assert!(page.contains("id=\"reasoning\""), "{uri} has a reasoning picker");
             assert!(page.contains("href=\"/models.css\""), "{uri} loads the send menu styles");
             assert!(page.contains("<script src=\"/agents.js\">"), "{uri} loads the agents script");
+            assert!(
+                page.find("src=\"/settings-shell.js\"") < page.find("src=\"/skills.js\"") && page.find("src=\"/skills.js\"") < page.find("src=\"/chat/app.js\""),
+                "{uri} loads the Skills page after the Settings frame and before the page that starts it"
+            );
             assert!(page.find("/i18n/agents.js") < page.find("src=\"/agents.js\""), "{uri} loads the agents' words before the script that uses them");
             assert!(page.contains("href=\"/agents.css\""), "{uri} loads the agents styles");
             assert!(page.contains("<script src=\"/star.js\">"), "{uri} loads the starring script");
@@ -1726,6 +2086,9 @@ async fn the_ui_is_served() {
     // The outcome of "Connect Google" comes back in the query, which the redirect keeps.
     let (status, headers, _) = fetch(&h, "/?integrations=connected").await;
     assert_eq!((status, headers["location"].to_str().unwrap()), (StatusCode::TEMPORARY_REDIRECT, "/chat/?integrations=connected"));
+    // The desktop app's "Settings…" menu item opens the dialog, which is on the main page.
+    let (status, headers, _) = fetch(&h, "/?app-locale=de-CH&app-settings=1").await;
+    assert_eq!((status, headers["location"].to_str().unwrap()), (StatusCode::TEMPORARY_REDIRECT, "/chat/?app-locale=de-CH&app-settings=1"));
     for gone in ["/v1/app.js", "/v2/app.js", "/v3/app.js", "/v3/ledger.js", "/v4/app.js", "/v3/dossier.js", "/v3/dossier.css", "/ui-pref.js", "/ui-previews/v3-light.webp", "/i18n/v1.js", "/i18n/v2.js", "/i18n/v4.js"] {
         assert_eq!(fetch(&h, gone).await.0, StatusCode::NOT_FOUND, "{gone}");
     }
@@ -1769,10 +2132,19 @@ async fn the_ui_is_served() {
         ("/star.js", "text/javascript; charset=utf-8", "cedarStar"),
         ("/star.css", "text/css; charset=utf-8", ".cedar-star"),
         ("/settings-shell.js", "text/javascript; charset=utf-8", "cedarSettingsShell"),
+        ("/mcp.js", "text/javascript; charset=utf-8", "cedarMcp"),
         ("/memory.js", "text/javascript; charset=utf-8", "cedarMemoryPage"),
         ("/records.js", "text/javascript; charset=utf-8", "cedarRecordsPage"),
         ("/knows.js", "text/javascript; charset=utf-8", "cedarKnows"),
         ("/knows.css", "text/css; charset=utf-8", ".cedar-knows-graph"),
+        ("/skills.js", "text/javascript; charset=utf-8", "cedarSkills"),
+        ("/skills.css", "text/css; charset=utf-8", ".cedar-skill-menu"),
+        ("/egress.js", "text/javascript; charset=utf-8", "cedarEgress"),
+        ("/i18n/egress.js", "text/javascript; charset=utf-8", "egress.title"),
+        ("/i18n/skills.js", "text/javascript; charset=utf-8", "skills.title"),
+        ("/guide.js", "text/javascript; charset=utf-8", "cedarGuide"),
+        ("/guide.css", "text/css; charset=utf-8", ".cedar-guide-pick"),
+        ("/i18n/guide.js", "text/javascript; charset=utf-8", "guide.button"),
         ("/memory-graph.js", "text/javascript; charset=utf-8", "cedarMemoryGraph"),
         ("/memory-graph.css", "text/css; charset=utf-8", ".cedar-mgraph"),
         ("/settings.js", "text/javascript; charset=utf-8", "cedarSettings"),
@@ -2110,7 +2482,7 @@ async fn due_schedules_start_a_run_in_a_hidden_conversation() {
     // No one is there to answer a scheduled run: it neither plans nor waits.
     assert!(sent.get("interactive").is_none() && sent.get("plan").is_none(), "{sent}");
     let title = conv["conversation"]["title"].as_str().unwrap();
-    assert!(title.starts_with("Morning digest · "), "{title}");
+    assert_eq!(title, "Morning digest", "the run's time is the client's to show, not part of its title");
     assert_eq!(conv["turns"].as_array().unwrap().len(), 1);
     let (_, list) = h.json(Method::GET, "/api/conversations", None).await;
     let listed: Vec<&str> = list["conversations"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap()).collect();
@@ -3676,6 +4048,59 @@ async fn plans_and_approvals_are_answered_through_the_turn() {
 }
 
 #[tokio::test]
+async fn do_it_for_me_starts_an_operator_run() {
+    let h = Harness::new(&[]).await;
+    let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
+    let cid = conv["id"].as_str().unwrap();
+    let both = json!({ "content": "make a table", "guide": true, "operate": true });
+    let (status, _) = h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(both)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let message = json!({ "content": "make a table", "operate": true, "guide_display": 5 });
+    let (status, turn) = h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(message)).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    let request = h.last_run_request().1;
+    assert_eq!((&request["operate"], &request["guide_display"], &request["interactive"], &request["plan"]), (&json!(true), &json!(5), &json!(true), &json!("off")));
+    assert!(request.get("guide").is_none(), "{request}");
+    assert!(request["tools"].as_array().unwrap().iter().any(|t| t == "computer" || t == "*"), "{request}");
+}
+
+#[tokio::test]
+async fn show_me_how_starts_a_guide_run_and_its_steps_are_answered_through_the_turn() {
+    let h = Harness::new(&[]).await;
+    let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
+    let cid = conv["id"].as_str().unwrap();
+    let message = json!({ "content": "WAIT how do I make a table?", "guide": true, "guide_display": 5 });
+    let (status, turn) = h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(message)).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    let tid = turn["id"].as_str().unwrap();
+    let run_id = turn["run_id"].as_str().unwrap();
+    // The run shows how, with the computer among its tools and no plan made up front.
+    let request = h.last_run_request().1;
+    assert_eq!((&request["guide"], &request["interactive"], &request["plan"]), (&json!(true), &json!(true), &json!("off")));
+    assert_eq!(request["guide_display"], 5, "on the display the user chose");
+    let tools = request["tools"].as_array().unwrap();
+    assert!(tools.iter().any(|t| t == "computer" || t == "*"), "{request}");
+
+    let stuck = json!({ "answer": "stuck", "note": "no such menu" });
+    let (status, _) = h.json(Method::POST, &format!("/api/turns/{tid}/guide/s1"), Some(json!({ "answer": "done" }))).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let (status, _) = h.json(Method::POST, &format!("/api/turns/{tid}/guide/s2"), Some(stuck.clone())).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let (status, _) = h.json(Method::POST, &format!("/api/turns/{tid}/guide/s2"), Some(json!({ "answer": "later" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        *h.cedar.answers.lock().unwrap(),
+        [("guide/s1".to_string(), json!({ "answer": "done", "note": null })), ("guide/s2".to_string(), stuck)]
+    );
+
+    // The next message is an ordinary one again unless it says otherwise.
+    h.finish(run_id, "completed", Some("ok"));
+    h.json(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(json!({ "content": "thanks", "guide_display": 5 }))).await;
+    let request = h.last_run_request().1;
+    assert!(request.get("guide").is_none() && request.get("guide_display").is_none(), "{request}");
+}
+
+#[tokio::test]
 async fn community_tools_pass_through_to_cedar_with_checked_names() {
     let h = Harness::new(&[
         ("CHAT_ACCESS_TOKEN", "access"),
@@ -3890,6 +4315,34 @@ async fn memory_is_relayed_with_the_conversation_it_came_from() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(h.cedar.memory.lock().unwrap().as_ref().unwrap().len(), 3);
 
+    // An export leaves as an encrypted file only, and comes back with its passphrase.
+    let (status, _) = h.call(Method::GET, "/api/memory/export", None, None).await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+    let (status, err) = h.json(Method::POST, "/api/memory/export", Some(json!({ "passphrase": "short" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["error"]["message"], "passphrase must have at least 8 characters");
+    let export = Request::builder()
+        .method(Method::POST)
+        .uri("/api/memory/export")
+        .header("content-type", "application/json")
+        .body(Body::from(json!({ "passphrase": "correct horse" }).to_string()))
+        .unwrap();
+    let (status, headers, file) = h.call_full(export).await;
+    assert_eq!(status, StatusCode::OK, "{file}");
+    assert_eq!(headers["content-type"], "application/age");
+    assert!(headers["content-disposition"].to_str().unwrap().ends_with(".age\""));
+    assert!(file.starts_with("-----BEGIN AGE ENCRYPTED FILE-----"));
+    let (status, err) = h.json(Method::POST, "/api/memory/import", Some(json!({ "encrypted": file, "passphrase": "wrong horse" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(err["error"]["message"], "wrong passphrase");
+    let (status, imported) = h.json(Method::POST, "/api/memory/import", Some(json!({ "encrypted": file, "passphrase": "correct horse" }))).await;
+    assert_eq!(status, StatusCode::OK, "{imported}");
+    assert_eq!(imported, json!({ "added": 3, "archived": 1 }));
+    // A file larger than other requests may be still fits.
+    let big = format!("{file}{}", "A".repeat(300 * 1024));
+    let (status, _) = h.json(Method::POST, "/api/memory/import", Some(json!({ "encrypted": big, "passphrase": "correct horse" }))).await;
+    assert_eq!(status, StatusCode::OK);
+
     let (status, _) = h.call(Method::DELETE, "/api/memory", None, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (_, body) = h.json(Method::GET, "/api/memory", None).await;
@@ -3948,6 +4401,120 @@ async fn actions_are_relayed_to_cedar_and_a_recording_gets_room() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _) = h.call(Method::DELETE, &format!("/api/actions/{id}"), None, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// One of cedar's records of a request to an outside API, as `GET /v1/egress` gives it.
+fn cedar_call(id: i64, tool: &str, at: &str) -> Value {
+    json!({ "id": id, "tool": tool, "tool_off": false, "api": "Brave Search", "host": "api.search.brave.com", "method": "GET",
+            "url": "https://api.search.brave.com/res/v1/web/search?q=cedar", "request": null, "status": 200, "response": "{}",
+            "error": null, "started_at": at, "duration_ms": 120, "run_id": Uuid::new_v4() })
+}
+
+#[tokio::test]
+async fn what_left_is_listed_from_cedar_and_this_server_together() {
+    // This server's own requests go to the fakes on this computer, so those are recorded too.
+    let h = Harness::new(&[("CHAT_EGRESS_LOG", "all")]).await;
+    // A cedar from before the records: the page still lists what this server sent.
+    let (status, body) = h.json(Method::GET, "/api/egress", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!({ "supported": false, "calls": [], "next_before": null, "recording": true, "keep_days": 30 }));
+
+    *h.cedar.egress.lock().unwrap() = Some(vec![
+        cedar_call(3, "web_search", "2026-12-01T10:00:03Z"),
+        cedar_call(2, "weather_forecast", "2026-12-01T10:00:01Z"),
+        cedar_call(1, "web_search", "2026-12-01T09:00:00Z"),
+    ]);
+    // One of this server's own, between cedar's.
+    let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).unwrap().timestamp_millis();
+    let own = cedar_egress::Call {
+        owner: String::new(),
+        run_id: None,
+        tool: None,
+        api: "Pushover".into(),
+        host: "api.pushover.net".into(),
+        method: "POST".into(),
+        url: "https://api.pushover.net/1/messages.json".into(),
+        request: Some("title=Done".into()),
+        status: Some(200),
+        response: Some("{}".into()),
+        error: None,
+        started_at: at("2026-12-01T10:00:02Z"),
+        duration_ms: 80,
+    };
+    h.state.store.insert_egress_call(&own, std::time::Duration::from_secs(3600 * 24 * 365 * 100)).await.unwrap();
+
+    let (_, body) = h.json(Method::GET, "/api/egress", None).await;
+    assert_eq!(body["supported"], true);
+    let calls = body["calls"].as_array().unwrap();
+    let seen: Vec<(&str, &str)> = calls.iter().map(|c| (c["id"].as_str().unwrap(), c["api"].as_str().unwrap())).collect();
+    assert_eq!(seen, [("c3", "Brave Search"), ("s1", "Pushover"), ("c2", "Brave Search"), ("c1", "Brave Search")]);
+    assert_eq!((&calls[1]["tool"], &calls[1]["request"]), (&Value::Null, &json!("title=Done")));
+    assert_eq!(calls[0]["tool"], "web_search");
+    assert_eq!(body["next_before"], Value::Null);
+
+    // In pages: each starts where the one before ended, whichever server a row is from.
+    let (_, first) = h.json(Method::GET, "/api/egress?limit=2", None).await;
+    let ids = |b: &Value| b["calls"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!(ids(&first), ["c3", "s1"]);
+    assert_eq!(first["next_before"], json!(at("2026-12-01T10:00:02Z")));
+    let (_, second) = h.json(Method::GET, &format!("/api/egress?limit=2&before={}", first["next_before"]), None).await;
+    assert_eq!(ids(&second), ["c2", "c1"]);
+    assert_eq!(second["next_before"], Value::Null);
+
+    // Clearing forgets both.
+    let (status, _) = h.json(Method::DELETE, "/api/egress", None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, body) = h.json(Method::GET, "/api/egress", None).await;
+    assert_eq!(body["calls"], json!([]));
+}
+
+#[tokio::test]
+async fn a_notification_this_server_sends_is_recorded_without_its_credentials() {
+    let h = Harness::new(&[("CHAT_EGRESS_LOG", "all")]).await;
+    h.json(Method::PUT, "/api/notifications", Some(json!({ "default_method": "pushover", "pushover": { "token": "app-token", "user": "user-key" } }))).await;
+    let (status, got) = h.json(Method::POST, "/api/notifications/test", Some(json!({ "method": "pushover" }))).await;
+    assert_eq!(status, StatusCode::OK, "{got}");
+    // Written behind the request.
+    let mut calls = Vec::new();
+    for _ in 0..200 {
+        let (_, body) = h.json(Method::GET, "/api/egress", None).await;
+        calls = body["calls"].as_array().unwrap().clone();
+        if !calls.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let [call] = calls.as_slice() else { panic!("one call, not {calls:?}") };
+    assert_eq!((call["api"].as_str(), call["method"].as_str(), call["status"].as_i64()), (Some("Pushover"), Some("POST"), Some(200)));
+    assert_eq!(call["tool"], Value::Null);
+    let sent = call["request"].as_str().unwrap();
+    assert!(sent.contains("title=") && !sent.contains("app-token"), "{sent}");
+    assert!(!call.to_string().contains("app-token"), "{call}");
+
+    // Turned off, nothing is kept.
+    let off = Harness::new(&[("CHAT_EGRESS_LOG", "off")]).await;
+    off.json(Method::PUT, "/api/notifications", Some(json!({ "default_method": "pushover", "pushover": { "token": "app-token", "user": "user-key" } }))).await;
+    off.json(Method::POST, "/api/notifications/test", Some(json!({ "method": "pushover" }))).await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    let (_, body) = off.json(Method::GET, "/api/egress", None).await;
+    assert_eq!((&body["calls"], &body["recording"]), (&json!([]), &json!(false)));
+}
+
+#[tokio::test]
+async fn a_tool_is_switched_off_through_cedar_for_the_user() {
+    let h = Harness::new(&[]).await;
+    let (status, body) = h.json(Method::PUT, "/api/tools/web_search/off", Some(json!({ "off": true }))).await;
+    assert_eq!((status, &body), (StatusCode::OK, &json!({ "name": "web_search", "off": true })));
+    let (status, _) = h.json(Method::PUT, "/api/tools/web_search/off", Some(json!({ "off": false }))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(*h.cedar.tools_off.lock().unwrap(), [("web_search".to_string(), true, None), ("web_search".to_string(), false, None)]);
+    // What cedar doesn't know, and what isn't a tool's name at all.
+    let (status, _) = h.json(Method::PUT, "/api/tools/no_such_tool/off", Some(json!({ "off": true }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = h.json(Method::PUT, "/api/tools/a%2Fb/off", Some(json!({ "off": true }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = h.json(Method::PUT, "/api/tools/web_search/off", Some(json!({ "on": false }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -4902,6 +5469,19 @@ async fn what_an_agents_run_would_send_waits_in_the_outbox_until_approved() {
     assert_eq!(left["items"].as_array().unwrap().len(), 1);
     let (_, all) = h.json(Method::GET, "/api/outbox?status=all", None).await;
     assert_eq!(all["items"].as_array().unwrap().len(), 2);
+    // An MCP call cut off while it was sent waits for a decision too, newest first.
+    let mut cut = held_call(&Uuid::new_v4().to_string(), &run_id);
+    cut["status"] = json!("unknown");
+    cut["created_at"] = json!("2026-10-17T10:00:00Z");
+    h.cedar.held.lock().unwrap().push(cut.clone());
+    let (_, waiting) = h.json(Method::GET, "/api/outbox", None).await;
+    let ids: Vec<&str> = waiting["items"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap()).collect();
+    assert_eq!(ids.len(), 2, "{waiting}");
+    assert_eq!(ids[0], cut["id"].as_str().unwrap());
+    // The notification says so too: the cut-off call is all this run has left to check.
+    cedar_chat::channels::dispatch(&h.state, turn).await.unwrap();
+    assert!(h.cedar.pushover.lock().unwrap().last().unwrap()["title"].ends_with(": waiting for your approval"));
+    h.cedar.held.lock().unwrap().retain(|c| c["id"] != cut["id"]);
     let (_, one) = h.json(Method::GET, &uri, None).await;
     assert_eq!(one["status"], "sent");
     // With nothing left of this run in the outbox, it is an agent's run like any other.
@@ -5472,11 +6052,40 @@ async fn an_ask_runs_now_or_becomes_an_agent_that_fits_its_when() {
 }
 
 #[tokio::test]
+async fn an_ask_invokes_skills_now_and_an_agent_reads_them_from_its_prompt() {
+    let h = Harness::new(&[]).await;
+    // Now: as a message, the skills the client found in the sentence.
+    let (status, now) = h.json(Method::POST, "/api/asks", Some(json!({ "content": "Profile sales.csv, use /csv-report", "skills": ["csv-report"] }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{now}");
+    assert_eq!(h.last_run_request().1["skills"], json!(["csv-report"]));
+    let (status, err) = h.json(Method::POST, "/api/asks", Some(json!({ "content": "x", "skills": ["Bad Name"] }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
+
+    // An agent: each run reads its prompt, wherever the command is, against cedar's skills.
+    let every = json!({ "kind": "time", "frequency": "daily", "time": "07:00", "timezone": "UTC" });
+    let (status, made) = h.json(Method::POST, "/api/asks", Some(json!({ "content": "Sum up the sales, then /csv-report. Skip /nope.", "when": "every", "trigger": every }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let id = made["agent"]["id"].as_str().unwrap().to_string();
+    let (status, run) = h.json(Method::POST, &format!("/api/agents/{id}/run"), None).await;
+    assert!(status.is_success(), "{run}");
+    let (prompt, body) = h.last_run_request();
+    assert!(prompt.starts_with("Sum up the sales, then /csv-report. Skip /nope."), "{prompt}");
+    assert_eq!(body["skills"], json!(["csv-report"]), "an unknown name is left out");
+
+    // A prompt that names none sends none.
+    let (_, plain) = h.json(Method::POST, "/api/asks", Some(json!({ "content": "Check the news and/or the weather", "when": "every", "trigger": every }))).await;
+    let id = plain["agent"]["id"].as_str().unwrap().to_string();
+    h.json(Method::POST, &format!("/api/agents/{id}/run"), None).await;
+    assert!(h.last_run_request().1.get("skills").is_none());
+}
+
+#[tokio::test]
 async fn the_today_page_is_served_with_its_script_and_text() {
     let h = Harness::new(&[]).await;
     let (status, html) = h.call(Method::GET, "/today/", None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains("/today/today.js") && html.contains("/i18n/today.js"), "{html}");
+    assert!(html.contains("/skills.js") && html.contains("/i18n/skills.js") && html.contains("/skills.css"), "the ask box has the slash commands");
     for path in ["/today/today.js", "/today/today.css", "/i18n/today.js"] {
         assert_eq!(h.call(Method::GET, path, None, None).await.0, StatusCode::OK, "{path}");
     }
@@ -5755,17 +6364,7 @@ async fn an_agent_may_ask_and_the_answer_goes_on_with_its_run() {
 }
 
 // -- voice input ----------------------------------------------------------------------------
-
-fn voice_dir(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("cedar-chat-voice-api-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
-}
-
-/// A WAV recording of `samples` 16-bit samples at 16,000 a second.
-fn recording(samples: usize) -> Vec<u8> {
-    cedar_voice::wav::encode(&cedar_voice::wav::Audio { sample_rate: 16_000, samples: vec![0; samples] })
-}
+// cedar runs speech to text (its tests/speech.rs); the chat passes requests on.
 
 async fn transcribe(app: &Router, body: Vec<u8>) -> (StatusCode, Value) {
     let req = Request::builder().method(Method::POST).uri("/api/voice/transcribe").header("content-type", "audio/wav").body(Body::from(body)).unwrap();
@@ -5776,126 +6375,109 @@ async fn transcribe(app: &Router, body: Vec<u8>) -> (StatusCode, Value) {
 }
 
 #[tokio::test]
-async fn voice_input_is_off_until_someone_turns_it_on() {
-    let dir = voice_dir("off");
-    let h = Harness::new(&[("CHAT_VOICE_DIR", dir.to_str().unwrap())]).await;
-    // Where Cedar installs nothing (a computer its speech program isn't published for), it says so.
-    let supported = cedar_voice::release::Platform::current().is_some();
+async fn voice_input_is_cedars_and_passed_on() {
+    let h = Harness::new(&[]).await;
     let (status, voice) = h.json(Method::GET, "/api/voice", None).await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(voice["state"], if supported { "off" } else { "unsupported" }, "{voice}");
-    assert_eq!((voice["enabled"].as_bool(), voice["installed"].as_bool(), voice["custom"].as_bool()), (Some(false), Some(false), Some(false)));
-    assert_eq!(voice["model"]["label"], "Parakeet TDT 0.6B v3");
-    assert_eq!((voice["model"]["author"].as_str(), voice["model"]["license"].as_str()), (Some("NVIDIA"), Some("CC-BY-4.0")));
-    assert_eq!(voice["model"]["languages"].as_array().unwrap().len(), 25);
-    assert_eq!(voice["max_seconds"], 120);
-    if supported {
-        assert!(voice["download_bytes"].as_u64().unwrap() > 600_000_000, "{voice}");
-    }
-    // Nothing is written down while it is off, and nothing was put on the disk by asking.
-    let (status, refused) = transcribe(&h.app, recording(1600)).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
-    assert_eq!(refused["error"]["code"], "conflict");
-    assert!(!dir.exists());
+    assert_eq!((status, voice["state"].as_str()), (StatusCode::OK, Some("off")), "{voice}");
     // The pages and the apps offer a microphone only on a server that has the routes.
     let (_, cfg) = h.json(Method::GET, "/api/config", None).await;
     assert_eq!(cfg["voice"], true);
-}
+    // Off: cedar's refusal comes through as it is.
+    let (status, refused) = transcribe(&h.app, b"RIFF....".to_vec()).await;
+    assert_eq!((status, refused["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("conflict")), "{refused}");
 
-#[cfg(unix)]
-fn speech_program(dir: &std::path::Path, body: &str) -> std::path::PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::create_dir_all(dir).unwrap();
-    let path = dir.join("speech.sh");
-    std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    path
-}
-
-#[cfg(unix)]
-#[tokio::test]
-async fn a_recording_is_written_down_by_the_servers_program() {
-    let dir = voice_dir("command");
-    // The owner's own program: it gets the recording's file and prints the text, here the file's size.
-    let program = speech_program(&dir.join("bin"), r#"printf '{"text": " heard %s bytes "}\n' "$(wc -c < "$1" | tr -d ' ')""#);
-    let h = Harness::new(&[("CHAT_VOICE_DIR", dir.to_str().unwrap()), ("CHAT_VOICE_COMMAND", program.to_str().unwrap())]).await;
-    let (_, voice) = h.json(Method::GET, "/api/voice", None).await;
-    assert_eq!((voice["state"].as_str(), voice["custom"].as_bool(), voice["installed"].as_bool()), (Some("off"), Some(true), Some(true)), "{voice}");
-
-    // Turning it on downloads nothing: it is ready at once, and stays on over a restart.
+    // On: cedar's 202 while it downloads is the page's too.
     let (status, voice) = h.json(Method::PUT, "/api/voice", Some(json!({ "enabled": true }))).await;
-    assert_eq!(status, StatusCode::OK, "{voice}");
-    assert_eq!(voice["state"], "ready");
-    assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), r#"{"enabled":true}"#);
-    assert!(!dir.join("runtime").exists() && !dir.join("models").exists());
+    assert_eq!((status, voice["state"].as_str()), (StatusCode::ACCEPTED, Some("installing")), "{voice}");
+    assert_eq!(h.json(Method::GET, "/api/voice", None).await.1["enabled"], true);
+    // The recording goes to cedar as it came.
+    let (status, written) = transcribe(&h.app, b"RIFF1234".to_vec()).await;
+    assert_eq!((status, written), (StatusCode::OK, json!({ "text": "heard 8 bytes of audio/wav" })));
+    let (status, refused) = transcribe(&h.app, b"not audio".to_vec()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    assert!(refused["error"]["message"].as_str().unwrap().contains("not a WAV"), "{refused}");
+    // A speech program that failed is said in its own words, as a server that can't right now.
+    let (status, failed) = transcribe(&h.app, b"fail".to_vec()).await;
+    assert_eq!((status, failed["error"]["code"].as_str()), (StatusCode::SERVICE_UNAVAILABLE, Some("unavailable")), "{failed}");
+    assert_eq!(failed["error"]["message"], "the speech program failed: the model file is missing");
+    // More than the longest recording in any format is refused here, by its size alone.
+    assert_eq!(transcribe(&h.app, vec![0; cedar_voice::wav::MAX_BYTES + 1]).await.0, StatusCode::PAYLOAD_TOO_LARGE);
 
-    let (status, written) = transcribe(&h.app, recording(1600)).await;
-    assert_eq!(status, StatusCode::OK, "{written}");
-    // The 44-byte header and 1600 samples of two bytes, as one channel of 16-bit PCM.
-    assert_eq!(written, json!({ "text": "heard 3244 bytes" }));
-    // The recording is not kept.
-    assert!(std::fs::read_dir(dir.join("tmp")).map(|d| d.count()).unwrap_or(0) == 0);
+    let (status, voice) = h.json(Method::DELETE, "/api/voice", None).await;
+    assert_eq!((status, voice["state"].as_str(), voice["installed"].as_bool()), (StatusCode::OK, Some("off"), Some(false)), "{voice}");
 
-    // A stereo recording with a chunk before the sound is read and handed on as one channel.
-    let mut stereo = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
-    stereo.extend_from_slice(&16u32.to_le_bytes());
-    for field in [1u16, 2] { stereo.extend_from_slice(&field.to_le_bytes()); }
-    stereo.extend_from_slice(&48_000u32.to_le_bytes());
-    stereo.extend_from_slice(&192_000u32.to_le_bytes());
-    for field in [4u16, 16] { stereo.extend_from_slice(&field.to_le_bytes()); }
-    stereo.extend_from_slice(b"LIST\x04\0\0\0INFOdata");
-    stereo.extend_from_slice(&400u32.to_le_bytes());
-    stereo.extend_from_slice(&[0; 400]);
-    let (status, written) = transcribe(&h.app, stereo).await;
-    assert_eq!((status, written["text"].as_str()), (StatusCode::OK, Some("heard 244 bytes")), "{written}");
-
-    // What is not a recording Cedar reads is refused before any program runs.
-    for (bad, why) in [(b"not audio at all".to_vec(), "not a WAV"), (recording(0), "empty"), (recording(16_000 * 121), "120")] {
-        let (status, refused) = transcribe(&h.app, bad).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
-        assert!(refused["error"]["message"].as_str().unwrap().contains(why), "{refused}");
-    }
-    // More than the longest recording in any format is refused by its size alone.
-    let (status, _) = transcribe(&h.app, vec![0; cedar_voice::wav::MAX_BYTES + 1]).await;
-    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
-
-    // Off again: nothing more is written down, and the choice is remembered.
-    let (status, voice) = h.json(Method::PUT, "/api/voice", Some(json!({ "enabled": false }))).await;
-    assert_eq!((status, voice["state"].as_str()), (StatusCode::OK, Some("off")), "{voice}");
-    assert_eq!(transcribe(&h.app, recording(1600)).await.0, StatusCode::CONFLICT);
-    assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), r#"{"enabled":false}"#);
-    let _ = std::fs::remove_dir_all(dir);
+    // A provider: the page's choice goes to cedar, key included, and comes back without it.
+    let spec = json!({ "mode": "remote", "base_url": "https://api.groq.com/openai/v1", "model": "whisper-large-v3-turbo", "api_key": "gsk-1" });
+    let (status, voice) = h.json(Method::PUT, "/api/voice", Some(spec)).await;
+    assert_eq!((status, voice["state"].as_str(), voice["remote"]["key_saved"].as_bool()), (StatusCode::OK, Some("ready"), Some(true)), "{voice}");
+    assert!(!voice.to_string().contains("gsk-1"));
+    // A body that says neither where nor whether is refused here.
+    assert_eq!(h.json(Method::PUT, "/api/voice", Some(json!({ "model": "x" }))).await.0, StatusCode::BAD_REQUEST);
 }
 
-#[cfg(unix)]
 #[tokio::test]
-async fn a_speech_program_that_fails_says_why() {
-    let dir = voice_dir("failing");
-    let program = speech_program(&dir.join("bin"), "echo 'the model file is missing' >&2; exit 2");
-    let h = Harness::new(&[("CHAT_VOICE_DIR", dir.to_str().unwrap()), ("CHAT_VOICE_COMMAND", program.to_str().unwrap())]).await;
-    h.json(Method::PUT, "/api/voice", Some(json!({ "enabled": true }))).await;
-    let (status, failed) = transcribe(&h.app, recording(1600)).await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{failed}");
-    assert_eq!(failed["error"]["code"], "unavailable");
-    assert_eq!(failed["error"]["message"], "the speech program failed: the model file is missing");
-    // One that prints nothing wrote nothing down: the page says nothing was heard.
-    std::fs::write(&program, "#!/bin/sh\nexit 0\n").unwrap();
-    assert_eq!(transcribe(&h.app, recording(1600)).await, (StatusCode::OK, json!({ "text": "" })));
-    let _ = std::fs::remove_dir_all(dir);
+async fn where_pictures_are_made_is_chosen_by_whoever_manages_the_models() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin"), ("CHAT_MODELS_ACCESS", "admins")]).await;
+    // Anyone who may chat sees where pictures are made; nobody without the access token does.
+    assert_eq!(h.json(Method::GET, "/api/images", None).await.0, StatusCode::UNAUTHORIZED);
+    let (status, images) = admin_call(&h, Method::GET, "/api/images", None, None).await;
+    assert_eq!((status, images["mode"].as_str()), (StatusCode::OK, Some("off")), "{images}");
+    // Choosing is the admin's, as the models are here.
+    let spec = json!({ "mode": "remote", "base_url": "https://api.together.ai/v1", "model": "flux", "api_key": "sk-1" });
+    for (method, uri, body) in [(Method::PUT, "/api/images", Some(spec.clone())), (Method::DELETE, "/api/images/local", None)] {
+        assert_eq!(admin_call(&h, method.clone(), uri, None, body.clone()).await.0, StatusCode::FORBIDDEN);
+        assert_eq!(admin_call(&h, method, uri, Some("wrong"), body).await.0, StatusCode::FORBIDDEN);
+    }
+    assert!(h.cedar.images.lock().unwrap().is_null());
+    // cedar gets what the page sent, key included, and answers without it.
+    let (status, images) = admin_call(&h, Method::PUT, "/api/images", Some("admin"), Some(spec.clone())).await;
+    assert_eq!((status, images["mode"].as_str(), images["remote"]["key_saved"].as_bool()), (StatusCode::OK, Some("remote"), Some(true)), "{images}");
+    assert!(!images.to_string().contains("sk-1"));
+    assert!(h.cedar.admin_calls.lock().unwrap().contains(&("put_images".to_string(), spec)));
+    assert_eq!(admin_call(&h, Method::DELETE, "/api/images/local", Some("admin"), None).await.0, StatusCode::OK);
+    // A body that names no mode changes nothing.
+    assert_eq!(admin_call(&h, Method::PUT, "/api/images", Some("admin"), Some(json!({ "model": "x" }))).await.0, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn where_text_is_read_aloud_is_chosen_by_whoever_manages_the_models() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin"), ("CHAT_MODELS_ACCESS", "admins")]).await;
+    // Anyone who may chat sees where text is read aloud; nobody without the access token does.
+    assert_eq!(h.json(Method::GET, "/api/tts", None).await.0, StatusCode::UNAUTHORIZED);
+    let (status, tts) = admin_call(&h, Method::GET, "/api/tts", None, None).await;
+    assert_eq!((status, tts["mode"].as_str()), (StatusCode::OK, Some("off")), "{tts}");
+    // Choosing is the admin's, as the models are here.
+    let spec = json!({ "mode": "remote", "base_url": "https://api.elevenlabs.io/v1", "model": "eleven_flash_v2_5", "voice": "abc", "api_key": "sk-1" });
+    for (method, uri, body) in [(Method::PUT, "/api/tts", Some(spec.clone())), (Method::DELETE, "/api/tts/local", None)] {
+        assert_eq!(admin_call(&h, method.clone(), uri, None, body.clone()).await.0, StatusCode::FORBIDDEN);
+        assert_eq!(admin_call(&h, method, uri, Some("wrong"), body).await.0, StatusCode::FORBIDDEN);
+    }
+    assert!(h.cedar.tts.lock().unwrap().is_null());
+    // cedar gets what the page sent, key included, and answers without it.
+    let (status, tts) = admin_call(&h, Method::PUT, "/api/tts", Some("admin"), Some(spec.clone())).await;
+    assert_eq!((status, tts["mode"].as_str(), tts["remote"]["key_saved"].as_bool()), (StatusCode::OK, Some("remote"), Some(true)), "{tts}");
+    assert!(!tts.to_string().contains("sk-1"));
+    assert!(h.cedar.admin_calls.lock().unwrap().contains(&("put_tts".to_string(), spec)));
+    // Anyone who may chat has a text read aloud, a piece at a time.
+    let speak = |body: Value, token: &str| {
+        let request = Request::post("/api/tts/speak").header("authorization", format!("Bearer {token}")).header("content-type", "application/json");
+        h.app.clone().oneshot(request.body(Body::from(body.to_string())).unwrap())
+    };
+    assert_eq!(speak(json!({ "text": "Hi." }), "wrong").await.unwrap().status(), StatusCode::UNAUTHORIZED);
+    let answer = speak(json!({ "text": "Hi.", "piece": 1 }), "access").await.unwrap();
+    assert_eq!((answer.status(), answer.headers()["x-speech-pieces"].to_str().unwrap()), (StatusCode::OK, "3"));
+    assert_eq!(answer.headers()["content-type"], "audio/wav");
+    let bytes = axum::body::to_bytes(answer.into_body(), 1 << 20).await.unwrap();
+    assert_eq!(bytes, format!("RIFF {}", json!({ "text": "Hi.", "piece": 1 })));
+    assert_eq!(speak(json!({ "text": "Hi.", "voice": "gone" }), "access").await.unwrap().status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(admin_call(&h, Method::DELETE, "/api/tts/local", Some("admin"), None).await.0, StatusCode::OK);
+    // A body that names no mode changes nothing.
+    assert_eq!(admin_call(&h, Method::PUT, "/api/tts", Some("admin"), Some(json!({ "model": "x" }))).await.0, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
 async fn voice_input_is_changed_by_whoever_manages_the_models() {
-    let dir = voice_dir("admin");
-    let command = dir.join("speech");
-    let h = Harness::new(&[
-        ("CHAT_ACCESS_TOKEN", "access"),
-        ("CHAT_ADMIN_TOKEN", "admin"),
-        ("CHAT_MODELS_ACCESS", "admins"),
-        ("CHAT_VOICE_DIR", dir.to_str().unwrap()),
-        ("CHAT_VOICE_COMMAND", command.to_str().unwrap()),
-    ])
-    .await;
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin"), ("CHAT_MODELS_ACCESS", "admins")]).await;
     // Anyone who may chat sees whether it is on; nobody without the access token does.
     assert_eq!(h.json(Method::GET, "/api/voice", None).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(admin_call(&h, Method::GET, "/api/voice", None, None).await.0, StatusCode::OK);
@@ -5904,134 +6486,83 @@ async fn voice_input_is_changed_by_whoever_manages_the_models() {
         assert_eq!(admin_call(&h, method.clone(), "/api/voice", None, body.clone()).await.0, StatusCode::FORBIDDEN);
         assert_eq!(admin_call(&h, method, "/api/voice", Some("wrong"), body).await.0, StatusCode::FORBIDDEN);
     }
-    assert!(!dir.join("state.json").exists());
+    assert!(h.cedar.speech.lock().unwrap().is_null());
     let (status, voice) = admin_call(&h, Method::PUT, "/api/voice", Some("admin"), Some(json!({ "enabled": true }))).await;
-    assert_eq!((status, voice["state"].as_str()), (StatusCode::OK, Some("ready")), "{voice}");
+    assert_eq!((status, voice["enabled"].as_bool()), (StatusCode::ACCEPTED, Some(true)), "{voice}");
     let (status, voice) = admin_call(&h, Method::DELETE, "/api/voice", Some("admin"), None).await;
     assert_eq!((status, voice["state"].as_str()), (StatusCode::OK, Some("off")), "{voice}");
     // A body that does not say on or off changes nothing.
     assert_eq!(admin_call(&h, Method::PUT, "/api/voice", Some("admin"), Some(json!({}))).await.0, StatusCode::BAD_REQUEST);
-    let _ = std::fs::remove_dir_all(dir);
 }
 
-/// A zip archive of `(path, contents)`, as a wheel is one.
-fn wheel(entries: &[(&str, &[u8])]) -> Vec<u8> {
-    use std::io::Write;
-    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    for (path, contents) in entries {
-        writer.start_file(*path, zip::write::SimpleFileOptions::default()).unwrap();
-        writer.write_all(contents).unwrap();
-    }
-    writer.finish().unwrap().into_inner()
+fn mcp_routes() -> Vec<(Method, &'static str, Option<Value>, &'static str)> {
+    vec![
+        (Method::GET, "/api/integrations/mcp", None, "GET /v1/admin/mcp"),
+        (Method::POST, "/api/integrations/mcp/probe", Some(json!({ "url": "https://mcp.example/mcp", "headers": {} })), "POST /v1/admin/mcp/probe"),
+        (Method::PUT, "/api/integrations/mcp/linear", Some(json!({ "label": "Linear", "url": "https://mcp.linear.app/mcp", "headers": { "authorization": null } })), "PUT /v1/admin/mcp/linear"),
+        (Method::POST, "/api/integrations/mcp/linear/refresh", None, "POST /v1/admin/mcp/linear/refresh"),
+        (Method::GET, "/api/integrations/mcp/linear/tools", None, "GET /v1/admin/mcp/linear/tools"),
+        (Method::POST, "/api/integrations/mcp/linear/tools/approve", Some(json!({ "tools": [{ "name": "get issue/v2", "sha": "ab12" }] })), "POST /v1/admin/mcp/linear/tools/approve"),
+        (Method::PATCH, "/api/integrations/mcp/linear/tools/get%20issue%2Fv2", Some(json!({ "status": "approved", "sha": "ab12" })), "PATCH /v1/admin/mcp/linear/tools/get%20issue%2Fv2"),
+        (Method::DELETE, "/api/integrations/mcp/linear", None, "DELETE /v1/admin/mcp/linear"),
+    ]
 }
 
 #[tokio::test]
-async fn turning_voice_input_on_downloads_the_program_and_the_model() {
-    use cedar_chat::voice::Voice;
-    use cedar_voice::release::{Manifest, Platform, DECODER, ENCODER, JOINER, TOKENS};
-    use sha2::{Digest, Sha256};
-    let platform = Platform::LinuxX64;
-    let sha = |bytes: &[u8]| hex::encode(Sha256::digest(bytes));
-    let bin = wheel(&[("sherpa_onnx_bin-9.9.9.data/data/bin/sherpa-onnx-offline", b"the program"), ("sherpa_onnx_bin-9.9.9.data/data/bin/sherpa-onnx-offline-tts", b"another")]);
-    let core = wheel(&[("sherpa_onnx/lib/libonnxruntime.so", b"onnx"), ("sherpa_onnx/include/c-api.h", b"header")]);
-    let model: [(&str, Vec<u8>); 4] = [(ENCODER, vec![7; 300_000]), (DECODER, b"decoder".to_vec()), (JOINER, b"joiner".to_vec()), (TOKENS, b"a 0\n".to_vec())];
-    let [bin_name, core_name] = platform.wheels("9.9.9");
-    let mut text = format!("runtime 9.9.9\nhttps://files.test/{bin_name} {} {}\nhttps://files.test/{core_name} {} {}\nmodel owner/repo abc\n", bin.len(), sha(&bin), core.len(), sha(&core));
-    for (name, body) in &model {
-        text.push_str(&format!("{name} {} {}\n", body.len(), sha(body)));
+async fn mcp_routes_need_the_admin_token() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin")]).await;
+    for (method, uri, body, _) in mcp_routes() {
+        let (status, _) = admin_call(&h, method, uri, None, body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}");
     }
-    // A file server standing in for PyPI and Hugging Face: the last part of the path names the file.
-    let mut files: HashMap<String, Vec<u8>> = model.iter().map(|(n, b)| (n.to_string(), b.clone())).collect();
-    files.insert(bin_name, bin);
-    files.insert(core_name, core);
-    let files = Arc::new(files);
-    let server = Router::new().fallback(move |uri: axum::http::Uri| {
-        let files = files.clone();
-        async move {
-            match files.get(uri.path().rsplit('/').next().unwrap_or_default()) {
-                Some(body) => body.clone().into_response(),
-                None => StatusCode::NOT_FOUND.into_response(),
-            }
+    assert!(h.cedar.admin_calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn mcp_routes_reach_cedar() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin")]).await;
+    for (method, uri, body, route) in mcp_routes() {
+        let (status, got) = admin_call(&h, method.clone(), uri, Some("admin"), body.clone()).await;
+        if method == Method::DELETE {
+            assert_eq!(status, StatusCode::NO_CONTENT, "{uri}");
+        } else {
+            assert_eq!(status, StatusCode::OK, "{uri}: {got}");
+            assert_eq!(got["route"], route, "{uri}");
         }
-    });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
-    let mut manifest = Manifest::parse(&text).unwrap();
-    manifest.redirect_for_tests(&base);
-
-    let dir = voice_dir("install");
-    let h = Harness::new(&[("CHAT_VOICE_DIR", dir.to_str().unwrap())]).await;
-    let mut state = h.state.clone();
-    state.voice = Arc::new(Voice::with_manifest(dir.clone(), None, manifest.clone(), Some(platform)));
-    let app = api::router(state.clone());
-    let call = |method: Method, body: Option<Value>| {
-        let app = app.clone();
-        async move {
-            let req = Request::builder().method(method).uri("/api/voice").header("content-type", "application/json");
-            let resp = app.oneshot(req.body(body.map(|b| Body::from(b.to_string())).unwrap_or_else(Body::empty)).unwrap()).await.unwrap();
-            let status = resp.status();
-            let bytes = resp.into_body().collect().await.unwrap().to_bytes();
-            (status, serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null))
-        }
-    };
-    let (_, voice) = call(Method::GET, None).await;
-    assert_eq!((voice["state"].as_str(), voice["runtime"].as_str()), (Some("off"), Some("sherpa-onnx 9.9.9")), "{voice}");
-    let total = voice["download_bytes"].as_u64().unwrap();
-
-    // On: the answer comes at once, the download runs behind it.
-    let (status, voice) = call(Method::PUT, Some(json!({ "enabled": true }))).await;
-    assert!(matches!((status, voice["state"].as_str()), (StatusCode::ACCEPTED, Some("installing")) | (StatusCode::OK, Some("ready"))), "{status} {voice}");
-    if voice["state"] == "installing" {
-        assert_eq!(voice["total"].as_u64(), Some(total), "{voice}");
+        let (called, sent) = h.cedar.admin_calls.lock().unwrap().last().cloned().unwrap();
+        assert_eq!(called, route, "{uri}");
+        assert_eq!(sent, body.unwrap_or(Value::Null), "{uri}: the body goes through as it is");
     }
-    // A recording that arrives meanwhile is refused, not queued behind the download.
-    let mut ready = voice;
-    for _ in 0..200 {
-        if ready["state"] == "ready" { break; }
-        assert_eq!(ready["state"], "installing", "{ready}");
-        assert!(ready["got"].as_u64().unwrap() <= total);
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-        ready = call(Method::GET, None).await.1;
+    // A `.` or `..` the URL would drop never reaches cedar, as the server or as the tool.
+    let calls = h.cedar.admin_calls.lock().unwrap().len();
+    for uri in ["/api/integrations/mcp/%2E%2E/tools", "/api/integrations/mcp/%2E/refresh", "/api/integrations/mcp/linear/tools/%2E%2E"] {
+        let body = uri.ends_with("%2E%2E").then(|| json!({ "status": "blocked" }));
+        let method = if body.is_some() { Method::PATCH } else if uri.ends_with("refresh") { Method::POST } else { Method::GET };
+        assert_eq!(admin_call(&h, method, uri, Some("admin"), body).await.0, StatusCode::BAD_REQUEST, "{uri}");
     }
-    assert_eq!((ready["state"].as_str(), ready["installed"].as_bool()), (Some("ready"), Some(true)), "{ready}");
-    assert!(ready.get("step").is_none() && ready.get("error").is_none(), "{ready}");
-    // Only the one program and its libraries were unpacked, and the wheels are gone.
-    let runtime = dir.join("runtime/9.9.9-linux-x64");
-    let mut names: Vec<String> = std::fs::read_dir(&runtime).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
-    names.sort();
-    assert_eq!(names, ["libonnxruntime.so", "sherpa-onnx-offline"]);
-    assert_eq!(std::fs::read(dir.join("models/parakeet-tdt-0.6b-v3-int8").join(ENCODER)).unwrap().len(), 300_000);
-    assert!(!dir.join("downloads").exists());
+    assert_eq!(h.cedar.admin_calls.lock().unwrap().len(), calls);
+}
 
-    // Off keeps the download; a server that starts again finds it and is ready without one.
-    let (_, off) = call(Method::PUT, Some(json!({ "enabled": false }))).await;
-    assert_eq!((off["state"].as_str(), off["installed"].as_bool()), (Some("off"), Some(true)), "{off}");
-    call(Method::PUT, Some(json!({ "enabled": true }))).await;
-    let again = Voice::with_manifest(dir.clone(), None, manifest.clone(), Some(platform));
-    assert_eq!(again.status().state, cedar_chat::voice::State::Ready);
-    assert!(Arc::new(again).ensure_installed().is_none());
+#[tokio::test]
+async fn mcp_js_is_served() {
+    let h = Harness::new(&[]).await;
+    let (status, headers, body) = fetch(&h, "/mcp.js").await;
+    assert_eq!((status, headers["content-type"].to_str().unwrap()), (StatusCode::OK, "text/javascript; charset=utf-8"));
+    assert!(body.contains("cedarMcp"));
+    let (_, _, page) = fetch(&h, "/chat/").await;
+    assert!(page.contains("src=\"/mcp.js\""));
+    assert!(page.find("src=\"/slack.js\"") < page.find("src=\"/mcp.js\""), "the page loads the MCP page after Slack's");
+}
 
-    // Remove: off, and nothing of it left on the disk but the choice.
-    let (status, removed) = call(Method::DELETE, None).await;
-    assert_eq!(status, StatusCode::OK, "{removed}");
-    assert_eq!((removed["state"].as_str(), removed["installed"].as_bool()), (Some("off"), Some(false)), "{removed}");
-    assert!(!dir.join("runtime").exists() && !dir.join("models").exists());
-
-    // A download that can't finish (the model's file is not the one pinned) says so, and
-    // turning it on again tries again.
-    let broken = text.replace(&sha(&model[1].1), &"0".repeat(64));
-    let mut broken = Manifest::parse(&broken).unwrap();
-    broken.redirect_for_tests(&base);
-    state.voice = Arc::new(Voice::with_manifest(dir.clone(), None, broken, Some(platform)));
-    state.voice.set_enabled(true).await.unwrap();
-    for _ in 0..200 {
-        if state.voice.status().state != cedar_chat::voice::State::Installing { break; }
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+#[tokio::test]
+async fn mcp_server_groups_pass_clean_tools() {
+    let h = Harness::new(&[]).await;
+    h.cedar.mcp_catalog.store(true, std::sync::atomic::Ordering::SeqCst);
+    for tools in [json!(["mcp:linear"]), json!(["mcp"]), json!(["linear__create_issue"])] {
+        let (status, prefs) = h.json(Method::PUT, "/api/settings", Some(json!({ "tools": tools }))).await;
+        assert_eq!(status, StatusCode::OK, "{prefs}");
+        assert_eq!(prefs["tools"], tools);
     }
-    let failed = serde_json::to_value(state.voice.status()).unwrap();
-    assert_eq!(failed["state"], "failed", "{failed}");
-    assert_eq!(failed["error"], format!("{DECODER} is not the file Cedar expects, so it was not used"));
-    assert!(state.voice.transcribe(&recording(1600)).await.is_err());
-    let _ = std::fs::remove_dir_all(dir);
+    let (status, _) = h.json(Method::PUT, "/api/settings", Some(json!({ "tools": ["mcp:nope"] }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }

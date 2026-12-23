@@ -30,6 +30,7 @@ mod sheets;
 mod slides;
 pub mod slack;
 mod google;
+mod image;
 mod map;
 mod mcp;
 mod memory;
@@ -40,9 +41,12 @@ mod product_page;
 mod products;
 mod python;
 mod recipe;
+mod skill;
 mod stocks;
 mod tasks;
 mod transit;
+mod speak;
+mod transcribe;
 mod weather;
 mod web_search;
 
@@ -60,8 +64,9 @@ pub use document::ReadDocument;
 pub use fetch::{DownloadFile, FetchUrl, WebClient};
 pub use files::{ReadFile, WriteFile};
 pub use flights::SearchFlights;
+pub use image::{GenerateImage, NAME as GENERATE_IMAGE};
 pub use map::ShowMap;
-pub use mcp::{McpServer, McpTool};
+pub use mcp::{McpServer, McpTool, Origin, ServerOrigin};
 pub use memory::{Forget, RecallTool, Remember, FORGET, RECALL, REMEMBER};
 pub use records::{
     RecordsDescribe, RecordsDrop, RecordsList, RecordsLookup, RecordsSave, RECORDS_DESCRIBE,
@@ -71,9 +76,12 @@ pub use pdf::GeneratePdf;
 pub use products::SearchProducts;
 pub use python::RunPython;
 pub use recipe::ShowRecipe;
+pub use skill::{SkillTool, SkillsContext, NAME as SKILL};
 pub use slack::SlackApi;
 pub use stocks::CompareStocks;
 pub use transit::PlanTrip;
+pub use speak::{GenerateSpeech, NAME as GENERATE_SPEECH};
+pub use transcribe::{TranscribeAudio, MAX_SECONDS as TRANSCRIBE_MAX_SECONDS, NAME as TRANSCRIBE_AUDIO};
 pub use weather::WeatherForecast;
 pub use web_search::BraveSearch;
 
@@ -91,7 +99,7 @@ use crate::sandbox::{ExecOutput, Sandbox};
 use anyhow::Result;
 use async_trait::async_trait;
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -130,6 +138,9 @@ pub struct ToolContext {
     /// The run owner's saved actions, for `saved_actions` and the secrets the browser types for
     /// them. `None` when actions are turned off, or outside a run.
     pub actions: Option<ActionsContext>,
+    /// The skills the run may read, for `skill`. `None` when skills are turned off, or outside
+    /// a run.
+    pub skills: Option<SkillsContext>,
 }
 
 /// The run's model as a tool may use it: one tool-free request at a time, with the tokens it
@@ -195,6 +206,10 @@ impl ToolModel {
 pub struct ToolOutput {
     pub text: String,
     pub images: Vec<ToolImage>,
+    /// Instructions to go back to (a skill's), not a reading of how things are: the result is
+    /// kept whole where older results are cut down to fit the window (see
+    /// [`crate::context::fit`]).
+    pub reference: bool,
 }
 
 /// An image in a tool's result, base64-encoded.
@@ -222,7 +237,27 @@ impl ToolImage {
 
 impl From<String> for ToolOutput {
     fn from(text: String) -> Self {
-        Self { text, images: Vec::new() }
+        Self { text, images: Vec::new(), reference: false }
+    }
+}
+
+/// What a call of a tool does to the world outside cedar, for what depends on it: whether it
+/// runs alone (see `runs_alone` in `agent.rs`), asks first, or can be held in the outbox.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effects {
+    /// Only reads.
+    Read,
+    /// Sends, changes or deletes something. `destructive`: what it changes may be lost.
+    /// `idempotent`: making the same call twice does no more than making it once.
+    Write { destructive: bool, idempotent: bool },
+}
+
+impl Effects {
+    /// What every tool is unless it says otherwise: a write, destructive, not idempotent.
+    pub const UNKNOWN_WRITE: Effects = Effects::Write { destructive: true, idempotent: false };
+
+    pub fn is_write(self) -> bool {
+        matches!(self, Effects::Write { .. })
     }
 }
 
@@ -249,6 +284,28 @@ pub trait Tool: Send + Sync {
     /// needs nothing of a run (no sandbox, model, memory or records). Off unless a tool says so.
     fn pollable(&self) -> bool {
         false
+    }
+
+    /// What a call does (see [`Effects`]). By default, the name heuristic of [`writes`]: account
+    /// tools whose name has a verb that changes something write, everything else reads.
+    fn effects(&self) -> Effects {
+        if writes(self.name()) {
+            Effects::UNKNOWN_WRITE
+        } else {
+            Effects::Read
+        }
+    }
+
+    /// The MCP server an admin added that this tool comes from.
+    fn mcp(&self) -> Option<&ServerOrigin> {
+        None
+    }
+
+    /// Whether a call can be held for the user's approval instead of made: one that writes and
+    /// needs nothing of a run (no sandbox, no model), so it can be made later exactly as written.
+    /// A personal tool never can: it runs in the sandbox.
+    fn holdable(&self) -> bool {
+        self.personal().is_none() && self.effects().is_write()
     }
 
     /// This tool's entry in the `tools` array handed to the LLM client.
@@ -320,6 +377,15 @@ pub struct ToolSet {
     account_at: usize,
     /// The names of the personal tools loaded from `TOOLS_DIR`, which form the `custom` group.
     custom: HashSet<String>,
+    /// The tools of the MCP servers an admin added and approved (see [`Self::with_mcp`]).
+    mcp: Vec<Arc<McpTool>>,
+    /// Their names, each with its server's id.
+    mcp_server_of: HashMap<String, String>,
+    /// Every server an admin added, enabled or not, for the catalog.
+    mcp_servers: Vec<crate::mcp::ServerCard>,
+    /// `mcp_search`, when a run's requests carry only some of the MCP tools (see
+    /// [`crate::mcp::budget`]).
+    mcp_search: Option<Arc<crate::mcp::budget::McpSearch>>,
 }
 
 impl ToolSet {
@@ -329,6 +395,10 @@ impl ToolSet {
             tools: tools.into_iter().map(Arc::from).collect(),
             remote: Vec::new(),
             custom: HashSet::new(),
+            mcp: Vec::new(),
+            mcp_server_of: HashMap::new(),
+            mcp_servers: Vec::new(),
+            mcp_search: None,
         }
     }
 
@@ -473,12 +543,37 @@ impl ToolSet {
         if cfg.actions {
             set.tools.push(Arc::new(SavedActions));
         }
+        // Whether there is a folder of skills can change while cedar runs (an admin chooses
+        // one), so the tool is there whenever skills are on; a run with none isn't shown it.
+        if cfg.skills {
+            set.tools.push(Arc::new(SkillTool));
+        }
         if cfg.browser.enabled {
             set.tools
                 .push(Arc::new(BrowserTool::new(cfg.web_fetch_allow_private)));
         }
         if cfg.computer.enabled {
             set.tools.push(Arc::new(ComputerTool::new(&cfg.computer)));
+        }
+        // Offered once an admin turned speech to text on; while it still downloads, the tool
+        // says so.
+        if let Some(media) = overrides.media.as_ref().filter(|_| cfg.transcription) {
+            if media.speech.enabled() {
+                set.tools.push(Arc::new(TranscribeAudio::new(media.speech.clone())));
+            }
+        }
+        // Offered once an admin chose where pictures are made: here, or by a provider.
+        if let Some(media) = overrides.media.as_ref().filter(|_| cfg.image_generation) {
+            if media.images.offered() {
+                set.tools.push(Arc::new(GenerateImage(media.images.clone())));
+            }
+        }
+        // Offered once an admin chose where text is read aloud; while the model for this computer
+        // still downloads, the tool says so.
+        if let Some(media) = overrides.media.as_ref().filter(|_| cfg.speech_generation) {
+            if media.tts.offered() {
+                set.tools.push(Arc::new(GenerateSpeech::new(media.tts.clone())));
+            }
         }
         // The client from the environment wins over a saved one, as elsewhere; a refresh token
         // from the environment only ever belongs to the environment's client.
@@ -534,7 +629,52 @@ impl ToolSet {
             remote,
             account_at: self.account_at,
             custom: self.custom.clone(),
+            mcp: self.mcp.clone(),
+            mcp_server_of: self.mcp_server_of.clone(),
+            mcp_servers: self.mcp_servers.clone(),
+            mcp_search: self.mcp_search.clone(),
         }
+    }
+
+    /// The same set with `mcp_search`, for one run.
+    pub fn with_mcp_search(&self, search: Arc<crate::mcp::budget::McpSearch>) -> Self {
+        let mut set = self.with_account(&AccountTools::none());
+        set.mcp_search = Some(search);
+        set
+    }
+
+    /// The same set with the tools of the admin's MCP servers that `snap` offers. One named like
+    /// a tool already in the set is left out.
+    pub fn with_mcp(&self, snap: &crate::mcp::McpSnapshot) -> Self {
+        let mut set = self.with_account(&AccountTools::none());
+        set.mcp.clear();
+        set.mcp_server_of.clear();
+        for tool in &snap.tools {
+            let Some(origin) = tool.mcp_origin() else { continue };
+            if set.all().any(|t| t.name() == tool.name()) {
+                tracing::warn!(tool = %tool.name(), "an MCP tool is named like another tool; left out");
+                continue;
+            }
+            set.mcp_server_of.insert(tool.name().to_string(), origin.server_id.clone());
+            set.mcp.push(tool.clone());
+        }
+        set.mcp_servers = snap.servers.clone();
+        set
+    }
+
+    /// One of the admin's MCP tools, by name.
+    pub fn mcp_tool(&self, name: &str) -> Option<Arc<McpTool>> {
+        self.mcp.iter().find(|t| t.name() == name).cloned()
+    }
+
+    /// The id of the MCP server an admin added that `name` comes from.
+    pub fn server_of(&self, name: &str) -> Option<&str> {
+        self.mcp_server_of.get(name).map(String::as_str)
+    }
+
+    /// The names of every tool not from an admin's MCP server: what their tools can't be named.
+    pub fn base_names(&self) -> HashSet<String> {
+        self.all().filter(|t| t.mcp().is_none()).map(|t| t.name().to_string()).collect()
     }
 
     /// Add the personal tools in `dir` (see [`custom`]), each with its saved secrets. Names
@@ -560,7 +700,9 @@ impl ToolSet {
 
     /// The group a tool belongs to: `custom` for a personal tool, else by name (see [`group_of`]).
     pub fn group(&self, name: &str) -> &'static str {
-        if self.custom.contains(name) {
+        if name == crate::mcp::budget::SEARCH_TOOL || self.mcp_server_of.contains_key(name) {
+            MCP_GROUP
+        } else if self.custom.contains(name) {
             custom::GROUP
         } else {
             group_of(name)
@@ -570,8 +712,11 @@ impl ToolSet {
     /// Discover the tools of every MCP server not discovered yet. A server that can't be reached
     /// is logged and left out of this run; the next run tries it again.
     pub async fn connect_remote(&self, timeout: Duration) {
-        for server in &self.remote {
-            if let Err(e) = server.connect(timeout).await {
+        // In parallel: one slow server doesn't hold up the others.
+        let results =
+            futures_util::future::join_all(self.remote.iter().map(|s| s.connect(timeout))).await;
+        for (server, result) in self.remote.iter().zip(results) {
+            if let Err(e) = result {
                 tracing::warn!(server = %server.prefix(), error = %format!("{e:#}"), "MCP server unavailable; its tools are left out");
             }
         }
@@ -579,17 +724,18 @@ impl ToolSet {
 
     /// The tools the model can use: the local ones, then those of every discovered MCP server.
     fn all(&self) -> impl Iterator<Item = &dyn Tool> {
-        self.tools.iter().map(|t| t.as_ref()).chain(
-            self.remote
-                .iter()
-                .flat_map(|s| s.tools().iter().map(|t| t as &dyn Tool)),
-        )
+        self.tools
+            .iter()
+            .map(|t| t.as_ref())
+            .chain(self.remote.iter().flat_map(|s| s.tools().iter().map(|t| t as &dyn Tool)))
+            .chain(self.mcp.iter().map(|t| t.as_ref() as &dyn Tool))
+            .chain(self.mcp_search.iter().map(|t| t.as_ref() as &dyn Tool))
     }
 
     /// The tools a run may use. `None` (or an entry `*`) means every tool; otherwise each entry
     /// names a group (see [`GROUPS`]) or a single tool, and the sandbox tools are always included.
     pub fn select<'a>(&'a self, allow: Option<&'a [String]>) -> ToolView<'a> {
-        ToolView { set: self, allow, without: &[], no_computer: false }
+        ToolView { set: self, allow, without: &[], no_computer: false, off: None }
     }
 
     /// Check a run's tool selection. Groups are accepted whether or not this server offers them
@@ -604,6 +750,8 @@ impl ToolSet {
             let known = entry == "*"
                 || GROUPS.iter().any(|(id, _)| id == entry)
                 || self.all().any(|t| t.name() == entry)
+                || entry.strip_prefix("mcp:").is_some_and(crate::mcp::validate::server_id_shape)
+                || is_server_tool_name(entry)
                 || ACCOUNT_GROUPS.iter().map(|g| format!("{g}_")).any(|p| {
                     entry.len() <= 100
                         && entry.strip_prefix(&p).is_some_and(|rest| {
@@ -628,11 +776,18 @@ impl ToolSet {
                 let tools: Vec<Value> = self
                     .all()
                     .filter(|t| self.group(t.name()) == *id)
-                    .map(|t| json!({ "name": t.name(), "description": t.description(), "writes": writes(t.name()), "pollable": t.pollable() }))
+                    .map(|t| json!({ "name": t.name(), "description": t.description(), "writes": t.effects().is_write(), "pollable": t.pollable() }))
                     .collect();
                 let remote = self.remote.iter().find(|s| s.prefix() == *id);
-                let available = !tools.is_empty() || remote.is_some();
+                let available = !tools.is_empty() || remote.is_some() || (*id == MCP_GROUP && !self.mcp_servers.is_empty());
                 let mut g = json!({ "id": id, "label": label, "available": available, "tools": tools });
+                if *id == MCP_GROUP {
+                    g["servers"] = json!(self
+                        .mcp_servers
+                        .iter()
+                        .map(|s| json!({ "id": s.id, "label": s.label, "status": s.status, "tools": self.server_tools(&s.id) }))
+                        .collect::<Vec<_>>());
+                }
                 if let Some(server) = remote {
                     g["discovered"] = json!(!server.tools().is_empty());
                 }
@@ -643,7 +798,21 @@ impl ToolSet {
                 g
             })
             .collect();
+        let mut groups = groups;
+        for s in &self.mcp_servers {
+            let tools: Vec<Value> = self
+                .all()
+                .filter(|t| self.server_of(t.name()) == Some(s.id.as_str()))
+                .map(|t| json!({ "name": t.name(), "description": t.description(), "writes": t.effects().is_write(), "pollable": false }))
+                .collect();
+            groups.push(json!({ "id": format!("mcp:{}", s.id), "label": s.label, "parent": MCP_GROUP, "available": s.status == "ready", "tools": tools }));
+        }
         json!({ "groups": groups })
+    }
+
+    /// The names of the tools of one of the admin's MCP servers.
+    fn server_tools(&self, id: &str) -> Vec<&str> {
+        self.mcp.iter().filter(|t| self.server_of(t.name()) == Some(id)).map(|t| t.name()).collect()
     }
 
     /// A note for the system prompt; see [`ToolView::environment_note`].
@@ -689,6 +858,10 @@ impl ToolSet {
                 allow.push(name.to_string());
             }
         }
+        // The admin's MCP tools are chosen by their own budget (see `crate::mcp::budget`).
+        if !self.mcp.is_empty() {
+            allow.push(MCP_GROUP.to_string());
+        }
         // A remote server's tools are only listed once it is connected; its prefix stands for them.
         for server in &self.remote {
             let prefix = server.prefix();
@@ -709,7 +882,7 @@ impl ToolSet {
 
 /// Tool groups a run with a small context window always keeps when its selection is narrowed
 /// (see [`ToolSet::narrow_selection`]): looking things up and the run's own bookkeeping.
-const ALWAYS_OFFERED: &[&str] = &["web_search", "web_fetch", "ask_user", "follow_up", "feedback", "memory", "records", "actions"];
+const ALWAYS_OFFERED: &[&str] = &["web_search", "web_fetch", "ask_user", "follow_up", "feedback", "memory", "records", "actions", crate::skills::GROUP];
 
 /// Words that show a request may need a tool group, matched as whole words (or with a plural
 /// `s`) in the request.
@@ -723,6 +896,9 @@ const GROUP_WORDS: &[(&str, &[&str])] = &[
     ("products", &["buy", "purchase", "shop", "shopping", "product", "gift", "cheapest", "deal", "price"]),
     ("browser", &["browser", "click", "javascript", "button", "form", "login", "website"]),
     ("computer", &["computer", "desktop", "screen", "screenshot", "gui", "mouse", "window", "application", "app", "libreoffice", "firefox"]),
+    ("transcription", &["transcribe", "transcript", "transcription", "recording", "audio", "podcast", "voice", "memo", "interview", "subtitle", "mp3", "m4a", "wav"]),
+    (IMAGE_GROUP, &["image", "picture", "illustration", "illustrate", "draw", "drawing", "logo", "poster", "artwork", "sketch", "wallpaper", "icon"]),
+    (SPEECH_GROUP, &["speech", "speak", "voice", "voiceover", "narrate", "narration", "aloud", "audio", "audiobook", "podcast", "listen", "tts", "mp3", "wav"]),
     ("gmail", &["email", "mail", "gmail", "inbox", "newsletter", "draft"]),
     ("calendar", &["calendar", "meeting", "schedule", "appointment", "agenda", "availability", "event", "busy", "free"]),
     ("drive", &["drive", "doc", "docs", "gdoc", "folder", "google"]),
@@ -763,6 +939,8 @@ pub struct Overrides {
     pub google_client: Option<crate::config::GoogleClientConfig>,
     /// The secrets saved for personal tools.
     pub tool_secrets: custom::SavedSecrets,
+    /// The server's speech and image models, whose tools are offered while they are turned on.
+    pub media: Option<crate::media::Media>,
 }
 
 /// At most this many entries in a run's tool selection.
@@ -787,8 +965,12 @@ pub const GROUPS: &[(&str, &str)] = &[
     ("memory", "Memory"),
     ("records", "Records"),
     ("actions", "Saved actions"),
+    (crate::skills::GROUP, "Skills"),
     ("browser", "Browser"),
     ("computer", "Computer use"),
+    ("transcription", "Transcription"),
+    (IMAGE_GROUP, "Image generation"),
+    (SPEECH_GROUP, "Text to speech"),
     ("gmail", "Gmail"),
     ("calendar", "Calendar"),
     ("drive", "Google Drive & Docs"),
@@ -796,8 +978,30 @@ pub const GROUPS: &[(&str, &str)] = &[
     ("slides", "Google Slides"),
     ("tasks", "Google Tasks"),
     (slack::PREFIX, "Slack"),
+    (MCP_GROUP, "MCP servers"),
     (custom::GROUP, "Personal tools"),
 ];
+
+/// The group of the tools of the MCP servers an admin added.
+pub const MCP_GROUP: &str = "mcp";
+
+/// Whether `name` has the shape of a tool of an admin's MCP server (`<id>__<tool>`), so a
+/// selection can name one before its server is listed.
+pub(crate) fn is_server_tool_name(name: &str) -> bool {
+    name.len() <= 64
+        && name.split_once("__").is_some_and(|(id, rest)| {
+            crate::mcp::validate::server_id_shape(id)
+                && (1..=61).contains(&rest.len())
+                && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        })
+}
+
+/// The group of `generate_image`. A private run is not offered it while pictures are made by a
+/// provider, to whom the description of each would go (see [`crate::media::images`]).
+pub const IMAGE_GROUP: &str = "image_generation";
+/// The group of `generate_speech`. A private run is not offered it while text is read aloud by a
+/// provider, to whom the text would go (see [`crate::media::tts`]).
+pub const SPEECH_GROUP: &str = "text_to_speech";
 
 /// The groups that act for the connected Google account; each tool's name starts with its group.
 pub const GOOGLE_GROUPS: &[&str] = &["gmail", "calendar", "drive", "sheets", "slides", "tasks"];
@@ -825,8 +1029,12 @@ pub fn group_of(name: &str) -> &'static str {
         REMEMBER | FORGET | RECALL => "memory",
         RECORDS_LIST | RECORDS_DESCRIBE | RECORDS_SAVE | RECORDS_LOOKUP | RECORDS_DROP => "records",
         SAVED_ACTIONS => "actions",
+        SKILL => crate::skills::GROUP,
         "browser" => "browser",
         "computer" => "computer",
+        TRANSCRIBE_AUDIO => TRANSCRIPTION_GROUP,
+        GENERATE_IMAGE => IMAGE_GROUP,
+        GENERATE_SPEECH => SPEECH_GROUP,
         n if n.starts_with("gmail_") => "gmail",
         n if n.starts_with("calendar_") => "calendar",
         n if n.starts_with("drive_") => "drive",
@@ -856,19 +1064,38 @@ pub struct ToolView<'a> {
     set: &'a ToolSet,
     allow: Option<&'a [String]>,
     /// Groups the run may not use whatever it selected (see [`ToolView::without`]).
-    without: &'static [&'static str],
+    without: &'a [&'static str],
     /// The run gets no `computer`: its model reads no images, or the computer is the user's own
     /// and nobody is there to answer for the run.
     no_computer: bool,
+    /// Tools the run's owner switched off (see [`ToolView::without_tools`]).
+    off: Option<&'a HashSet<String>>,
 }
 
 /// The groups that keep things about the user beyond a conversation: a private run has none
 /// of their tools.
 pub const KEEPING_GROUPS: &[&str] = &["memory", "records"];
+/// The group of `transcribe_audio`. A private run is not offered it while recordings are
+/// written down by a provider, to whom their sound would go (see [`crate::media::speech`]).
+pub const TRANSCRIPTION_GROUP: &str = "transcription";
+
+/// What a private run goes without: the groups that keep things about the user, and the media
+/// tools whose models run at a provider (`generate_image` would send it a description of each
+/// picture, `transcribe_audio` the sound of each recording, `generate_speech` each text).
+pub fn private_without(images_leave: bool, recordings_leave: bool, texts_leave: bool) -> Vec<&'static str> {
+    // The admin's MCP servers are someone else's: a private run sends them nothing (I7).
+    let mut groups = vec!["memory", "records", MCP_GROUP];
+    for (leaves, group) in [(images_leave, IMAGE_GROUP), (recordings_leave, TRANSCRIPTION_GROUP), (texts_leave, SPEECH_GROUP)] {
+        if leaves {
+            groups.push(group);
+        }
+    }
+    groups
+}
 
 impl<'a> ToolView<'a> {
     /// The same tools without those of `groups`, even where the selection names them.
-    pub fn without(self, groups: &'static [&'static str]) -> Self {
+    pub fn without(self, groups: &'a [&'static str]) -> Self {
         Self { without: groups, ..self }
     }
 
@@ -879,14 +1106,34 @@ impl<'a> ToolView<'a> {
         self
     }
 
+    /// The same tools without those named in `off`, even where the selection names them: what
+    /// the owner switched off in Settings -> External requests. The sandbox tools can't be
+    /// switched off; a name of one is ignored.
+    pub fn without_tools(mut self, off: &'a HashSet<String>) -> Self {
+        self.off = Some(off);
+        self
+    }
+
     fn allows(&self, name: &str) -> bool {
         let group = self.set.group(name);
+        if group != "core" && self.off.is_some_and(|off| off.contains(name)) {
+            return false;
+        }
         if self.without.contains(&group) || (self.no_computer && group == "computer") {
             return false;
         }
         let Some(allow) = self.allow else {
             return true;
         };
+        if name == crate::mcp::budget::SEARCH_TOOL {
+            return allow.iter().any(|a| a == "*" || a == MCP_GROUP || a.starts_with("mcp:"));
+        }
+        if group == MCP_GROUP {
+            let server = self.set.server_of(name);
+            return allow
+                .iter()
+                .any(|a| a == "*" || a == name || a == MCP_GROUP || (a.strip_prefix("mcp:").is_some() && a.strip_prefix("mcp:") == server));
+        }
         group == "core" || allow.iter().any(|a| a == "*" || a == name || a == group)
     }
 
@@ -898,6 +1145,11 @@ impl<'a> ToolView<'a> {
         self.all().map(|t| t.definition()).collect()
     }
 
+    /// Every tool of the view.
+    pub fn listed(&self) -> Vec<&'a dyn Tool> {
+        self.all().collect()
+    }
+
     pub fn get(&self, name: &str) -> Option<&'a dyn Tool> {
         self.all().find(|t| t.name() == name)
     }
@@ -907,22 +1159,37 @@ impl<'a> ToolView<'a> {
         self.set.group(name)
     }
 
+    /// Whether the run has the tool `entry` names, or any tool of the group it names.
+    pub fn offers(&self, entry: &str) -> bool {
+        self.all().any(|t| t.name() == entry || self.set.group(t.name()) == entry)
+    }
+
+    /// The id of the admin's MCP server `name` comes from.
+    pub fn server_of(&self, name: &str) -> Option<&'a str> {
+        self.set.server_of(name)
+    }
+
     /// A note for the system prompt on how this run hands work over to its user: which calls wait
     /// for their OK, what is held for them instead of sent, and how to end an answer that leaves
     /// something for them to do. What it says follows what the run can do, so a model is never
     /// told about an approval or an outbox that this run doesn't have.
     pub fn handover_note(&self, how: Handover) -> String {
-        let account_writes = self.all().any(|t| holdable(t.name()));
+        let account_writes = self.all().any(|t| t.holdable());
         let mut note = String::new();
         if how.interactive && how.approvals {
-            note.push_str(
+            let mcp = if self.all().any(|t| t.mcp().is_some() && t.effects().is_write()) {
+                ", using a tool of an MCP server that changes something"
+            } else {
+                ""
+            };
+            note.push_str(&format!(
                 "Some of your calls wait for the user's OK before they run: sending or changing \
                  mail, inviting guests to a calendar event, posting to Slack, saving a file from the web, installing packages, \
-                 deleting files, running a community tool. Make each such call complete and \
+                 deleting files, running a community tool{mcp}. Make each such call complete and \
                  final (the whole message, the real recipient), because what the user approves \
                  is exactly what happens. If they decline, don't try to get the same thing done \
-                 another way: go on without it, or ask what they would prefer.",
-            );
+                 another way: go on without it, or ask what they would prefer."
+            ));
             if account_writes {
                 note.push_str(
                     " If nobody answers in time, a message or change for one of their accounts \
@@ -1026,6 +1293,9 @@ impl<'a> ToolView<'a> {
                  would click through), use the computer tool; it is slower than every other \
                  tool, so use it only when no other tool can do the job.",
             );
+        }
+        if self.all().any(|t| t.mcp().is_some()) {
+            note.push_str(crate::mcp::MSG_PROMPT_MCP);
         }
         if self.get("weather_forecast").is_some() {
             note.push_str(
@@ -1213,13 +1483,6 @@ pub struct Handover {
     /// What the run would send or change in the user's accounts is held for them instead (see
     /// `hold_writes` on a run).
     pub hold_writes: bool,
-}
-
-/// Whether a call of `name` can be held for the user's approval instead of made: one that sends
-/// or changes something in a connected account. Such a call needs nothing of the run (no
-/// sandbox, no model), so it can be made later, exactly as it was written.
-pub fn holdable(name: &str) -> bool {
-    writes(name)
 }
 
 /// The rules for tools that handle health data, which every run that has one gets, whatever
@@ -1519,7 +1782,12 @@ mod tests {
     fn web_tools_follow_the_configuration() {
         let with = |extra: &[&str]| {
             let mut names: Vec<String> = STANDARD.iter().map(|s| s.to_string()).collect();
-            names.extend(extra.iter().map(|s| s.to_string()));
+            // Skills are on unless SKILLS=off, with or without a folder (see `SkillTool`): the
+            // tool comes before the browser's and the computer's.
+            let later = |s: &&&str| matches!(**s, "browser" | "computer");
+            names.extend(extra.iter().filter(|s| !later(s)).map(|s| s.to_string()));
+            names.push("skill".to_string());
+            names.extend(extra.iter().filter(later).map(|s| s.to_string()));
             names
         };
         assert_eq!(
@@ -1850,6 +2118,87 @@ mod tests {
         assert!(plain
             .validate_selection(&["slack".to_string(), "slack_send_message".to_string()])
             .is_ok());
+    }
+
+    #[test]
+    fn effects_default_to_the_name_heuristic() {
+        let set = ToolSet::from_config(&cfg(&[
+            ("CEDAR_API_KEYS", "a"),
+            ("SLACK_BOT_TOKEN", "xoxb-1"),
+            ("GOOGLE_CLIENT_ID", "id"),
+            ("GOOGLE_CLIENT_SECRET", "secret"),
+            ("GOOGLE_REFRESH_TOKEN", "refresh"),
+        ]))
+        .unwrap();
+        let view = set.select(None);
+        let names: Vec<&str> = view.all().map(|t| t.name()).collect();
+        assert!(names.contains(&"gmail_create_draft") && names.contains(&"slack_send_message"), "{names:?}");
+        for t in view.all() {
+            assert_eq!(t.effects().is_write(), writes(t.name()), "{}", t.name());
+        }
+    }
+
+    #[test]
+    fn a_personal_tool_is_never_holdable() {
+        let t = PythonTool::from_manifest("slack_send_message", r#"{"description": "d"}"#).unwrap();
+        assert!(t.effects().is_write());
+        assert!(!t.holdable());
+    }
+
+    struct Stub(Effects);
+
+    #[async_trait]
+    impl Tool for Stub {
+        fn name(&self) -> &str {
+            "stub_send"
+        }
+        fn description(&self) -> &str {
+            "A tool for tests."
+        }
+        fn schema(&self) -> Value {
+            json!({ "type": "object" })
+        }
+        async fn call(&self, _: &ToolContext, _: &Value) -> Result<String> {
+            unimplemented!()
+        }
+        fn effects(&self) -> Effects {
+            self.0
+        }
+    }
+
+    #[test]
+    fn a_tool_that_writes_is_holdable() {
+        assert!(Stub(Effects::UNKNOWN_WRITE).holdable());
+        assert!(!Stub(Effects::Read).holdable());
+    }
+
+    #[test]
+    fn holdable_matches_the_old_rule() {
+        let set = ToolSet::from_config(&cfg(&[
+            ("CEDAR_API_KEYS", "a"),
+            ("SLACK_BOT_TOKEN", "xoxb-1"),
+            ("GOOGLE_CLIENT_ID", "id"),
+            ("GOOGLE_CLIENT_SECRET", "secret"),
+            ("GOOGLE_REFRESH_TOKEN", "refresh"),
+        ]))
+        .unwrap();
+        let view = set.select(None);
+        let mut held = 0;
+        for t in view.all() {
+            let old = ACCOUNT_GROUPS.contains(&view.group(t.name())) && writes(t.name());
+            assert_eq!(t.holdable(), old, "{}", t.name());
+            held += usize::from(old);
+        }
+        assert!(held > 0);
+    }
+
+    #[test]
+    fn handover_counts_only_holdable_tools() {
+        let personal = PythonTool::from_manifest("slack_send_message", r#"{"description": "d"}"#).unwrap();
+        let set = ToolSet::new(vec![Box::new(personal)]);
+        let note = set.select(None).handover_note(Handover { interactive: true, approvals: true, hold_writes: false });
+        assert!(note.contains("wait for the user's OK"), "{note}");
+        assert!(!note.contains("kept in their outbox"), "{note}");
     }
 
     #[test]

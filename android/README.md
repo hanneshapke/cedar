@@ -20,6 +20,10 @@ The same as the iOS app:
 - The conversation list as cedar-chat keeps it, with a dot and a bold title on an unread
   response and a **Needs answer** chip when the agent asked a question; pull to refresh, and
   star, rename, open on the web or delete from a long press
+- Skills by slash command: a `/` starting a word in the message box lists the server's
+  [skills](../chat/README.md#skills) that are on, above it; pick one or type its name. The
+  `/csv-report` commands in a message, at its start or further on, are coloured in the accent colour in the box, and
+  the message is sent with those skills, so the answer follows their instructions from its first step
 - Private chats: the crossed-out eye in a new chat's top bar makes it a
   [private chat](../chat/README.md#private-chats), which is in no list, is not remembered, sends
   no notifications and is deleted when you leave it
@@ -91,7 +95,8 @@ The same as the iOS app:
 - The conversation's workspace files from the folder button in the chat's top bar, with their
   sizes: images and PDFs open in a viewer (pinch to zoom, share), Markdown is rendered as in the
   chat, and anything else is handed to an app on the phone that shows it, all with sharing
-- A feature tour on first launch, after the language: seven pages that show what Cedar does, each
+- A feature tour on first launch, after the language: seven pages, first how it stays private
+  (kept on your computer, encrypted, asks first), then what it does, each
   a picture of the app drawn from the theme (`ui/OnboardingTour.kt`, `ui/TourIllustrations.kt`);
   Settings → About shows it again
 - Cards drawn natively: charts (legend that hides series, touch to read values, the data as a
@@ -113,14 +118,41 @@ The same as the iOS app:
   dark theme
 - **Settings → Memory**: what Cedar remembers about you across conversations (see
   [Memory](../README.md#memory)), newest first; tap a fact to open the conversation it came from,
-  long-press to delete it, or **Delete all**. Deletions apply at once. Shown only when the server
-  has memory (`memory` in `GET /api/config`)
+  long-press to delete it, or **Delete all** in the menu. Deletions apply at once. The menu's
+  **Export…** asks for a passphrase and saves everything as one encrypted file
+  (`cedar-memory-<date>.age`) where you choose; **Import…** opens such a file and asks for its
+  passphrase. **Graph** draws the same memories as a network, as the web does: a mark for every
+  memory (a circle for what is about you, a square for a conversation, a diamond for a way of
+  working; bigger the more it weighs in recall, ringed when pinned, hollow when archived) and a
+  line between two that came from the same conversation, share a topic, were used together or
+  replaced one another. Tap a mark to light up what it is linked to and see the memory under the
+  picture, with its actions and the list of what it is linked to and why; drag a mark or the
+  background, pinch to zoom, and hide a kind of mark or line with the chips above. **Include the
+  archive** adds what was replaced or archived. Shown only when the server has memory (`memory`
+  in `GET /api/config`)
 - **Settings → Records**: the data Cedar keeps for you across conversations (see
   [Records](../README.md#records)), one row per set with its description, size, key and columns,
   most recently saved first; tap a set to see its rows, newest first, each with when it was saved
   and a tap to open the conversation it came from; long-press a set to delete it, or **Delete
   all**. Deletions apply at once. Shown only when the server has records (`records` in
   `GET /api/config`)
+- **Settings → External Requests**: what Cedar sent to services outside your server (see
+  [External requests](../chat/README.md#external-requests)), newest first, each with the tool
+  that sent it (if one did), the API and its host, the request, how it ended and when; tap one
+  to read what was sent and what came back; **Turn Off** stops Cedar from using that tool in
+  your conversations and agents, **Turn Back On** gives it back, and **Clear** forgets the list.
+  Shown only when the server has the list (`egress` in `GET /api/config`)
+- **The lock**: on a Cedar whose data is encrypted at rest (see
+  [Lock and encryption](../chat/README.md#lock-and-encryption)), a lock screen covers the app
+  until the password is entered, here or anywhere else. After a password unlock the app offers
+  the **fingerprint or face** (strong biometrics only): the server enrolls this phone as a device,
+  and its secret is sealed with an Android Keystore key that needs a biometric check for every use
+  and ends when a fingerprint or face is added (`storage/DeviceUnlock.kt`). **Settings →
+  Encryption** shows whether the data is stored encrypted, turns biometric unlock on and off (the
+  server forgets the phone too), locks now and turns encryption on, with the recovery key shown
+  once (the owner only; turning it off and a new password are in the browser). Shown only when
+  the server has it (`vault` in `GET /api/config`). Workspace files opened on the phone are
+  removed when Cedar locks
 - English, German, French and Spanish (see [Languages](#languages))
 
 ## Requirements
@@ -317,10 +349,16 @@ apps), `POST /api/agents/{id}/hook/rotate`, `POST /api/agents/test`,
 (`PUT /api/turns/{id}/followups/{call_id}`, and `followups` of a conversation), plans and approvals, files, and the
 language (`PUT /api/settings/locale`, and `locale` with each message), Today (`GET /api/timeline`,
 `GET /api/turns/{id}/outcome`, `POST /api/asks`, `POST /api/asks/draft`; a 404 means an older server), and memory
-(`GET /api/memory`, `DELETE /api/memory/{id}`, `DELETE /api/memory`; a 404 means an older server).
+(`GET /api/memory`, `DELETE /api/memory/{id}`, `DELETE /api/memory`, `POST /api/memory/export`, `POST /api/memory/import`; a 404 means an older server; the graph is `GET /api/memory/graph`,
+laid out in `core`'s `MemoryGraph.kt` as the web's `memory-graph.js` does, and a 404 or `supported: false` there means a server from before it).
 Records come from `GET /api/records`, a set's rows from `GET /api/records/{name}`, and go with
 `DELETE /api/records/{name}` and `DELETE /api/records` (a 404 means an older server).
-The push token or endpoint goes to `POST /api/notifications/android/devices`.
+External requests come from `GET /api/egress` (`before` pages back), are cleared with
+`DELETE /api/egress`, and a tool is switched with `PUT /api/tools/{name}/off`.
+The push token or endpoint goes to `POST /api/notifications/android/devices`. The lock as on
+iOS: a `423` or `"locked": true` in `GET /api/config` shows the lock screen, `POST /api/unlock`
+opens it, `POST`/`DELETE /api/vault/devices` enroll and remove the phone, and Settings uses
+`GET`/`POST /api/vault` and `POST /api/lock`.
 
 ## Continuous integration
 

@@ -1,1 +1,1 @@
-La primera vez que lo abres, Cedar necesita una sola cosa: un modelo con el que pensar. Busca uno que ya esté funcionando en esta computadora y aquí encuentra V L L M.
+La privacidad va primero, antes de que escribas una palabra. Tus conversaciones, tus archivos y lo que Cedar recuerda se guardan en la computadora donde funciona. No hay cuenta ni nube de Cedar, y Cedar no recopila nada sobre ti.

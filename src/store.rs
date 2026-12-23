@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 const RUN_COLS: &str = "id, owner, status, prompt, system, model_id, model, reasoning, max_turns, \
     turns, final_text, stop_reason, error, input_tokens, output_tokens, parent_id, workspace_id, \
-    workspace_reused, tools, plan, interactive, hold_writes, locale, timezone, callback_url, rating, import_attachments, model_auto, private, created_at, started_at, finished_at";
+    workspace_reused, tools, skills, plan, interactive, hold_writes, guide, guide_display, operate, locale, timezone, callback_url, rating, import_attachments, model_auto, private, created_at, started_at, finished_at";
 
 /// What `GET /v1/events` and the webhook worker read for a notification: the row joined with
 /// its run's final state.
@@ -76,10 +76,18 @@ fn run_from_row(r: &SqliteRow) -> Result<Run> {
             .try_get::<Option<&str>, _>("tools")?
             .map(serde_json::from_str)
             .transpose()?,
+        skills: r
+            .try_get::<Option<&str>, _>("skills")?
+            .map(serde_json::from_str)
+            .transpose()?
+            .unwrap_or_default(),
         callback_url: r.try_get("callback_url")?,
         plan: PlanMode::parse(r.try_get("plan")?).unwrap_or_default(),
         interactive: r.try_get("interactive")?,
         hold_writes: r.try_get::<i64, _>("hold_writes")? != 0,
+        guide: r.try_get::<i64, _>("guide")? != 0,
+        guide_display: r.try_get::<Option<i64>, _>("guide_display")?.and_then(|d| u32::try_from(d).ok()),
+        operate: r.try_get::<i64, _>("operate")? != 0,
         locale: r.try_get("locale")?,
         timezone: r.try_get("timezone")?,
         rating: r.try_get::<Option<i64>, _>("rating")?.and_then(|v| match v { 1 => Some(Rating::Up), -1 => Some(Rating::Down), _ => None }),
@@ -141,7 +149,7 @@ pub enum InsertRefused {
 }
 
 const HELD_COLS: &str =
-    "id, run_id, call_id, tool, input, reason, why, status, edited, output, created_at, decided_at";
+    "id, run_id, call_id, tool, input, reason, why, status, edited, output, created_at, decided_at, server_id, definition_sha";
 
 fn held_from_row(r: &SqliteRow) -> Result<HeldCall> {
     Ok(HeldCall {
@@ -157,6 +165,8 @@ fn held_from_row(r: &SqliteRow) -> Result<HeldCall> {
         output: r.try_get("output")?,
         created_at: to_dt(r.try_get("created_at")?),
         decided_at: r.try_get::<Option<i64>, _>("decided_at")?.map(to_dt),
+        server: r.try_get::<Option<String>, _>("server_id")?,
+        definition_sha: r.try_get::<Option<String>, _>("definition_sha")?,
     })
 }
 
@@ -231,8 +241,33 @@ pub struct Store {
 
 impl Store {
     pub async fn connect(url: &str) -> Result<Self> {
+        Self::connect_keyed(url, None).await
+    }
+
+    /// Open the database at `url`, encrypted under `key` if one is given. A plain database is
+    /// encrypted in place first, so turning encryption on is: make the key file, then open with
+    /// its key. Without a key an encrypted database is refused rather than misread.
+    pub async fn connect_keyed(url: &str, key: Option<&cedar_vault::DbKey>) -> Result<Self> {
+        use cedar_vault::db::{self, DbState};
         let opts = SqliteConnectOptions::from_str(url)
-            .with_context(|| format!("invalid DATABASE_URL {url:?}"))?
+            .with_context(|| format!("invalid DATABASE_URL {url:?}"))?;
+        let opts = match (key, db::db_path(url)?) {
+            (Some(key), Some(path)) => {
+                if db::db_state(&path)? == DbState::Plain {
+                    tracing::info!(database = %path.display(), "encrypting the database");
+                    db::encrypt_file(&path, key).await?;
+                }
+                db::keyed(opts, key)
+            }
+            (Some(_), None) => anyhow::bail!("an in-memory database can't be encrypted"),
+            (None, Some(path)) if db::db_state(&path)? == DbState::Encrypted => anyhow::bail!(
+                "{} is encrypted, but its key file ({}.keys) is missing; put the key file back beside it",
+                path.display(),
+                path.display()
+            ),
+            (None, _) => opts,
+        };
+        let opts = opts
             .create_if_missing(true)
             .journal_mode(SqliteJournalMode::Wal)
             .synchronous(SqliteSynchronous::Normal)
@@ -244,6 +279,12 @@ impl Store {
             .await
             .context("opening database")?;
         Self::migrated(pool).await
+    }
+
+    /// Close every connection. Whatever still holds this store gets errors from then on; for a
+    /// server that is about to restart itself.
+    pub async fn close(&self) {
+        self.pool.close().await;
     }
 
     /// A private in-memory database (one connection, since each connection would get its own).
@@ -396,8 +437,8 @@ impl Store {
 
         sqlx::query(
             "INSERT INTO runs (id, owner, status, prompt, system, model_id, model, reasoning, max_turns, \
-             parent_id, workspace_id, workspace_reused, tools, callback_url, callback_secret, plan, interactive, hold_writes, locale, timezone, import_attachments, model_auto, private, created_at) \
-             VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             parent_id, workspace_id, workspace_reused, tools, skills, callback_url, callback_secret, plan, interactive, hold_writes, guide, guide_display, operate, locale, timezone, import_attachments, model_auto, private, created_at) \
+             VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(id.to_string())
         .bind(&new.owner)
@@ -411,11 +452,15 @@ impl Store {
         .bind(workspace_id.to_string())
         .bind(reused)
         .bind(new.tools.as_ref().map(serde_json::to_string).transpose()?)
+        .bind((!new.skills.is_empty()).then(|| serde_json::to_string(&new.skills)).transpose()?)
         .bind(&callback.0)
         .bind(&callback.1)
         .bind(new.plan.as_str())
         .bind(new.interactive)
         .bind(new.hold_writes as i64)
+        .bind(new.guide as i64)
+        .bind(new.guide_display.map(i64::from))
+        .bind(new.operate as i64)
         .bind(&new.locale)
         .bind(&new.timezone)
         .bind(new.import_attachments as i64)
@@ -452,6 +497,15 @@ impl Store {
     /// For modules that keep their own tables (see `secrets`), and a downstream build's.
     pub fn pool(&self) -> &SqlitePool {
         &self.pool
+    }
+
+    /// Whose the run `id` is.
+    pub async fn run_owner(&self, id: Uuid) -> Result<Option<String>> {
+        let row: Option<(String,)> = sqlx::query_as("SELECT owner FROM runs WHERE id = ?")
+            .bind(id.to_string())
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.map(|(owner,)| owner))
     }
 
     pub async fn get_run(&self, id: Uuid) -> Result<Option<Run>> {
@@ -518,6 +572,131 @@ impl Store {
     }
 
     /// Everything `owner` always allows for `rule`, oldest first.
+    /// The skills `owner` switched off (see [`crate::skills`]).
+    pub async fn skills_off(&self, owner: &str) -> Result<std::collections::HashSet<String>> {
+        let rows: Vec<(String,)> = sqlx::query_as("SELECT name FROM skills_off WHERE owner = ?")
+            .bind(owner)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows.into_iter().map(|(name,)| name).collect())
+    }
+
+    /// Switch the skill `name` on or off for `owner`.
+    pub async fn set_skill_on(&self, owner: &str, name: &str, on: bool) -> Result<()> {
+        if on {
+            sqlx::query("DELETE FROM skills_off WHERE owner = ? AND name = ?")
+                .bind(owner)
+                .bind(name)
+                .execute(&self.pool)
+                .await?;
+        } else {
+            sqlx::query("INSERT OR IGNORE INTO skills_off (owner, name, created_at) VALUES (?, ?, ?)")
+                .bind(owner)
+                .bind(name)
+                .bind(now_ms())
+                .execute(&self.pool)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// The tools `owner` switched off (Settings -> External requests).
+    pub async fn tools_off(&self, owner: &str) -> Result<std::collections::HashSet<String>> {
+        let rows: Vec<(String,)> = sqlx::query_as("SELECT name FROM tools_off WHERE owner = ?")
+            .bind(owner)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows.into_iter().map(|(name,)| name).collect())
+    }
+
+    /// Switch the tool `name` off or back on for `owner`.
+    pub async fn set_tool_off(&self, owner: &str, name: &str, off: bool) -> Result<()> {
+        if off {
+            sqlx::query("INSERT OR IGNORE INTO tools_off (owner, name, created_at) VALUES (?, ?, ?)")
+                .bind(owner)
+                .bind(name)
+                .bind(now_ms())
+                .execute(&self.pool)
+                .await?;
+        } else {
+            sqlx::query("DELETE FROM tools_off WHERE owner = ? AND name = ?")
+                .bind(owner)
+                .bind(name)
+                .execute(&self.pool)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Keep the record of a request to an outside API, and drop those older than `keep`.
+    pub async fn insert_egress_call(&self, call: &cedar_egress::Call, keep: std::time::Duration) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO egress_calls (owner, run_id, tool, api, host, method, url, request, status, response, error, started_at, duration_ms) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&call.owner)
+        .bind(&call.run_id)
+        .bind(&call.tool)
+        .bind(&call.api)
+        .bind(&call.host)
+        .bind(&call.method)
+        .bind(&call.url)
+        .bind(&call.request)
+        .bind(call.status.map(i64::from))
+        .bind(&call.response)
+        .bind(&call.error)
+        .bind(call.started_at)
+        .bind(call.duration_ms)
+        .execute(&self.pool)
+        .await?;
+        sqlx::query("DELETE FROM egress_calls WHERE started_at < ?")
+            .bind(call.started_at - keep.as_millis() as i64)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// An owner's requests to outside APIs, newest first: at most `limit`, those that started
+    /// before `before` (unix milliseconds) when given. Each with its row id.
+    pub async fn list_egress_calls(&self, owner: &str, before: Option<i64>, limit: u32) -> Result<Vec<(i64, cedar_egress::Call)>> {
+        let rows = sqlx::query(
+            "SELECT id, owner, run_id, tool, api, host, method, url, request, status, response, error, started_at, duration_ms \
+             FROM egress_calls WHERE owner = ? AND started_at < ? ORDER BY started_at DESC, id DESC LIMIT ?",
+        )
+        .bind(owner)
+        .bind(before.unwrap_or(i64::MAX))
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter()
+            .map(|r| {
+                Ok((
+                    r.try_get("id")?,
+                    cedar_egress::Call {
+                        owner: r.try_get("owner")?,
+                        run_id: r.try_get("run_id")?,
+                        tool: r.try_get("tool")?,
+                        api: r.try_get("api")?,
+                        host: r.try_get("host")?,
+                        method: r.try_get("method")?,
+                        url: r.try_get("url")?,
+                        request: r.try_get("request")?,
+                        status: r.try_get::<Option<i64>, _>("status")?.map(|s| s as u16),
+                        response: r.try_get("response")?,
+                        error: r.try_get("error")?,
+                        started_at: r.try_get("started_at")?,
+                        duration_ms: r.try_get("duration_ms")?,
+                    },
+                ))
+            })
+            .collect()
+    }
+
+    /// Forget an owner's requests to outside APIs; how many there were.
+    pub async fn clear_egress_calls(&self, owner: &str) -> Result<u64> {
+        Ok(sqlx::query("DELETE FROM egress_calls WHERE owner = ?").bind(owner).execute(&self.pool).await?.rows_affected())
+    }
+
     pub async fn grants(&self, owner: &str, rule: &str) -> Result<Vec<String>> {
         let rows: Vec<(String,)> = sqlx::query_as(
             "SELECT scope FROM approval_grants WHERE owner = ? AND rule = ? ORDER BY created_at, scope",
@@ -609,6 +788,7 @@ impl Store {
         input: &Value,
         reason: &str,
         why: &str,
+        origin: Option<(&str, &str)>,
     ) -> Result<HeldCall> {
         let input = serde_json::to_string(input)?;
         let waiting: Option<String> = sqlx::query_scalar(
@@ -624,8 +804,8 @@ impl Store {
             None => {
                 let id = Uuid::now_v7();
                 sqlx::query(
-                    "INSERT INTO held_calls (id, run_id, owner, call_id, tool, input, reason, why, status, created_at) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
+                    "INSERT INTO held_calls (id, run_id, owner, call_id, tool, input, reason, why, status, created_at, server_id, definition_sha) \
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
                 )
                 .bind(id.to_string())
                 .bind(run_id.to_string())
@@ -636,6 +816,8 @@ impl Store {
                 .bind(reason)
                 .bind(why)
                 .bind(now_ms())
+                .bind(origin.map(|o| o.0))
+                .bind(origin.map(|o| o.1))
                 .execute(&self.pool)
                 .await?;
                 id
@@ -689,7 +871,7 @@ impl Store {
     /// at a time. False if it is being sent, was sent or was discarded.
     pub async fn claim_held(&self, owner: &str, id: Uuid) -> Result<bool> {
         let done = sqlx::query(
-            "UPDATE held_calls SET status = 'sending' WHERE id = ? AND owner = ? AND status IN ('pending', 'failed')",
+            "UPDATE held_calls SET status = 'sending' WHERE id = ? AND owner = ? AND status IN ('pending', 'failed', 'unknown')",
         )
         .bind(id.to_string())
         .bind(owner)
@@ -698,7 +880,7 @@ impl Store {
         Ok(done.rows_affected() == 1)
     }
 
-    /// What became of a claimed call: `sent` or `failed`, with the input it was made with and
+    /// What became of a claimed call: `sent`, `failed` or `unknown`, with the input it was made with and
     /// what the tool said.
     pub async fn settle_held(&self, id: Uuid, status: &str, input: &Value, edited: bool, output: &str) -> Result<()> {
         sqlx::query(
@@ -715,10 +897,11 @@ impl Store {
         Ok(())
     }
 
-    /// Drop a held call without making it. False unless it was waiting (or had failed).
+    /// Drop a held call without making it. False unless it was waiting, had failed, or its
+    /// outcome is unknown.
     pub async fn discard_held(&self, owner: &str, id: Uuid) -> Result<bool> {
         let done = sqlx::query(
-            "UPDATE held_calls SET status = 'discarded', decided_at = ? WHERE id = ? AND owner = ? AND status IN ('pending', 'failed')",
+            "UPDATE held_calls SET status = 'discarded', decided_at = ? WHERE id = ? AND owner = ? AND status IN ('pending', 'failed', 'unknown')",
         )
         .bind(now_ms())
         .bind(id.to_string())
@@ -729,10 +912,11 @@ impl Store {
     }
 
     /// Calls that were being sent when cedar stopped: whether they went out is unknown, so they
-    /// are marked failed with a note saying so, and the owner decides. Returns how many.
+    /// are marked failed with a note saying so (`unknown` for an MCP server's tool, which then
+    /// needs `force` to be sent again), and the owner decides. Returns how many.
     pub async fn fail_interrupted_held(&self) -> Result<u64> {
         let done = sqlx::query(
-            "UPDATE held_calls SET status = 'failed', decided_at = ?, output = ? WHERE status = 'sending'",
+            "UPDATE held_calls SET status = CASE WHEN server_id IS NULL THEN 'failed' ELSE 'unknown' END, decided_at = ?, output = ? WHERE status = 'sending'",
         )
         .bind(now_ms())
         .bind("cedar stopped while this was being sent, so it may or may not have gone out. Check before sending it again.")
@@ -1462,12 +1646,16 @@ mod tests {
             max_turns: 5,
             parent_id: None,
             tools: None,
+            skills: vec![],
             attachments: vec![],
             callback_url: None,
             callback_secret: None,
             plan: PlanMode::Off,
             interactive: false,
             hold_writes: false,
+            guide: false,
+            guide_display: None,
+            operate: false,
             locale: "en".into(),
             timezone: None,
             import_attachments: false,
@@ -1843,6 +2031,9 @@ mod tests {
             plan: PlanMode::Off,
             interactive: false,
             hold_writes: false,
+            guide: false,
+            guide_display: None,
+            operate: false,
             locale: "en".into(),
             timezone: None,
             import_attachments: false,

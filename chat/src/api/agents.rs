@@ -160,14 +160,15 @@ async fn check_source(state: &AppState, trigger: &Trigger) -> Result<(), AppErro
 }
 
 /// The tools an agent gets when events start its runs and nobody chose: everything cedar offers
-/// except personal tools (other people's code, in the case of community ones) and the tools
-/// that write to the Google account. Such a run reads text other people wrote (mail, a
+/// except personal tools (other people's code, in the case of community ones), skills (which
+/// the text that starts the run must not get to choose) and the tools that write to the Google
+/// account. Such a run reads text other people wrote (mail, a
 /// webhook's body, a web page) with nobody there to approve a call.
 async fn careful_tools(state: &AppState) -> Result<Vec<String>, AppError> {
     let catalog = state.cedar.tools().await?;
     let mut out = Vec::new();
     for group in catalog["groups"].as_array().into_iter().flatten() {
-        let Some(id) = group["id"].as_str().filter(|id| *id != "custom") else { continue };
+        let Some(id) = group["id"].as_str().filter(|id| *id != "custom" && *id != "skills") else { continue };
         let tools: Vec<&Value> = group["tools"].as_array().into_iter().flatten().collect();
         if tools.iter().any(|t| t["writes"] == true) {
             out.extend(tools.iter().filter(|t| t["writes"] != true).filter_map(|t| t["name"].as_str().map(String::from)));

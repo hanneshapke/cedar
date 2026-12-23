@@ -87,14 +87,14 @@ impl SlackApi {
         params: &[(&str, String)],
         timeout: Duration,
     ) -> Result<Value> {
-        let resp = self
+        let resp = cedar_egress::send("Slack", self
             .http
             .post(format!("{}/{method}", self.base_url))
             .bearer_auth(&self.token)
             .header("Accept", "application/json")
             .form(params)
             .timeout(timeout)
-            .send()
+        )
             .await
             .map_err(|e| anyhow!("calling Slack's {method}: {}", e.without_url()))?;
         let status = resp.status();

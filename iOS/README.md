@@ -54,6 +54,11 @@ iPhone  ──/api (Bearer CHAT_ACCESS_TOKEN)──▶  cedar-chat  ──/v1─
   message from the plus button: the camera (*Take Photo*, on a device that has one), the photo
   library or Files. A photo you take, and photos in a type cedar doesn't take such as HEIC, are
   sent as JPEG; the limits are the server's (10 files, 20 MB each, 32 MB in all)
+- Skills by slash command: a `/` starting a word in the message box lists the server's
+  [skills](../chat/README.md#skills) that are on, above it; pick one, or type `/csv-report` and a
+  space, and it becomes a token in the accent colour before your text (tap it to remove it). A
+  `/csv-report` further on in the text stays where it is and gets a token too. The
+  message is sent with those skills, so the answer follows their instructions from its first step
 - Private chats: the crossed-out eye in a new chat's top bar makes it a
   [private chat](../chat/README.md#private-chats), which is in no list, is not remembered, sends
   no notifications and is deleted when you leave it
@@ -114,21 +119,51 @@ iPhone  ──/api (Bearer CHAT_ACCESS_TOKEN)──▶  cedar-chat  ──/v1─
 - Settings → Memory: what Cedar remembers about you across conversations (see
   [Memory](../README.md#memory)), newest first, with when each fact was saved and a tap to open
   the conversation it came from. Swipe to delete one, or **Delete All**; deletions apply at once.
+  The menu's **Export…** saves everything as one file encrypted with a passphrase
+  (`cedar-memory-<date>.age`), through the Files sheet, and **Import…** brings such a file back.
+  The passphrase can stay in the Keychain, readable only after Face ID, Touch ID or the passcode
+  and never synced off the device, so the next export or import needs no typing; **Forget Saved
+  Passphrase** removes it. **Graph** draws the same memories as a network, as the web does: a
+  mark for every memory (a circle for what is about you, a square for a conversation, a diamond
+  for a way of working; bigger the more it weighs in recall, ringed when pinned, hollow when
+  archived) and a line between two that came from the same conversation, share a topic, were used
+  together or replaced one another. Tap a mark to light up what it is linked to and see the
+  memory under the picture, with its actions and the list of what it is linked to and why; drag
+  a mark or the background, pinch to zoom, and hide a kind of mark or line with the buttons
+  above. **Include the archive** adds what was replaced or archived.
   Shown only when the server has memory (`memory` in `GET /api/config`)
 - Settings → Records: the data Cedar keeps for you across conversations (see
   [Records](../README.md#records)), one row per set with its description, size, key and columns,
   most recently saved first; a tap opens the set's rows, newest first, each with when it was saved
   and a tap to open the conversation it came from. Swipe to delete a set, or **Delete All**;
   deletions apply at once. Shown only when the server has records (`records` in `GET /api/config`)
+- Settings → External Requests: what Cedar sent to services outside your server (see
+  [External requests](../chat/README.md#external-requests)), newest first, each with the tool
+  that sent it (if one did), the API and its host, the request, how it ended and when; a tap
+  opens what was sent and what came back. Swipe a row, or use the button on its screen, to
+  **Turn Off** the tool for your conversations and agents or **Turn Back On**; **Clear** forgets
+  the list. Shown only when the server has the list (`egress` in `GET /api/config`)
 - Markdown rendering: headings, lists, quotes, tables, and code blocks with a copy button
 - Connecting by scanning the QR code the chat's Settings → Phone page, the Cedar desktop app or
   `scripts/cedar-stack.sh --pair` shows
 - iPhone, iPad and iPhone Duo layouts, light and dark mode: one column on a phone or the folded
   outer display, the list beside the conversation on an iPad or the unfolded inner display, with
   the divider on the fold (see [iPhone Duo](#iphone-duo))
-- A feature tour on first launch, after the language: seven pages that show what Cedar does, each a
+- A feature tour on first launch, after the language: seven pages, first how it stays private
+  (kept on your computer, encrypted, asks first), then what it does, each a
   picture of the app drawn from the theme (`Cedar/Features/Onboarding`); Settings → About shows
   it again
+- **The lock**: on a Cedar whose data is encrypted at rest (see
+  [Lock and encryption](../chat/README.md#lock-and-encryption)), a lock screen covers the app
+  until the password is entered, here or anywhere else. After a password unlock the app offers
+  **Face ID** (or Touch ID): the server enrolls this iPhone as a device, and its secret goes into
+  the Keychain behind `.biometryCurrentSet`, on this device only and only while a passcode is
+  set, so adding a face or a finger asks for the password again. **Settings → Encryption** shows
+  whether the data is stored encrypted, turns Face ID unlock on and off (the server forgets the
+  device too), locks now and turns encryption on, with the recovery key shown once (the owner
+  only; turning it off and a new password are in the browser). Shown only when the server has it
+  (`vault` in `GET /api/config`). On the phone, server answers are not kept in the HTTP cache on
+  disk, opened workspace files get complete file protection, and both go when Cedar locks
 - English, German, French and Spanish, picked on first launch or under Settings → App → Language (see
   [Languages](#languages))
 
@@ -263,6 +298,12 @@ simulator, which the layout code's unit tests (`FoldLayoutTests`) cover for the 
   and the system prompt are the server's.
 - Each turn is rebuilt by replaying its event stream (`GET /api/turns/{id}/events`). A running
   turn is followed live; the stream reconnects from the last event it saw.
+- A `423` from any request, or `"locked": true` in `GET /api/config`, brings up the lock screen;
+  it unlocks with `POST /api/unlock` (`{"password"}` or `{"device_id", "device_secret"}`) and
+  follows `GET /api/config` until the servers are back. Face ID enrolls with
+  `POST /api/vault/devices` and stops with `DELETE /api/vault/devices/{id}` (`{"device_secret"}`);
+  Settings reads `GET /api/vault`, and locks with `POST /api/lock` and turns it on with
+  `POST /api/vault`.
 - `GET /api/events` is followed for as long as the app runs: a `turn.finished` notice refreshes
   the list and the open chat. The inbox count comes from `GET /api/inbox`.
 - Opening a conversation, or watching its response end with the app in front, calls
@@ -293,11 +334,20 @@ simulator, which the layout code's unit tests (`FoldLayoutTests`) cover for the 
   accepting with the suggestion's title, prompt and time as the tool gave them and the device's
   time zone. Decisions already made come with `GET /api/conversations/{id}` as `followups`.
 - Settings → Memory reads `GET /api/memory` and deletes with `DELETE /api/memory/{id}` and
-  `DELETE /api/memory`. A server whose `GET /api/config` has no `memory` flag, or that answers
+  `DELETE /api/memory`. It exports with `POST /api/memory/export` (`{passphrase}`; the answer is
+  the encrypted file) and imports with `POST /api/memory/import` (`{encrypted, passphrase}`; a
+  wrong passphrase is a 400). The server encrypts; the app keeps only the passphrase
+  (`Storage/BackupPassphrase.swift`: a Keychain item under `.userPresence`). Graph reads
+  `GET /api/memory/graph` (`?archived=true` with the archive) and lays it out as the web's
+  `memory-graph.js` does (`Models/MemoryGraph.swift`), so the picture is the same everywhere; a
+  404, or `supported: false`, is a server from before the graph. A server whose `GET /api/config` has no `memory` flag, or that answers
   `/api/memory` with 404, is older than memory, and the section is hidden or says so.
 - Settings → Records reads `GET /api/records`, a set's rows with `GET /api/records/{name}`, and
   deletes with `DELETE /api/records/{name}` and `DELETE /api/records`; the `records` flag in
   `GET /api/config`, or a 404, hides the section or says the server is older than records.
+- Settings → External Requests reads `GET /api/egress` (`before` pages back), clears with
+  `DELETE /api/egress` and switches a tool with `PUT /api/tools/{name}/off`; the `egress` flag
+  in `GET /api/config` shows the section.
 - Every message carries the interface language as `locale` (`de-CH`); a language picked in the
   app also goes to `PUT /api/settings/locale` (`null` for Automatic), so agents' runs and
   notifications follow it. Before a server is set up, it is sent once one is.

@@ -8,13 +8,17 @@
 //! Positions are in the units the mouse is moved in (points on a Mac, where a Retina screen has
 //! twice as many pixels), from the top left corner of the main display; the screenshot is the
 //! main display scaled to that size, or to the request's `width` and `height`, as a JPEG. There
-//! is no `open` (the workspace is not on this computer) and the reply names no window.
+//! is no `open` (the workspace is not on this computer) and the reply names no window. A request
+//! with `"elements": true` is also answered with what is on the screen to press or type into
+//! (see [`elements`]), in the same units.
 //!
 //! Every call is a process of its own, started by the server (see
 //! [`crate::computer::NativeComputerFactory`]), so one that hangs can be stopped. On a Mac the
 //! screen needs two permissions for the application cedar belongs to: Screen Recording, to see
 //! it, and Accessibility, to use the mouse and keyboard. A failure prints its reason to stderr
 //! and exits 1.
+
+mod elements;
 
 use anyhow::{anyhow, bail, Context, Result};
 use base64::Engine;
@@ -104,16 +108,71 @@ fn screen_size(enigo: &Enigo) -> Result<(u32, u32)> {
     }
 }
 
+/// The display the screenshots are taken of: the one the system knows by the number
+/// `display` (on a Mac its `CGDirectDisplayID`, which the desktop app lists), else the main
+/// one. A display that is no longer connected leaves the main one, like none named.
+fn monitor(display: Option<u32>) -> Result<xcap::Monitor> {
+    let mut monitors = xcap::Monitor::all().map_err(|e| anyhow!("the screen can't be captured: {e}"))?;
+    if monitors.is_empty() {
+        bail!("no screen was found");
+    }
+    let chosen = display.and_then(|id| monitors.iter().position(|m| m.id().ok() == Some(id)));
+    let main = monitors.iter().position(|m| m.is_primary().unwrap_or(false)).unwrap_or(0);
+    Ok(monitors.swap_remove(chosen.unwrap_or(main)))
+}
+
+/// Where a display is among the others (its top left corner, from the main display's) and
+/// how large, in the units the mouse is moved in. Asked of the display itself, so without the
+/// mouse and keyboard: only looking doesn't need the permission to use them.
+fn place(monitor: &xcap::Monitor) -> Result<((i32, i32), (u32, u32))> {
+    match (monitor.x(), monitor.y(), monitor.width(), monitor.height()) {
+        (Ok(x), Ok(y), Ok(width), Ok(height)) if width >= 16 && height >= 16 => Ok(((x, y), (width, height))),
+        _ => bail!("the screen's size is unknown"),
+    }
+}
+
+/// The display a request names (`display`), if it names one.
+fn display_of(request: &Value) -> Result<Option<u32>> {
+    match &request["display"] {
+        Value::Null => Ok(None),
+        v => v
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .map(Some)
+            .ok_or_else(|| anyhow!("`display` must be a display's number")),
+    }
+}
+
 fn info() -> Result<Value> {
     check_screen_access()?;
-    let screen = screen_size(&input()?)?;
+    let screen = match input() {
+        Ok(enigo) => screen_size(&enigo)?,
+        Err(_) => place(&monitor(None)?)?.1,
+    };
     Ok(json!({ "screen": [screen.0, screen.1] }))
 }
 
 fn call(request: &Value) -> Result<Value> {
     check_screen_access()?;
-    let mut enigo = input()?;
-    let screen = screen_size(&enigo)?;
+    // Only looking (all a guide run does) works without the mouse and keyboard, so without the
+    // Accessibility permission on a Mac; the reply then has no pointer and names no elements.
+    let display = display_of(request)?;
+    // How large one display is, for a run that looks at another than the main one.
+    if request["action"] == "info" {
+        let screen = place(&monitor(display)?)?.1;
+        return Ok(json!({ "screen": [screen.0, screen.1] }));
+    }
+    let looks = request["action"] == "screenshot";
+    let mut enigo = match input() {
+        Ok(enigo) => Some(enigo),
+        Err(_) if looks => None,
+        Err(e) => return Err(e),
+    };
+    let monitor = monitor(display)?;
+    let (origin, screen) = match (&enigo, display) {
+        (Some(enigo), None) => ((0, 0), screen_size(enigo)?),
+        _ => place(&monitor)?,
+    };
     let side = |name: &str, max: u32| -> Result<u32> {
         match &request[name] {
             Value::Null => Ok(max),
@@ -125,20 +184,50 @@ fn call(request: &Value) -> Result<Value> {
         }
     };
     let (width, height) = (side("width", screen.0)?, side("height", screen.1)?);
-    if act(&mut enigo, request, screen)? {
-        sleep(SETTLE);
+    // Where the pointer is on the display worked on; nowhere when it is on another.
+    let pointer_now = |enigo: &Enigo| -> Result<Value> {
+        let at = enigo
+            .location()
+            .map_err(|e| anyhow!("the pointer's position is unknown: {e}"))?;
+        let (x, y) = (at.0 - origin.0, at.1 - origin.1);
+        Ok(if display.is_none() {
+            json!([x.max(0), y.max(0)])
+        } else if x >= 0 && y >= 0 && (x as u32) < screen.0 && (y as u32) < screen.1 {
+            json!([x, y])
+        } else {
+            Value::Null
+        })
+    };
+    // Only where the pointer is, without a picture: asked before an action, to see whether
+    // the user has moved it since the last one.
+    if request["action"] == "pointer" {
+        let enigo = enigo.as_ref().ok_or_else(|| anyhow!(NO_INPUT))?;
+        return Ok(json!({ "pointer": pointer_now(enigo)?, "screen": [screen.0, screen.1] }));
     }
-    let jpeg = screenshot(width, height)?;
-    let pointer = enigo
-        .location()
-        .map_err(|e| anyhow!("the pointer's position is unknown: {e}"))?;
+    if let Some(enigo) = enigo.as_mut() {
+        if act(enigo, request, screen, origin)? {
+            sleep(SETTLE);
+        }
+    }
+    let jpeg = screenshot(&monitor, width, height)?;
+    let pointer = match &enigo {
+        Some(enigo) => pointer_now(enigo)?,
+        None => Value::Null,
+    };
+    // What is on the screen to press or type into, when asked for (see `elements`).
+    let elements = if request["elements"] == true {
+        elements::on_screen(origin, screen, crate::computer::MAX_ELEMENTS)
+    } else {
+        Vec::new()
+    };
     Ok(json!({
+        "elements": elements,
         "image": base64::engine::general_purpose::STANDARD.encode(jpeg),
         "media_type": "image/jpeg",
         "width": width,
         "height": height,
         "screen": [screen.0, screen.1],
-        "pointer": [pointer.0.max(0), pointer.1.max(0)],
+        "pointer": pointer,
         "window": null,
     }))
 }
@@ -148,7 +237,7 @@ fn fail(what: &str) -> impl Fn(enigo::InputError) -> anyhow::Error + '_ {
 }
 
 /// A position on the screen from the request.
-fn point(request: &Value, screen: (u32, u32), x: &str, y: &str) -> Result<(i32, i32)> {
+fn point(request: &Value, screen: (u32, u32), origin: (i32, i32), x: &str, y: &str) -> Result<(i32, i32)> {
     let within = |name: &str, max: u32| -> Result<i32> {
         request[name]
             .as_u64()
@@ -156,11 +245,12 @@ fn point(request: &Value, screen: (u32, u32), x: &str, y: &str) -> Result<(i32, 
             .map(|at| at as i32)
             .ok_or_else(|| anyhow!("`{name}` must be a whole number from 0 to {}", max - 1))
     };
-    Ok((within(x, screen.0)?, within(y, screen.1)?))
+    // Given on the display worked on; the pointer is moved among all of them.
+    Ok((within(x, screen.0)? + origin.0, within(y, screen.1)? + origin.1))
 }
 
 /// Carry out the request's action; whether the screen should get a moment to settle after it.
-fn act(enigo: &mut Enigo, request: &Value, screen: (u32, u32)) -> Result<bool> {
+fn act(enigo: &mut Enigo, request: &Value, screen: (u32, u32), origin: (i32, i32)) -> Result<bool> {
     let action = request["action"].as_str().unwrap_or_default();
     match action {
         "screenshot" => return Ok(false),
@@ -186,7 +276,7 @@ fn act(enigo: &mut Enigo, request: &Value, screen: (u32, u32)) -> Result<bool> {
                     .filter(|n| (1..=3).contains(n))
                     .ok_or_else(|| anyhow!("`count` must be a whole number from 1 to 3"))?,
             };
-            let (x, y) = point(request, screen, "x", "y")?;
+            let (x, y) = point(request, screen, origin, "x", "y")?;
             enigo.move_mouse(x, y, Coordinate::Abs).map_err(fail("moving the pointer"))?;
             for n in 0..count {
                 if n > 0 {
@@ -196,12 +286,12 @@ fn act(enigo: &mut Enigo, request: &Value, screen: (u32, u32)) -> Result<bool> {
             }
         }
         "move" => {
-            let (x, y) = point(request, screen, "x", "y")?;
+            let (x, y) = point(request, screen, origin, "x", "y")?;
             enigo.move_mouse(x, y, Coordinate::Abs).map_err(fail("moving the pointer"))?;
         }
         "drag" => {
-            let (x, y) = point(request, screen, "x", "y")?;
-            let (to_x, to_y) = point(request, screen, "to_x", "to_y")?;
+            let (x, y) = point(request, screen, origin, "x", "y")?;
+            let (to_x, to_y) = point(request, screen, origin, "to_x", "to_y")?;
             let moving = fail("the drag");
             enigo.move_mouse(x, y, Coordinate::Abs).map_err(&moving)?;
             enigo.button(Button::Left, Direction::Press).map_err(&moving)?;
@@ -264,7 +354,7 @@ fn act(enigo: &mut Enigo, request: &Value, screen: (u32, u32)) -> Result<bool> {
                     .ok_or_else(|| anyhow!("`amount` must be a whole number from 1 to {MAX_SCROLL}"))?,
             };
             if !request["x"].is_null() || !request["y"].is_null() {
-                let (x, y) = point(request, screen, "x", "y")?;
+                let (x, y) = point(request, screen, origin, "x", "y")?;
                 enigo.move_mouse(x, y, Coordinate::Abs).map_err(fail("moving the pointer"))?;
             }
             enigo.scroll(sign * amount as i32, axis).map_err(fail("scrolling"))?;
@@ -359,14 +449,8 @@ fn key(name: &str) -> Option<Key> {
 }
 
 /// The main display as JPEG bytes, scaled to `width` x `height`.
-fn screenshot(width: u32, height: u32) -> Result<Vec<u8>> {
-    let monitors = xcap::Monitor::all().map_err(|e| anyhow!("the screen can't be captured: {e}"))?;
-    let main = monitors
-        .iter()
-        .find(|m| m.is_primary().unwrap_or(false))
-        .or(monitors.first())
-        .ok_or_else(|| anyhow!("no screen was found"))?;
-    let shot = main
+fn screenshot(monitor: &xcap::Monitor, width: u32, height: u32) -> Result<Vec<u8>> {
+    let shot = monitor
         .capture_image()
         .map_err(|e| anyhow!("the screen can't be captured: {e}"))?;
     // xcap's `image` may be another version of the crate than cedar's, so the pixels cross over
@@ -411,9 +495,11 @@ mod tests {
     #[test]
     fn positions_must_be_on_the_screen() {
         let screen = (1440, 900);
-        assert_eq!(point(&json!({ "x": 0, "y": 899 }), screen, "x", "y").unwrap(), (0, 899));
+        assert_eq!(point(&json!({ "x": 0, "y": 899 }), screen, (0, 0), "x", "y").unwrap(), (0, 899));
+        // On a display left of and above the main one, the pointer goes there.
+        assert_eq!(point(&json!({ "x": 10, "y": 20 }), screen, (-1440, -300), "x", "y").unwrap(), (-1430, -280));
         for bad in [json!({ "x": 1440, "y": 1 }), json!({ "x": -1, "y": 1 }), json!({ "x": 1 })] {
-            assert!(point(&bad, screen, "x", "y").is_err(), "{bad}");
+            assert!(point(&bad, screen, (0, 0), "x", "y").is_err(), "{bad}");
         }
     }
 }

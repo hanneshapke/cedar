@@ -44,10 +44,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -331,7 +329,7 @@ fun AgentFormScreen(app: AppModel, request: AgentFormRequest) {
                     TriggerFields(draft, limits, catalog, recordSets, personalTool, ::edit)
                     if (draft.kind.watches) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedButton(onClick = ::tryIt, enabled = trial != Trial.Running) {
+                            QuietButton(onClick = ::tryIt, enabled = trial != Trial.Running) {
                                 Icon(Icons.Outlined.Science, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.try_it))
@@ -437,7 +435,7 @@ fun AgentFormScreen(app: AppModel, request: AgentFormRequest) {
                     }
                     ToolsChoice.DEFAULTS -> {}
                     ToolsChoice.CUSTOM -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { choosingTools = true }) { Text(stringResource(R.string.agent_tools_choose)) }
+                        QuietButton(onClick = { choosingTools = true }) { Text(stringResource(R.string.agent_tools_choose)) }
                         Text(plural(R.plurals.agent_tools_count, tools.size, tools.size), style = MaterialTheme.typography.bodySmall, color = CedarColors.secondaryText)
                     }
                 }
@@ -813,7 +811,7 @@ private fun SpanField(label: String, value: String, unit: Span, onChange: (Strin
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         NumberField(label, value, modifier = Modifier.weight(1f)) { onChange(it, unit) }
         Box {
-            OutlinedButton(onClick = { open = true }) {
+            QuietButton(onClick = { open = true }) {
                 Text(stringResource(spanLabel(unit)))
                 Icon(Icons.Outlined.ArrowDropDown, null)
             }
@@ -833,7 +831,7 @@ private fun SpanField(label: String, value: String, unit: Span, onChange: (Strin
 private fun SwitchLine(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, Modifier.weight(1f))
-        Switch(checked = on, onCheckedChange = onChange)
+        CedarSwitch(checked = on, onCheckedChange = onChange)
     }
 }
 
@@ -841,7 +839,7 @@ private fun SwitchLine(label: String, on: Boolean, onChange: (Boolean) -> Unit) 
 @Composable
 private fun SafetyNote(text: String) {
     Row(
-        Modifier.fillMaxWidth().surfaceCard(radius = 12.dp, fill = CedarColors.signal.copy(alpha = 0.08f), stroke = CedarColors.signal.copy(alpha = 0.3f)).padding(12.dp),
+        Modifier.fillMaxWidth().surfaceCard(fill = CedarColors.signal.copy(alpha = 0.08f), stroke = CedarColors.signal.copy(alpha = 0.3f)).padding(12.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -858,7 +856,7 @@ private fun TrialResult(trial: Trial) {
         is Trial.Failed -> TrialLine(Icons.Outlined.Error, trial.message, CedarColors.error)
         is Trial.Done -> {
             val result = trial.result
-            Column(Modifier.fillMaxWidth().surfaceCard(radius = 12.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().surfaceCard().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (result.ok) {
                     if (result.valueText.isNotEmpty()) {
                         Column {

@@ -327,6 +327,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = cedar;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "cedar scans the QR code the Cedar Mac app shows, to connect to it, and takes the photos you attach to a message.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "cedar uses Face ID to unlock your Cedar when its data is encrypted, instead of asking for its password, and to unlock the passphrase your memory exports are encrypted with.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "cedar connects to your agent server on the local network.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -337,7 +338,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.14.1;
+				MARKETING_VERSION = 0.18.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.cedar.Cedar;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -361,6 +362,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = cedar;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "cedar scans the QR code the Cedar Mac app shows, to connect to it, and takes the photos you attach to a message.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "cedar uses Face ID to unlock your Cedar when its data is encrypted, instead of asking for its password, and to unlock the passphrase your memory exports are encrypted with.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "cedar connects to your agent server on the local network.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -371,7 +373,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.14.1;
+				MARKETING_VERSION = 0.18.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.cedar.Cedar;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -387,7 +389,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.14.1;
+				MARKETING_VERSION = 0.18.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.cedar.CedarTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -404,7 +406,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.14.1;
+				MARKETING_VERSION = 0.18.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.cedar.CedarTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;

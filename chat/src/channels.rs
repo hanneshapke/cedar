@@ -545,7 +545,7 @@ pub async fn send(state: &AppState, settings: &NotificationSettings, method: Met
     match method {
         Method::None => Err("no notification method is chosen".into()),
         Method::Pushover => send_pushover(state, &settings.pushover, message).await,
-        Method::Email => send_email(&settings.email, message).await,
+        Method::Email => cedar_egress::scope_opt(state.egress_scope(), send_email(&settings.email, message)).await,
         Method::Browser => send_web_push(state, settings, message).await,
         Method::Desktop => send_desktop(state, message),
         Method::Ios => send_apns(state, &settings.apns, message).await,
@@ -682,7 +682,7 @@ async fn send_apns(state: &AppState, settings: &ApnsSettings, message: &Message)
 /// `Err((gone, message))`: `gone` when Apple says the device token is dead.
 async fn apns_one(state: &AppState, settings: &ApnsSettings, device: &ApnsDevice, payload: &str, fresh_token: bool) -> Result<(), (bool, String)> {
     let token = state.apns.provider_token(settings, fresh_token).map_err(|e| (false, e))?;
-    let resp = state
+    let resp = state.send_out("Apple Push (APNs)", state
         .apns
         .client
         .post(state.apns.url_for(settings, &device.token))
@@ -694,7 +694,7 @@ async fn apns_one(state: &AppState, settings: &ApnsSettings, device: &ApnsDevice
         .header("apns-collapse-id", message_tag(payload))
         .header("content-type", "application/json")
         .body(payload.to_string())
-        .send()
+    )
         .await
         .map_err(|e| (false, format!("could not reach APNs: {}", e.without_url())))?;
     let status = resp.status();
@@ -742,12 +742,12 @@ impl Fcm {
             }
         }
         let assertion = account.assertion()?;
-        let resp = state
+        let resp = state.send_out("Google sign-in", state
             .http
             .post(&state.cfg.google_token_url)
             .timeout(SEND_TIMEOUT)
             .form(&[("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer"), ("assertion", assertion.as_str())])
-            .send()
+        )
             .await
             .map_err(|e| format!("could not reach Google for an FCM token: {}", e.without_url()))?;
         let status = resp.status();
@@ -850,13 +850,13 @@ async fn fcm_one(state: &AppState, settings: &AndroidSettings, account: &Service
             "android": { "priority": "high", "collapse_key": data["tag"] },
         }
     });
-    let resp = state
+    let resp = state.send_out("Firebase Cloud Messaging", state
         .http
         .post(format!("{}/v1/projects/{}/messages:send", state.cfg.fcm_url, account.project_id))
         .timeout(SEND_TIMEOUT)
         .bearer_auth(token)
         .json(&body)
-        .send()
+    )
         .await
         .map_err(|e| (false, format!("could not reach FCM: {}", e.without_url())))?;
     let status = resp.status();
@@ -882,7 +882,7 @@ async fn fcm_one(state: &AppState, settings: &AndroidSettings, account: &Service
 /// `Err((gone, message))`: `gone` when the UnifiedPush server says the endpoint is dead (404 or
 /// 410), as for Web Push.
 async fn unifiedpush_one(state: &AppState, device: &AndroidDevice, data: &Value) -> Result<(), (bool, String)> {
-    let resp = state
+    let resp = state.send_out("UnifiedPush", state
         .http
         .post(&device.token)
         .timeout(SEND_TIMEOUT)
@@ -890,7 +890,7 @@ async fn unifiedpush_one(state: &AppState, device: &AndroidDevice, data: &Value)
         .header("TTL", PUSH_TTL.to_string())
         .header("Urgency", "high")
         .body(data.to_string())
-        .send()
+    )
         .await
         .map_err(|e| (false, format!("could not reach the UnifiedPush server: {}", e.without_url())))?;
     let status = resp.status();
@@ -917,12 +917,12 @@ async fn send_pushover(state: &AppState, pushover: &PushoverSettings, message: &
         ("url", message.url.as_str()),
         ("url_title", message.open_label.as_str()),
     ];
-    let resp = state
+    let resp = state.send_out("Pushover", state
         .http
         .post(&state.cfg.pushover_url)
         .timeout(SEND_TIMEOUT)
         .form(&form)
-        .send()
+    )
         .await
         .map_err(|e| format!("could not reach Pushover: {}", e.without_url()))?;
     let status = resp.status();
@@ -967,10 +967,25 @@ async fn send_email(email: &EmailSettings, message: &Message) -> Result<String, 
         builder = builder.credentials(Credentials::new(email.username.clone(), email.password.clone()));
     }
     let transport = builder.timeout(Some(SEND_TIMEOUT)).build();
-    match transport.send(mail).await {
+    let started = std::time::Instant::now();
+    let result = match transport.send(mail).await {
         Ok(response) => Ok(format!("the mail server accepted it: {}", response.message().collect::<Vec<_>>().join(" ").trim())),
         Err(e) => Err(format!("the mail server refused it: {e}")),
-    }
+    };
+    // Mail isn't HTTP, so it is recorded by hand: who it went to and what it said.
+    let sent = format!("From: {}\nTo: {}\nSubject: {}\n\n{}\n\n{}", email.from, email.to, message.title, message.body, message.url);
+    cedar_egress::record(
+        "Email",
+        "SMTP",
+        &format!("smtp://{}:{port}", email.host),
+        Some(&sent),
+        match &result {
+            Ok(said) => Ok(Some(said.as_str())),
+            Err(why) => Err(why.as_str()),
+        },
+        started.elapsed(),
+    );
+    result
 }
 
 /// One push per subscribed browser; a subscription the push service no longer knows is dropped.
@@ -1052,9 +1067,9 @@ async fn push_one(state: &AppState, vapid: &Vapid, sub: &PushSubscription, paylo
     for (name, value) in payload.crypto_headers {
         req = req.header(name, value);
     }
-    let resp = req
+    let resp = state.send_out("Web Push", req
         .body(payload.content)
-        .send()
+    )
         .await
         .map_err(|e| (false, format!("could not reach the push service: {}", e.without_url())))?;
     let status = resp.status();
@@ -1169,15 +1184,19 @@ pub async fn dispatch(state: &AppState, turn_id: Uuid) -> Result<Option<Result<S
     }
     let scheduled = schedule.is_some();
     let scope = if own.is_some() { Scope::All } else { settings.scope };
-    // What the run would have sent or changed and now waits in the outbox. A cedar that can't
-    // say (or doesn't know the outbox yet) is taken as none: the turn is still announced.
-    let held = match state.cedar.held(Some("pending"), Some(turn.run_id)).await {
-        Ok(held) => held.len(),
-        Err(e) => {
-            tracing::debug!(turn_id = %turn.id, error = %e, "could not ask cedar what the run left in the outbox");
-            0
+    // What the run would have sent or changed and now waits in the outbox, a call cut off while
+    // it was sent (`unknown`) included: that is when the person most needs to check. A cedar that
+    // can't say (or doesn't know the outbox yet) is taken as none: the turn is still announced.
+    let mut held = 0;
+    for status in crate::api::WAITING {
+        match state.cedar.held(Some(status), Some(turn.run_id)).await {
+            Ok(calls) => held += calls.len(),
+            Err(e) => {
+                tracing::debug!(turn_id = %turn.id, error = %e, "could not ask cedar what the run left in the outbox");
+                break;
+            }
         }
-    };
+    }
     if !wanted(scope, &turn, scheduled, held) {
         return Ok(None);
     }

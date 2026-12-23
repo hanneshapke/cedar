@@ -21,12 +21,10 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -115,16 +113,16 @@ fun ShareScreen(app: AppModel, shared: DeviceRequest?, onOpenRun: (String) -> Un
             val state = handing
             when {
                 !connected -> Notice(stringResource(R.string.share_not_connected_title), stringResource(R.string.share_not_connected_text)) {
-                    Button(onClick = onOpenCedar) { Text(stringResource(R.string.share_open_cedar)) }
+                    CedarButton(onClick = onOpenCedar) { Text(stringResource(R.string.share_open_cedar)) }
                 }
                 shared == null -> Notice(stringResource(R.string.share_nothing_title), stringResource(R.string.share_nothing_text)) {
-                    OutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) }
+                    QuietButton(onClick = onClose) { Text(stringResource(R.string.close)) }
                 }
                 state is Handing.Started -> Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Outcome(Icons.Outlined.CheckCircle, CedarColors.ok, stringResource(R.string.share_started, state.agent.title), null)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        state.conversationId?.let { id -> Button(onClick = { onOpenRun(id) }) { Text(stringResource(R.string.share_open_run)) } }
-                        OutlinedButton(onClick = onClose) { Text(stringResource(R.string.done)) }
+                        state.conversationId?.let { id -> CedarButton(onClick = { onOpenRun(id) }) { Text(stringResource(R.string.share_open_run)) } }
+                        QuietButton(onClick = onClose) { Text(stringResource(R.string.done)) }
                     }
                 }
                 else -> {
@@ -213,7 +211,7 @@ private fun GroupLabel(title: String) {
 @Composable
 private fun SharedPreview(shared: DeviceRequest) {
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).surfaceCard(radius = 12.dp).padding(12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).surfaceCard().padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         shared.title?.let { Text(it, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -227,7 +225,7 @@ private fun SharedPreview(shared: DeviceRequest) {
 private fun Outcome(icon: ImageVector, color: Color, title: String, detail: String?) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-            .surfaceCard(radius = 12.dp, fill = color.copy(alpha = 0.08f), stroke = color.copy(alpha = 0.3f)).padding(12.dp),
+            .surfaceCard(fill = color.copy(alpha = 0.08f), stroke = color.copy(alpha = 0.3f)).padding(12.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -247,7 +245,7 @@ private fun ShareRow(agent: Agent, sending: Boolean, enabled: Boolean, onClick: 
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(CardRadius))
             .clickable(enabled = enabled, onClick = onClick)
             .alpha(if (enabled || sending) 1f else 0.5f)
             .padding(horizontal = 8.dp, vertical = 10.dp),

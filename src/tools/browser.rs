@@ -73,6 +73,9 @@ impl Tool for BrowserTool {
         if request["action"] == "navigate" {
             let url = request["url"].as_str().unwrap_or_default();
             check_public_url(url, self.allow_private).await?;
+            // The page is loaded by the browser in its container, not by cedar: what is known
+            // here is the address it was sent to.
+            cedar_egress::record("Web page (browser)", "GET", url, None, Ok(None), Duration::ZERO);
         }
         let Some(reference) = secret_of(input)? else {
             let reply = session.call(&request, CALL_TIMEOUT).await?;

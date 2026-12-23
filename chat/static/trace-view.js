@@ -556,7 +556,7 @@ const cedarTrace = (() => {
   function button(turnId) {
     const b = el('button', 'trace-btn');
     b.type = 'button';
-    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h7"/><circle cx="17" cy="6" r="2"/><circle cx="14" cy="18" r="2"/></svg>';
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M15.08 21.83V18.78H10.6V8.05H8.92V11.14H.91V2.17H8.92V5.22H15.08V2.17H23.09V11.14H15.08V8.05H13.43V15.95H15.08V12.86H23.09V21.83ZM3.74 5H6.21V8.31H3.74ZM17.91 15.69H20.38V19H17.91ZM17.91 5H20.38V8.31H17.91ZM17.91 8.31H20.26V5H17.91ZM17.91 19H20.26V15.69H17.91ZM3.74 8.31H6.09V5H3.74Z"/></svg>';
     b.append(el('span', '', tr('trace.button')));
     b.title = tr('trace.buttonTitle');
     b.addEventListener('click', (e) => { e.stopPropagation(); open(turnId); });
@@ -565,12 +565,10 @@ const cedarTrace = (() => {
 
   // -- Settings → Advanced settings → Expert mode ------------------------------------------------
 
-  /** The Expert mode block that settings.js puts at the top of the Advanced settings page. It needs
+  /** The Expert mode block that settings.js puts on the Expert mode page of Settings. It needs
    *  no admin token, since it only changes this browser. */
   function settingsBlock() {
     const block = el('div', 'cedar-set-block');
-    const head = el('div', 'cedar-set-block-head');
-    head.append(el('span', 'settings-eyebrow', tr('trace.settings.title')));
     const row = el('div', 'cedar-set-integration');
     const main = el('div', 'cedar-set-integration-main');
     main.append(el('strong', '', tr('trace.settings.switch')), el('small', '', tr('trace.settings.switchDesc')));
@@ -583,11 +581,11 @@ const cedarTrace = (() => {
     sw.addEventListener('click', () => {
       set(!enabled());
       sw.setAttribute('aria-checked', String(enabled()));
-      if (typeof cedarSettingsShell !== 'undefined') cedarSettingsShell.refresh('advanced');
+      if (typeof cedarSettingsShell !== 'undefined') cedarSettingsShell.refresh('expert');
     });
     side.append(sw);
     row.append(main, side);
-    block.append(head, row);
+    block.append(row);
     return block;
   }
 

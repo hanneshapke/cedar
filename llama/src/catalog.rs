@@ -209,7 +209,7 @@ pub static MODELS: [Model; 4] = [
 
 /// The experimental models, from the one that needs the least memory to the one that needs the
 /// most. Where several fit, the first is the one chosen unless another is asked for by name.
-pub static EXPERIMENTAL: [Model; 2] = [
+pub static EXPERIMENTAL: [Model; 3] = [
     Model {
         id: "inkling-2-mini",
         label: "Inkling 2 Mini",
@@ -237,6 +237,42 @@ pub static EXPERIMENTAL: [Model; 2] = [
         // Its template takes more (none, minimal, xhigh, max); these are the ones Cedar offers
         // elsewhere. It thinks at `high` when none is asked for.
         reasoning_levels: &["low", "medium", "high"],
+        license: "Apache-2.0",
+        small: false,
+        experimental: true,
+    },
+    Model {
+        id: "muse-glimmer-1.5-30b",
+        label: "Muse Glimmer 1.5 30B",
+        // llama.cpp's own conversion, made after it learned the 1.5 projector (from b13556 on).
+        // Meta's own 4-bit file is 3.5 GB smaller but names another tokenizer in its header.
+        repo: "ggml-org/Muse-Glimmer-1.5-30B-GGUF",
+        commit: "4d7120d7c9272fb8b6a99856c30d1a551dcbc2aa",
+        // The token embeddings, the output and the attention weights at Q8_0, the rest at Q4_K.
+        weights: &[File {
+            path: "Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
+            size: 19_246_235_712,
+            sha256: "46f1b94507d91fe7ffe943504e99e6c82dd763ba7cb380de85d9f6cbca16719a",
+        }],
+        // The projector of 1.5: the one of Muse Glimmer 1.0 places image patches differently.
+        mmproj: File {
+            path: "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+            size: 2_055_298_080,
+            sha256: "c4710bf65bd1434e801932207a8912944b0b00153c748949fd76b266f7e5eb48",
+        },
+        disk_only: 0,
+        // Not measured, which is one reason it is experimental. Its files are 19.8 GiB, as much as
+        // Qwen3.6 35B-A3B's, which runs in this much; by its configuration the caches at CONTEXT
+        // are 0.5 GiB (13 of its 52 layers look at the whole context, the others at a window of
+        // 2048 tokens; 1.6 GiB if llama.cpp keeps all of it for every layer). What its vision
+        // encoder needs while it reads an image, of up to 4096 tokens, is not known. This leaves
+        // out a 32 GB Mac. It is a dense model, the only one here: all of it works on every token,
+        // so it writes several times slower than the others of its size, and on a Mac without a
+        // Max or Ultra chip a long reply can run into cedar's 300 seconds.
+        min_budget_mb: 23_500,
+        max_tokens: 8192,
+        // All its template takes. It thinks at `xhigh` when none is asked for.
+        reasoning_levels: &["low", "medium", "high", "xhigh"],
         license: "Apache-2.0",
         small: false,
         experimental: true,
@@ -382,12 +418,24 @@ mod tests {
                 .map(|m| m.id)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(ids(24_564), ["inkling-2-mini", "qwen4-35b-a3b"]);
+        assert_eq!(
+            ids(24_564),
+            ["inkling-2-mini", "muse-glimmer-1.5-30b", "qwen4-35b-a3b"]
+        );
+        assert_eq!(
+            named(24_564, "muse-glimmer-1.5-30b"),
+            Some("muse-glimmer-1.5-30b")
+        );
         assert_eq!(named(24_564, "qwen4-35b-a3b"), Some("qwen4-35b-a3b"));
         assert_eq!(named(24_564, "inkling-2-mini"), Some("inkling-2-mini"));
         assert_eq!(named(24_564, "gemma-4-12b"), Some("inkling-2-mini"));
         assert_eq!(ids(21_200), ["inkling-2-mini"]);
         assert_eq!(named(21_200, "qwen4-35b-a3b"), Some("inkling-2-mini"));
+        // A 32 GB Mac: too little for the dense model's files and an image beside them.
+        assert_eq!(
+            named(21_845, "muse-glimmer-1.5-30b"),
+            Some("inkling-2-mini")
+        );
         assert_eq!(named(20_470, "qwen4-35b-a3b"), Some("gemma-4-26b-a4b"));
         assert!(EXPERIMENTAL.iter().all(|m| m.experimental && !m.small));
         assert!(MODELS.iter().all(|m| !m.experimental));

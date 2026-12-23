@@ -58,6 +58,92 @@ pub trait ComputerFactory: Send + Sync {
     async fn health(&self) -> Result<()>;
 }
 
+/// Whether a run is one its user follows on their own screen, and on which display when not
+/// the main one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnScreen {
+    No,
+    /// It shows them how and they do it (`guide`).
+    Guide(Option<u32>),
+    /// It does it while they watch (`operate`).
+    Operate(Option<u32>),
+}
+
+impl OnScreen {
+    pub fn of(run: &crate::models::Run) -> Self {
+        if run.guide {
+            Self::Guide(run.guide_display)
+        } else if run.operate {
+            Self::Operate(run.guide_display)
+        } else {
+            Self::No
+        }
+    }
+}
+
+/// What a guide run shows its user and hears back: one step at a time, each waiting for them to
+/// do it themselves (see [`ComputerSession::guide`]). The agent is behind it, with the run's
+/// events and the answers its client sends.
+#[async_trait]
+pub trait Guide: Send + Sync {
+    /// Show `step` (`{text, target?}`, the target a box in the screen's units) and wait for the
+    /// user's answer.
+    async fn step(&self, step: Value) -> Result<GuideAnswer>;
+}
+
+/// What the user said to a step they were shown.
+#[derive(Debug, Clone, PartialEq)]
+pub enum GuideAnswer {
+    /// They did it.
+    Done,
+    /// They couldn't, with what they wrote about it, if anything.
+    Stuck(Option<String>),
+    /// Nobody answered in time.
+    Unanswered,
+}
+
+/// Something on the screen that can be pressed or typed into, as the computer's accessibility
+/// interface describes it: what a model can name instead of guessing a pixel. In the screen's
+/// units.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Element {
+    pub role: String,
+    pub label: String,
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Element {
+    /// The elements a driver's reply lists (`elements: [{role, label, x, y, width, height}]`),
+    /// those that lie on a screen of `screen` and are large enough to point at.
+    pub fn from_reply(reply: &Value, screen: (u32, u32)) -> Vec<Element> {
+        let side = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok());
+        reply["elements"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|e| {
+                let (x, y, width, height) = (side(&e["x"])?, side(&e["y"])?, side(&e["width"])?, side(&e["height"])?);
+                let fits = width >= 4 && height >= 4 && x + width <= screen.0 && y + height <= screen.1;
+                fits.then(|| Element {
+                    role: e["role"].as_str().unwrap_or_default().chars().take(40).collect(),
+                    label: e["label"].as_str().unwrap_or_default().chars().take(80).collect(),
+                    x,
+                    y,
+                    width,
+                    height,
+                })
+            })
+            .take(MAX_ELEMENTS)
+            .collect()
+    }
+}
+
+/// At most this many elements of a screen are listed for the model.
+pub const MAX_ELEMENTS: usize = 120;
+
 /// The desktop hung or stopped, e.g. it ran out of memory. The session replaces it, since a call
 /// that never returned may still be holding the pointer.
 #[derive(Debug, thiserror::Error)]
@@ -81,6 +167,22 @@ pub struct ComputerSession {
     /// The saved actions the user allowed this run to carry out on their own computer, each
     /// with how many calls that still covers.
     actions: std::sync::Mutex<std::collections::HashMap<String, u32>>,
+    /// The run shows the user how and never acts (see [`Self::guide`]).
+    guide: bool,
+    /// The run works the user's computer while they watch (see [`Self::operate`]).
+    operate: bool,
+    /// Where the pointer was after this run's last action, on the display worked on: if it is
+    /// elsewhere before the next one, the user has moved it.
+    pointer: std::sync::Mutex<Option<(i64, i64)>>,
+    /// The display a guide run looks at, and how large it is once that was asked; `None` is
+    /// the main one, which is the computer's screen.
+    display: Option<u32>,
+    display_screen: std::sync::Mutex<Option<(u32, u32)>>,
+    /// Where a guide run's steps go; set by the agent once the run starts.
+    guide_channel: std::sync::Mutex<Option<Arc<dyn Guide>>>,
+    /// What the latest screenshot's reply listed on the screen, so a call can name one of them
+    /// by its number.
+    elements: std::sync::Mutex<Vec<Element>>,
 }
 
 impl ComputerSession {
@@ -94,7 +196,109 @@ impl ComputerSession {
             native: false,
             allowed: AtomicBool::new(false),
             actions: Default::default(),
+            guide: false,
+            operate: false,
+            pointer: Default::default(),
+            display: None,
+            display_screen: Default::default(),
+            guide_channel: Default::default(),
+            elements: Default::default(),
         }
+    }
+
+    /// The session of a run that shows the user how on their own computer: it may look at the
+    /// screen and point, and nothing else.
+    pub fn as_guide(mut self) -> Self {
+        self.guide = true;
+        self
+    }
+
+    /// The session of a run that works the user's own computer while they watch: every action
+    /// is shown on the screen first, and the user moving the pointer pauses it.
+    pub fn as_operator(mut self) -> Self {
+        self.operate = true;
+        self
+    }
+
+    /// Whether the run works the user's computer while they watch.
+    pub fn operate(&self) -> bool {
+        self.operate
+    }
+
+    /// Where this run's last action left the pointer, if it made one and the pointer was on
+    /// the display worked on.
+    pub fn pointer_left(&self) -> Option<(i64, i64)> {
+        *self.pointer.lock().unwrap()
+    }
+
+    /// Remember where an action left the pointer (a reply's `pointer`).
+    pub fn left_pointer(&self, at: &Value) {
+        *self.pointer.lock().unwrap() = match (at[0].as_i64(), at[1].as_i64()) {
+            (Some(x), Some(y)) => Some((x, y)),
+            _ => None,
+        };
+    }
+
+    /// A guide run looks at this display instead of the main one.
+    pub fn on_display(mut self, display: Option<u32>) -> Self {
+        self.display = display;
+        self
+    }
+
+    /// The display a guide run looks at, if not the main one.
+    pub fn display(&self) -> Option<u32> {
+        self.display
+    }
+
+    /// How large the display looked at is: the computer's screen, or the chosen display, which
+    /// the computer is asked about once.
+    pub async fn looked_at_screen(&self, timeout: Duration) -> Result<(u32, u32)> {
+        let Some(display) = self.display else {
+            return self.screen().await;
+        };
+        if let Some(screen) = *self.display_screen.lock().unwrap() {
+            return Ok(screen);
+        }
+        let info = self.call(&serde_json::json!({ "action": "info", "display": display }), timeout).await?;
+        let side = |i: usize| info["screen"][i].as_u64().and_then(|n| u32::try_from(n).ok());
+        match (side(0), side(1)) {
+            (Some(width), Some(height)) if width >= 16 && height >= 16 => {
+                *self.display_screen.lock().unwrap() = Some((width, height));
+                Ok((width, height))
+            }
+            _ => bail!("the computer did not say how large that display is: {info}"),
+        }
+    }
+
+    /// Whether the run only shows the user how: its `computer` tool takes no action but
+    /// `screenshot` and `guide`.
+    pub fn guide(&self) -> bool {
+        self.guide
+    }
+
+    /// Say where a guide run's steps are shown and answered.
+    pub fn guide_through(&self, channel: Arc<dyn Guide>) {
+        *self.guide_channel.lock().unwrap() = Some(channel);
+    }
+
+    /// Show the user a step and wait for their answer.
+    pub async fn show_step(&self, step: Value) -> Result<GuideAnswer> {
+        let channel = self.guide_channel.lock().unwrap().clone();
+        match channel {
+            Some(channel) => channel.step(step).await,
+            None => bail!("there is nobody to show a step to"),
+        }
+    }
+
+    /// Remember what the latest screenshot's reply listed on the screen.
+    pub fn saw(&self, elements: Vec<Element>) {
+        *self.elements.lock().unwrap() = elements;
+    }
+
+    /// The element the latest screenshot listed under `number` (from 1).
+    pub fn element(&self, number: u64) -> Option<Element> {
+        let elements = self.elements.lock().unwrap();
+        usize::try_from(number).ok().and_then(|n| n.checked_sub(1)).and_then(|i| elements.get(i).cloned())
     }
 
     /// The session when `factory` hands out the user's own computer.
@@ -272,7 +476,19 @@ impl Computers {
     /// A run's computer on the runtime in force now; nothing starts before its first call. The
     /// user's own computer is only for a run they attend, since every call on it waits for
     /// their OK: a run nobody answers for gets a desktop in a container instead.
-    pub async fn session(&self, run_id: Uuid, workspace_id: Uuid, attended: bool) -> ComputerSession {
+    ///
+    /// A run that shows its user how (`guide`) is on their own computer whatever the runtime:
+    /// there is nothing to show them in a container.
+    /// So is one that does it while they watch (`operate`).
+    pub async fn session(&self, run_id: Uuid, workspace_id: Uuid, attended: bool, on_screen: OnScreen) -> ComputerSession {
+        if let (true, Some(native)) = (attended, &self.native) {
+            let own = || ComputerSession::new(native.clone(), run_id, workspace_id).on_the_users_computer();
+            match on_screen {
+                OnScreen::No => {}
+                OnScreen::Guide(display) => return own().as_guide().on_display(display),
+                OnScreen::Operate(display) => return own().as_operator().on_display(display),
+            }
+        }
         match (self.runtime().await, &self.native) {
             (ComputerRuntime::Native, Some(native)) if attended => {
                 ComputerSession::new(native.clone(), run_id, workspace_id).on_the_users_computer()

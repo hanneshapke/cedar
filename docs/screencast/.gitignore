@@ -5,3 +5,6 @@
 /cedar-intro.de.mp4
 /cedar-intro.fr.mp4
 /cedar-intro.es.mp4
+# what tools/publish.py made and uploaded
+/publish-state.json
+/publish-state.json.part

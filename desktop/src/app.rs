@@ -89,6 +89,10 @@ pub enum RemoteStatus {
     /// [`connect_tailscale`]).
     StartingTailscale,
     Connected,
+    /// It answers, encrypted and locked: the page asks for its password (see [`unlock_remote`]).
+    Locked,
+    /// Its password was sent; it is starting unlocked.
+    Unlocking,
     Failed(String),
 }
 
@@ -650,6 +654,34 @@ pub async fn connect_tailscale(app: AppHandle) -> Result<()> {
     Ok(())
 }
 
+/// The page's Unlock, while the chat on another computer is locked (it restarted, or was locked
+/// from somewhere): sends it the password or the recovery key, waits until it is open, and goes on
+/// as [`bootstrap`] does, which shows the chat. An error (a wrong password, say) is for the page,
+/// which still asks.
+pub async fn unlock_remote(app: AppHandle, secret: String, recovery_key: bool) -> Result<()> {
+    let state = app.state::<AppState>();
+    let remote = state
+        .config()
+        .remote_server()
+        .cloned()
+        .ok_or_else(|| anyhow::anyhow!(crate::i18n::t("remote.none")))?;
+    {
+        let _one_at_a_time = state.bootstrap.lock().await;
+        state.set_remote(RemoteStatus::Unlocking);
+        if let Err(e) = crate::remote::unlock(&remote, &secret, recovery_key).await {
+            // Whatever it is now (still locked, most likely), the page shows it.
+            state.set_remote(match crate::remote::check(&remote).await {
+                Ok(crate::remote::Answer::Open) => RemoteStatus::Connected,
+                Ok(crate::remote::Answer::Locked) => RemoteStatus::Locked,
+                Err(e) => RemoteStatus::Failed(format!("{e:#}")),
+            });
+            return Err(e);
+        }
+    }
+    bootstrap(app).await;
+    Ok(())
+}
+
 /// How long a server is asked again after Tailscale was started for it.
 const TAILNET_SETTLE: Duration = Duration::from_secs(20);
 
@@ -673,12 +705,14 @@ pub async fn bootstrap(app: AppHandle) {
     if let Some(remote) = state.config().remote_server().cloned() {
         state.set_remote(RemoteStatus::Checking);
         match crate::remote::check(&remote).await {
-            Ok(()) => {
+            Ok(crate::remote::Answer::Open) => {
                 state.set_remote(RemoteStatus::Connected);
                 if let Err(e) = window::show_chat(&app) {
                     eprintln!("showing the chat: {e:#}");
                 }
             }
+            // The setup page asks for the password; the chat shows once it is open.
+            Ok(crate::remote::Answer::Locked) => state.set_remote(RemoteStatus::Locked),
             Err(e) => state.remote_failed(&remote, e).await,
         }
         return;
@@ -975,7 +1009,7 @@ mod tests {
 
     fn state(cfg: Config) -> AppState {
         let dir = PathBuf::from("/tmp/cedar-app-test");
-        let paths = Paths { data: dir.clone(), logs: dir.clone(), tools: dir.clone() };
+        let paths = Paths { data: dir.clone(), logs: dir.clone(), tools: dir.clone(), skills: dir.clone() };
         AppState::new(paths, cfg, dir)
     }
 
@@ -1014,7 +1048,7 @@ mod tests {
         assert_eq!((offer.model.as_str(), offer.experimental), ("Qwen3.6 35B-A3B", false));
         assert!(!llama.experimental);
         let fit: Vec<_> = llama.experimental_models.iter().map(|m| m.label.as_str()).collect();
-        assert_eq!(fit, ["Inkling 2 Mini", "Qwen4 35B-A3B"]);
+        assert_eq!(fit, ["Inkling 2 Mini", "Muse Glimmer 1.5 30B", "Qwen4 35B-A3B"]);
 
         // The test has no folder to save to; the setting itself is changed all the same.
         app.update_config(|c| c.llama_experimental = true).ok();

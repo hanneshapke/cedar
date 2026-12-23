@@ -11,45 +11,48 @@ struct RecordsView: View {
 
     var body: some View {
         List {
-            if let error = app.recordsError {
-                Section {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(Theme.muted)
-                        .font(.footnote)
+            Group {
+                if let error = app.recordsError {
+                    Section {
+                        Label(error, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(Theme.muted)
+                            .font(.cedar(.footnote))
+                    }
                 }
-            }
-            if !app.recordsLoaded {
-                if app.recordsError == nil {
-                    ProgressView().frame(maxWidth: .infinity)
-                }
-            } else if !app.recordsSupported {
-                ContentUnavailableView("Records", systemImage: "tablecells",
-                                       description: Text("This Cedar doesn't keep records between conversations yet. Update Cedar on your computer to use records."))
-            } else if app.recordSets.isEmpty {
-                ContentUnavailableView("No Records Yet", systemImage: "tablecells",
-                                       description: Text("When you give Cedar data to come back to, like a weekly export or your measurements, it saves the rows here and can compare them week by week."))
-            } else {
-                Section {
-                    ForEach(sortedSets) { set in
-                        NavigationLink {
-                            RecordSetView(set: set)
-                        } label: {
-                            row(set)
-                        }
-                        .swipeActions {
-                            Button(role: .destructive) {
-                                delete(set)
+                if !app.recordsLoaded {
+                    if app.recordsError == nil {
+                        ProgressView().frame(maxWidth: .infinity)
+                    }
+                } else if !app.recordsSupported {
+                    ContentUnavailableView("Records", systemImage: "tablecells",
+                                           description: Text("This Cedar doesn't keep records between conversations yet. Update Cedar on your computer to use records."))
+                } else if app.recordSets.isEmpty {
+                    ContentUnavailableView("No Records Yet", systemImage: "tablecells",
+                                           description: Text("When you give Cedar data to come back to, like a weekly export or your measurements, it saves the rows here and can compare them week by week."))
+                } else {
+                    Section {
+                        ForEach(sortedSets) { set in
+                            NavigationLink {
+                                RecordSetView(set: set)
                             } label: {
-                                Label("Delete", systemImage: "trash")
+                                row(set)
+                            }
+                            .swipeActions {
+                                Button(role: .destructive) {
+                                    delete(set)
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
                             }
                         }
+                    } header: {
+                        Text(countText)
+                    } footer: {
+                        Text("Cedar is told each set's name, size and columns, never the rows, until it looks them up. Records stay on your own server and are never shared with a third party. Settings → Tools in the web UI turns them off.")
                     }
-                } header: {
-                    Text(countText)
-                } footer: {
-                    Text("Cedar is told each set's name, size and columns, never the rows, until it looks them up. Records stay on your own server and are never shared with a third party. Settings → Tools in the web UI turns them off.")
                 }
             }
+            .listRowBackground(Theme.surface)
         }
         .scrollContentBackground(.hidden)
         .background(Theme.canvas)
@@ -91,17 +94,17 @@ struct RecordsView: View {
                 Text(set.name).font(.body.monospaced()).fontWeight(.semibold)
                 if set.healthData {
                     Text("Health data")
-                        .font(.caption2)
+                        .font(.cedar(.caption2))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
-                        .background(Theme.raised, in: Capsule())
+                        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 3))
                 }
             }
             if !set.description.isEmpty {
-                Text(set.description).font(.subheadline)
+                Text(set.description).font(.cedar(.subheadline))
             }
             Text(verbatim: "\(rowsText(set)) · \(set.updatedAt.formatted(.relative(presentation: .named).locale(L10n.locale)))")
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
             if !set.columns.isEmpty {
                 Text(set.columns.joined(separator: ", "))
@@ -164,30 +167,33 @@ struct RecordSetView: View {
 
     var body: some View {
         List {
-            if let error {
-                Section {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(Theme.muted)
-                        .font(.footnote)
-                }
-            } else if let detail {
-                if detail.records.isEmpty {
-                    ContentUnavailableView("No Rows", systemImage: "tablecells",
-                                           description: Text("This set holds no rows yet."))
-                } else {
+            Group {
+                if let error {
                     Section {
-                        ForEach(detail.records.reversed()) { record in
-                            row(record, columns: columns(detail))
-                        }
-                    } header: {
-                        Text(header(detail))
-                    } footer: {
-                        if !set.description.isEmpty { Text(set.description) }
+                        Label(error, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(Theme.muted)
+                            .font(.cedar(.footnote))
                     }
+                } else if let detail {
+                    if detail.records.isEmpty {
+                        ContentUnavailableView("No Rows", systemImage: "tablecells",
+                                               description: Text("This set holds no rows yet."))
+                    } else {
+                        Section {
+                            ForEach(detail.records.reversed()) { record in
+                                row(record, columns: columns(detail))
+                            }
+                        } header: {
+                            Text(header(detail))
+                        } footer: {
+                            if !set.description.isEmpty { Text(set.description) }
+                        }
+                    }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity)
                 }
-            } else {
-                ProgressView().frame(maxWidth: .infinity)
             }
+            .listRowBackground(Theme.surface)
         }
         .scrollContentBackground(.hidden)
         .background(Theme.canvas)
@@ -234,13 +240,13 @@ struct RecordSetView: View {
                             .foregroundStyle(Theme.muted)
                             .frame(minWidth: 72, alignment: .leading)
                         Text(value.displayText)
-                            .font(.subheadline)
+                            .font(.cedar(.subheadline))
                             .lineLimit(3)
                     }
                 }
             }
             Text(verbatim: "\(record.updatedAt.formatted(.relative(presentation: .named).locale(L10n.locale))) · \(source(record))")
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
                 .lineLimit(1)
         }

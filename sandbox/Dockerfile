@@ -34,6 +34,13 @@ COPY --chmod=0755 render_chart.py /usr/local/bin/cedar-render-chart
 COPY --chmod=0755 read_document.py /usr/local/bin/cedar-read-document
 COPY --chmod=0755 render_pages.py /usr/local/bin/cedar-render-pages
 
+# ffmpeg reads the audio and video files `transcribe_audio` is given, and turns their sound into
+# the plain WAV that cedar's speech model takes. It runs here, not on the host, because such a
+# file is someone else's bytes. The agent can also use it from `bash`, to cut or convert a file.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
 # uid/gid 1000 must match the `--user` cedar passes to `docker run` (OpenShell runs the image's
 # USER). /workspace is created and owned by that user so the conversation's named volume mounted
 # there inherits the right ownership. It is not the image's working directory: OpenShell won't

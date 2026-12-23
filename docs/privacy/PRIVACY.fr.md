@@ -1,7 +1,7 @@
-<!-- translated-from: PRIVACY.md e6064b692d17 -->
+<!-- translated-from: PRIVACY.md 695cda209dc4 -->
 # Politique de confidentialité
 
-_Dernière mise à jour : 6 décembre 2026_
+_Dernière mise à jour : 22 décembre 2026_
 
 > Ceci est une traduction. Seule la [version anglaise](https://github.com/hanneshapke/cedar/blob/main/PRIVACY.md) fait foi.
 
@@ -25,9 +25,15 @@ Pour savoir si une nouvelle version est sortie, l'application Mac et Windows et 
 
 Uniquement lorsque vous cliquez sur *Configurer Docker pour moi* ou *Configurer Tailscale pour moi*, l'application Mac et Windows télécharge le programme d'installation de ce logiciel auprès de son éditeur (Docker Desktop depuis desktop.docker.com, Tailscale depuis pkgs.tailscale.com) et l'installe. Comme tout téléchargement, la requête ne contient rien sur vous ni sur vos conversations. `scripts/cedar-stack.sh` fait de même sous Linux (get.docker.com, tailscale.com) lorsque vous répondez oui. Docker et Tailscale sont ensuite régis par leurs propres politiques de confidentialité.
 
-Ce n'est que lorsque quelqu'un active la saisie vocale dans les réglages que le serveur de chat télécharge le programme et le modèle qui transcrivent la parole (sherpa-onnx depuis PyPI, Parakeet depuis Hugging Face). Comme pour tout téléchargement, la requête ne contient rien sur vous ni sur vos conversations. Ce que vous dictez est alors transcrit sur votre propre serveur cedar ; les enregistrements sont supprimés dès que c'est fait et ne le quittent jamais.
+La parole n'est transcrite qu'une fois que quelqu'un a choisi, dans les réglages, où. *Sur cet ordinateur* télécharge le programme et le modèle qui transcrivent la parole (sherpa-onnx depuis PyPI, Parakeet depuis Hugging Face) ; comme pour tout téléchargement, la requête ne contient rien sur vous ni sur vos conversations. Ce que vous dictez, et tout enregistrement que vous joignez pour que l'agent le transcrive, est alors transcrit sur votre propre serveur cedar, et aucun ne le quitte. *Un fournisseur* est une entreprise que vous indiquez et chez qui vous avez un compte : cedar envoie alors à ce fournisseur le son de ce que vous dictez et des enregistrements que l'agent transcrit, et rien d'autre, ni le reste de votre conversation, ni vos fichiers, ni votre mémoire. Ce que le fournisseur fait du son relève de sa propre politique de confidentialité, pas de la nôtre. Les discussions privées n'ont pas de micro, et l'agent n'y transcrit aucun enregistrement, tant qu'un fournisseur est choisi. Les enregistrements dictés sont supprimés dès qu'ils sont transcrits.
+
+Un texte n'est lu à voix haute qu'une fois que quelqu'un a choisi, dans les réglages, où. *Sur cet ordinateur* télécharge le programme et le modèle qui le font (sherpa-onnx depuis PyPI, Supertonic 3 depuis Hugging Face), là encore un téléchargement qui ne contient rien sur vous ; le texte et le son restent alors sur votre serveur cedar. *Un fournisseur* est une entreprise que vous indiquez et chez qui vous avez un compte : lorsque l'agent fait lire un texte, ou que vous vous faites lire une réponse, cedar envoie à ce fournisseur le texte à lire et rien d'autre, ni le reste de votre conversation, ni vos fichiers, ni votre mémoire. Ce que le fournisseur fait du texte relève de sa propre politique de confidentialité, pas de nous. Les conversations privées ne lisent rien à voix haute tant qu'un fournisseur est choisi.
+
+Les images ne sont créées qu'une fois que quelqu'un a choisi, dans les réglages, où. *Sur cet ordinateur* télécharge le programme et le modèle qui les créent (stable-diffusion.cpp depuis GitHub, Z-Image Turbo depuis Hugging Face), là encore un téléchargement qui ne contient rien sur vous ; les descriptions et les images restent alors sur votre serveur cedar. *Un fournisseur* est une entreprise que vous indiquez et chez qui vous avez un compte : lorsque l'agent crée une image, cedar envoie à ce fournisseur la description de l'image et rien d'autre, ni votre conversation, ni vos fichiers, ni votre mémoire. Ce que le fournisseur fait de la description relève de sa propre politique de confidentialité, pas de nous. Les conversations privées ne créent pas d'images tant qu'un fournisseur est choisi.
 
 Tout ce à quoi vous choisissez de connecter cedar (par exemple votre serveur LLM, ou un outil tiers que vous installez depuis le registre de la communauté) est régi par la politique de confidentialité de ce service, et non par la nôtre.
+
+Vous pouvez voir ce que cela représente. Votre serveur cedar tient la liste de chaque requête qu'il envoie pour vous à un service extérieur : quel outil l'a envoyée, à quel service, ce qui a été envoyé et ce qui est revenu. Réglages → Requêtes externes l'affiche dans le chat web, l'app Mac et Windows et les apps iPhone et Android, et désactive un outil dont vous ne voulez pas qu'il envoie quoi que ce soit. Les mots de passe et les clés sont omis de la liste, les contenus longs sont coupés, les entrées sont supprimées après 30 jours, et vous pouvez la vider à tout moment. La liste reste sur votre serveur, comme tout le reste. Elle ne comprend pas les requêtes vers l'ordinateur où tourne cedar (un modèle qui y tourne), ni ce que le code exécuté par l'agent dans son bac à sable ou les pages ouvertes dans son navigateur chargent d'eux-mêmes.
 
 ## Mémoire
 
@@ -68,7 +74,7 @@ Les applications demandent quelques autorisations, utilisées uniquement sur vot
 
 - **Appareil photo** – pour scanner le code QR qui associe l'application à votre serveur cedar, et pour prendre une photo lorsque vous choisissez *Prendre une photo* afin d'en joindre une à un message. Les images du scanner ne sont jamais stockées ni envoyées nulle part ; une photo que vous prenez va uniquement à votre propre serveur cedar, avec le message, et n'est pas enregistrée dans votre photothèque.
 - **Réseau local / Internet** – pour joindre votre propre serveur cedar.
-- **Microphone** (application Mac et Windows, chat web) – uniquement si la saisie vocale est activée et que vous appuyez sur le bouton du microphone, pour enregistrer ce que vous dictez. L'enregistrement va à votre propre serveur cedar et est supprimé dès qu'il est transcrit.
+- **Microphone** (application Mac et Windows, chat web) – uniquement si la saisie vocale est activée et que vous appuyez sur le bouton du microphone, pour enregistrer ce que vous dictez. L'enregistrement va à votre propre serveur cedar, et au fournisseur vocal si un fournisseur a été choisi dans les réglages, par morceaux pendant que vous parlez et une fois en entier quand vous arrêtez, et est supprimé dès qu'il est transcrit.
 - **Notifications** (Android) – pour vous prévenir quand une exécution est terminée.
 
 ## Enfants

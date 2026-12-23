@@ -90,6 +90,6 @@ impl Tool for SavedActions {
                     .collect();
             }
         }
-        Ok(ToolOutput { text: out.to_string(), images })
+        Ok(ToolOutput { text: out.to_string(), images, reference: false })
     }
 }

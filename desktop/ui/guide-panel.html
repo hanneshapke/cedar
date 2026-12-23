@@ -1,0 +1,85 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Cedar</title>
+<style>
+  /* The panel of "Show me how" and "Do it for me" (src/guide.rs): the step in words, and the
+     answers. While Cedar does the steps itself there is only Stop, and Go on after a pause. It
+     floats over the user's application and never takes the keyboard from it, so it has no text
+     field. The typefaces and colours are the setup page's (index.html). */
+  @font-face { font-family: 'Instrument Sans'; font-style: normal; font-weight: 400 600; font-display: swap; src: url(fonts/instrument-sans-latin.woff2) format('woff2'); }
+  :root { color-scheme: light dark; --panel: #ffffff; --soft: #f7f6f3; --text: #0f1413; --muted: #5b615f; --line: #dfe0dc; --on-ink: #ffffff; --work: #ff7a1a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --panel: #0f1413; --soft: #232a28; --text: #f7f6f3; --muted: #a5aba8; --line: #2b3230; --on-ink: #0f1413; }
+  }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  body { font: 14px/1.35 'Instrument Sans', -apple-system, system-ui, sans-serif; color: var(--text); cursor: default; user-select: none; -webkit-user-select: none; }
+  main { box-sizing: border-box; height: 100%; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+         background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  header { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+  header b { color: var(--text); font-weight: 600; }
+  #hint { margin-left: auto; white-space: nowrap; opacity: .8; }
+  .dot { width: 20px; height: 8px; border-radius: 2px; background: var(--work); }
+  .looking .dot { animation: blink 1.2s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .looking .dot { animation: none; } }
+  #text { flex: 1; overflow-y: auto; font-size: 15px; font-weight: 500; }
+  .looking #text { color: var(--muted); font-weight: 400; }
+  footer { display: flex; gap: 8px; }
+  button { font: inherit; font-weight: 500; padding: 7px 13px; border-radius: 4px; border: 0; background: var(--soft); color: var(--text); }
+  button:hover:not(:disabled) { background: var(--text); color: var(--on-ink); }
+  button.primary { background: var(--text); color: var(--on-ink); }
+  button.primary:hover:not(:disabled) { background: var(--work); color: #0f1413; }
+  button:disabled { opacity: .4; }
+  button[hidden] { display: none; }
+  #stop { margin-left: auto; }
+</style>
+</head>
+<body>
+<main id="panel" class="looking">
+  <header><span class="dot"></span><span id="title"></span><b id="number"></b><span id="hint"></span></header>
+  <div id="text" aria-live="polite"></div>
+  <footer>
+    <button id="done" class="primary" data-answer="done"></button>
+    <button id="stuck" data-answer="stuck"></button>
+    <button id="stop" data-answer="stop"></button>
+  </footer>
+</main>
+<script>
+  const { invoke } = window.__TAURI__.core;
+  const $ = (id) => document.getElementById(id);
+  // The words come from the chat page, in the user's language; these are for the moment before.
+  const FALLBACK = { mode: 'guide', title: 'Cedar', looking: 'Looking at your screen…', step: 'Step {n}', done: 'Done', stuck: "I'm stuck", stop: 'Stop', resume: 'Go on', hint: 'Esc twice stops' };
+  function draw(state) {
+    const labels = { ...FALLBACK, ...((state && state.labels) || {}) };
+    const step = state && state.step;
+    $('panel').classList.toggle('looking', !step);
+    $('title').textContent = labels.title;
+    $('hint').textContent = labels.hint;
+    $('number').textContent = step ? labels.step.replace('{n}', step.number) : '';
+    $('text').textContent = step ? step.text : labels.looking;
+    // A step's kind: one the user does (none), an action Cedar is making ("acting"), or a
+    // pause after the user moved the pointer ("paused"), which waits for them to say go on.
+    const operates = labels.mode === 'operate';
+    const paused = Boolean(step) && step.kind === 'paused';
+    for (const id of ['stuck', 'stop']) $(id).textContent = labels[id];
+    $('done').textContent = paused ? labels.resume : labels.done;
+    $('done').hidden = operates && !paused;
+    $('stuck').hidden = operates;
+    $('done').disabled = $('stuck').disabled = !step || step.kind === 'acting';
+  }
+  for (const button of document.querySelectorAll('[data-answer]')) {
+    // On the press, not the click: the panel never becomes the key window, and a press is what
+    // it is sure to get.
+    button.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      if (!button.disabled) invoke('guide_answer', { answer: button.dataset.answer });
+    });
+  }
+  window.__TAURI__.event.listen('guide', (e) => draw(e.payload))
+    .then(() => invoke('guide_ready'))
+    .then(draw);
+</script>
+</body>
+</html>

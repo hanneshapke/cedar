@@ -1,0 +1,11 @@
+# Written by scripts/update-image-manifest.sh; do not edit by hand.
+# What Cedar installs to make pictures. The stable-diffusion.cpp release, then a line per
+# archive of it: address, bytes, SHA-256. Then a line per file of the model: what the program
+# is told it is, its Hugging Face repository and commit, its path there, bytes, SHA-256.
+runtime master-1202-825c96f
+https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1202-825c96f/sd-master-825c96f-bin-Darwin-macOS-26.7.2-arm64.zip 47990314 ff7f8fd5fc722ec9d24653c7bca32f9b481d13daabdb5db6a6fd90feef1fb74c
+https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1202-825c96f/sd-master-825c96f-bin-Linux-Ubuntu-26.04-x86_64-vulkan.zip 50866642 ece1d9a3332409e36a276083633f48caeefaf06501895552c298ce712dec4261
+https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1202-825c96f/sd-master-825c96f-bin-win-vulkan-x64.zip 32512225 0b856088d958a88bc0abcd974b2a2e018c1967cd0414fecd4107e2af6e3156ee
+diffusion leejet/Z-Image-Turbo-GGUF c61c0e422dc8b541b7548cf33a4ef8302b0f8085 z_image_turbo-Q4_K.gguf 3864250304 14b375ab4f226bc5378f68f37e899ef3c2242b8541e61e2bc1aff40976086fbd
+vae Comfy-Org/Z-Image-Turbo 6fc90a3b1b653e935a0d175e260736de25b84df5 split_files/vae/ae.safetensors 335304388 afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38
+llm unsloth/Qwen3-4B-Instruct-2507-GGUF a06e946bb6b655725eafa393f4a9745d460374c9 Qwen3-4B-Instruct-2507-Q4_K_M.gguf 2497281120 3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597

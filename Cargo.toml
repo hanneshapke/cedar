@@ -6,6 +6,15 @@ description = "A backend service for running LLM agents in sandboxed containers"
 license = "Apache-2.0"
 
 [dependencies]
+# Speech to text on this computer (src/media/speech.rs).
+cedar-voice = { path = "voice" }
+cedar-image = { path = "image" }
+# What GPU this computer has, to know whether the image model suits it.
+cedar-llama = { path = "llama" }
+# Encryption at rest: the key file, encrypted databases, the locked state (src/vault.rs).
+cedar-vault = { path = "vault" }
+# What leaves: the record of requests to outside APIs (Settings -> External requests).
+cedar-egress = { path = "egress" }
 anyhow = "1"
 arc-swap = "1"
 async-stream = "0.3"
@@ -21,10 +30,21 @@ futures-util = "0.3"
 hex = "0.4"
 html2text = { version = "0.17", features = ["css"] }
 mime_guess = "2"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+# The MCP protocol (both eras) over cedar's own HTTP client (src/mcp/http.rs). Not rmcp's reqwest
+# backend, nor its `auth` feature: they bring reqwest 0.13 and a second TLS stack.
+rmcp = { version = "~3.12.1", default-features = false, features = ["client", "transport-streamable-http-client"] }
+# The SSE types rmcp's HTTP backend trait is written with (rmcp doesn't re-export them).
+sse-stream = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+# What language a text read aloud is in (src/media/tts/language.rs): one for a paragraph, one for
+# a sentence.
+whatlang = "0.16"
+whichlang = "0.1"
+# The lint of MCP tool definitions (src/mcp/review.rs); already built for contrib.
+regex = "1"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 subtle = "2"
 thiserror = "2"
@@ -39,9 +59,20 @@ uuid = { version = "1", features = ["v4", "v7", "serde"] }
 # src/native.rs). Optional, since on Linux these link X11 libraries a server doesn't have.
 enigo = { version = "0.6", optional = true }
 xcap = { version = "0.9", optional = true }
+# Memory exports, encrypted to a passphrase (src/memory/sealed.rs).
+age = { version = "0.11", features = ["armor"] }
 
 [dev-dependencies]
+tempfile = "3"
 http-body-util = "0.1"
+# MCP servers that speak only 2026-07-28, to test the client against (tests/mcp.rs).
+rmcp = { version = "~3.12.1", default-features = false, features = ["client", "server", "transport-streamable-http-server", "macros"] }
+# Properties of the MCP review state machine and tool names (src/mcp/review.rs, acl.rs).
+proptest = "1"
+# A paused clock for the MCP circuit breaker's test (src/mcp/registry.rs).
+tokio = { version = "1", features = ["test-util"] }
+# Stand-ins for the wheels speech to text is installed from (tests/speech.rs).
+zip = { version = "4", default-features = false, features = ["deflate"] }
 tower = { version = "0.5", features = ["util"] }
 
 [features]
@@ -49,10 +80,17 @@ tower = { version = "0.5", features = ["util"] }
 # desktop app's cedar.
 native-computer = ["dep:enigo", "dep:xcap"]
 
+# A password is stretched with Argon2id on every unlock. Unoptimized, that takes many seconds, so
+# debug builds (and the tests that start the real servers) build just this part optimized.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
+
 [workspace]
-members = [".", "chat", "pairing", "llama", "voice", "contrib-schema", "contrib", "share"]
+members = [".", "chat", "vault", "pairing", "egress", "llama", "voice", "image", "contrib-schema", "contrib", "share"]
 # The desktop app (a Tauri crate) is built on its own: it needs system libraries the servers don't.
 exclude = ["desktop"]
 
 [workspace.package]
-version = "0.14.1"
+version = "0.18.0"

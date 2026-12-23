@@ -14,6 +14,7 @@ enum ChatError: LocalizedError, Equatable {
         case .invalidURL: return L10n.string("That address doesn't look right.")
         case .unreachable(let detail): return L10n.format("Couldn't reach your Cedar: %@", detail)
         case .unauthorized: return L10n.string("Your Cedar needs its access token, or didn't accept this one. Scan the code again in Settings.")
+        case .api(423, _, _): return L10n.string("Cedar is locked. Enter its password to open it.")
         // The server's own messages are for developers and stay in English.
         case .api(_, _, let message): return message
         case .badResponse(let detail): return L10n.format("Your Cedar sent an answer the app didn't understand: %@", detail)
@@ -24,6 +25,21 @@ enum ChatError: LocalizedError, Equatable {
         if case .api(let status, _, _) = self { return status }
         return nil
     }
+
+    /// The server is locked (`423`): show the lock screen.
+    var isLocked: Bool { status == 423 }
+
+    /// The password, recovery key or device secret was wrong.
+    var isWrongCredential: Bool {
+        if case .api(_, "wrong_credential", _) = self { return true }
+        return false
+    }
+}
+
+extension Notification.Name {
+    /// Posted whenever a request finds the server locked, wherever it was made, so the app can
+    /// show its lock screen.
+    static let cedarLocked = Notification.Name("dev.cedar.locked")
 }
 
 /// A client for cedar-chat's HTTP API (`/api`). The browser's page talks to the same routes;
@@ -34,6 +50,8 @@ struct ChatClient: Sendable {
     let session: URLSession
 
     static let requestTimeout: TimeInterval = 30
+    /// Encrypting or opening a memory export, and writing every row of an import.
+    static let memoryFileTimeout: TimeInterval = 120
     /// For the requests the server answers only after a model or a tool has run.
     static let slowRequestTimeout: TimeInterval = 300
 
@@ -74,6 +92,45 @@ struct ChatClient: Sendable {
         try await decode(makeRequest("api/models"))
     }
 
+    // MARK: Encryption at rest and the lock
+
+    /// Whether the server is encrypted and locked, and whether this user may change it.
+    func vault() async throws -> VaultStatus {
+        try await decode(makeRequest("api/vault"))
+    }
+
+    /// Unlocks with the password. On a locked server it answers `202` and the servers start,
+    /// which takes a moment: wait for `config().locked` to be false. On an unlocked one it only
+    /// checks the password.
+    func unlock(password: String) async throws {
+        _ = try await send(makeRequest("api/unlock", method: "POST", json: ["password": password]))
+    }
+
+    /// Unlocks with an enrolled device's secret (see `enrollDevice`).
+    func unlock(deviceId: String, deviceSecret: String) async throws {
+        _ = try await send(makeRequest("api/unlock", method: "POST", json: ["device_id": deviceId, "device_secret": deviceSecret]))
+    }
+
+    /// Enrolls this device to unlock with a secret of its own, given the password.
+    func enrollDevice(name: String, password: String) async throws -> DeviceEnrollment {
+        try await decode(makeRequest("api/vault/devices", method: "POST", json: ["name": name, "password": password]))
+    }
+
+    /// Removes this device's enrollment, proven with its own secret.
+    func removeDevice(id: String, deviceSecret: String) async throws {
+        _ = try await send(makeRequest("api/vault/devices/\(id)", method: "DELETE", json: ["device_secret": deviceSecret]))
+    }
+
+    /// Locks the server now (the owner only). The servers restart locked.
+    func lock() async throws {
+        _ = try await send(makeRequest("api/lock", method: "POST", json: [String: String]()))
+    }
+
+    /// Turns encryption on with a password (the owner only). The servers restart locked.
+    func turnOnEncryption(password: String) async throws -> EncryptionTurnedOn {
+        try await decode(makeRequest("api/vault", method: "POST", json: ["password": password]))
+    }
+
     // MARK: Memory
 
     /// What cedar remembers about the user, as `filter` says. A server without the route reads
@@ -88,6 +145,17 @@ struct ChatClient: Sendable {
         }
         do {
             return try await decode(makeRequest("api/memory", query: query))
+        } catch let error as ChatError where error.status == 404 {
+            return .unsupported
+        }
+    }
+
+    /// Memory as a network, with the archive when asked. A chat server without the route reads
+    /// as not supported, as one whose cedar is from before the graph says itself.
+    func memoryGraph(archived: Bool = false) async throws -> MemoryGraph {
+        let query = archived ? [URLQueryItem(name: "archived", value: "true")] : []
+        do {
+            return try await decode(makeRequest("api/memory/graph", query: query))
         } catch let error as ChatError where error.status == 404 {
             return .unsupported
         }
@@ -125,6 +193,21 @@ struct ChatClient: Sendable {
         _ = try await send(makeRequest("api/memory", method: "DELETE"))
     }
 
+    /// Everything cedar remembers, as a file encrypted to `passphrase` (age, armored): the only
+    /// form an export has. Deriving the key takes cedar about a second, on purpose.
+    func exportMemory(passphrase: String) async throws -> Data {
+        var request = makeRequest("api/memory/export", method: "POST", json: ["passphrase": passphrase])
+        request.timeoutInterval = Self.memoryFileTimeout
+        return try await send(request)
+    }
+
+    /// Brings an encrypted export back; a wrong passphrase is an API error with status 400.
+    func importMemory(encrypted: String, passphrase: String) async throws -> MemoryImported {
+        var request = makeRequest("api/memory/import", method: "POST", json: ["encrypted": encrypted, "passphrase": passphrase])
+        request.timeoutInterval = Self.memoryFileTimeout
+        return try await decode(request)
+    }
+
     // MARK: Records
 
     /// The sets cedar keeps for the user. A server without the route reads as not supported.
@@ -149,6 +232,26 @@ struct ChatClient: Sendable {
     /// Deletes every set cedar keeps for the user.
     func deleteAllRecords() async throws {
         _ = try await send(makeRequest("api/records", method: "DELETE"))
+    }
+
+    // MARK: External requests
+
+    /// What was sent to outside APIs for the user, newest first; `before` is the page before's
+    /// `nextBefore`.
+    func egress(before: Int64? = nil, limit: Int = 50) async throws -> EgressList {
+        var query = [URLQueryItem(name: "limit", value: String(limit))]
+        if let before { query.append(URLQueryItem(name: "before", value: String(before))) }
+        return try await decode(makeRequest("api/egress", query: query))
+    }
+
+    /// Forgets the list; tools that were switched off stay off.
+    func clearEgress() async throws {
+        _ = try await send(makeRequest("api/egress", method: "DELETE"))
+    }
+
+    /// Switches a tool off, or back on, for the user's conversations and agents.
+    func setToolOff(name: String, off: Bool) async throws {
+        _ = try await send(makeRequest("api/tools/\(name)/off", method: "PUT", json: ["off": off]))
     }
 
     /// Checks that the server is up and takes the token (or needs none).
@@ -380,6 +483,16 @@ struct ChatClient: Sendable {
         try await decode(makeRequest("api/tools"))
     }
 
+    /// The skills on the cedar server, for the message box's slash commands. A server from before
+    /// skills has none.
+    func skills() async throws -> SkillCatalog {
+        do {
+            return try await decode(makeRequest("api/skills"))
+        } catch let error as ChatError where error.status == 404 {
+            return .empty
+        }
+    }
+
     /// The default notification method and the ones that are set up.
     func notificationStatus() async throws -> NotificationStatus {
         try await decode(makeRequest("api/notifications"))
@@ -408,6 +521,9 @@ struct ChatClient: Sendable {
         /// The device's time zone (`America/Los_Angeles`), so "today" and "tomorrow" are the
         /// user's, not the server's.
         var timezone: String? = nil
+        /// Skills the message invokes with slash commands (`/csv-report`): the run has their
+        /// instructions from the start. Absent: the conversation's so far.
+        var skills: [String]? = nil
 
         struct Upload: Encodable, Hashable, Sendable {
             var name: String
@@ -577,7 +693,7 @@ struct ChatClient: Sendable {
     private func send(_ request: URLRequest) async throws -> Data {
         let (data, response) = try await Self.transport(baseURL) { try await session.data(for: request) }
         guard let http = response as? HTTPURLResponse else { throw ChatError.badResponse("not HTTP") }
-        guard (200..<300).contains(http.statusCode) else { throw Self.error(status: http.statusCode, body: data) }
+        guard (200..<300).contains(http.statusCode) else { throw Self.failure(status: http.statusCode, body: data) }
         return data
     }
 
@@ -607,7 +723,7 @@ struct ChatClient: Sendable {
                     if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                         var body = Data()
                         for try await byte in bytes { body.append(byte) }
-                        throw Self.error(status: http.statusCode, body: body)
+                        throw Self.failure(status: http.statusCode, body: body)
                     }
                     var splitter = SSELineSplitter()
                     var parser = SSEParser()
@@ -652,6 +768,15 @@ struct ChatClient: Sendable {
         return .unreachable(L10n.format(
             "%@ Leave off the :%@ at the end and use the https:// address shown with the QR code.",
             error.localizedDescription, String(port)))
+    }
+
+    /// `error(status:body:)`, posting `.cedarLocked` when it is the lock.
+    static func failure(status: Int, body: Data) -> ChatError {
+        let error = error(status: status, body: body)
+        if error.isLocked {
+            NotificationCenter.default.post(name: .cedarLocked, object: nil)
+        }
+        return error
     }
 
     static func error(status: Int, body: Data) -> ChatError {

@@ -27,7 +27,7 @@ struct SearchExtrasRows: View {
         if !extras.memories.isEmpty {
             Section {
                 ForEach(extras.memories) { memory in
-                    SearchExtraRow(title: memory.text, detail: nil, systemImage: "bookmark")
+                    SearchExtraRow(title: memory.text, detail: nil, systemImage: "lightbulb")
                         .sidebarRow()
                 }
             } header: {
@@ -60,12 +60,12 @@ private struct SearchExtraRow: View {
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: title)
-                    .font(.body)
+                    .font(.cedar(.body))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(3)
                 if let detail, !detail.isEmpty {
                     Text(verbatim: detail)
-                        .font(.caption)
+                        .font(.cedar(.caption))
                         .foregroundStyle(Theme.muted)
                         .lineLimit(2)
                 }

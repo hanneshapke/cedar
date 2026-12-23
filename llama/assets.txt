@@ -1,10 +1,10 @@
 # Written by scripts/update-llama-manifest.sh; do not edit by hand.
 # The llama.cpp release Cedar installs, then a line per file: name, bytes, SHA-256.
-tag b12987
-llama-b12987-bin-macos-arm64.tar.gz 17067362 1a5d6e576d70417460cc25a3a9547c28e2d1d618580f33582892dde842d1d63a
-llama-b12987-bin-win-cuda-12.4-x64.zip 375588980 1b6fb59715e6bd45b715a5d07868f88df3dc6dfe78ec7bb0192a648d5960b717
+tag b13559
+llama-b13559-bin-macos-arm64.tar.gz 17874912 59fdff6b7407771bbeb3cfe7122fcb908193905ff8b2046467a87391c9f19d44
+llama-b13559-bin-win-cuda-12.4-x64.zip 407620643 c17e364dd0e6c81c05fb2216486a383db5f53b65eb650224225b43cec9383439
 cudart-llama-bin-win-cuda-12.4-x64.zip 391443627 8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6
-llama-b12987-bin-win-vulkan-x64.zip 38600609 3ece2f7c50cfea275cb780dab504477b7d5591a3f4573e07e4f870d261569a5e
-llama-b12987-bin-ubuntu-cuda-12.8-x64.tar.gz 229776480 1dd20e7ca43821de19e7cda3e6f07eddae1738412569077fc964be9d19d818dd
-cudart-llama-b12987-bin-ubuntu-cuda-12.8-x64.tar.gz 594379593 62bbe10f6f8826edfd43dfce683e1a99a9d5ebfcf87372d7e123b6fd04936ff1
-llama-b12987-bin-ubuntu-vulkan-x64.tar.gz 36508316 4b868e8e699e845ae3088fcbf0bb6232659fcf7c6786158ce6bf982090b31c15
+llama-b13559-bin-win-vulkan-x64.zip 31118973 4d21c498e36e6ae685ad5a42deffb3b1824957e4fce7b522069fa341ee137031
+llama-b13559-bin-ubuntu-cuda-12.8-x64.tar.gz 253956276 5b23cabc5acf5f92f1846396770c2b266179f369254a864a975f648bdb150610
+cudart-llama-b13559-bin-ubuntu-cuda-12.8-x64.tar.gz 594373734 c2d27656c0d9b921807b20088f88a215d557a26c3359cb093dc3aa476ba91559
+llama-b13559-bin-ubuntu-vulkan-x64.tar.gz 29481739 54c47b58beee834979eab8ea12c7aa6a79c899b93dce2e9dc19c5991dd9c5a6f

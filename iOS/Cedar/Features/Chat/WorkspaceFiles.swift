@@ -44,16 +44,21 @@ struct WorkspaceFilesView: View {
                                        description: Text("Files Cedar writes in this conversation appear here."))
             } else {
                 List {
-                    Section {
-                        ForEach(listing.files) { file in
-                            NavigationLink(value: file.path) { WorkspaceFileRow(file: file) }
-                        }
-                    } footer: {
-                        if listing.truncated {
-                            Text("Only the first 1,000 files are listed.")
+                    Group {
+                        Section {
+                            ForEach(listing.files) { file in
+                                NavigationLink(value: file.path) { WorkspaceFileRow(file: file) }
+                            }
+                        } footer: {
+                            if listing.truncated {
+                                Text("Only the first 1,000 files are listed.")
+                            }
                         }
                     }
+                    .listRowBackground(Theme.surface)
                 }
+                .scrollContentBackground(.hidden)
+                .background(Theme.canvas)
                 .refreshable { await load() }
             }
         } else if let error {
@@ -93,7 +98,7 @@ private struct WorkspaceFileRow: View {
                     .lineLimit(2)
                     .truncationMode(.middle)
                 Text(OutgoingAttachment.format(file.size))
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .foregroundStyle(Theme.muted)
             }
         }
@@ -133,10 +138,10 @@ struct DocumentsView: View {
                     } icon: {
                         Image(systemName: WorkspaceFileKind.symbol(for: path))
                     }
-                    .font(.subheadline)
+                    .font(.cedar(.subheadline))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 4))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Open \(path)"))
@@ -308,9 +313,14 @@ struct WorkspaceFileViewer: View {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("workspace-files", isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Readable only while the device is unlocked (and removed when Cedar locks).
+        try FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.complete]
+        )
         let file = folder.appendingPathComponent(name)
         try FileManager.default.moveItem(at: download, to: file)
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: file.path)
         return file
     }
 }

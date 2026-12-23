@@ -11,16 +11,23 @@ struct ServerConfig: Decodable, Sendable {
     let memory: Bool
     /// The server has `/api/records`; an older one leaves it out, so Settings hides Records.
     let records: Bool
+    /// The server has `/api/egress`; an older one leaves it out, so Settings hides External Requests.
+    let egress: Bool
     /// The server can send a conversation to a training corpus (`CHAT_CONTRIBUTIONS_URL`).
     let contributions: Bool
     /// The server has private chats; an older one leaves it out, so the app doesn't offer them.
     let privateChats: Bool
+    /// The server has `/api/vault` (encryption at rest and the lock); an older one leaves it out.
+    let vault: Bool
+    /// The server is locked: only `/api/config` and `/api/unlock` answer until it is unlocked.
+    let locked: Bool
 
     enum CodingKeys: String, CodingKey {
         case authRequired = "auth_required"
         case adminEnabled = "admin_enabled"
-        case memory, records, contributions
+        case memory, records, egress, contributions
         case privateChats = "private_chats"
+        case vault, locked
     }
 
     init(from decoder: Decoder) throws {
@@ -29,8 +36,66 @@ struct ServerConfig: Decodable, Sendable {
         adminEnabled = try c.decode(Bool.self, forKey: .adminEnabled)
         memory = try c.decodeIfPresent(Bool.self, forKey: .memory) ?? false
         records = try c.decodeIfPresent(Bool.self, forKey: .records) ?? false
+        egress = try c.decodeIfPresent(Bool.self, forKey: .egress) ?? false
         contributions = try c.decodeIfPresent(Bool.self, forKey: .contributions) ?? false
         privateChats = try c.decodeIfPresent(Bool.self, forKey: .privateChats) ?? false
+        vault = try c.decodeIfPresent(Bool.self, forKey: .vault) ?? false
+        locked = try c.decodeIfPresent(Bool.self, forKey: .locked) ?? false
+    }
+}
+
+// MARK: Encryption at rest and the lock (chat/README.md, "Lock and encryption")
+
+/// `GET /api/vault`.
+struct VaultStatus: Decodable, Sendable, Equatable {
+    /// False where the server keeps its database in memory: there is nothing to encrypt.
+    let available: Bool
+    let enabled: Bool
+    let locked: Bool
+    /// A change is still restarting the servers.
+    let changing: Bool
+    /// Whether whoever asks may change it (turn it on, lock now).
+    let manage: Bool
+    let devices: [VaultDevice]
+
+    enum CodingKeys: String, CodingKey {
+        case available, enabled, locked, changing, manage, devices
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        available = try c.decodeIfPresent(Bool.self, forKey: .available) ?? false
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        locked = try c.decodeIfPresent(Bool.self, forKey: .locked) ?? false
+        changing = try c.decodeIfPresent(Bool.self, forKey: .changing) ?? false
+        manage = try c.decodeIfPresent(Bool.self, forKey: .manage) ?? false
+        devices = try c.decodeIfPresent([VaultDevice].self, forKey: .devices) ?? []
+    }
+}
+
+/// A device enrolled to unlock with its own secret (the apps keep it behind Face ID).
+struct VaultDevice: Decodable, Sendable, Equatable, Identifiable {
+    let id: String
+    let name: String
+}
+
+/// `POST /api/vault/devices`: the secret is shown this once.
+struct DeviceEnrollment: Decodable, Sendable, Equatable {
+    let deviceId: String
+    let deviceSecret: String
+
+    enum CodingKeys: String, CodingKey {
+        case deviceId = "device_id"
+        case deviceSecret = "device_secret"
+    }
+}
+
+/// `POST /api/vault`: encryption is on; the recovery key is shown this once.
+struct EncryptionTurnedOn: Decodable, Sendable {
+    let recoveryKey: String
+
+    enum CodingKeys: String, CodingKey {
+        case recoveryKey = "recovery_key"
     }
 }
 
@@ -280,12 +345,16 @@ struct MemoryItem: Decodable, Identifiable, Hashable, Sendable {
     /// Out of cedar's prompt, kept until deleted; `supersededBy` names the newer version.
     let archivedAt: Date?
     let supersededBy: String?
+    /// The tags cedar filed it under.
+    let topics: [String]
+    /// How much it weighs in recall, now; only the graph (`GET /api/memory/graph`) says.
+    let rank: Double
 
     var isActive: Bool { archivedAt == nil && supersededBy == nil }
     var isAboutUser: Bool { kind != "episode" && kind != "procedure" }
 
     enum CodingKeys: String, CodingKey {
-        case id, text, kind, support, pinned, source, title
+        case id, text, kind, support, pinned, source, title, topics, rank
         case recallCount = "recall_count"
         case conversationId = "conversation_id"
         case createdAt = "created_at"
@@ -311,6 +380,8 @@ struct MemoryItem: Decodable, Identifiable, Hashable, Sendable {
         validUntil = try c.decodeIfPresent(Date.self, forKey: .validUntil)
         archivedAt = try c.decodeIfPresent(Date.self, forKey: .archivedAt)
         supersededBy = try c.decodeIfPresent(String.self, forKey: .supersededBy)
+        topics = try c.decodeIfPresent([String].self, forKey: .topics) ?? []
+        rank = try c.decodeIfPresent(Double.self, forKey: .rank) ?? 0
     }
 }
 
@@ -377,6 +448,44 @@ struct MemoryList: Decodable, Sendable {
 /// The answer to `GET` and `PUT /api/memory/profile`.
 struct MemoryProfileResponse: Decodable, Sendable {
     let profile: MemoryProfile?
+}
+
+/// What an import brought back (`POST /api/memory/import`): rows added to what Cedar remembers,
+/// and rows put in the archive.
+struct MemoryImported: Decodable, Sendable {
+    let added: Int
+    let archived: Int
+
+    private enum CodingKeys: String, CodingKey {
+        case added, archived
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        added = try c.decodeIfPresent(Int.self, forKey: .added) ?? 0
+        archived = try c.decodeIfPresent(Int.self, forKey: .archived) ?? 0
+    }
+}
+
+/// What every memory export file has in common.
+enum MemoryExport {
+    /// Its first line.
+    static let header = "-----BEGIN AGE ENCRYPTED FILE-----"
+    /// The fewest characters cedar takes as a passphrase.
+    static let minPassphrase = 8
+
+    /// The name a file exported on `date` gets.
+    static func filename(_ date: Date = Date()) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return "cedar-memory-\(f.string(from: date)).age"
+    }
+
+    /// Whether `text` is an export file at all, before a passphrase is asked for.
+    static func looksLikeOne(_ text: String) -> Bool {
+        text.drop(while: \.isWhitespace).hasPrefix(header)
+    }
 }
 
 /// A change to one memory (`PATCH /api/memory/{id}`); fields left `nil` stay as they are.
@@ -460,6 +569,77 @@ struct RecordRow: Decodable, Identifiable, Hashable, Sendable {
 struct RecordSetDetail: Decodable, Sendable {
     let set: RecordSet
     let records: [RecordRow]
+}
+
+/// One request that left the server for the user (`GET /api/egress`): what a tool, the model
+/// provider or the chat server itself sent to an outside API, and what came back. Keys and
+/// passwords are already left out and long content cut (see chat/README.md, "External requests").
+struct EgressCall: Decodable, Identifiable, Hashable, Sendable {
+    /// Unique in the list; prefixed by which server recorded it.
+    let id: String
+    /// The tool that sent it; nil when none did.
+    let tool: String?
+    /// The user switched that tool off.
+    var toolOff: Bool
+    /// The API's name as people know it ("Brave Search").
+    let api: String
+    let host: String
+    let method: String
+    let url: String
+    let request: String?
+    /// Nil when no answer came.
+    let status: Int?
+    let response: String?
+    let error: String?
+    let startedAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id, tool, api, host, method, url, request, status, response, error
+        case toolOff = "tool_off"
+        case startedAt = "started_at"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        tool = try c.decodeIfPresent(String.self, forKey: .tool)
+        toolOff = try c.decodeIfPresent(Bool.self, forKey: .toolOff) ?? false
+        api = try c.decodeIfPresent(String.self, forKey: .api) ?? ""
+        host = try c.decodeIfPresent(String.self, forKey: .host) ?? ""
+        method = try c.decodeIfPresent(String.self, forKey: .method) ?? ""
+        url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+        request = try c.decodeIfPresent(String.self, forKey: .request)
+        status = try c.decodeIfPresent(Int.self, forKey: .status)
+        response = try c.decodeIfPresent(String.self, forKey: .response)
+        error = try c.decodeIfPresent(String.self, forKey: .error)
+        startedAt = try c.decode(Date.self, forKey: .startedAt)
+    }
+}
+
+/// A page of them, newest first. `nextBefore` is where the next page starts (nil: the last
+/// page); `supported` is false on a cedar from before the list, which gives only what the chat
+/// server sent itself; `recording` is false when the server keeps none.
+struct EgressList: Decodable, Sendable {
+    let supported: Bool
+    let calls: [EgressCall]
+    let nextBefore: Int64?
+    let recording: Bool
+    let keepDays: Int
+
+    enum CodingKeys: String, CodingKey {
+        case supported, calls, recording
+        case nextBefore = "next_before"
+        case keepDays = "keep_days"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        supported = try c.decodeIfPresent(Bool.self, forKey: .supported) ?? false
+        calls = try c.decodeIfPresent([EgressCall].self, forKey: .calls) ?? []
+        nextBefore = try c.decodeIfPresent(Int64.self, forKey: .nextBefore)
+        recording = try c.decodeIfPresent(Bool.self, forKey: .recording) ?? true
+        keepDays = try c.decodeIfPresent(Int.self, forKey: .keepDays) ?? 30
+    }
 }
 
 /// One of the models cedar has registered (`GET /api/models`).

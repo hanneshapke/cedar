@@ -15,6 +15,13 @@ pub const SERPAPI_API_KEY: &str = "serpapi_api_key";
 /// A Slack app's bot token; the metadata names the workspace and the app's user.
 pub const SLACK_BOT_TOKEN: &str = "slack_bot_token";
 pub const GOOGLE_REFRESH_TOKEN: &str = "google_refresh_token";
+/// The key of the provider pictures are made by (see [`crate::media::images`]); the metadata
+/// names the host it belongs to, so it is never sent to another.
+pub const IMAGE_API_KEY: &str = "image_api_key";
+/// The key of the provider that writes recordings down, if one is chosen (see `media::speech`).
+pub const SPEECH_API_KEY: &str = "speech_api_key";
+/// The key of the provider that reads text aloud, if one is chosen (see `media::tts`).
+pub const TTS_API_KEY: &str = "tts_api_key";
 /// A user's own Google account (see [`google_refresh_token_of`]): the refresh token, with the
 /// account's address and the granted scopes as metadata.
 pub const GOOGLE_USER_PREFIX: &str = "google_refresh_token:";
@@ -42,6 +49,15 @@ pub fn action_secret(action: uuid::Uuid, name: &str) -> String {
     format!("{ACTION_SECRET_PREFIX}{action}:{name}")
 }
 pub const ACTION_SECRET_PREFIX: &str = "action_secret:";
+
+/// Where the value of a header of an MCP server an admin added is kept (`name` lowercase).
+pub fn mcp_header(id: &str, name: &str) -> String {
+    format!("{}header:{name}", mcp_prefix(id))
+}
+/// Every secret of one MCP server starts with this.
+pub fn mcp_prefix(id: &str) -> String {
+    format!("mcp:{id}:")
+}
 
 /// Where a registered model's API key is kept.
 pub fn model_api_key(model_id: &str) -> String {

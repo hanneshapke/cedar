@@ -141,6 +141,35 @@ class ChatClientTest {
     }
 
     @Test
+    fun exportsMemoryEncryptedAndImportsIt() = runBlocking {
+        val file = "${MemoryExport.HEADER}\nYWdl\n-----END AGE ENCRYPTED FILE-----\n"
+        server.enqueue(MockResponse().setHeader("Content-Type", "application/age").setBody(file))
+        server.enqueue(json("""{"error":{"code":"bad_request","message":"wrong passphrase"}}""", 400))
+        server.enqueue(json("""{"added":4,"archived":2}"""))
+        // A server that counts only what it added.
+        server.enqueue(json("""{"added":1}"""))
+
+        val exported = client.exportMemory("correct horse").toString(Charsets.UTF_8)
+        assertEquals(file, exported)
+        assertEquals(true, MemoryExport.looksLikeOne(exported))
+        assertEquals(false, MemoryExport.looksLikeOne("""{"version":2,"items":[]}"""))
+        assertEquals("cedar-memory-2026-12-10.age", MemoryExport.filename("2026-12-10"))
+        val refused = runCatching { client.importMemory(exported, "wrong horse") }.exceptionOrNull()
+        assertEquals(400, (refused as? ChatException.Api)?.status)
+        assertEquals(MemoryImported(added = 4, archived = 2), client.importMemory(exported, "correct horse"))
+        assertEquals(MemoryImported(added = 1), client.importMemory(exported, "correct horse"))
+
+        server.takeRequest().let {
+            assertEquals("POST /api/memory/export", "${it.method} ${it.path}")
+            assertEquals("""{"passphrase":"correct horse"}""", it.body.readUtf8())
+        }
+        server.takeRequest().let {
+            assertEquals("POST /api/memory/import", "${it.method} ${it.path}")
+            assertEquals(true, it.body.readUtf8().contains(""""passphrase":"wrong horse""""))
+        }
+    }
+
+    @Test
     fun readsAndForgetsMemory() = runBlocking {
         server.enqueue(json("""{"supported":true,"limits":{"max_items":200,"max_chars":500},
             "profile":{"text":"Ana, in Zurich.","user_edited":false,"updated_at":"2026-11-06T08:00:00Z"},"items":[
@@ -198,6 +227,34 @@ class ChatClientTest {
     }
 
     @Test
+    fun readsMemoryAsAGraph() = runBlocking {
+        server.enqueue(json("""{"supported":true,"total":5,"left_out":3,"nodes":[
+            {"id":"m1","kind":"preference","text":"Prefers metric units","pinned":true,"topics":["units"],"rank":0.82,"degree":1,
+             "conversation_id":"c1","title":"Units","created_at":"2026-10-29T08:00:00Z","updated_at":"2026-10-29T08:00:00Z"},
+            {"id":"m2","kind":"episode","text":"Talked about units","rank":0.4,"degree":1,
+             "created_at":"2026-10-29T09:00:00Z","updated_at":"2026-10-29T09:00:00Z"}],
+            "edges":[{"source":"m1","target":"m2","kind":"topic","weight":2,"topics":["units","cooking"]}]}"""))
+        // A cedar from before the graph, as cedar-chat reports it, and a cedar-chat from before it.
+        server.enqueue(json("""{"supported":false,"nodes":[],"edges":[],"total":0,"left_out":0}"""))
+        server.enqueue(json("""{"error":{"code":"not_found","message":"not found"}}""", 404))
+
+        val graph = client.memoryGraph()
+        assertEquals(true, graph.supported)
+        assertEquals(listOf("m1", "m2"), graph.nodes.map { it.id })
+        assertEquals(0.82, graph.nodes[0].rank)
+        assertEquals(listOf("units"), graph.nodes[0].topics)
+        assertEquals("Units", graph.nodes[0].title)
+        assertEquals(MemoryGraphEdge("m1", "m2", "topic", 2, listOf("units", "cooking")), graph.edges.single())
+        assertEquals(5, graph.total)
+        assertEquals(3, graph.leftOut)
+        assertEquals(false, client.memoryGraph(archived = true).supported)
+        assertEquals(MemoryGraph(supported = false), client.memoryGraph())
+
+        assertEquals("GET /api/memory/graph", server.takeRequest().let { "${it.method} ${it.path}" })
+        assertEquals("GET /api/memory/graph?archived=true", server.takeRequest().let { "${it.method} ${it.path}" })
+    }
+
+    @Test
     fun countsMemoriesOfEveryKind() = runBlocking {
         server.enqueue(json("""{"supported":true,"items":[
             {"id":"m1","text":"Prefers metric","kind":"preference","created_at":"2026-10-29T08:00:00Z","updated_at":"2026-10-29T08:00:00Z"},
@@ -247,6 +304,35 @@ class ChatClientTest {
         assertEquals("DELETE /api/records/running_log", server.takeRequest().let { "${it.method} ${it.path}" })
         assertEquals("DELETE /api/records", server.takeRequest().let { "${it.method} ${it.path}" })
         assertEquals("GET /api/records", server.takeRequest().let { "${it.method} ${it.path}" })
+    }
+
+    @Test
+    fun readsAndClearsExternalRequestsAndSwitchesATool() = runBlocking {
+        server.enqueue(json("""{"supported":true,"recording":true,"keep_days":30,"next_before":1797760800000,"calls":[
+            {"id":"c7","tool":"web_search","tool_off":false,"api":"Brave Search","host":"api.search.brave.com","method":"GET",
+             "url":"https://api.search.brave.com/res/v1/web/search?q=cedar","status":200,"response":"{}",
+             "started_at":"2026-12-20T10:00:00Z","duration_ms":312}]}"""))
+        server.enqueue(json("""{"supported":true,"calls":[]}"""))
+        server.enqueue(json("""{"name":"web_search","off":true}"""))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        val first = client.egress()
+        assertEquals("Brave Search", first.calls.single().api)
+        assertEquals(1797760800000, first.nextBefore)
+        assertEquals(null, client.egress(before = first.nextBefore).nextBefore)
+        client.setToolOff("web_search", true)
+        client.clearEgress()
+
+        assertEquals("GET /api/egress?limit=50", server.takeRequest().let { "${it.method} ${it.path}" })
+        server.takeRequest().let {
+            assertEquals("50", it.requestUrl?.queryParameter("limit"))
+            assertEquals("1797760800000", it.requestUrl?.queryParameter("before"))
+        }
+        server.takeRequest().let {
+            assertEquals("PUT /api/tools/web_search/off", "${it.method} ${it.path}")
+            assertEquals("""{"off":true}""", it.body.readUtf8())
+        }
+        assertEquals("DELETE /api/egress", server.takeRequest().let { "${it.method} ${it.path}" })
     }
 
     @Test
@@ -522,5 +608,85 @@ class ChatClientTest {
             assertEquals("PUT /api/turns/t1/limitations/call_1", "${it.method} ${it.path}")
             assertEquals(j("""{"decision":"send","summary":"No booking tool","category":"missing_tool"}"""), j(it.body.readUtf8()))
         }
+    }
+
+    // -- the lock --------------------------------------------------------------------------
+
+    @Test
+    fun aLockedServerIsReportedWhereverARequestFindsIt() = runBlocking {
+        var told = 0
+        ChatClient.onLocked = { told++ }
+        try {
+            server.enqueue(json("""{"error":{"code":"locked","message":"cedar is locked"}}""", 423))
+            val error = assertFailsWith<ChatException.Api> { client.conversations() }
+            assertTrue(error.isLocked)
+            assertEquals(1, told)
+            // Any other error is not the lock.
+            server.enqueue(json("""{"error":{"code":"not_found","message":"no such conversation"}}""", 404))
+            assertFalse(assertFailsWith<ChatException.Api> { client.conversations() }.isLocked)
+            assertEquals(1, told)
+        } finally {
+            ChatClient.onLocked = null
+        }
+    }
+
+    @Test
+    fun theConfigSaysWhetherTheServerIsLocked() = runBlocking {
+        server.enqueue(json("""{"auth_required":true,"admin_enabled":false,"vault":true,"locked":true}"""))
+        val config = client.config()
+        assertTrue(config.vault)
+        assertTrue(config.locked)
+        // An older server has neither.
+        server.enqueue(json("""{"auth_required":true,"admin_enabled":false}"""))
+        assertFalse(client.config().vault)
+    }
+
+    @Test
+    fun unlocksWithThePasswordOrTheDevicesSecret() = runBlocking {
+        server.enqueue(json("""{"enabled":true,"locked":false,"starting":true}""", 202))
+        client.unlock("correct horse")
+        var request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/api/unlock", request.path)
+        assertEquals("""{"password":"correct horse"}""", request.body.readUtf8())
+
+        server.enqueue(json("""{"error":{"code":"wrong_credential","message":"wrong"}}""", 403))
+        val wrong = assertFailsWith<ChatException.Api> { client.unlock("dev-1", "secret") }
+        assertTrue(wrong.isWrongCredential)
+        request = server.takeRequest()
+        assertEquals("""{"device_id":"dev-1","device_secret":"secret"}""", request.body.readUtf8())
+    }
+
+    @Test
+    fun enrollsAndRemovesThisDevice() = runBlocking {
+        server.enqueue(json("""{"device_id":"dev-1","device_secret":"s3cret"}"""))
+        val device = client.enrollDevice("Pixel", "correct horse")
+        assertEquals(DeviceEnrollment("dev-1", "s3cret"), device)
+        var request = server.takeRequest()
+        assertEquals("/api/vault/devices", request.path)
+        assertEquals("""{"name":"Pixel","password":"correct horse"}""", request.body.readUtf8())
+
+        server.enqueue(MockResponse().setResponseCode(204))
+        client.removeDevice("dev-1", "s3cret")
+        request = server.takeRequest()
+        assertEquals("DELETE", request.method)
+        assertEquals("/api/vault/devices/dev-1", request.path)
+        assertEquals("""{"device_secret":"s3cret"}""", request.body.readUtf8())
+    }
+
+    @Test
+    fun readsTheVaultAndTurnsEncryptionOn() = runBlocking {
+        server.enqueue(json("""{"available":true,"enabled":true,"locked":false,"changing":false,"manage":true,
+            "devices":[{"id":"dev-1","name":"Pixel","created_at":"2026-12-16T10:00:00Z"}]}"""))
+        val vault = client.vault()
+        assertTrue(vault.enabled && vault.manage)
+        assertEquals(listOf("Pixel"), vault.devices.map { it.name })
+
+        server.enqueue(json("""{"enabled":true,"locked":true,"recovery_key":"ABCD-EFGH"}""", 202))
+        assertEquals("ABCD-EFGH", client.turnOnEncryption("correct horse").recoveryKey)
+        server.takeRequest()
+        val request = server.takeRequest()
+        assertEquals("/api/vault", request.path)
+        assertEquals("POST", request.method)
     }
 }

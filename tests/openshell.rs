@@ -22,7 +22,8 @@ fn config(policy: Policy) -> SandboxConfig {
         docker_bin: "docker".into(),
         image: std::env::var("CEDAR_TEST_SANDBOX_IMAGE")
             .unwrap_or_else(|_| "cedar-sandbox:latest".into()),
-        policy,
+        policy: policy.clone(),
+        openshell_policy: policy,
         network: "bridge".into(),
         memory: "256m".into(),
         cpus: "1".into(),
@@ -564,6 +565,7 @@ async fn generate_pdf_renders_markdown_in_the_sandbox() {
         memory: None,
         records: None,
         actions: None,
+        skills: None,
     };
     let input = json!({
         "path": "out/it's a report.pdf",
@@ -621,6 +623,7 @@ fn tool_ctx(sb: &Arc<dyn Sandbox>) -> cedar::tools::ToolContext {
         memory: None,
         records: None,
         actions: None,
+        skills: None,
     }
 }
 

@@ -478,6 +478,7 @@ mod tests {
                 data: dir.clone(),
                 logs: dir.clone(),
                 tools: dir.clone(),
+                skills: dir.clone(),
             },
             cfg,
             docker: DockerCli {

@@ -1,0 +1,1 @@
+Desde ahora, Cedar se inicia bloqueado, y puedes bloquearlo cuando quieras. Mientras está bloqueado, no muestra nada ni ejecuta nada. Tu contraseña lo abre. En tu celular, Face ID o tu huella pueden encargarse después de la primera vez.

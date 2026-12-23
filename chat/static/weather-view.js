@@ -196,16 +196,14 @@ const cedarWeather = (() => {
 
   /** A temperature in °C, whichever unit it came in, for picking a colour. */
   const celsius = (q) => (q.unit === '°F' ? (q.value - 32) * 5 / 9 : q.value);
-  /** Cold blue through mild green and yellow to hot red, for a temperature in °C. */
+  /** Stone when it is cold, through pale orange, to deep orange when it is hot, for a temperature in °C. */
   function tempColor(c) {
-    const stops = [[-15, 230], [0, 200], [10, 160], [18, 95], [25, 40], [35, 5]];
-    if (c <= stops[0][0]) return `hsl(${stops[0][1]} 75% 55%)`;
-    for (let i = 1; i < stops.length; i++) {
-      const [t1, h1] = stops[i];
-      const [t0, h0] = stops[i - 1];
-      if (c <= t1) return `hsl(${Math.round(h0 + (h1 - h0) * ((c - t0) / (t1 - t0)))} 75% 55%)`;
-    }
-    return `hsl(${stops[stops.length - 1][1]} 75% 55%)`;
+    const stops = [[-5, [165, 171, 168]], [10, [255, 182, 127]], [22, [255, 122, 26]], [35, [217, 86, 10]]];
+    const at = Math.min(Math.max(c, stops[0][0]), stops[stops.length - 1][0]);
+    const i = Math.max(1, stops.findIndex(([t]) => at <= t));
+    const [t0, from] = stops[i - 1];
+    const [t1, to] = stops[i];
+    return `rgb(${from.map((v, k) => Math.round(v + (to[k] - v) * ((at - t0) / (t1 - t0)))).join(' ')})`;
   }
 
   /** "Today", "Tomorrow", else the weekday; and "12 Oct" in the reader's format. */

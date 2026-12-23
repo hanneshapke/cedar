@@ -49,12 +49,21 @@ fun RootScreen(app: AppModel, onAllowNotifications: () -> Unit) {
             // Once, in the language just picked (Settings follows on a new install); again from Settings → About.
             BackHandler(enabled = app.showingTour) { app.showingTour = false }
             OnboardingTour(onDone = { app.finishTour() })
+        } else if (app.locked && !app.showingSettings) {
+            // The server's data is encrypted and locked: nothing else answers until it is opened.
+            LockScreen(app)
+        } else if (app.showingMemory && app.showingMemoryGraph) {
+            BackHandler { app.showingMemoryGraph = false }
+            MemoryGraphScreen(app)
         } else if (app.showingMemory) {
             BackHandler { app.showingMemory = false }
             MemoryScreen(app)
         } else if (app.showingRecords) {
             BackHandler { if (app.showingRecordSet != null) app.showingRecordSet = null else app.showingRecords = false }
             RecordsScreen(app)
+        } else if (app.showingEgress) {
+            BackHandler { app.showingEgress = false }
+            ExternalRequestsScreen(app)
         } else if (app.showingContribute) {
             BackHandler { app.showingContribute = false }
             ContributeSettingsScreen(app)
@@ -90,6 +99,7 @@ fun RootScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                 }
             }
         }
+        BiometricOffer(app)
     }
 }
 

@@ -112,10 +112,14 @@ pub struct SandboxConfig {
     /// either runtime holds the volumes of workspaces and personal tools' packages.
     pub docker_bin: String,
     pub image: String,
-    /// What a conversation's sandbox may reach (`SANDBOX_POLICY`): `offline` (the default),
-    /// `packages`, or a policy file. See `policy`. OpenShell enforces it host by host; Docker
-    /// gives a policy that reaches anything the whole of `network`.
+    /// What a conversation's Docker container may reach (`SANDBOX_POLICY`): `offline` (the
+    /// default), `packages`, or a policy file. See `policy`. Docker gives a policy that reaches
+    /// anything the whole of `network`.
     pub policy: Policy,
+    /// What a conversation's OpenShell sandbox starts from: the same setting, but `packages` when
+    /// neither `SANDBOX_POLICY` nor `SANDBOX_NETWORK` is set, since OpenShell lets only Python
+    /// and Node.js read PyPI and npm, and nothing else.
+    pub openshell_policy: Policy,
     /// The Docker network a conversation's container gets when its policy reaches anything
     /// (`SANDBOX_NETWORK`, `bridge` by default). Docker runtime only; see [`Self::docker_network`].
     pub network: String,
@@ -315,6 +319,135 @@ pub struct McpServerConfig {
     pub tools: Vec<String>,
 }
 
+/// A server from `MCP_SERVERS_FILE`, with `${VAR}` already replaced. Held in memory only.
+#[derive(Clone, PartialEq)]
+pub struct FileServer {
+    pub id: String,
+    pub label: String,
+    pub url: String,
+    /// Lowercase names, resolved values.
+    pub headers: Vec<(String, String)>,
+    /// `["*"]` unless the file says.
+    pub tools: Vec<String>,
+    /// `writes` or `always`.
+    pub approvals: String,
+    pub enabled: bool,
+}
+
+impl std::fmt::Debug for FileServer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Header values are secrets (tokens): never printed.
+        let headers: Vec<(&str, &str)> = self.headers.iter().map(|(k, _)| (k.as_str(), "…")).collect();
+        f.debug_struct("FileServer")
+            .field("id", &self.id)
+            .field("label", &self.label)
+            .field("url", &self.url)
+            .field("headers", &headers)
+            .field("tools", &self.tools)
+            .field("approvals", &self.approvals)
+            .field("enabled", &self.enabled)
+            .finish()
+    }
+}
+
+/// `${NAME}` in `raw` replaced by `lookup(NAME)`; `$${` is a literal `${`.
+fn interpolate(raw: &str, lookup: &dyn Fn(&str) -> Option<String>) -> Result<String> {
+    let mut out = String::new();
+    let mut rest = raw;
+    while let Some(at) = rest.find('$') {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        if let Some(after) = tail.strip_prefix("$${") {
+            out.push_str("${");
+            rest = after;
+        } else if let Some(after) = tail.strip_prefix("${") {
+            let end = after.find('}').ok_or_else(|| anyhow!("an unclosed ${{"))?;
+            let name = &after[..end];
+            let value = lookup(name).ok_or_else(|| anyhow!("${{{name}}} is not set"))?;
+            out.push_str(&value);
+            rest = &after[end + 1..];
+        } else {
+            out.push('$');
+            rest = &tail[1..];
+        }
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+/// The servers of an `mcpServers` file (the JSON format most MCP clients read,
+/// restricted to HTTP servers), checked like the API checks them, without resolving hosts.
+pub fn parse_mcp_servers_file(
+    text: &str,
+    allow_private: bool,
+    lookup: &dyn Fn(&str) -> Option<String>,
+) -> Result<Vec<FileServer>> {
+    use crate::mcp::validate;
+    let doc: serde_json::Value = serde_json::from_str(text).context("not JSON")?;
+    let servers = doc
+        .get("mcpServers")
+        .and_then(|s| s.as_object())
+        .ok_or_else(|| anyhow!("no \"mcpServers\" object"))?;
+    if servers.len() > crate::mcp::MAX_SERVERS {
+        bail!("{}", crate::mcp::MSG_TOO_MANY_SERVERS);
+    }
+    let mut out = Vec::new();
+    for (id, entry) in servers {
+        let fail = |cause: String| anyhow!("{id}: {cause}");
+        validate::server_id(id).map_err(fail)?;
+        let entry = entry.as_object().ok_or_else(|| fail("not an object".into()))?;
+        for key in entry.keys() {
+            match key.as_str() {
+                "url" | "label" | "headers" | "tools" | "approvals" | "enabled" => {}
+                "type" if matches!(entry["type"].as_str(), Some("http" | "streamable-http")) => {}
+                "command" | "args" | "env" => return Err(fail("stdio servers are not supported yet".into())),
+                other => return Err(fail(format!("unknown key \"{other}\""))),
+            }
+        }
+        let string = |key: &str| -> Result<Option<String>> {
+            match entry.get(key) {
+                None => Ok(None),
+                Some(serde_json::Value::String(s)) => Ok(Some(interpolate(s, lookup).map_err(|e| fail(e.to_string()))?)),
+                Some(_) => Err(fail(format!("{key} must be a string"))),
+            }
+        };
+        let url = string("url")?.ok_or_else(|| fail("url is missing".into()))?;
+        validate::url_syntax(&url, allow_private).map_err(fail)?;
+        let label = string("label")?.unwrap_or_else(|| id.clone());
+        validate::label(&label).map_err(fail)?;
+        let mut headers = Vec::new();
+        if let Some(h) = entry.get("headers") {
+            let h = h.as_object().ok_or_else(|| fail("headers must be an object".into()))?;
+            validate::header_count(h.len()).map_err(fail)?;
+            for (name, value) in h {
+                let name = validate::header_name(name).map_err(fail)?;
+                if headers.iter().any(|(n, _)| *n == name) {
+                    return Err(fail(format!("the header {name} is given twice")));
+                }
+                let value = value.as_str().ok_or_else(|| fail(format!("the value of {name} must be a string")))?;
+                let value = interpolate(value, lookup).map_err(|e| fail(e.to_string()))?;
+                validate::header_value(&name, &value).map_err(fail)?;
+                headers.push((name, value));
+            }
+        }
+        let tools = match entry.get("tools") {
+            None => vec!["*".to_string()],
+            Some(t) => serde_json::from_value::<Vec<String>>(t.clone())
+                .map_err(|_| fail("tools must be a list of names".into()))?,
+        };
+        validate::tool_filter(&tools).map_err(fail)?;
+        let approvals = string("approvals")?.unwrap_or_else(|| "writes".into());
+        validate::approvals(&approvals).map_err(fail)?;
+        let enabled = match entry.get("enabled") {
+            None => true,
+            Some(serde_json::Value::Bool(b)) => *b,
+            Some(_) => return Err(fail("enabled must be true or false".into())),
+        };
+        out.push(FileServer { id: id.clone(), label, url, headers, tools, approvals, enabled });
+    }
+    Ok(out)
+}
+
 /// Gmail or Calendar through Google's REST API, with tools named like the MCP server's.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GoogleApiConfig {
@@ -338,6 +471,35 @@ pub struct Config {
     /// the requests come from the cedar host.
     pub web_fetch_allow_private: bool,
     /// Offer the `weather_forecast` tool (on by default).
+    /// Whether the agent may write recordings down (`TRANSCRIPTION`), once speech to text is
+    /// turned on (see [`crate::media::speech`]).
+    pub transcription: bool,
+    /// Where speech to text keeps what it downloads (`VOICE_DIR`): a `voice` folder beside the
+    /// database unless set.
+    pub voice_dir: std::path::PathBuf,
+    /// A program of the owner's own that writes recordings down (`VOICE_COMMAND`): it is given
+    /// a WAV file's path and prints the text. Nothing is downloaded then.
+    pub voice_command: Option<std::path::PathBuf>,
+    /// Whether the agent may make pictures (`IMAGE_GENERATION`), once an admin chose where they
+    /// are made (see [`crate::media::images`]).
+    pub image_generation: bool,
+    /// Where the image model for this computer is downloaded to (`IMAGE_DIR`): an `images`
+    /// folder beside the database unless set.
+    pub image_dir: std::path::PathBuf,
+    /// A program of the owner's own that makes pictures on this computer (`IMAGE_COMMAND`): it
+    /// is run with `--prompt`, `--width`, `--height`, `--output` (a PNG file to write) and,
+    /// when one is asked for, `--seed`. Nothing is downloaded then.
+    pub image_command: Option<std::path::PathBuf>,
+    /// Whether the agent may read text aloud (`SPEECH_GENERATION`), once an admin chose where it
+    /// is done (see [`crate::media::tts`]).
+    pub speech_generation: bool,
+    /// Where the text-to-speech model for this computer is downloaded to (`TTS_DIR`): a `tts`
+    /// folder beside the database unless set.
+    pub tts_dir: std::path::PathBuf,
+    /// A program of the owner's own that reads text aloud on this computer (`TTS_COMMAND`): it
+    /// gets the text on its standard input and is run with `--output` (a WAV file to write) and,
+    /// where one is asked for, `--voice` and `--language`. Nothing is downloaded then.
+    pub tts_command: Option<std::path::PathBuf>,
     pub weather: bool,
     /// Open-Meteo forecast endpoint; overridable for a self-hosted instance or so tests can mock it.
     pub weather_base_url: String,
@@ -390,6 +552,9 @@ pub struct Config {
     /// Offer the `report_limitation` tool (on by default), with which the model notes what it
     /// could not do; a client shows that as a card the user can send as feedback.
     pub feedback: bool,
+    /// Whether a record is kept of what cedar sends to outside APIs (`EGRESS_LOG`, on by
+    /// default), for Settings -> External requests. `all` keeps requests to this computer too.
+    pub egress_log: crate::egress::Mode,
     /// Offer the `remember` and `forget` tools and show runs what they remember about the user
     /// (on by default; see [`crate::memory`]).
     pub memory: bool,
@@ -416,6 +581,12 @@ pub struct Config {
     /// browser type the secrets kept with them (`ACTIONS`, on by default; see
     /// [`crate::actions`]).
     pub actions: bool,
+    /// Tell runs which skills the server has and offer the `skill` tool (`SKILLS`, on by
+    /// default; see [`crate::skills`]). Nothing is offered without `SKILLS_DIR`.
+    pub skills: bool,
+    /// A directory of skills, one folder per skill with a `SKILL.md` (`SKILLS_DIR`). A relative
+    /// path is resolved against the directory cedar starts in.
+    pub skills_dir: Option<PathBuf>,
     /// How many record sets one API key's owner may keep (`RECORDS_MAX_SETS`, 50 by default).
     pub records_max_sets: usize,
     /// How many records one set may hold (`RECORDS_MAX_ITEMS`, 10,000 by default).
@@ -437,6 +608,14 @@ pub struct Config {
     /// Remote MCP servers (Gmail and Calendar with `GOOGLE_BACKEND=mcp`), in the order their
     /// tools are offered.
     pub mcp_servers: Vec<McpServerConfig>,
+    /// MCP servers an admin adds (`MCP`, on by default): through the API, Settings, or
+    /// `MCP_SERVERS_FILE`. Off, none is loaded and the admin routes refuse changes.
+    pub mcp: bool,
+    /// Let those servers be reached over http and at private addresses (`MCP_ALLOW_PRIVATE`,
+    /// for development).
+    pub mcp_allow_private: bool,
+    /// The servers of `MCP_SERVERS_FILE`, read and checked at startup.
+    pub mcp_file_servers: Vec<FileServer>,
     /// Bearer tokens accepted by the API.
     pub api_keys: Vec<String>,
     /// The subset of `api_keys` that may use the admin routes (integrations).
@@ -446,6 +625,13 @@ pub struct Config {
     pub service_keys: Vec<String>,
     /// Encrypts integration secrets saved through the admin API. Without it they can't be saved.
     pub secret_key: Option<[u8; 32]>,
+    /// A file holding the password or the recovery key, read at start to unlock an encrypted
+    /// database without anyone typing it (see `crate::vault`). For servers that must come back
+    /// by themselves; whoever can read the file can read the database.
+    pub unlock_file: Option<std::path::PathBuf>,
+    /// With encryption on, the most one workspace may hold, in memory (tmpfs's `size`, such as
+    /// `2g`): its files are kept there between turns and sealed on disk (see `sandbox::seal`).
+    pub encrypted_workspace_size: String,
     pub database_url: String,
     pub bind_addr: SocketAddr,
 
@@ -505,16 +691,17 @@ fn absolute(p: PathBuf) -> PathBuf {
 }
 
 /// The base policy of a conversation's sandbox: `SANDBOX_POLICY`, or what `SANDBOX_NETWORK` says
-/// when that is unset (`none`, the default, is `offline`; any network is `packages`, so that on
-/// OpenShell the sandbox reaches the package registries, and on Docker that network, as before).
-fn sandbox_policy(get: &impl Fn(&str) -> Option<String>) -> Result<Policy> {
+/// when that is unset (`none` is `offline`; any network is `packages`, so that on OpenShell the
+/// sandbox reaches the package registries, and on Docker that network, as before). `None` when
+/// neither is set: Docker is then offline and OpenShell reaches the package registries.
+fn sandbox_policy(get: &impl Fn(&str) -> Option<String>) -> Result<Option<Policy>> {
     if let Some(setting) = get("SANDBOX_POLICY") {
-        return Policy::from_setting(Some(&setting));
+        return Policy::from_setting(Some(&setting)).map(Some);
     }
-    Ok(match get("SANDBOX_NETWORK").as_deref().map(str::trim) {
-        None | Some("none") => Policy::offline(),
-        Some(_) => Policy::packages(),
-    })
+    Ok(get("SANDBOX_NETWORK").map(|network| match network.trim() {
+        "none" => Policy::offline(),
+        _ => Policy::packages(),
+    }))
 }
 
 impl Config {
@@ -556,6 +743,22 @@ impl Config {
                     "0" | "false" | "off" | "no" => Ok(false),
                     _ => bail!("invalid {k}={v:?}: use on or off"),
                 },
+            }
+        };
+
+        let mcp = flag("MCP", true)?;
+        let mcp_allow_private = flag("MCP_ALLOW_PRIVATE", false)?;
+        let mcp_file_servers = match get("MCP_SERVERS_FILE") {
+            None => Vec::new(),
+            Some(_) if !mcp => {
+                tracing::warn!("MCP=off: MCP_SERVERS_FILE is ignored");
+                Vec::new()
+            }
+            Some(path) => {
+                let text = std::fs::read_to_string(path.trim())
+                    .map_err(|e| anyhow!("MCP_SERVERS_FILE: {e}"))?;
+                parse_mcp_servers_file(&text, mcp_allow_private, &get)
+                    .map_err(|e| anyhow!("MCP_SERVERS_FILE: {e:#}"))?
             }
         };
 
@@ -728,6 +931,42 @@ impl Config {
                 .unwrap_or_else(|| DEFAULT_BRAVE_BASE_URL.into()),
             web_fetch: flag("WEB_FETCH", true)?,
             web_fetch_allow_private: flag("WEB_FETCH_ALLOW_PRIVATE", false)?,
+            transcription: flag("TRANSCRIPTION", true)?,
+            voice_dir: get("VOICE_DIR")
+                .map(|d| std::path::PathBuf::from(d.trim()))
+                .unwrap_or_else(|| {
+                    crate::media::speech::dir_beside(
+                        &get("DATABASE_URL").unwrap_or_else(|| "sqlite://cedar.db".into()),
+                        "voice",
+                    )
+                }),
+            voice_command: get("VOICE_COMMAND")
+                .map(|p| std::path::PathBuf::from(p.trim()))
+                .filter(|p| !p.as_os_str().is_empty()),
+            image_generation: flag("IMAGE_GENERATION", true)?,
+            image_dir: get("IMAGE_DIR")
+                .map(|d| std::path::PathBuf::from(d.trim()))
+                .unwrap_or_else(|| {
+                    crate::media::speech::dir_beside(
+                        &get("DATABASE_URL").unwrap_or_else(|| "sqlite://cedar.db".into()),
+                        "images",
+                    )
+                }),
+            image_command: get("IMAGE_COMMAND")
+                .map(|p| std::path::PathBuf::from(p.trim()))
+                .filter(|p| !p.as_os_str().is_empty()),
+            speech_generation: flag("SPEECH_GENERATION", true)?,
+            tts_dir: get("TTS_DIR")
+                .map(|d| std::path::PathBuf::from(d.trim()))
+                .unwrap_or_else(|| {
+                    crate::media::speech::dir_beside(
+                        &get("DATABASE_URL").unwrap_or_else(|| "sqlite://cedar.db".into()),
+                        "tts",
+                    )
+                }),
+            tts_command: get("TTS_COMMAND")
+                .map(|p| std::path::PathBuf::from(p.trim()))
+                .filter(|p| !p.as_os_str().is_empty()),
             weather: flag("WEATHER", true)?,
             weather_base_url: get("WEATHER_BASE_URL")
                 .unwrap_or_else(|| DEFAULT_WEATHER_BASE_URL.into()),
@@ -751,6 +990,9 @@ impl Config {
             flights_api_url: get("FLIGHTS_API_URL")
                 .unwrap_or_else(|| DEFAULT_FLIGHTS_API_URL.into()),
             slack: flag("SLACK", true)?,
+            mcp,
+            mcp_allow_private,
+            mcp_file_servers,
             slack_bot_token: get("SLACK_BOT_TOKEN")
                 .map(|k| k.trim().to_string())
                 .filter(|k| !k.is_empty()),
@@ -769,6 +1011,12 @@ impl Config {
             ask_user: flag("ASK_USER", true)?,
             follow_ups: flag("FOLLOW_UPS", true)?,
             feedback: flag("FEEDBACK", true)?,
+            egress_log: match get("EGRESS_LOG").map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+                None | Some("1" | "true" | "on" | "yes") => crate::egress::Mode::On,
+                Some("0" | "false" | "off" | "no") => crate::egress::Mode::Off,
+                Some("all") => crate::egress::Mode::All,
+                Some(v) => bail!("invalid EGRESS_LOG={v:?}: use on, off or all"),
+            },
             memory: flag("MEMORY", true)?,
             memory_max_items: parse(
                 "MEMORY_MAX_ITEMS",
@@ -782,6 +1030,8 @@ impl Config {
             memory_recall_tokens: parse("MEMORY_RECALL_TOKENS", get("MEMORY_RECALL_TOKENS"), 600usize)?,
             records: flag("RECORDS", true)?,
             actions: flag("ACTIONS", true)?,
+            skills: flag("SKILLS", true)?,
+            skills_dir: get("SKILLS_DIR").filter(|d| !d.trim().is_empty()).map(|d| absolute(PathBuf::from(d))),
             records_import_attachments: flag("RECORDS_IMPORT_ATTACHMENTS", true)?,
             records_max_sets: parse(
                 "RECORDS_MAX_SETS",
@@ -801,6 +1051,16 @@ impl Config {
             admin_keys,
             service_keys,
             secret_key,
+            unlock_file: get("CEDAR_UNLOCK_FILE").map(|v| v.trim().into()),
+            encrypted_workspace_size: {
+                let size = get("ENCRYPTED_WORKSPACE_SIZE").unwrap_or_else(|| "2g".into());
+                let size = size.trim().to_ascii_lowercase();
+                let digits = size.trim_end_matches(['k', 'm', 'g']);
+                if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) || size.len() - digits.len() > 1 {
+                    anyhow::bail!("ENCRYPTED_WORKSPACE_SIZE must be a size such as 2g or 512m, not {size:?}");
+                }
+                size
+            },
             database_url: get("DATABASE_URL").unwrap_or_else(|| "sqlite://cedar.db".into()),
             bind_addr: parse(
                 "BIND_ADDR",
@@ -880,7 +1140,8 @@ impl Config {
                 openshell_workspace: get("OPENSHELL_WORKSPACE").unwrap_or_else(|| "default".into()),
                 docker_bin: docker_bin.clone(),
                 image: get("SANDBOX_IMAGE").unwrap_or_else(|| "cedar-sandbox:latest".into()),
-                policy: sandbox_policy(&get)?,
+                policy: sandbox_policy(&get)?.unwrap_or_else(Policy::offline),
+                openshell_policy: sandbox_policy(&get)?.unwrap_or_else(Policy::packages),
                 network: get("SANDBOX_NETWORK")
                     .filter(|n| n.trim() != "none")
                     .unwrap_or_else(|| "bridge".into()),
@@ -1022,6 +1283,15 @@ mod tests {
         assert_eq!(cfg.sandbox.docker_network(), "cedar-net");
         let cfg = with(&[]).unwrap();
         assert_eq!(cfg.sandbox.docker_network(), "none");
+        // Unset, OpenShell reaches the package registries (only from Python and Node.js), and
+        // Docker, which can't tell programs apart, nothing.
+        assert_eq!(cfg.sandbox.policy.name, "offline");
+        assert_eq!(cfg.sandbox.openshell_policy.name, "packages");
+        // Said outright, both runtimes follow it.
+        let cfg = with(&[("SANDBOX_POLICY", "offline")]).unwrap();
+        assert_eq!(cfg.sandbox.openshell_policy.name, "offline");
+        let cfg = with(&[("SANDBOX_NETWORK", "none")]).unwrap();
+        assert_eq!(cfg.sandbox.openshell_policy.name, "offline");
         assert_eq!(cfg.sandbox.tools_network, "bridge");
         let cfg = with(&[("SANDBOX_POLICY", "packages")]).unwrap();
         assert_eq!(cfg.sandbox.docker_network(), "bridge");
@@ -1643,5 +1913,19 @@ mod tests {
         let err = Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a"), ("MAX_TURNS_CAP", "lots")]))
             .unwrap_err();
         assert!(err.to_string().contains("MAX_TURNS_CAP"));
+    }
+
+    #[test]
+    fn an_mcp_servers_file_is_checked_like_the_api() {
+        let none = |_: &str| None;
+        let file = |url: &str, headers: serde_json::Value| {
+            serde_json::json!({ "mcpServers": { "trk": { "url": url, "headers": headers } } }).to_string()
+        };
+        let private = file("https://10.0.0.5/mcp", serde_json::json!({}));
+        assert!(parse_mcp_servers_file(&private, false, &none).is_err(), "a private IP literal");
+        assert!(parse_mcp_servers_file(&private, true, &none).is_ok());
+        let twice = file("https://mcp.example.com/mcp", serde_json::json!({ "Authorization": "a", "authorization": "b" }));
+        let err = parse_mcp_servers_file(&twice, false, &none).unwrap_err();
+        assert!(format!("{err:#}").contains("given twice"), "{err:#}");
     }
 }

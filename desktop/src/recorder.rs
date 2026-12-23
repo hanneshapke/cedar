@@ -185,6 +185,12 @@ fn token() -> String {
     hex::encode(buf)
 }
 
+/// The displays connected, the main one first (for the guide as well; see guide.rs). Only on
+/// the main thread.
+pub fn screens() -> Vec<Display> {
+    capture::screens()
+}
+
 /// Tell the page which displays there are, for it to offer the choice when there are several.
 /// Called from the window's navigation handler, on the main thread, where the system lists them.
 pub fn displays(app: &AppHandle) {
