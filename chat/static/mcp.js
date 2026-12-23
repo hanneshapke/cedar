@@ -141,9 +141,10 @@ const cedarMcp = (() => {
       if (!ended.ok) { deps.toast(tr('mcp.oauth.failed', { error: ended.message || '' })); return; }
       deps.toast(tr('mcp.oauth.connected'));
       toolsChanged();
-      // As after a sign-in in the window (reportRedirect): Settings shows the server's tools.
+      // As after a sign-in in the window (reportRedirect): Settings shows the server's tools,
+      // below a form still being filled in.
       reviewing = id;
-      if (shell()?.isOpen()) { shell().go('mcp'); await render(); } else shell()?.open('mcp');
+      if (shell()?.isOpen()) { shell().go('mcp'); await showReview(); } else shell()?.open('mcp');
     };
     const stop = () => {
       window.removeEventListener('focus', check);
@@ -659,6 +660,18 @@ const cedarMcp = (() => {
     // The cards only: a form open beside them keeps what was typed into it.
     for (const s of info.servers) serverList?.querySelector(`.cedar-mcp-server[data-id="${CSS.escape(s.id)}"]`)?.replaceWith(serverRow(s));
     shell()?.refresh('mcp');
+  }
+
+  /** Show the tools of the server `reviewing` names below the cards, in place of those shown, as
+   * render() does, without drawing the page anew. */
+  async function showReview() {
+    const server = info?.servers.find((s) => s.id === reviewing);
+    if (!section || !server) return;
+    const mine = renders;
+    const review = await reviewSection(server);
+    if (mine !== renders) return;  // a render since drew the page, these tools included
+    const shown = section.querySelector('.cedar-mcp-review');
+    if (shown) shown.replaceWith(review); else section.append(review);
   }
 
   /** Tell the tool pickers (Settings → Tools, the composer's Tools button) to load cedar's list again. */
