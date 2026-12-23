@@ -4,14 +4,11 @@ A walk through Cedar that puts privacy first: where your data is kept, a model a
 that encrypts what Cedar keeps, and the lock screen. Then a personal task in the sandbox, an
 approval, memory and the list of what went out; an agent, Today, and "On my screen" on a Mac.
 
-> **The script is ahead of the film.** `script.md`, the narration texts and `tools/` tell the new
-> story. The films here, `captions*.srt`, `timeline*.json`, `loop/` and `youtube.md` are still the
-> ones before it (4:30, 13 scenes), and the landing page plays them. Leave those captions and
-> timelines as they are until the new film replaces them; see "Recording it again".
+> `loop/` is still cut from the film before this one; `tools/loop.py` makes it again.
 
 | File | What it is |
 | --- | --- |
-| `cedar-intro.mp4` | The film: 1920×1080, 30 fps, H.264, 4:30, no sound |
+| `cedar-intro.mp4` | The film: 1920×1080, 30 fps, H.264, 5:03, no sound |
 | `cedar-intro-narrated.mp4` | The same film with the English voice, background music and a subtitle track |
 | `script.md` | The script: each scene with its times, what is on screen, and the narration. Written by `tools/make_script.py` from `tools/narration.json`: edit that |
 | `narration-elevenlabs.txt` | The narration as one text for a text-to-speech voice |
