@@ -1269,7 +1269,7 @@ struct ChartCard: Hashable, Sendable {
     }
 
     /// The colors a series may ask for by name, as palette slots.
-    static let colorSlots = ["blue": 0, "orange": 1, "green": 2, "yellow": 3, "pink": 4, "purple": 6, "red": 7]
+    static let colorSlots = ["blue": 3, "orange": 1, "green": 2, "yellow": 5, "pink": 4, "purple": 6, "red": 7]
 
     let kind: Kind
     let path: String?

@@ -98,7 +98,7 @@ fun Loading(modifier: Modifier = Modifier) {
 /** The small star a starred conversation's row carries. */
 @Composable
 fun StarMark() {
-    Icon(Icons.Filled.Star, stringResource(R.string.tab_starred), Modifier.size(14.dp), tint = CedarColors.yellow)
+    Icon(Icons.Filled.Star, stringResource(R.string.tab_starred), Modifier.size(14.dp), tint = CedarColors.star)
 }
 
 /** "Could not do that": an error from an action, until dismissed. */

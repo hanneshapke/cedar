@@ -14,48 +14,51 @@ struct ExternalRequestsView: View {
 
     var body: some View {
         List {
-            if let error = app.egressError {
-                Section { note(error) }
-            }
-            if app.egressLoaded && !app.egressRecording {
-                Section { note(L10n.string("Recording is turned off on this server, so nothing new is listed.")) }
-            } else if app.egressLoaded && !app.egressSupported {
-                Section { note(L10n.string("This Cedar is too old to list what its tools send. Only what the chat server itself sent is shown.")) }
-            }
-            if !app.egressLoaded {
-                if app.egressError == nil {
-                    ProgressView().frame(maxWidth: .infinity)
+            Group {
+                if let error = app.egressError {
+                    Section { note(error) }
                 }
-            } else if app.egressCalls.isEmpty {
-                ContentUnavailableView("Nothing Sent Yet", systemImage: "arrow.up.forward.circle",
-                                       description: Text("When Cedar sends something to an outside service, like a web search, it is listed here with what was sent and what came back."))
-            } else {
-                Section {
-                    ForEach(app.egressCalls) { call in
-                        NavigationLink {
-                            ExternalRequestView(id: call.id)
-                        } label: {
-                            row(call)
-                        }
-                        .swipeActions {
-                            if let tool = call.tool {
-                                if call.toolOff {
-                                    Button("Turn Back On") { setOff(tool, false) }.tint(Theme.accent)
-                                } else {
-                                    Button("Turn Off", role: .destructive) { setOff(tool, true) }
+                if app.egressLoaded && !app.egressRecording {
+                    Section { note(L10n.string("Recording is turned off on this server, so nothing new is listed.")) }
+                } else if app.egressLoaded && !app.egressSupported {
+                    Section { note(L10n.string("This Cedar is too old to list what its tools send. Only what the chat server itself sent is shown.")) }
+                }
+                if !app.egressLoaded {
+                    if app.egressError == nil {
+                        ProgressView().frame(maxWidth: .infinity)
+                    }
+                } else if app.egressCalls.isEmpty {
+                    ContentUnavailableView("Nothing Sent Yet", systemImage: "arrow.up.forward.circle",
+                                           description: Text("When Cedar sends something to an outside service, like a web search, it is listed here with what was sent and what came back."))
+                } else {
+                    Section {
+                        ForEach(app.egressCalls) { call in
+                            NavigationLink {
+                                ExternalRequestView(id: call.id)
+                            } label: {
+                                row(call)
+                            }
+                            .swipeActions {
+                                if let tool = call.tool {
+                                    if call.toolOff {
+                                        Button("Turn Back On") { setOff(tool, false) }.tint(Theme.accent)
+                                    } else {
+                                        Button("Turn Off", role: .destructive) { setOff(tool, true) }
+                                    }
                                 }
                             }
                         }
+                        if app.egressNextBefore != nil {
+                            Button("Load More") { loadMore() }
+                                .disabled(loadingMore)
+                                .frame(maxWidth: .infinity)
+                        }
+                    } footer: {
+                        Text(verbatim: footnote)
                     }
-                    if app.egressNextBefore != nil {
-                        Button("Load More") { loadMore() }
-                            .disabled(loadingMore)
-                            .frame(maxWidth: .infinity)
-                    }
-                } footer: {
-                    Text(verbatim: footnote)
                 }
             }
+            .listRowBackground(Theme.surface)
         }
         .scrollContentBackground(.hidden)
         .background(Theme.canvas)
@@ -88,7 +91,7 @@ struct ExternalRequestsView: View {
     private func note(_ text: String) -> some View {
         Label(text, systemImage: "exclamationmark.triangle")
             .foregroundStyle(Theme.muted)
-            .font(.footnote)
+            .font(.cedar(.footnote))
     }
 
     /// One request: the tool (or that none sent it) and how it ended, the API and its host, the
@@ -100,26 +103,26 @@ struct ExternalRequestsView: View {
                     Text(tool).font(.body.monospaced()).fontWeight(.semibold).lineLimit(1)
                     if call.toolOff {
                         Text("Off")
-                            .font(.caption2)
+                            .font(.cedar(.caption2))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1)
-                            .background(Theme.raised, in: Capsule())
+                            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 3))
                     }
                 } else {
                     Text("Not sent by a tool").foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 4)
                 Text(verbatim: call.outcome)
-                    .font(.footnote.monospacedDigit())
+                    .font(.cedar(.footnote).monospacedDigit())
                     .foregroundStyle(call.failed ? Theme.error : Theme.muted)
             }
-            Text(verbatim: "\(call.api) · \(call.host)").font(.subheadline).lineLimit(1)
+            Text(verbatim: "\(call.api) · \(call.host)").font(.cedar(.subheadline)).lineLimit(1)
             Text(verbatim: "\(call.method) \(call.url)")
                 .font(.footnote.monospaced())
                 .foregroundStyle(Theme.muted)
                 .lineLimit(2)
             Text(verbatim: call.startedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .standard).locale(L10n.locale)))
-                .font(.footnote)
+                .font(.cedar(.footnote))
                 .foregroundStyle(Theme.muted)
         }
     }
@@ -172,46 +175,49 @@ struct ExternalRequestView: View {
 
     var body: some View {
         List {
-            if let call = app.egressCalls.first(where: { $0.id == id }) {
-                Section {
-                    if let tool = call.tool {
-                        LabeledContent("Tool") { Text(tool).font(.body.monospaced()) }
-                    } else {
-                        LabeledContent("Tool") { Text("Not sent by a tool") }
-                    }
-                    LabeledContent("API") {
-                        VStack(alignment: .trailing) {
-                            Text(verbatim: call.api)
-                            Text(verbatim: call.host).font(.footnote.monospaced())
-                        }
-                    }
-                    LabeledContent("Date/time") {
-                        Text(verbatim: call.startedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .standard).locale(L10n.locale)))
-                    }
-                }
-                Section("Request") {
-                    block("\(call.method) \(call.url)")
-                    if let request = call.request, !request.isEmpty { block(request) }
-                }
-                Section("Response") {
-                    Text(verbatim: call.outcome).foregroundStyle(call.failed ? Theme.error : Theme.ink)
-                    if let error = call.error, !error.isEmpty { block(error) }
-                    if let response = call.response, !response.isEmpty { block(response) }
-                }
-                if let tool = call.tool {
+            Group {
+                if let call = app.egressCalls.first(where: { $0.id == id }) {
                     Section {
-                        if call.toolOff {
-                            Button("Turn Back On") { setOff(tool, false) }
+                        if let tool = call.tool {
+                            LabeledContent("Tool") { Text(tool).font(.body.monospaced()) }
                         } else {
-                            Button("Turn Off", role: .destructive) { setOff(tool, true) }
+                            LabeledContent("Tool") { Text("Not sent by a tool") }
                         }
-                    } footer: {
-                        Text(call.toolOff
-                             ? LocalizedStringKey("This tool is off. Cedar doesn't use it in your conversations or agents.")
-                             : LocalizedStringKey("Turning the tool off stops Cedar from using it in your conversations and agents, from your next message."))
+                        LabeledContent("API") {
+                            VStack(alignment: .trailing) {
+                                Text(verbatim: call.api)
+                                Text(verbatim: call.host).font(.footnote.monospaced())
+                            }
+                        }
+                        LabeledContent("Date/time") {
+                            Text(verbatim: call.startedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .standard).locale(L10n.locale)))
+                        }
+                    }
+                    Section("Request") {
+                        block("\(call.method) \(call.url)")
+                        if let request = call.request, !request.isEmpty { block(request) }
+                    }
+                    Section("Response") {
+                        Text(verbatim: call.outcome).foregroundStyle(call.failed ? Theme.error : Theme.ink)
+                        if let error = call.error, !error.isEmpty { block(error) }
+                        if let response = call.response, !response.isEmpty { block(response) }
+                    }
+                    if let tool = call.tool {
+                        Section {
+                            if call.toolOff {
+                                Button("Turn Back On") { setOff(tool, false) }
+                            } else {
+                                Button("Turn Off", role: .destructive) { setOff(tool, true) }
+                            }
+                        } footer: {
+                            Text(call.toolOff
+                                 ? LocalizedStringKey("This tool is off. Cedar doesn't use it in your conversations or agents.")
+                                 : LocalizedStringKey("Turning the tool off stops Cedar from using it in your conversations and agents, from your next message."))
+                        }
                     }
                 }
             }
+            .listRowBackground(Theme.surface)
         }
         .scrollContentBackground(.hidden)
         .background(Theme.canvas)

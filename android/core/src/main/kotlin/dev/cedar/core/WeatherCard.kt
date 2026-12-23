@@ -141,16 +141,22 @@ data class WeatherCard(
         /** The English words for a WMO code; empty for one the list doesn't have. */
         fun conditionWords(code: Int): String = CODES.entries.firstOrNull { it.value == code }?.key ?: ""
 
-        /** The hue (0–360) for a temperature in °C: cold blue through mild green and yellow to hot red. */
-        fun hue(celsius: Double): Double {
-            val stops = listOf(-15.0 to 230.0, 0.0 to 200.0, 10.0 to 160.0, 18.0 to 95.0, 25.0 to 40.0, 35.0 to 5.0)
-            if (celsius <= stops[0].first) return stops[0].second
-            for (i in 1 until stops.size) {
-                val (t1, h1) = stops[i]
-                val (t0, h0) = stops[i - 1]
-                if (celsius <= t1) return Math.round(h0 + (h1 - h0) * ((celsius - t0) / (t1 - t0))).toDouble()
+        /**
+         * The colour (0xRRGGBB) for a temperature in °C, as the web draws it: stone when it is cold,
+         * through pale orange, to deep orange when it is hot.
+         */
+        fun warmth(celsius: Double): Int {
+            val stops = listOf(-5.0 to 0xA5ABA8, 10.0 to 0xFFB67F, 22.0 to 0xFF7A1A, 35.0 to 0xD9560A)
+            val at = celsius.coerceIn(stops.first().first, stops.last().first)
+            val i = stops.indexOfFirst { at <= it.first }.coerceAtLeast(1)
+            val (t0, from) = stops[i - 1]
+            val (t1, to) = stops[i]
+            val k = (at - t0) / (t1 - t0)
+            return listOf(16, 8, 0).sumOf { shift ->
+                val a = (from shr shift) and 0xFF
+                val b = (to shr shift) and 0xFF
+                Math.round(a + (b - a) * k).toInt() shl shift
             }
-            return stops.last().second
         }
 
         /** The forecast in a `weather_forecast` result, or `null` when `output` isn't one. */

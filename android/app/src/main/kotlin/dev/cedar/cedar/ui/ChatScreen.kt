@@ -173,7 +173,7 @@ fun ChatScreen(app: AppModel, chat: ChatModel, onBack: (() -> Unit)?) {
                             }
                         }) {
                             if (starred) {
-                                Icon(Icons.Filled.Star, stringResource(R.string.unstar), tint = CedarColors.yellow)
+                                Icon(Icons.Filled.Star, stringResource(R.string.unstar), tint = CedarColors.star)
                             } else {
                                 Icon(Icons.Outlined.StarBorder, stringResource(R.string.star))
                             }
@@ -298,7 +298,7 @@ private fun AgentBadge(title: String, onClick: () -> Unit) {
     Row(
         Modifier
             .padding(top = 4.dp, bottom = 2.dp)
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(ChipRadius))
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
             .clickable(onClickLabel = stringResource(R.string.open_agent), onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -369,7 +369,7 @@ fun UserBubble(text: String, attachments: List<AttachmentInfo> = emptyList()) {
         Spacer(Modifier.size(48.dp))
         Column(
             Modifier
-                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp))
+                .clip(RoundedCornerShape(CardRadius))
                 .background(CedarColors.bubble)
                 .padding(horizontal = 15.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.End,
@@ -380,7 +380,7 @@ fun UserBubble(text: String, attachments: List<AttachmentInfo> = emptyList()) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     attachments.forEach { file ->
                         Row(
-                            Modifier.clip(RoundedCornerShape(50)).background(CedarColors.onBubble.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 4.dp),
+                            Modifier.clip(RoundedCornerShape(ChipRadius)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
@@ -402,9 +402,9 @@ private fun ErrorBanner(message: String, dismiss: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(CardRadius))
             .background(CedarColors.error.copy(alpha = 0.1f))
-            .border(1.dp, CedarColors.error.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+            .border(1.dp, CedarColors.error.copy(alpha = 0.25f), RoundedCornerShape(CardRadius))
             .padding(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -441,7 +441,7 @@ private fun SkillSuggestions(skills: List<SkillCatalog.Skill>, pick: (SkillCatal
     val label = stringResource(R.string.skills)
     Column(
         Modifier.fillMaxWidth()
-            .surfaceCard(radius = 16.dp)
+            .surfaceCard()
             .heightIn(max = 220.dp)
             .verticalScroll(rememberScrollState())
             .semantics { contentDescription = label },
@@ -492,7 +492,7 @@ private fun Composer(chat: ChatModel) {
             }
             // A floating field: attach, the text, and send in one rounded card.
             Row(
-                Modifier.fillMaxWidth().surfaceCard(radius = 24.dp).padding(5.dp),
+                Modifier.fillMaxWidth().surfaceCard().padding(5.dp),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -501,6 +501,7 @@ private fun Composer(chat: ChatModel) {
                         onClick = { menu = true },
                         enabled = !chat.isActive && !chat.isAddingAttachments && chat.attachments.size < OutgoingAttachment.MAX_FILES,
                         modifier = Modifier.size(36.dp),
+                        shape = RoundedCornerShape(ChipRadius),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             contentColor = CedarColors.secondaryText,
@@ -547,6 +548,7 @@ private fun Composer(chat: ChatModel) {
                         onClick = { chat.stop() },
                         enabled = chat.pendingPrompt == null,
                         modifier = Modifier.size(36.dp),
+                        shape = RoundedCornerShape(ChipRadius),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.onSurface,
                             contentColor = MaterialTheme.colorScheme.background,
@@ -559,7 +561,10 @@ private fun Composer(chat: ChatModel) {
                         onClick = { chat.send() },
                         enabled = chat.canSend,
                         modifier = Modifier.size(36.dp),
+                        shape = RoundedCornerShape(ChipRadius),
                         colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = CedarColors.attentionFill,
+                            contentColor = CedarColors.onAttentionFill,
                             disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             disabledContentColor = CedarColors.secondaryText,
                         ),

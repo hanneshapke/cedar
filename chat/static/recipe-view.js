@@ -57,8 +57,8 @@ const cedarRecipe = (() => {
     return { title, description: str(data.description, MAX_LONG), meta, ingredients, steps, tips, image };
   }
 
-  const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-  const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+  const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M9.55 18.66 3.15 12.26 5.15 10.25 9.55 14.65 18.89 5.31 20.9 7.31Z"/></svg>';
+  const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M15.08 16.99 17.01 15.08 13.39 11.43V6.94H10.65V12.56ZM12 22.88Q9.74 22.88 7.75 22.03Q5.76 21.18 4.29 19.71Q2.82 18.24 1.97 16.25Q1.12 14.26 1.12 12Q1.12 9.73 1.97 7.74Q2.83 5.75 4.3 4.28Q5.77 2.8 7.76 1.96Q9.74 1.12 12 1.12Q14.27 1.12 16.26 1.96Q18.25 2.8 19.72 4.28Q21.2 5.75 22.04 7.74Q22.88 9.74 22.88 12Q22.88 14.27 22.04 16.25Q21.2 18.23 19.72 19.7Q18.25 21.17 16.26 22.03Q14.27 22.88 12 22.88Z"/></svg>';
 
   /** The photo with the title over it, or just the title when there is no photo or it fails to load. */
   function header(spec) {

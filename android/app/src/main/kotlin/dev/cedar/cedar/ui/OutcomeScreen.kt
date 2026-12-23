@@ -24,9 +24,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Button
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -193,7 +191,7 @@ private fun OutcomeContent(app: AppModel, turnId: String) {
                     OutcomeHeading(stringResource(R.string.files))
                     shown.files.forEach { file ->
                         Row(
-                            Modifier.fillMaxWidth().surfaceCard(radius = 12.dp).clickable { showingFile = file.path }.padding(12.dp),
+                            Modifier.fillMaxWidth().surfaceCard().clickable { showingFile = file.path }.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -211,7 +209,7 @@ private fun OutcomeContent(app: AppModel, turnId: String) {
                     shown.memories.forEach { memory ->
                         val gone = memory.id in forgotten
                         Row(
-                            Modifier.fillMaxWidth().surfaceCard(radius = 12.dp).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            Modifier.fillMaxWidth().surfaceCard().padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -242,7 +240,7 @@ private fun OutcomeContent(app: AppModel, turnId: String) {
                 if (shown.records.isNotEmpty()) {
                     OutcomeHeading(stringResource(R.string.today_outcome_records))
                     shown.records.forEach { record ->
-                        Column(Modifier.fillMaxWidth().surfaceCard(radius = 12.dp).padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Column(Modifier.fillMaxWidth().surfaceCard().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(record.label, fontWeight = FontWeight.Medium)
                             record.fields.forEach { (name, value) ->
                                 Text("$name: $value", style = small, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -293,7 +291,7 @@ private fun OutcomeContent(app: AppModel, turnId: String) {
 
                 // How it got there, folded.
                 if (shown.steps.isNotEmpty() || shown.sources.isNotEmpty()) {
-                    Column(Modifier.fillMaxWidth().surfaceCard(radius = 12.dp).animateContentSize()) {
+                    Column(Modifier.fillMaxWidth().surfaceCard().animateContentSize()) {
                         val failed = shown.failedSteps
                         val counts = listOfNotNull(
                             stringResource(R.string.today_outcome_how),
@@ -357,7 +355,7 @@ private fun OutcomeContent(app: AppModel, turnId: String) {
                             enabled = !sendingNext,
                             modifier = Modifier.weight(1f),
                         )
-                        Button(
+                        CedarButton(
                             onClick = {
                                 val text = next.trim()
                                 sendingNext = true
@@ -379,7 +377,7 @@ private fun OutcomeContent(app: AppModel, turnId: String) {
                         ) { Text(stringResource(if (asking) R.string.answer else R.string.send)) }
                     }
                 }
-                OutlinedButton(onClick = { app.open(conversationId) }, modifier = Modifier.fillMaxWidth()) {
+                QuietButton(onClick = { app.open(conversationId) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.today_outcome_open))
                 }
             }

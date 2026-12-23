@@ -44,17 +44,17 @@ const cedarAgents = (() => {
   const OPS = ['changes', 'lt', 'lte', 'gt', 'gte', 'equals', 'contains'];
   const SIGNS = { lt: '<', lte: '≤', gt: '>', gte: '≥', equals: '=' };
   const ICONS = {
-    schedule: '<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path>',
-    condition: '<path d="M3 12h4l3-8 4 16 3-8h4"></path>',
-    webhook: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"></path>',
-    email: '<rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 7l9 6 9-6"></path>',
-    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path>',
-    mail: '<rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 7l9 6 9-6"></path>',
-    records: '<rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 10h18M3 15h18M9 4v16"></path>',
-    drive: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>',
-    device: '<rect x="7" y="2" width="10" height="20" rx="2"></rect><path d="M11 18h2"></path>',
-    back: '<path d="M15 6l-6 6 6 6"></path>',
-    agents: '<rect x="4" y="8" width="16" height="11" rx="3"></rect><path d="M12 8V4M9 13h.01M15 13h.01M2 13v2M22 13v2"></path>',
+    schedule: '<path fill="currentColor" stroke="none" d="M15.08 16.99 17.01 15.08 13.39 11.43V6.94H10.65V12.56ZM12 22.88Q9.74 22.88 7.75 22.03Q5.76 21.18 4.29 19.71Q2.82 18.24 1.97 16.25Q1.12 14.26 1.12 12Q1.12 9.73 1.97 7.74Q2.83 5.75 4.3 4.28Q5.77 2.8 7.76 1.96Q9.74 1.12 12 1.12Q14.27 1.12 16.26 1.96Q18.25 2.8 19.72 4.28Q21.2 5.75 22.04 7.74Q22.88 9.74 22.88 12Q22.88 14.27 22.04 16.25Q21.2 18.23 19.72 19.7Q18.25 21.17 16.26 22.03Q14.27 22.88 12 22.88Z"/>',
+    condition: '<path fill="currentColor" stroke="none" d="M1.12 8.68V3.12H22.88V8.68H20.05V5.95H3.95V8.68ZM1.12 20.88V15.34H3.95V18.08H20.05V15.34H22.88V20.88ZM7.14 13.28 8.77 16.59H11.19L14.04 10.74L15.27 13.28H22.88V10.72H16.88L15.26 7.44H12.85L9.98 13.26L8.75 10.72H1.12V13.28ZM1.27 8.71H3.93V5.93H20.07V8.71H22.73V15.3H20.07V18.09H3.93V15.3H1.27Z"/>',
+    webhook: '<path fill="currentColor" stroke="none" d="M11.07 17.41 15.47 12.01H11.8L12.4 7.32L8.47 12.99H11.69ZM7.5 22.76 8.5 15.76H3.17L13.23 1.24H15.94L14.94 9.24H21.38L10.2 22.76ZM11.02 17.55 11.66 13H8.4L12.43 7.18L11.82 12.02H15.53Z"/>',
+    email: '<path fill="currentColor" stroke="none" d="M1.12 20.85V3.15H22.88V20.85ZM12 13.75 3.95 8.77V18.02H20.05V8.77ZM12 11.07 20.07 5.98H3.93ZM20.08 8.77V5.98H3.95V8.77V18.02H20.08Z"/>',
+    calendar: '<path fill="currentColor" stroke="none" d="M10.83 14.17V11.83H13.17V14.17ZM6.83 14.17V11.83H9.17V14.17ZM14.83 14.17V11.83H17.17V14.17ZM10.83 18.17V15.83H13.17V18.17ZM6.83 18.17V15.83H9.17V18.17ZM14.83 18.17V15.83H17.17V18.17ZM2.12 22.85V3.07H5.19V1.15H7.88V3.07H16.12V1.15H18.81V3.07H21.88V22.85ZM4.95 20.02H19.05V9.57H4.95Z"/>',
+    mail: '<path fill="currentColor" stroke="none" d="M1.12 20.85V3.15H22.88V20.85ZM12 13.75 3.95 8.77V18.02H20.05V8.77ZM12 11.07 20.07 5.98H3.93ZM20.08 8.77V5.98H3.95V8.77V18.02H20.08Z"/>',
+    records: '<path fill="currentColor" stroke="none" d="M11.85 11.96V11.65H12.15V11.96ZM10.92 16.28H2.28V21.72H10.92ZM13.08 16.28V21.72H21.72V16.28ZM10.92 14.11V8.66H2.28V14.11ZM13.08 14.11H21.72V8.66H13.08ZM2.28 6.5H21.72V2.28H2.28Z"/>',
+    drive: '<path fill="currentColor" stroke="none" d="M1.12 20.88V3.12H9.36L12 5.76H22.88V20.88Z"/>',
+    device: '<path fill="currentColor" stroke="none" d="M11.98 6.56Q12.53 6.56 12.92 6.18Q13.31 5.8 13.31 5.24Q13.31 4.69 12.92 4.3Q12.53 3.91 11.98 3.91Q11.43 3.91 11.04 4.3Q10.66 4.69 10.66 5.24Q10.66 5.8 11.04 6.18Q11.43 6.56 11.98 6.56ZM4.14 23.88V.12H19.81V5.78H20.88V11H19.81V23.88Z"/>',
+    back: '<path fill="currentColor" stroke="none" d="M8.58 13.43 14.01 18.86 11.98 20.88 3.12 12.02 12.02 3.12 14.05 5.14 8.58 10.6H20.88V13.43Z"/>',
+    agents: '<path fill="currentColor" stroke="none" d="M3.17 15.85Q1.67 15.85 .63 14.81Q-.42 13.76 -.42 12.27Q-.42 10.77 .64 9.74Q1.69 8.7 3.17 8.7V4.45H8.45Q8.45 2.97 9.48 1.93Q10.52 .9 12 .9Q13.48 .9 14.52 1.94Q15.55 2.97 15.55 4.45H20.83V8.7Q22.31 8.7 23.36 9.74Q24.42 10.77 24.42 12.26Q24.42 13.75 23.37 14.8Q22.32 15.85 20.83 15.85V22.1H3.17ZM9.01 13.49Q9.76 13.49 10.29 12.95Q10.82 12.42 10.82 11.67Q10.82 10.91 10.29 10.38Q9.76 9.84 9.01 9.84Q8.25 9.84 7.72 10.38Q7.18 10.91 7.18 11.67Q7.18 12.42 7.72 12.95Q8.25 13.49 9.01 13.49ZM14.99 13.49Q15.75 13.49 16.28 12.95Q16.82 12.42 16.82 11.67Q16.82 10.91 16.28 10.38Q15.75 9.84 14.99 9.84Q14.24 9.84 13.71 10.38Q13.18 10.91 13.18 11.67Q13.18 12.42 13.71 12.95Q14.24 13.49 14.99 13.49ZM7.75 17.6H16.25V14.95H7.75Z"/>',
   };
 
   let deps = null;
@@ -310,9 +310,11 @@ const cedarAgents = (() => {
     return { root, body, top };
   }
 
+  const ownHash = (hash) => /^#\/(agents|actions|knows)(\/|\?|$)/.test(hash || '');
+
   /** Back to the chat that was open (or a new one). */
   function leave() {
-    location.hash = lastChat && !/^#\/(agents|actions|knows)(\/|\?|$)/.test(lastChat) ? lastChat : '#/';
+    location.hash = lastChat && !ownHash(lastChat) ? lastChat : '#/';
   }
 
   function show() {
@@ -356,7 +358,7 @@ const cedarAgents = (() => {
     const m = location.hash.match(/^#\/agents(?:\/([^?]*))?(?:\?(.*))?$/);
     if (!m || !deps) {
       hide();
-      lastChat = location.hash;
+      if (!ownHash(location.hash)) lastChat = location.hash;
       return false;
     }
     const parts = (m[1] || '').split('/').filter(Boolean);

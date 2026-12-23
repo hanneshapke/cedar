@@ -1,5 +1,7 @@
 package dev.cedar.cedar.ui.cards
 
+import dev.cedar.cedar.ui.CardRadius
+import dev.cedar.cedar.ui.ChipRadius
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -20,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -82,14 +83,14 @@ fun CardView(card: Card) {
 /** A small heading over a part of a card. */
 @Composable
 fun CardLabel(text: String) {
-    Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = CedarColors.secondaryText)
+    Text(text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = CedarColors.secondaryText)
 }
 
 /** A `#rrggbb` colour, as the parsers check it. */
 fun hexColor(hex: String): Color? = hex.removePrefix("#").toLongOrNull(16)?.let { Color(0xFF000000 or it) }
 
 /** Black or white, whichever reads better on `color`. */
-fun inkOn(color: Color): Color = if (0.2126 * color.red + 0.7152 * color.green + 0.0722 * color.blue > 0.55) Color(0xFF121212) else Color.White
+fun inkOn(color: Color): Color = if (0.2126 * color.red + 0.7152 * color.green + 0.0722 * color.blue > 0.55) Color(0xFF0F1413) else Color.White
 
 /** The place in a maps app (or OpenStreetMap in the browser). */
 fun Place.mapsUrl(): String = "geo:$latitude,$longitude?q=$latitude,$longitude(${android.net.Uri.encode(label)})"
@@ -107,12 +108,12 @@ data class Route(val points: List<Coordinate>, val color: Color, val dashed: Boo
 @Composable
 fun CardMap(title: String, pins: List<Pin>, routes: List<Route> = emptyList()) {
     var expanded by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(10.dp))) {
+    Box(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(CardRadius))) {
         OsmMap(pins, routes, interactive = false, modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().clickable { expanded = true })
         Icon(
             Icons.Outlined.OpenInFull, stringResource(R.string.open_map_full_screen),
-            Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp).clip(CircleShape)
+            Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp).clip(RoundedCornerShape(ChipRadius))
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)).padding(6.dp),
         )
     }
@@ -213,7 +214,7 @@ fun MapCardView(card: MapCard) {
                 Modifier.fillMaxWidth().clickable { openUrl(context, place.mapsUrl()) }.padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(22.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(22.dp).clip(RoundedCornerShape(ChipRadius)).background(accent), contentAlignment = Alignment.Center) {
                     Text("${index + 1}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = inkOn(accent))
                 }
                 Spacer(Modifier.width(10.dp))

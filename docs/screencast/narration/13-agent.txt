@@ -1,0 +1,1 @@
+When a conversation has served its purpose, make it an agent. Cedar writes the prompt from the conversation. You pick what starts it: a schedule, a change it watches for, new mail. This one runs every month.

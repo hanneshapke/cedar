@@ -113,6 +113,10 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `GET /v1/speech` | [Speech to text](#speech-and-pictures): `{mode, state, enabled, remote, local, storage, leaves_computer, private_runs, max_seconds, tool, tool_max_seconds}`. `mode` is `off`, `local` or `remote`, as for pictures; `state` is that of the choice: `off`, `installing`, `ready`, `failed` (with `error`) or `unsupported` (off, on a computer with no speech program). `remote` is `{base_url, model, host, key_saved, leaves_computer}` (never the key); `local` is the model for this computer, `{state, installed, custom, model, runtime, download_bytes}` and while it downloads `step`, `got` and `total`. Its fields are also at the top, as clients before providers read them. |
 | `POST /v1/speech/transcribe` | Write down a dictated recording. The body is a WAV file (16-bit PCM, at most two minutes); the answer is `{"text"}`, empty for silence. `409` while speech to text is off or still downloading, `502` when the speech program or the provider failed. |
 | `PUT /v1/admin/speech`, `DELETE /v1/admin/speech` | Admin: choose where recordings are written down, `{"mode": "off" \| "local" \| "remote", "base_url"?, "model"?, "api_key"?}` as for pictures (`{"enabled": true \| false}`, as older clients send it, is `local` or `off`). A provider is asked for its models before anything is saved; `202` when choosing `local` starts a download. `DELETE` removes what was downloaded for this computer (and turns speech to text off if that was the choice). |
+| `GET /v1/tts` | [Text to speech](#speech-and-pictures): `{mode, tool, storage, remote, local, voice, private_runs}`, as `/v1/images`. `voice` is the one used when the agent names none; `remote` also has the `voice` saved for it, and `local` the `voices` there are. |
+| `POST /v1/tts/speak` | Read a text to a person, a piece at a time: `{"text", "piece"?, "voice"?, "language"?}` with up to 60,000 characters. The answer is a WAV file of piece `piece` (from 0; about 20 seconds each), with the number of pieces in the `x-speech-pieces` header. Without `language`, the model on this computer goes by the language the text is in. `409` while text to speech is off or still downloading, `502` when the program or the provider failed. |
+| `PUT /v1/admin/tts` | Admin: choose where text is read aloud, `{"mode": "off" \| "local" \| "remote", "voice"?, "base_url"?, "model"?, "api_key"?}`. A provider is asked for its models before anything is saved. An empty `voice` goes back to the place's own first one. `202` when choosing `local` starts a download. |
+| `DELETE /v1/admin/tts/local` | Admin: delete the text-to-speech model that was downloaded for this computer (and turn `local` off). |
 | `GET /v1/images` | [Image generation](#speech-and-pictures): `{mode, tool, storage, remote, local, private_runs}`. `mode` is `off`, `local` or `remote`; `remote` is `{base_url, model, host, key_saved, leaves_computer}` (never the key); `local` is the state of the model for this computer, shaped like `/v1/speech`. |
 | `PUT /v1/admin/images` | Admin: choose where pictures are made, `{"mode": "off" \| "local" \| "remote", "base_url"?, "model"?, "api_key"?}`. A provider is asked for its models before anything is saved. `202` when choosing `local` starts a download. |
 | `DELETE /v1/admin/images/local` | Admin: delete the image model that was downloaded for this computer (and turn `local` off). |
@@ -508,6 +512,8 @@ curl -N -H "Authorization: Bearer $KEY" "localhost:8080/v1/events?after=41"
 - **Pictures**: it has no `generate_image` while pictures are made by a provider, so no
   description of one leaves the computer. With the model on this computer, or a server at a
   loopback address, it keeps the tool.
+- **Text to speech**: likewise, it has no `generate_speech` while a provider elsewhere reads the
+  text aloud.
 - **Trace**: its model calls and the prompt it sent are not stored, and `GET /v1/runs/{id}/trace`
   answers `404`.
 - **Webhooks**: it takes no `callback_url` (`400` if one is given) and does not inherit its
@@ -1077,6 +1083,9 @@ Settings come from environment variables. The important ones:
 | `TRANSCRIPTION` | `on` (set `off` to keep `transcribe_audio` from the agent, and audio attachments out, while dictating still works; see [Speech and pictures](#speech-and-pictures)) |
 | `VOICE_DIR` | a `voice` folder beside the database (where the speech program and model are downloaded to once speech to text is turned on) |
 | `VOICE_COMMAND` | unset (a program of your own that writes a recording down, instead of the model cedar installs: it gets a 16 kHz mono WAV file's path and prints the text, or `{"text": "..."}`) |
+| `SPEECH_GENERATION` | `on` (set `off` to remove `generate_speech` and refuse any choice of where text is read aloud) |
+| `TTS_DIR` | a `tts` folder beside the database (where the text-to-speech program and model are downloaded to once *On this computer* is chosen) |
+| `TTS_COMMAND` | unset (a program of your own that reads text aloud, instead of the model cedar installs: it gets the text on its standard input and `--output <file> [--voice <name>] [--language <code>]`, and writes a WAV file, 16-bit PCM or 32-bit float, to that file) |
 | `IMAGE_GENERATION` | `on` (set `off` to remove `generate_image` and refuse any choice of where pictures are made) |
 | `IMAGE_DIR` | an `images` folder beside the database (where the image program and model are downloaded to once *On this computer* is chosen) |
 | `IMAGE_COMMAND` | unset (a program of your own that makes a picture, instead of the model cedar installs: `--prompt <text> --width <n> --height <n> --output <file> [--seed <n>]`, writing a PNG, JPEG or WebP to that file) |
@@ -1169,6 +1178,7 @@ produce its result from what it has, since a run that is stopped delivers nothin
 | `read_document` | Extracts the text of a PDF, Word (`.docx`), Excel (`.xlsx`), PowerPoint (`.pptx`), CSV/TSV, or HTML file in the workspace, with tables as Markdown. Takes `path`, optional `pages` (PDF pages or slides, like `2-5` or `1,4-`), `sheet`, and `rows` (spreadsheet or CSV data rows; the header is always shown). |
 | `generate_pdf` | Renders Markdown (default) or HTML to a PDF file in the workspace. Takes `path` (must end in `.pdf`), `content`, optional `format` (`markdown` or `html`) and optional `title`. Returns the page count and size, plus the renderer's warnings (a missing image, say). |
 | `generate_image` | Makes a picture from a description and saves it as PNG or JPEG in the workspace. Takes `prompt`, `path` (`.png`, `.jpg` or `.jpeg`), optional `aspect` (`square` 1024×1024, `landscape` 1216×832, `portrait` 832×1216) and optional `seed`. Offered once an admin chose where pictures are made: on this computer or by a provider (see [Speech and pictures](#speech-and-pictures)). A model that reads images is shown a preview of what it made. |
+| `generate_speech` | Reads a text aloud and saves it as a sound file in the workspace. Takes `text` (up to 6,000 characters, about seven minutes), `path` (`.mp3`, `.wav` or `.ogg`), optional `voice`, and, with the model on this computer, `language` (a two-letter code). Offered once an admin chose where text is read aloud: on this computer or by a provider (see [Speech and pictures](#speech-and-pictures)). |
 | `transcribe_audio` | Writes down what is said in an audio or video file of the workspace (a voice memo, a meeting, an interview), up to two hours. Takes `path`, optional `timestamps` (a `[mm:ss]` mark per sentence) and optional `save_as` (a `.txt` or `.srt` file). A transcript too long for the answer is saved beside the recording as `<path>.transcript.txt` and the answer says so. Offered while speech to text is on (see [Speech and pictures](#speech-and-pictures)). |
 | `generate_chart` | Draws a chart with matplotlib and saves it as PNG, SVG, or PDF, in the same palette and style as the chat's chart card. Takes `path`, `kind` (`line`, `bar`, `barh`, `area`, `scatter`, `pie`, `histogram`), `labels` (x categories or values), `series` (`[{name?, values}]`, `null` for gaps), and optional `title`, `x_label`, `y_label`, `stacked`, `bins`, `log_scale`, and `band` (`{from, to, label?}`: a shaded range on the value axis, such as a target range). The chat interfaces and the phone apps draw the call's data as an interactive chart card instead of showing the picture ([chat/README.md](chat/README.md)). |
 | `web_search` | Searches the web with [Brave Search](https://brave.com/search/api/) and returns numbered results (title, URL, age, snippet). Takes `query`, optional `count` (1–20, default 5) and optional `freshness` (`pd`, `pw`, `pm`, `py`). Only offered when `BRAVE_API_KEY` is set. |
@@ -1223,10 +1233,10 @@ Output is cut at `TOOL_OUTPUT_MAX_BYTES` per stream with a `[truncated N bytes]`
 
 ### Speech and pictures
 
-Two models run beside the one that writes, both optional and off until an admin turns them on:
-one writes down speech, one makes pictures. Each comes with a tool for the agent. What cedar
-downloads for them is pinned in the source by address, size and SHA-256 (`voice/assets.txt` and
-`image/assets.txt`), so it changes only with cedar itself, and nothing needs administrator rights.
+Three models run beside the one that writes, all optional and off until an admin turns them on:
+one writes down speech, one reads text aloud, one makes pictures. Each comes with a tool for the
+agent. What cedar downloads for them is pinned in the source by address, size and SHA-256
+(`voice/assets.txt`, `voice/tts-assets.txt` and `image/assets.txt`), so it changes only with cedar itself, and nothing needs administrator rights.
 
 **Speech to text** has one setting with three values, `PUT /v1/admin/speech` (Settings → Voice
 input in the chat UI), as image generation does:
@@ -1261,6 +1271,28 @@ A recording is kept only while it is written down, and neither it nor the text i
 Any model can mishear, numbers and names especially, which the tool's description tells the
 agent. `TRANSCRIPTION=off` keeps the tool from the agent and leaves dictating. A server that had
 speech to text on before providers keeps it on this computer.
+
+**Text to speech** has one setting with three values, `PUT /v1/admin/tts` (Settings → Voice →
+Text to speech in the chat UI):
+
+- `off`, the default: the agent has no `generate_speech`.
+- `local`, on this computer: Supertone's Supertonic 3 (OpenRAIL-M; 31 languages, five female and
+  five male voices), run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) on the
+  processor. Choosing it downloads about 180 MB into `TTS_DIR`. The text and the sound stay on
+  the computer. `TTS_COMMAND` names a program of your own in the model's place.
+- `remote`, a provider: ElevenLabs (`POST {base_url}/text-to-speech/{voice}`), or any server that
+  speaks OpenAI's audio API (`POST {base_url}/audio/speech`) and answers with WAV: OpenAI's own,
+  or a server of your own. It is named by `base_url`, `model`, `voice` (at ElevenLabs, a voice's
+  ID) and, where it asks for one, `api_key`, checked and kept as for pictures (below). **Only the
+  text to be read aloud is sent to the provider**. Private runs get no `generate_speech` while a
+  provider elsewhere is chosen.
+
+A long text is read in pieces of up to 1,500 characters, cut at the ends of sentences, which cedar
+joins into one file. Clients read answers to a person with `POST /v1/tts/speak`, which works
+wherever `generate_speech` does. The model on this computer slurs German years, numbers from
+1,000 on and German and French clock times, so cedar writes those out in words for it. cedar writes the WAV itself; an MP3 or Ogg file is made from it by `ffmpeg`
+in the sandbox. Neither the text nor the sound is logged. `SPEECH_GENERATION=off` removes the
+tool.
 
 **Image generation** has one setting with three values, `PUT /v1/admin/images` (Settings →
 Pictures in the chat UI):

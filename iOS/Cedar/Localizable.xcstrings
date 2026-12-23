@@ -1,6 +1,52 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "(%lld more characters)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(%lld weitere Zeichen)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(%lld caracteres más)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(%lld caractères de plus)"
+          }
+        }
+      }
+    },
+    "(no output)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(keine Ausgabe)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(sin salida)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(aucune sortie)"
+          }
+        }
+      }
+    },
     "%@" : {
       "localizations" : {
         "de" : {
@@ -46,25 +92,25 @@
         }
       }
     },
-    "%@ Leave off the :%@ at the end and use the https:// address shown with the QR code." : {
+    "%@ × %lld series" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Lass das :%@ am Ende weg und nimm die https://-Adresse, die beim QR-Code steht."
+            "value" : "%@ × %lld Reihen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Quita el :%@ del final y usa la dirección https:// que aparece con el código QR."
+            "value" : "%@ × %lld series"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Retirez le :%@ à la fin et utilisez l'adresse https:// affichée avec le code QR."
+            "value" : "%@ × %lld séries"
           }
         }
       }
@@ -301,6 +347,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Correspondance de %@ à %@"
+          }
+        }
+      }
+    },
+    "%@ Leave off the :%@ at the end and use the https:// address shown with the QR code." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Lass das :%@ am Ende weg und nimm die https://-Adresse, die beim QR-Code steht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Quita el :%@ del final y usa la dirección https:// que aparece con el código QR."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ Retirez le :%@ à la fin et utilisez l'adresse https:// affichée avec le code QR."
           }
         }
       }
@@ -558,52 +627,6 @@
         }
       }
     },
-    "%@ × %lld series" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ × %lld Reihen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ × %lld series"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ × %lld séries"
-          }
-        }
-      }
-    },
-    "%@%% / yr" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ %% / Jahr"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@%% / año"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ %% / an"
-          }
-        }
-      }
-    },
     "%@, %@, %@, %@ today" : {
       "localizations" : {
         "de" : {
@@ -712,6 +735,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ : ce modèle accepte les PDF mais pas les images"
+          }
+        }
+      }
+    },
+    "%@%% / yr" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ %% / Jahr"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@%% / año"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ %% / an"
           }
         }
       }
@@ -2226,6 +2272,28 @@
         }
       }
     },
+    "%lld-day forecast" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld-Tage-Vorhersage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pronóstico de %lld días"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prévisions sur %lld jours"
+          }
+        }
+      }
+    },
     "%lld%% less CO₂" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2272,75 +2340,11 @@
         }
       }
     },
-    "%lld-day forecast" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld-Tage-Vorhersage"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pronóstico de %lld días"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prévisions sur %lld jours"
-          }
-        }
-      }
-    },
-    "(%lld more characters)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(%lld weitere Zeichen)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(%lld caracteres más)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(%lld caractères de plus)"
-          }
-        }
-      }
-    },
-    "(no output)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(keine Ausgabe)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(sin salida)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(aucune sortie)"
-          }
-        }
-      }
-    },
     "+%lld" : {
+      "comment" : "A score that is displayed as a number in a bar. The number is positive if the score is positive, negative if the score is negative, and zero if the score is zero.",
+      "isCommentAutoGenerated" : true
+    },
+    "−%lld" : {
       "comment" : "A score that is displayed as a number in a bar. The number is positive if the score is positive, negative if the score is negative, and zero if the score is zero.",
       "isCommentAutoGenerated" : true
     },
@@ -2462,29 +2466,6 @@
         }
       }
     },
-    "200-day avg" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "200-Tage-Schnitt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Media de 200 días"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moyenne 200 jours"
-          }
-        }
-      }
-    },
     "50-day avg" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2527,6 +2508,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fourchette sur 52 semaines"
+          }
+        }
+      }
+    },
+    "200-day avg" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "200-Tage-Schnitt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Media de 200 días"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moyenne 200 jours"
           }
         }
       }
@@ -2736,50 +2740,6 @@
         }
       }
     },
-    "AI Model" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KI-Modell"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modelo de IA"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modèle d’IA"
-          }
-        }
-      }
-    },
-    "API" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "API"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "API"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "API"
-          }
-        }
-      }
-    },
     "About" : {
       "localizations" : {
         "de" : {
@@ -2798,6 +2758,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "À propos"
+          }
+        }
+      }
+    },
+    "about %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "etwa %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aprox. %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "environ %@"
           }
         }
       }
@@ -2821,6 +2804,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vous"
+          }
+        }
+      }
+    },
+    "accepted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "angenommen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aceptada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "acceptée"
           }
         }
       }
@@ -2869,6 +2875,28 @@
         }
       }
     },
+    "Add a note (optional)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notiz hinzufügen (optional)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agrega una nota (opcional)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter une note (facultatif)"
+          }
+        }
+      }
+    },
     "Add PDFs" : {
       "localizations" : {
         "de" : {
@@ -2913,29 +2941,8 @@
         }
       }
     },
-    "Add a note (optional)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Notiz hinzufügen (optional)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agrega una nota (opcional)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajouter une note (facultatif)"
-          }
-        }
-      }
-    },
     "Add what you want done with %@." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3133,6 +3140,28 @@
         }
       }
     },
+    "AI Model" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KI-Modell"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelo de IA"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modèle d’IA"
+          }
+        }
+      }
+    },
     "All done. Start over" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3229,28 +3258,6 @@
         }
       }
     },
-    "Allow Notifications" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Benachrichtigungen erlauben"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permitir notificaciones"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Autoriser les notifications"
-          }
-        }
-      }
-    },
     "Allow in the Settings App" : {
       "localizations" : {
         "de" : {
@@ -3275,6 +3282,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Autoriser dans l’app Réglages"
+          }
+        }
+      }
+    },
+    "Allow Notifications" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benachrichtigungen erlauben"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir notificaciones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriser les notifications"
           }
         }
       }
@@ -3552,28 +3581,6 @@
         }
       }
     },
-    "Answers as cards" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Antworten als Karten"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Respuestas en tarjetas"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Des réponses en cartes"
-          }
-        }
-      }
-    },
     "Any agent that isn't paused can be started from the Shortcuts app this way, whatever else starts it. This kind is for one that nothing else starts." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3616,6 +3623,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tout nouvel e-mail"
+          }
+        }
+      }
+    },
+    "any time" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "jederzeit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "en cualquier momento"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "à tout moment"
+          }
+        }
+      }
+    },
+    "API" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API"
           }
         }
       }
@@ -3752,6 +3803,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Archive"
+          }
+        }
+      }
+    },
+    "archived" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "archiviert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "archivado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "archivé"
           }
         }
       }
@@ -4025,28 +4099,6 @@
         }
       }
     },
-    "At Most Once Every" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Höchstens einmal alle"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Como máximo una vez cada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Intervalle minimal"
-          }
-        }
-      }
-    },
     "At least %lld characters" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4093,24 +4145,24 @@
         }
       }
     },
-    "Attach PDFs" : {
+    "At Most Once Every" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PDFs anhängen"
+            "value" : "Höchstens einmal alle"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adjuntar PDF"
+            "value" : "Como máximo una vez cada"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Joindre des PDF"
+            "value" : "Intervalle minimal"
           }
         }
       }
@@ -4133,6 +4185,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Joindre des images ou des PDF"
+          }
+        }
+      }
+    },
+    "Attach PDFs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDFs anhängen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adjuntar PDF"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joindre des PDF"
           }
         }
       }
@@ -4405,6 +4479,29 @@
         }
       }
     },
+    "best selling first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestseller zuerst"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "más vendidos primero"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "meilleures ventes d'abord"
+          }
+        }
+      }
+    },
     "Best value" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4657,50 +4754,6 @@
         }
       }
     },
-    "CC BY 4.0 (credit by pseudonym)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CC BY 4.0 (Nennung per Pseudonym)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CC BY 4.0 (atribución por seudónimo)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CC BY 4.0 (attribution par pseudonyme)"
-          }
-        }
-      }
-    },
-    "CC0 (public domain)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CC0 (gemeinfrei)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CC0 (dominio público)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CC0 (domaine public)"
-          }
-        }
-      }
-    },
     "Calendar events" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4764,6 +4817,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L'accès à l'appareil photo est désactivé"
+          }
+        }
+      }
+    },
+    "can't be sent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kann nicht gesendet werden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no se puede enviar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ne peut pas être envoyée"
           }
         }
       }
@@ -4857,24 +4933,46 @@
         }
       }
     },
-    "Cedar Couldn't Do This" : {
+    "CC BY 4.0 (credit by pseudonym)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das konnte Cedar nicht"
+            "value" : "CC BY 4.0 (Nennung per Pseudonym)"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cedar no pudo hacer esto"
+            "value" : "CC BY 4.0 (atribución por seudónimo)"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cedar n’a pas pu faire ceci"
+            "value" : "CC BY 4.0 (attribution par pseudonyme)"
+          }
+        }
+      }
+    },
+    "CC0 (public domain)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CC0 (gemeinfrei)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CC0 (dominio público)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CC0 (domaine public)"
           }
         }
       }
@@ -4897,6 +4995,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cedar demande"
+          }
+        }
+      }
+    },
+    "Cedar Couldn't Do This" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das konnte Cedar nicht"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar no pudo hacer esto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar n’a pas pu faire ceci"
           }
         }
       }
@@ -5360,30 +5480,30 @@
         }
       }
     },
-    "Cedar runs on a computer you choose. This app talks to it; your keys, files and conversations never leave that computer." : {
+    "Cedar runs on a computer you choose, and keeps your conversations, files and keys there. No account, no Cedar cloud." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cedar läuft auf einem Computer deiner Wahl. Diese App spricht mit ihm; deine Schlüssel, Dateien und Unterhaltungen verlassen diesen Computer nie."
+            "value" : "Cedar läuft auf einem Computer deiner Wahl und bewahrt deine Unterhaltungen, Dateien und Schlüssel dort auf. Kein Konto, keine Cedar-Cloud."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cedar funciona en la computadora que tú elijas. Esta app habla con él; tus claves, archivos y conversaciones nunca salen de esa computadora."
+            "value" : "Cedar funciona en la computadora que tú elijas y guarda ahí tus conversaciones, archivos y claves. Sin cuenta, sin nube de Cedar."
           }
         },
         "es-ES" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cedar funciona en el ordenador que tú elijas. Esta app habla con él; tus claves, archivos y conversaciones nunca salen de ese ordenador."
+            "value" : "Cedar funciona en el ordenador que tú elijas y guarda ahí tus conversaciones, archivos y claves. Sin cuenta, sin nube de Cedar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cedar tourne sur l'ordinateur de votre choix. Cette app communique avec lui ; vos clés, fichiers et conversations ne quittent jamais cet ordinateur."
+            "value" : "Cedar tourne sur l’ordinateur de votre choix et y conserve vos conversations, vos fichiers et vos clés. Pas de compte, pas de cloud Cedar."
           }
         }
       }
@@ -5643,6 +5763,34 @@
         }
       }
     },
+    "Cedar works in a sealed box, apart from the rest of your computer. For anything big or risky it waits for your go-ahead." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar arbeitet in einer abgeschotteten Box, getrennt vom Rest deines Computers. Bei allem Großen oder Riskanten wartet es auf dein Okay."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar trabaja en una caja sellada, separada del resto de tu computadora. Para todo lo grande o arriesgado, espera tu visto bueno."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar trabaja en una caja sellada, separada del resto de tu ordenador. Para todo lo grande o arriesgado, espera tu visto bueno."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar travaille dans une boîte scellée, à l’écart du reste de votre ordinateur. Pour tout ce qui est important ou risqué, il attend votre feu vert."
+          }
+        }
+      }
+    },
     "Cedar wrote a plan and waits for your go-ahead." : {
       "localizations" : {
         "de" : {
@@ -5799,6 +5947,29 @@
         }
       }
     },
+    "changes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sich ändert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cambia"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "change"
+          }
+        }
+      }
+    },
     "Chart" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5840,6 +6011,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conversations"
+          }
+        }
+      }
+    },
+    "cheapest first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "günstigste zuerst"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "más baratos primero"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "moins chers d'abord"
           }
         }
       }
@@ -5888,50 +6082,6 @@
         }
       }
     },
-    "Choose Files" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dateien auswählen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elegir archivos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisir des fichiers"
-          }
-        }
-      }
-    },
-    "Choose PDFs" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PDFs auswählen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elegir PDF"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisir des PDF"
-          }
-        }
-      }
-    },
     "Choose a time before events, new events, or both." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5974,6 +6124,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisissez au moins un outil."
+          }
+        }
+      }
+    },
+    "Choose Files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien auswählen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir archivos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir des fichiers"
+          }
+        }
+      }
+    },
+    "Choose PDFs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDFs auswählen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir PDF"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir des PDF"
           }
         }
       }
@@ -6472,6 +6666,29 @@
         }
       }
     },
+    "contains" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "enthält"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "contiene"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "contient"
+          }
+        }
+      }
+    },
     "Continue" : {
       "localizations" : {
         "de" : {
@@ -6646,6 +6863,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La contribution est activée"
+          }
+        }
+      }
+    },
+    "conversation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterhaltung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "conversación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "conversation"
           }
         }
       }
@@ -6896,28 +7136,6 @@
         }
       }
     },
-    "Could Not Load the Files" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dateien konnten nicht geladen werden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudieron cargar los archivos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossible de charger les fichiers"
-          }
-        }
-      }
-    },
     "Could not load %@" : {
       "localizations" : {
         "de" : {
@@ -6940,24 +7158,24 @@
         }
       }
     },
-    "Couldn't Load This" : {
+    "Could Not Load the Files" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Konnte nicht geladen werden"
+            "value" : "Dateien konnten nicht geladen werden"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo cargar"
+            "value" : "No se pudieron cargar los archivos"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chargement impossible"
+            "value" : "Impossible de charger les fichiers"
           }
         }
       }
@@ -6980,6 +7198,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vérification impossible"
+          }
+        }
+      }
+    },
+    "Couldn't Load This" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konnte nicht geladen werden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo cargar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargement impossible"
           }
         }
       }
@@ -7320,6 +7560,29 @@
         }
       }
     },
+    "days" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "días"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "jours"
+          }
+        }
+      }
+    },
     "Default" : {
       "localizations" : {
         "de" : {
@@ -7629,6 +7892,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Non démarrée"
+          }
+        }
+      }
+    },
+    "direct" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "direkt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "directo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "direct"
           }
         }
       }
@@ -8144,6 +8430,28 @@
         }
       }
     },
+    "Encrypted, and you hold the key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschlüsselt, und du hast den Schlüssel"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cifrado, y tú tienes la llave"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiffré, et vous avez la clé"
+          }
+        }
+      }
+    },
     "Encryption" : {
       "localizations" : {
         "de" : {
@@ -8188,29 +8496,6 @@
         }
       }
     },
-    "Enter Cedar's password once; from then on %@ opens it on this device." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gib einmal das Passwort von Cedar ein; danach öffnet %@ es auf diesem Gerät."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escribe una vez la contraseña de Cedar; desde entonces, %@ lo abre en este dispositivo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saisissez une fois le mot de passe de Cedar ; ensuite, %@ l'ouvre sur cet appareil."
-          }
-        }
-      }
-    },
     "Enter a number to compare with." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8230,6 +8515,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saisissez un nombre auquel comparer."
+          }
+        }
+      }
+    },
+    "Enter Cedar's password once; from then on %@ opens it on this device." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib einmal das Passwort von Cedar ein; danach öffnet %@ es auf diesem Gerät."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe una vez la contraseña de Cedar; desde entonces, %@ lo abre en este dispositivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisissez une fois le mot de passe de Cedar ; ensuite, %@ l'ouvre sur cet appareil."
           }
         }
       }
@@ -8322,6 +8630,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saisissez la valeur à laquelle comparer."
+          }
+        }
+      }
+    },
+    "equals" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gleich ist"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "es igual a"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "est égale à"
           }
         }
       }
@@ -8685,6 +9016,29 @@
         }
       }
     },
+    "Every…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeden…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque…"
+          }
+        }
+      }
+    },
     "Everything" : {
       "localizations" : {
         "de" : {
@@ -8726,29 +9080,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tout ce que Cedar sait de vous, archive comprise, est enregistré dans un seul fichier chiffré avec cette phrase secrète. Sans elle, personne ne peut ouvrir le fichier, pas même vous."
-          }
-        }
-      }
-    },
-    "Every…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jeden…"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cada…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chaque…"
           }
         }
       }
@@ -8882,6 +9213,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Requêtes externes"
+          }
+        }
+      }
+    },
+    "fact" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fakt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hecho"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fait"
           }
         }
       }
@@ -9313,28 +9667,6 @@
         }
       }
     },
-    "For bigger requests Cedar lays out a plan and waits for your go-ahead, and asks when something is unclear." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bei größeren Aufgaben legt Cedar einen Plan vor und wartet auf dein Okay, und fragt nach, wenn etwas unklar ist."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para las peticiones más grandes, Cedar presenta un plan y espera tu visto bueno, y pregunta cuando algo no está claro."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pour les demandes plus importantes, Cedar présente un plan et attend votre feu vert, et pose une question quand quelque chose n’est pas clair."
-          }
-        }
-      }
-    },
     "For longer requests" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9512,6 +9844,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tous les vendredis"
+          }
+        }
+      }
+    },
+    "from %@ review" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aus %@ Bewertung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "de %@ reseña"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sur %@ avis"
+          }
+        }
+      }
+    },
+    "from %@ reviews" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aus %@ Bewertungen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "de %@ reseñas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sur %@ avis"
           }
         }
       }
@@ -10081,6 +10457,29 @@
         }
       }
     },
+    "held for review" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "zurückgestellt zur Durchsicht"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "retenida para revisión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "en attente de relecture"
+          }
+        }
+      }
+    },
     "Held for your OK" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10171,6 +10570,28 @@
         }
       }
     },
+    "high confidence" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hohe Sicherheit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "confianza alta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "confiance élevée"
+          }
+        }
+      }
+    },
     "High confidence" : {
       "localizations" : {
         "de" : {
@@ -10189,6 +10610,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Confiance élevée"
+          }
+        }
+      }
+    },
+    "highest rated first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "am besten bewertet zuerst"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mejor valorados primero"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mieux notés d'abord"
           }
         }
       }
@@ -10279,6 +10723,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Retenir ce qu’il envoie jusqu’à mon approbation"
+          }
+        }
+      }
+    },
+    "hours" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stunden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "horas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "heures"
           }
         }
       }
@@ -10719,6 +11186,29 @@
         }
       }
     },
+    "index" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Index"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "el índice"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "l'indice"
+          }
+        }
+      }
+    },
     "Ingredients" : {
       "localizations" : {
         "de" : {
@@ -10782,6 +11272,172 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Entrée, en JSON"
+          }
+        }
+      }
+    },
+    "instruction" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anweisung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "instrucción"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "consigne"
+          }
+        }
+      }
+    },
+    "iPhone push" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone-Push"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push de iPhone"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Push iPhone"
+          }
+        }
+      }
+    },
+    "is at least" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mindestens beträgt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "es al menos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "est au moins égale à"
+          }
+        }
+      }
+    },
+    "is at most" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "höchstens beträgt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "es como máximo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "est au plus égale à"
+          }
+        }
+      }
+    },
+    "is greater than" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "größer ist als"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "grösser ist als"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "es mayor que"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "est supérieure à"
+          }
+        }
+      }
+    },
+    "is less than" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kleiner ist als"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "es menor que"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "est inférieure à"
+          }
+        }
+      }
+    },
+    "It asks before it acts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es fragt, bevor es handelt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pregunta antes de actuar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il demande avant d’agir"
           }
         }
       }
@@ -10942,28 +11598,6 @@
         }
       }
     },
-    "Keep Editing" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Weiter bearbeiten"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Seguir editando"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continuer à modifier"
-          }
-        }
-      }
-    },
     "Keep as they are" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -10983,6 +11617,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les laisser telles quelles"
+          }
+        }
+      }
+    },
+    "Keep Editing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiter bearbeiten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seguir editando"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuer à modifier"
           }
         }
       }
@@ -11118,6 +11774,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Caractéristiques principales"
+          }
+        }
+      }
+    },
+    "key: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "clave: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "clé : %@"
           }
         }
       }
@@ -11656,6 +12335,29 @@
         }
       }
     },
+    "log scale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "logarithmische Skala"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "escala logarítmica"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "échelle logarithmique"
+          }
+        }
+      }
+    },
     "Long series are thinned here" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11697,6 +12399,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bas"
+          }
+        }
+      }
+    },
+    "low confidence" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "geringe Sicherheit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "confianza baja"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "confiance faible"
           }
         }
       }
@@ -11814,6 +12538,28 @@
         }
       }
     },
+    "Make a New Secret?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Secret erzeugen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Crear un secreto nuevo?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créer un nouveau secret ?"
+          }
+        }
+      }
+    },
     "Make Agent" : {
       "localizations" : {
         "de" : {
@@ -11859,28 +12605,6 @@
         }
       }
     },
-    "Make a New Secret?" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neues Secret erzeugen?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Crear un secreto nuevo?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Créer un nouveau secret ?"
-          }
-        }
-      }
-    },
     "Map" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11900,6 +12624,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Carte"
+          }
+        }
+      }
+    },
+    "matching %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "passend zu %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "que coincida con %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "correspondant à %@"
           }
         }
       }
@@ -11945,6 +12692,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cedar peut-il faire cela ?"
+          }
+        }
+      }
+    },
+    "medium confidence" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mittlere Sicherheit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "confianza media"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "confiance moyenne"
           }
         }
       }
@@ -12016,6 +12785,29 @@
         }
       }
     },
+    "Memory graph: %lld memories, %lld links" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gedächtnisgraph: %lld Erinnerungen, %lld Verbindungen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grafo de la memoria: %lld recuerdos, %lld vínculos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graphe de la mémoire : %lld souvenirs, %lld liens"
+          }
+        }
+      }
+    },
     "Memory Imported" : {
       "localizations" : {
         "de" : {
@@ -12038,25 +12830,25 @@
         }
       }
     },
-    "Memory graph: %lld memories, %lld links" : {
+    "memory list removed" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gedächtnisgraph: %lld Erinnerungen, %lld Verbindungen"
+            "value" : "Gedächtnis entfernt"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Grafo de la memoria: %lld recuerdos, %lld vínculos"
+            "value" : "memoria quitada"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Graphe de la mémoire : %lld souvenirs, %lld liens"
+            "value" : "mémoire retirée"
           }
         }
       }
@@ -12084,6 +12876,29 @@
         }
       }
     },
+    "merged into this" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hierin zusammengeführt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fusionado en este"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fusionné dans celui-ci"
+          }
+        }
+      }
+    },
     "Message Cedar" : {
       "localizations" : {
         "de" : {
@@ -12102,6 +12917,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Message à Cedar"
+          }
+        }
+      }
+    },
+    "minutes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minuten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "minutos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "minutes"
           }
         }
       }
@@ -12130,6 +12968,7 @@
       }
     },
     "Model" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12445,28 +13284,6 @@
         }
       }
     },
-    "Needs your OK" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Braucht dein OK"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Necesita tu visto bueno"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attend votre accord"
-          }
-        }
-      }
-    },
     "Needs your answer" : {
       "localizations" : {
         "de" : {
@@ -12485,6 +13302,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Attend votre réponse"
+          }
+        }
+      }
+    },
+    "Needs your OK" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Braucht dein OK"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesita tu visto bueno"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attend votre accord"
           }
         }
       }
@@ -12578,7 +13417,8 @@
         }
       }
     },
-    "New Chat" : {
+    "New chat" : {
+      "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12600,30 +13440,7 @@
         }
       }
     },
-    "New Secret" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neues Secret"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nuevo secreto"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nouveau secret"
-          }
-        }
-      }
-    },
-    "New chat" : {
-      "extractionState" : "manual",
+    "New Chat" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12847,6 +13664,28 @@
         }
       }
     },
+    "New Secret" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Secret"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuevo secreto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau secret"
+          }
+        }
+      }
+    },
     "News" : {
       "localizations" : {
         "de" : {
@@ -12958,6 +13797,28 @@
         }
       }
     },
+    "No account, no identity. A pseudonym, if you choose one, is a random id made on your server; you can rotate or drop it. You can withdraw a contribution below." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Konto, keine Identität. Ein Pseudonym, falls du eins wählst, ist eine auf deinem Server erzeugte Zufallskennung; du kannst es wechseln oder entfernen. Einen Beitrag kannst du unten zurückziehen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin cuenta, sin identidad. Un seudónimo, si eliges uno, es un identificador aleatorio creado en tu servidor; puedes cambiarlo o quitarlo. Puedes retirar una contribución abajo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ni compte, ni identité. Un pseudonyme, si vous en choisissez un, est un identifiant aléatoire créé sur votre serveur ; vous pouvez le changer ou le retirer. Vous pouvez retirer une contribution ci-dessous."
+          }
+        }
+      }
+    },
     "No Activity Yet" : {
       "localizations" : {
         "de" : {
@@ -12998,160 +13859,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun agent pour l’instant"
-          }
-        }
-      }
-    },
-    "No Conversations" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine Unterhaltungen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No hay conversaciones"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucune conversation"
-          }
-        }
-      }
-    },
-    "No Files Yet" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch keine Dateien"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aún no hay archivos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucun fichier pour l'instant"
-          }
-        }
-      }
-    },
-    "No Records Yet" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch keine Datensätze"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todavía sin datos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucune donnée pour l'instant"
-          }
-        }
-      }
-    },
-    "No Results" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine Ergebnisse"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sin resultados"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucun résultat"
-          }
-        }
-      }
-    },
-    "No Rows" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine Zeilen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sin filas"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucune ligne"
-          }
-        }
-      }
-    },
-    "No Starred Conversations" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine markierten Unterhaltungen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No hay conversaciones destacadas"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucune conversation en favori"
-          }
-        }
-      }
-    },
-    "No account, no identity. A pseudonym, if you choose one, is a random id made on your server; you can rotate or drop it. You can withdraw a contribution below." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kein Konto, keine Identität. Ein Pseudonym, falls du eins wählst, ist eine auf deinem Server erzeugte Zufallskennung; du kannst es wechseln oder entfernen. Einen Beitrag kannst du unten zurückziehen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sin cuenta, sin identidad. Un seudónimo, si eliges uno, es un identificador aleatorio creado en tu servidor; puedes cambiarlo o quitarlo. Puedes retirar una contribución abajo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ni compte, ni identité. Un pseudonyme, si vous en choisissez un, est un identifiant aléatoire créé sur votre serveur ; vous pouvez le changer ou le retirer. Vous pouvez retirer une contribution ci-dessous."
           }
         }
       }
@@ -13201,6 +13908,28 @@
         }
       }
     },
+    "No Conversations" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Unterhaltungen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay conversaciones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune conversation"
+          }
+        }
+      }
+    },
     "No conversations noted yet. Once a conversation ends, what it was about is kept here, so Cedar can pick it up when you refer to it." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13242,6 +13971,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune note client trouvée"
+          }
+        }
+      }
+    },
+    "No Files Yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine Dateien"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay archivos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun fichier pour l'instant"
           }
         }
       }
@@ -13360,6 +14111,73 @@
         }
       }
     },
+    "No Records Yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch keine Datensätze"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía sin datos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune donnée pour l'instant"
+          }
+        }
+      }
+    },
+    "No Results" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Ergebnisse"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin resultados"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun résultat"
+          }
+        }
+      }
+    },
+    "no reviews" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "keine Bewertungen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sin reseñas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aucun avis"
+          }
+        }
+      }
+    },
     "No reviews" : {
       "localizations" : {
         "de" : {
@@ -13378,6 +14196,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun avis"
+          }
+        }
+      }
+    },
+    "No Rows" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Zeilen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin filas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune ligne"
           }
         }
       }
@@ -13422,6 +14262,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune exécution pour l'instant"
+          }
+        }
+      }
+    },
+    "No Starred Conversations" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine markierten Unterhaltungen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay conversaciones destacadas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune conversation en favori"
           }
         }
       }
@@ -13495,6 +14357,29 @@
         }
       }
     },
+    "none (unlinked)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "keins (unverknüpft)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ninguno (sin enlazar)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aucun (non relié)"
+          }
+        }
+      }
+    },
     "Nonstop" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13518,25 +14403,25 @@
         }
       }
     },
-    "Not Now" : {
+    "not available" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nicht jetzt"
+            "value" : "nicht verfügbar"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ahora no"
+            "value" : "no disponible"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plus tard"
+            "value" : "non disponible"
           }
         }
       }
@@ -13654,6 +14539,29 @@
         }
       }
     },
+    "Not Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht jetzt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora no"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus tard"
+          }
+        }
+      }
+    },
     "Not rated" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -13739,72 +14647,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pas configuré sur le serveur pour le moment."
-          }
-        }
-      }
-    },
-    "Nothing Remembered Yet" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch nichts gemerkt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todavía no recuerda nada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rien de retenu pour l'instant"
-          }
-        }
-      }
-    },
-    "Nothing Sent Yet" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch nichts gesendet"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aún no se ha enviado nada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rien d'envoyé pour l'instant"
-          }
-        }
-      }
-    },
-    "Nothing Yet Today" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Heute noch nichts"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nada todavía hoy"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rien encore aujourd’hui"
           }
         }
       }
@@ -13898,6 +14740,51 @@
         }
       }
     },
+    "Nothing Remembered Yet" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nichts gemerkt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no recuerda nada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien de retenu pour l'instant"
+          }
+        }
+      }
+    },
+    "Nothing Sent Yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nichts gesendet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no se ha enviado nada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien d'envoyé pour l'instant"
+          }
+        }
+      }
+    },
     "Nothing sent yet." : {
       "localizations" : {
         "de" : {
@@ -13983,6 +14870,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rien à remplir. L’agent attend que votre appareil demande une exécution : dans l’app Raccourcis, ajoutez l’action « Exécuter un agent Cedar » à un raccourci et choisissez cet agent. Le texte transmis à l’action est remis à l’exécution comme données."
+          }
+        }
+      }
+    },
+    "Nothing Yet Today" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heute noch nichts"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada todavía hoy"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien encore aujourd’hui"
           }
         }
       }
@@ -14126,28 +15035,6 @@
         }
       }
     },
-    "OK" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OK"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OK"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OK"
-          }
-        }
-      }
-    },
     "Off" : {
       "localizations" : {
         "de" : {
@@ -14240,6 +15127,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Souvent en retard"
+          }
+        }
+      }
+    },
+    "OK" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
           }
         }
       }
@@ -14559,34 +15468,6 @@
         }
       }
     },
-    "Open Settings" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einstellungen öffnen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir Configuración"
-          }
-        },
-        "es-ES" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir Ajustes"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvrir les Réglages"
-          }
-        }
-      }
-    },
     "Open in Google Flights" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14606,28 +15487,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir dans Google Flights"
-          }
-        }
-      }
-    },
-    "Open on the Web" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Im Web öffnen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir en la web"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvrir sur le web"
           }
         }
       }
@@ -14654,24 +15513,52 @@
         }
       }
     },
-    "Open the Whole Conversation" : {
+    "Open on the Web" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ganze Unterhaltung öffnen"
+            "value" : "Im Web öffnen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abrir toda la conversación"
+            "value" : "Abrir en la web"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ouvrir toute la conversation"
+            "value" : "Ouvrir sur le web"
+          }
+        }
+      }
+    },
+    "Open Settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungen öffnen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Configuración"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Ajustes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir les Réglages"
           }
         }
       }
@@ -14925,6 +15812,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir la météo sur le web"
+          }
+        }
+      }
+    },
+    "Open the Whole Conversation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganze Unterhaltung öffnen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir toda la conversación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir toute la conversation"
           }
         }
       }
@@ -15892,6 +16801,29 @@
         }
       }
     },
+    "preference" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorliebe"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "preferencia"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "préférence"
+          }
+        }
+      }
+    },
     "Prefers metric units" : {
       "localizations" : {
         "de" : {
@@ -16000,6 +16932,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cours"
+          }
+        }
+      }
+    },
+    "price at the store" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preis im Shop"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "precio en la tienda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "prix en boutique"
           }
         }
       }
@@ -16232,6 +17187,29 @@
         }
       }
     },
+    "priciest first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "teuerste zuerst"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "más caros primero"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "plus chers d'abord"
+          }
+        }
+      }
+    },
     "Private Chat" : {
       "localizations" : {
         "de" : {
@@ -16254,28 +17232,6 @@
         }
       }
     },
-    "Private chat. It stays out of your conversations and search, nothing from it is remembered, no records or trace of it are kept, and no notifications are sent. It is deleted when you leave it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Privater Chat. Er erscheint weder in deinen Unterhaltungen noch in der Suche, nichts daraus wird gemerkt, es werden weder Datensätze noch ein Trace dazu angelegt und keine Benachrichtigungen gesendet. Er wird gelöscht, sobald du ihn verlässt."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chat privado. No aparece en tus conversaciones ni en la búsqueda, no se recuerda nada de él, no se guardan registros ni una traza, y no se envían notificaciones. Se elimina cuando lo dejas."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conversation privée. Elle n'apparaît ni dans vos conversations ni dans la recherche, rien n'en est mémorisé, ni données ni trace n'en sont gardées, et aucune notification n'est envoyée. Elle est supprimée dès que vous la quittez."
-          }
-        }
-      }
-    },
     "Private chat: nothing of it is kept or remembered, and it is deleted when you leave it." : {
       "localizations" : {
         "de" : {
@@ -16294,6 +17250,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conversation privée : rien n'en est conservé ni mémorisé, et elle est supprimée dès que vous la quittez."
+          }
+        }
+      }
+    },
+    "Private chat. It stays out of your conversations and search, nothing from it is remembered, no records or trace of it are kept, and no notifications are sent. It is deleted when you leave it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privater Chat. Er erscheint weder in deinen Unterhaltungen noch in der Suche, nichts daraus wird gemerkt, es werden weder Datensätze noch ein Trace dazu angelegt und keine Benachrichtigungen gesendet. Er wird gelöscht, sobald du ihn verlässt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat privado. No aparece en tus conversaciones ni en la búsqueda, no se recuerda nada de él, no se guardan registros ni una traza, y no se envían notificaciones. Se elimina cuando lo dejas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversation privée. Elle n'apparaît ni dans vos conversations ni dans la recherche, rien n'en est mémorisé, ni données ni trace n'en sont gardées, et aucune notification n'est envoyée. Elle est supprimée dès que vous la quittez."
           }
         }
       }
@@ -16433,25 +17411,25 @@
         }
       }
     },
-    "RSI (14)" : {
+    "Read a file" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RSI (14)"
+            "value" : "Datei gelesen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RSI (14)"
+            "value" : "Lectura de archivo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RSI (14)"
+            "value" : "Lecture d'un fichier"
           }
         }
       }
@@ -16478,29 +17456,6 @@
         }
       }
     },
-    "Read a file" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Datei gelesen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lectura de archivo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lecture d'un fichier"
-          }
-        }
-      }
-    },
     "Read the three reports" : {
       "localizations" : {
         "de" : {
@@ -16519,6 +17474,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lire les trois rapports"
+          }
+        }
+      }
+    },
+    "ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bereit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lista"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "prête"
           }
         }
       }
@@ -16567,7 +17545,77 @@
         }
       }
     },
+    "reasoning of %lld call left out" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überlegungen von %lld Aufruf weggelassen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "razonamiento de %lld llamada omitido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "raisonnement de %lld appel omis"
+          }
+        }
+      }
+    },
+    "reasoning of %lld calls left out" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überlegungen von %lld Aufrufen weggelassen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "razonamiento de %lld llamadas omitido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "raisonnement de %lld appels omis"
+          }
+        }
+      }
+    },
+    "received, not yet screened" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "eingegangen, noch nicht geprüft"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "recibida, aún sin revisar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "reçue, pas encore examinée"
+          }
+        }
+      }
+    },
     "Recipe" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16611,7 +17659,8 @@
         }
       }
     },
-    "Record Set" : {
+    "Record set" : {
+      "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16633,8 +17682,7 @@
         }
       }
     },
-    "Record set" : {
-      "extractionState" : "manual",
+    "Record Set" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16790,6 +17838,52 @@
         }
       }
     },
+    "rejected" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "abgelehnt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "rechazada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "refusée"
+          }
+        }
+      }
+    },
+    "released" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "veröffentlicht"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "publicada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "publiée"
+          }
+        }
+      }
+    },
     "Remembered" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16920,6 +18014,75 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remplacé par"
+          }
+        }
+      }
+    },
+    "replaced by a newer memory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "durch eine neuere Erinnerung ersetzt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sustituido por un recuerdo más reciente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "remplacé par un souvenir plus récent"
+          }
+        }
+      }
+    },
+    "replaced by this" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hierdurch ersetzt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "reemplazado por este"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "remplacé par celui-ci"
+          }
+        }
+      }
+    },
+    "replaces this" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ersetzt dies"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "reemplaza a este"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "remplace celui-ci"
           }
         }
       }
@@ -17284,6 +18447,29 @@
         }
       }
     },
+    "RSI (14)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RSI (14)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RSI (14)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RSI (14)"
+          }
+        }
+      }
+    },
     "Run ${agent}" : {
       "localizations" : {
         "de" : {
@@ -17350,6 +18536,28 @@
         }
       }
     },
+    "Run now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manuell gestartet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ejecutada manualmente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lancée manuellement"
+          }
+        }
+      }
+    },
     "Run Now" : {
       "localizations" : {
         "de" : {
@@ -17390,28 +18598,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Exécuter quand la valeur"
-          }
-        }
-      }
-    },
-    "Run now" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Manuell gestartet"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ejecutada manualmente"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lancée manuellement"
           }
         }
       }
@@ -17574,7 +18760,31 @@
         }
       }
     },
+    "same conversation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dieselbe Unterhaltung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "misma conversación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "même conversation"
+          }
+        }
+      }
+    },
     "Same conversation" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17592,6 +18802,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Même conversation"
+          }
+        }
+      }
+    },
+    "same price" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gleicher Preis"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mismo precio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "même prix"
           }
         }
       }
@@ -18101,28 +19334,6 @@
         }
       }
     },
-    "Send Feedback" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feedback senden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enviar comentario"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Envoyer le retour"
-          }
-        }
-      }
-    },
     "Send a POST request to the address with the secret as a bearer token. What it sends in the body is handed to the run as data. The sender has to be able to reach your server: an address on a private network or a tailnet only works from inside it." : {
       "localizations" : {
         "de" : {
@@ -18141,6 +19352,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Envoyez une requête POST à l’adresse, avec le secret comme jeton bearer. Ce qu’elle contient dans son corps est transmis à l’exécution comme données. L’expéditeur doit pouvoir joindre votre serveur : une adresse sur un réseau privé ou un tailnet ne fonctionne que de l’intérieur."
+          }
+        }
+      }
+    },
+    "Send Feedback" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feedback senden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar comentario"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer le retour"
           }
         }
       }
@@ -18337,28 +19570,6 @@
         }
       }
     },
-    "Server Settings" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server-Einstellungen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajustes del servidor"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Réglages du serveur"
-          }
-        }
-      }
-    },
     "Server defaults" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18382,6 +19593,28 @@
         }
       }
     },
+    "Server Settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server-Einstellungen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustes del servidor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglages du serveur"
+          }
+        }
+      }
+    },
     "Serves" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18401,6 +19634,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Portions"
+          }
+        }
+      }
+    },
+    "Set a password and Cedar encrypts what it keeps with AES-256. It starts locked, and opens here with Face ID or Touch ID." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leg ein Passwort fest, und Cedar verschlüsselt mit AES-256, was es aufbewahrt. Es startet gesperrt und öffnet sich hier mit Face ID oder Touch ID."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una contraseña y Cedar cifra con AES-256 lo que guarda. Arranca bloqueado y se abre aquí con Face ID o Touch ID."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez un mot de passe et Cedar chiffre en AES-256 ce qu’il conserve. Il démarre verrouillé et s’ouvre ici avec Face ID ou Touch ID."
           }
         }
       }
@@ -18540,7 +19795,6 @@
       }
     },
     "Show" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18749,13 +20003,13 @@
             "value" : "Skill"
           }
         },
-        "fr" : {
+        "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skill"
           }
         },
-        "es" : {
+        "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skill"
@@ -18771,13 +20025,13 @@
             "value" : "Skills"
           }
         },
-        "fr" : {
+        "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skills"
           }
         },
-        "es" : {
+        "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Skills"
@@ -19077,6 +20331,29 @@
         }
       }
     },
+    "starred" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "markiert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "destacada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "favori"
+          }
+        }
+      }
+    },
     "Starred" : {
       "localizations" : {
         "de" : {
@@ -19095,6 +20372,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Favoris"
+          }
+        }
+      }
+    },
+    "Start it from the Shortcuts app with the Run Cedar Agent action, by hand or from an automation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starte ihn in der Kurzbefehle-App mit der Aktion „Cedar-Agent ausführen“, von Hand oder aus einer Automation."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inícialo desde la app Atajos con la acción «Ejecutar agente de Cedar», a mano o desde una automatización."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lancez-le depuis l’app Raccourcis avec l’action « Exécuter un agent Cedar », à la main ou depuis une automatisation."
           }
         }
       }
@@ -19118,28 +20417,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Commencer à surveiller"
-          }
-        }
-      }
-    },
-    "Start it from the Shortcuts app with the Run Cedar Agent action, by hand or from an automation." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Starte ihn in der Kurzbefehle-App mit der Aktion „Cedar-Agent ausführen“, von Hand oder aus einer Automation."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inícialo desde la app Atajos con la acción «Ejecutar agente de Cedar», a mano o desde una automatización."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lancez-le depuis l’app Raccourcis avec l’action « Exécuter un agent Cedar », à la main ou depuis une automatisation."
           }
         }
       }
@@ -19457,28 +20734,6 @@
         }
       }
     },
-    "Sunny" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sonnig"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Soleado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ensoleillé"
-          }
-        }
-      }
-    },
     "Sunrise" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19569,34 +20824,6 @@
         }
       }
     },
-    "Take Photo" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Foto aufnehmen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tomar foto"
-          }
-        },
-        "es-ES" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hacer foto"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prendre une photo"
-          }
-        }
-      }
-    },
     "Take drive: %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19622,6 +20849,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prenez la voiture : %@"
+          }
+        }
+      }
+    },
+    "Take Photo" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto aufnehmen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomar foto"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hacer foto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prendre une photo"
           }
         }
       }
@@ -19881,28 +21136,6 @@
         }
       }
     },
-    "The AI models your Cedar can use are listed once the app is connected." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die KI-Modelle, die dein Cedar nutzen kann, werden angezeigt, sobald die App verbunden ist."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los modelos de IA que puede usar tu Cedar aparecen cuando la app está conectada."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les modèles d'IA que votre Cedar peut utiliser s'affichent une fois l'app connectée."
-          }
-        }
-      }
-    },
     "The address must start with https:// or http://." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -19966,6 +21199,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’agent n’est pas encore enregistré."
+          }
+        }
+      }
+    },
+    "The AI models your Cedar can use are listed once the app is connected." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die KI-Modelle, die dein Cedar nutzen kann, werden angezeigt, sobald die App verbunden ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los modelos de IA que puede usar tu Cedar aparecen cuando la app está conectada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les modèles d'IA que votre Cedar peut utiliser s'affichent une fois l'app connectée."
           }
         }
       }
@@ -20293,6 +21548,29 @@
         }
       }
     },
+    "the store" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shop"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la tienda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la boutique"
+          }
+        }
+      }
+    },
     "The tool's input must be a JSON object, like {\"city\": \"Zurich\"}." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20385,6 +21663,29 @@
         }
       }
     },
+    "the value" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "der Wert"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "el valor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la valeur"
+          }
+        }
+      }
+    },
     "There is no finished response to contribute yet." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20408,6 +21709,29 @@
         }
       }
     },
+    "This agent keeps the tools it has now. Choose the careful selection unless you are sure about them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Agent behält die Werkzeuge, die er jetzt hat. Wähle die vorsichtige Auswahl, wenn du dir bei ihnen nicht sicher bist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este agente conserva las herramientas que tiene ahora. Elige la selección prudente si no estás seguro de ellas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet agent conserve les outils qu’il a maintenant. Choisissez la sélection prudente si vous n’êtes pas sûr d’eux."
+          }
+        }
+      }
+    },
     "This Agent No Longer Exists" : {
       "localizations" : {
         "de" : {
@@ -20426,6 +21750,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cet agent n’existe plus"
+          }
+        }
+      }
+    },
+    "This app" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese App"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta app"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette app"
           }
         }
       }
@@ -20486,35 +21832,6 @@
         }
       }
     },
-    "This Cedar is from before Today. Update Cedar on your computer to use it." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Cedar ist älter als „Heute“. Aktualisiere Cedar auf deinem Computer, um es zu nutzen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este Cedar es anterior a «Hoy». Actualiza Cedar en tu computadora para usarlo."
-          }
-        },
-        "es-ES" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este Cedar es anterior a «Hoy». Actualiza Cedar en tu ordenador para usarlo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce Cedar date d’avant « Aujourd’hui ». Mettez Cedar à jour sur votre ordinateur pour l’utiliser."
-          }
-        }
-      }
-    },
     "This Cedar is from before agents. Update Cedar on your computer to use them." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20540,6 +21857,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce Cedar date d'avant les agents. Mettez Cedar à jour sur votre ordinateur pour les utiliser."
+          }
+        }
+      }
+    },
+    "This Cedar is from before Today. Update Cedar on your computer to use it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Cedar ist älter als „Heute“. Aktualisiere Cedar auf deinem Computer, um es zu nutzen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Cedar es anterior a «Hoy». Actualiza Cedar en tu computadora para usarlo."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este Cedar es anterior a «Hoy». Actualiza Cedar en tu ordenador para usarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Cedar date d’avant « Aujourd’hui ». Mettez Cedar à jour sur votre ordinateur pour l’utiliser."
           }
         }
       }
@@ -20608,51 +21954,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce serveur Cedar ne sait pas encore dessiner la mémoire en graphe. Mettez-le à jour pour en voir un."
-          }
-        }
-      }
-    },
-    "This agent keeps the tools it has now. Choose the careful selection unless you are sure about them." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieser Agent behält die Werkzeuge, die er jetzt hat. Wähle die vorsichtige Auswahl, wenn du dir bei ihnen nicht sicher bist."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este agente conserva las herramientas que tiene ahora. Elige la selección prudente si no estás seguro de ellas."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cet agent conserve les outils qu’il a maintenant. Choisissez la sélection prudente si vous n’êtes pas sûr d’eux."
-          }
-        }
-      }
-    },
-    "This app" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese App"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta app"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cette app"
           }
         }
       }
@@ -20818,6 +22119,7 @@
       }
     },
     "This is exactly what Cedar sees. Memory stays on your own server and is never shared with a third party. Settings → Tools in the web UI turns it off." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21378,6 +22680,29 @@
         }
       }
     },
+    "took this in" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hat dies aufgenommen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "absorbió este"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a absorbé celui-ci"
+          }
+        }
+      }
+    },
     "Tool" : {
       "localizations" : {
         "de" : {
@@ -21441,6 +22766,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Premier choix"
+          }
+        }
+      }
+    },
+    "topic: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thema: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tema: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sujet : %@"
           }
         }
       }
@@ -21811,6 +23159,29 @@
         }
       }
     },
+    "typical %@–%@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "üblich %@–%@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lo habitual: %@–%@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "habituellement %@–%@"
+          }
+        }
+      }
+    },
     "Typical CO₂" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21834,29 +23205,6 @@
         }
       }
     },
-    "UV index" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "UV-Index"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Índice UV"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Indice UV"
-          }
-        }
-      }
-    },
     "Unit" : {
       "localizations" : {
         "de" : {
@@ -21875,6 +23223,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unité"
+          }
+        }
+      }
+    },
+    "unknown to the corpus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dem Korpus unbekannt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "desconocida para el corpus"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "inconnue du corpus"
           }
         }
       }
@@ -21992,6 +23363,29 @@
         }
       }
     },
+    "unread" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ungelesen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no leída"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "non lu"
+          }
+        }
+      }
+    },
     "Unread" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -22037,6 +23431,52 @@
         }
       }
     },
+    "until %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bis %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hasta el %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "jusqu'au %@"
+          }
+        }
+      }
+    },
+    "until a date" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "befristet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hasta una fecha"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "jusqu'à une date"
+          }
+        }
+      }
+    },
     "Untitled conversation" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22056,6 +23496,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conversation sans titre"
+          }
+        }
+      }
+    },
+    "up to %@, gusts %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bis %1$@, Böen %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hasta %1$@, rachas %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "jusqu’à %1$@, rafales %2$@"
           }
         }
       }
@@ -22129,6 +23592,29 @@
         }
       }
     },
+    "Use at least %lld characters." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nimm mindestens %lld Zeichen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa al menos %lld caracteres."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisez au moins %lld caractères."
+          }
+        }
+      }
+    },
     "Use Password" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22174,25 +23660,48 @@
         }
       }
     },
-    "Use at least %lld characters." : {
+    "used %lld time" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nimm mindestens %lld Zeichen."
+            "value" : "%lld-mal verwendet"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa al menos %lld caracteres."
+            "value" : "usado %lld vez"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Utilisez au moins %lld caractères."
+            "value" : "utilisé %lld fois"
+          }
+        }
+      }
+    },
+    "used %lld times" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld-mal verwendet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "usado %lld veces"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "utilisé %lld fois"
           }
         }
       }
@@ -22216,6 +23725,75 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utilisés ensemble"
+          }
+        }
+      }
+    },
+    "used together %lld time" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld-mal zusammen verwendet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "usados juntos %lld vez"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "utilisés ensemble %lld fois"
+          }
+        }
+      }
+    },
+    "used together %lld times" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld-mal zusammen verwendet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "usados juntos %lld veces"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "utilisés ensemble %lld fois"
+          }
+        }
+      }
+    },
+    "UV index" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UV-Index"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Índice UV"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indice UV"
           }
         }
       }
@@ -22377,28 +23955,6 @@
         }
       }
     },
-    "Waiting for Your Approval" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wartet auf deine Freigabe"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Espera tu aprobación"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En attente de votre approbation"
-          }
-        }
-      }
-    },
     "Waiting for the plan" : {
       "localizations" : {
         "de" : {
@@ -22443,8 +23999,7 @@
         }
       }
     },
-    "Waiting for your OK" : {
-      "extractionState" : "manual",
+    "Waiting for Your Approval" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22455,7 +24010,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esperando tu aprobación"
+            "value" : "Espera tu aprobación"
           }
         },
         "fr" : {
@@ -22484,6 +24039,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En attente de votre appareil"
+          }
+        }
+      }
+    },
+    "Waiting for your OK" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf deine Freigabe"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esperando tu aprobación"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de votre approbation"
           }
         }
       }
@@ -22542,6 +24120,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "À pied jusqu'à %@"
+          }
+        }
+      }
+    },
+    "was %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vorher %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "antes %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "avant %@"
           }
         }
       }
@@ -22652,6 +24252,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Surveille · vérifié %@"
+          }
+        }
+      }
+    },
+    "way of working" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorgehensweise"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "forma de trabajar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "façon de faire"
           }
         }
       }
@@ -22767,28 +24390,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Météo pour %@"
-          }
-        }
-      }
-    },
-    "Weather, charts, recipes, routes, flights, stocks and products come as native cards you can tap, not walls of text." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wetter, Diagramme, Rezepte, Routen, Flüge, Aktien und Produkte kommen als native Karten zum Antippen, nicht als Textwüste."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El tiempo, gráficos, recetas, rutas, vuelos, acciones y productos llegan como tarjetas nativas que puedes tocar, no como muros de texto."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Météo, graphiques, recettes, itinéraires, vols, actions et produits arrivent sous forme de cartes natives à toucher, pas de murs de texte."
           }
         }
       }
@@ -22997,6 +24598,28 @@
         }
       }
     },
+    "What a contribution contains" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was ein Beitrag enthält"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qué contiene una contribución"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qu'une contribution contient"
+          }
+        }
+      }
+    },
     "What Cedar Keeps" : {
       "localizations" : {
         "de" : {
@@ -23015,6 +24638,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce que Cedar conserve"
+          }
+        }
+      }
+    },
+    "What Cedar learns about you is kept on your computer, with everything else. See all of it, and delete any of it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was Cedar über dich lernt, bleibt wie alles andere auf deinem Computer. Sieh dir alles an und lösche, was du willst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que Cedar aprende sobre ti se guarda en tu computadora, con todo lo demás. Míralo todo y borra lo que quieras."
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que Cedar aprende sobre ti se guarda en tu ordenador, con todo lo demás. Míralo todo y borra lo que quieras."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que Cedar apprend sur vous est conservé sur votre ordinateur, avec tout le reste. Voyez tout, et supprimez ce que vous voulez."
           }
         }
       }
@@ -23109,28 +24760,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce qu'il doit faire"
-          }
-        }
-      }
-    },
-    "What a contribution contains" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Was ein Beitrag enthält"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Qué contiene una contribución"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce qu'une contribution contient"
           }
         }
       }
@@ -23357,51 +24986,6 @@
         }
       }
     },
-    "When Cedar sends something to an outside service, like a web search, it is listed here with what was sent and what came back." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wenn Cedar etwas an einen externen Dienst sendet, etwa eine Websuche, steht es hier mit dem, was gesendet wurde und was zurückkam."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cuando Cedar envía algo a un servicio externo, como una búsqueda web, aparece aquí con lo que se envió y lo que volvió."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quand Cedar envoie quelque chose à un service extérieur, une recherche web par exemple, cela figure ici avec ce qui a été envoyé et ce qui est revenu."
-          }
-        }
-      }
-    },
-    "When Cedar thinks it helps" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wenn Cedar es für sinnvoll hält"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cuando Cedar crea que ayuda"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quand Cedar le juge utile"
-          }
-        }
-      }
-    },
     "When a record set gets rows" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -23448,7 +25032,8 @@
         }
       }
     },
-    "When an Event Is Added" : {
+    "When an event is added" : {
+      "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -23470,8 +25055,7 @@
         }
       }
     },
-    "When an event is added" : {
-      "extractionState" : "manual",
+    "When an Event Is Added" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -23512,6 +25096,51 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quand un événement commence"
+          }
+        }
+      }
+    },
+    "When Cedar sends something to an outside service, like a web search, it is listed here with what was sent and what came back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn Cedar etwas an einen externen Dienst sendet, etwa eine Websuche, steht es hier mit dem, was gesendet wurde und was zurückkam."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando Cedar envía algo a un servicio externo, como una búsqueda web, aparece aquí con lo que se envió y lo que volvió."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quand Cedar envoie quelque chose à un service extérieur, une recherche web par exemple, cela figure ici avec ce qui a été envoyé et ce qui est revenu."
+          }
+        }
+      }
+    },
+    "When Cedar thinks it helps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn Cedar es für sinnvoll hält"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando Cedar crea que ayuda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quand Cedar le juge utile"
           }
         }
       }
@@ -23704,6 +25333,7 @@
       }
     },
     "When you tell Cedar something lasting, like your name, a preference or a project, or ask it to remember something, it appears here." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24426,24 +26056,52 @@
         }
       }
     },
-    "You stay in charge" : {
+    "Your answer" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du behältst die Kontrolle"
+            "value" : "Deine Antwort"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tú tienes el control"
+            "value" : "Tu respuesta"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous gardez la main"
+            "value" : "Votre réponse"
+          }
+        }
+      }
+    },
+    "Your assistant, on your own computer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Assistent, auf deinem eigenen Computer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu asistente, en tu propia computadora"
+          }
+        },
+        "es-ES" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu asistente, en tu propio ordenador"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre assistant, sur votre propre ordinateur"
           }
         }
       }
@@ -24563,56 +26221,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Votre Cedar a envoyé une réponse que l'app n'a pas comprise : %@"
-          }
-        }
-      }
-    },
-    "Your answer" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Antwort"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu respuesta"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre réponse"
-          }
-        }
-      }
-    },
-    "Your assistant, on your own computer" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Assistent, auf deinem eigenen Computer"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu asistente, en tu propia computadora"
-          }
-        },
-        "es-ES" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu asistente, en tu propio ordenador"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre assistant, sur votre propre ordinateur"
           }
         }
       }
@@ -24757,28 +26365,6 @@
         }
       }
     },
-    "Your name, preferences and projects carry across conversations. See everything Cedar remembers and delete any of it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Name, deine Vorlieben und Projekte bleiben über Unterhaltungen hinweg erhalten. Sieh alles, was Cedar sich merkt, und lösche, was du willst."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu nombre, tus preferencias y tus proyectos pasan de una conversación a otra. Mira todo lo que Cedar recuerda y borra lo que quieras."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre nom, vos préférences et vos projets passent d’une conversation à l’autre. Voyez tout ce que Cedar retient et supprimez ce que vous voulez."
-          }
-        }
-      }
-    },
     "Your prompts, the agent's replies and tool calls, the system prompt and tool definitions it ran with, how the run ended, and the outcome you report." : {
       "localizations" : {
         "de" : {
@@ -24844,1596 +26430,6 @@
           }
         }
       }
-    },
-    "about %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "etwa %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "aprox. %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "environ %@"
-          }
-        }
-      }
-    },
-    "accepted" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "angenommen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "aceptada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "acceptée"
-          }
-        }
-      }
-    },
-    "any time" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "jederzeit"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "en cualquier momento"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "à tout moment"
-          }
-        }
-      }
-    },
-    "archived" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "archiviert"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "archivado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "archivé"
-          }
-        }
-      }
-    },
-    "best selling first" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bestseller zuerst"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "más vendidos primero"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "meilleures ventes d'abord"
-          }
-        }
-      }
-    },
-    "can't be sent" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kann nicht gesendet werden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "no se puede enviar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ne peut pas être envoyée"
-          }
-        }
-      }
-    },
-    "changes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "sich ändert"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "cambia"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "change"
-          }
-        }
-      }
-    },
-    "cheapest first" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "günstigste zuerst"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "más baratos primero"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "moins chers d'abord"
-          }
-        }
-      }
-    },
-    "contains" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "enthält"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "contiene"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "contient"
-          }
-        }
-      }
-    },
-    "conversation" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unterhaltung"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "conversación"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "conversation"
-          }
-        }
-      }
-    },
-    "days" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tage"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "días"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "jours"
-          }
-        }
-      }
-    },
-    "direct" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "direkt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "directo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "direct"
-          }
-        }
-      }
-    },
-    "equals" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "gleich ist"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "es igual a"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "est égale à"
-          }
-        }
-      }
-    },
-    "fact" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fakt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "hecho"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "fait"
-          }
-        }
-      }
-    },
-    "from %@ review" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "aus %@ Bewertung"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "de %@ reseña"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "sur %@ avis"
-          }
-        }
-      }
-    },
-    "from %@ reviews" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "aus %@ Bewertungen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "de %@ reseñas"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "sur %@ avis"
-          }
-        }
-      }
-    },
-    "held for review" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "zurückgestellt zur Durchsicht"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "retenida para revisión"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "en attente de relecture"
-          }
-        }
-      }
-    },
-    "high confidence" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "hohe Sicherheit"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "confianza alta"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "confiance élevée"
-          }
-        }
-      }
-    },
-    "highest rated first" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "am besten bewertet zuerst"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "mejor valorados primero"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "mieux notés d'abord"
-          }
-        }
-      }
-    },
-    "hours" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stunden"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "horas"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "heures"
-          }
-        }
-      }
-    },
-    "iPhone push" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iPhone-Push"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Push de iPhone"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Push iPhone"
-          }
-        }
-      }
-    },
-    "index" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Index"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "el índice"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "l'indice"
-          }
-        }
-      }
-    },
-    "instruction" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anweisung"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "instrucción"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "consigne"
-          }
-        }
-      }
-    },
-    "is at least" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "mindestens beträgt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "es al menos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "est au moins égale à"
-          }
-        }
-      }
-    },
-    "is at most" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "höchstens beträgt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "es como máximo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "est au plus égale à"
-          }
-        }
-      }
-    },
-    "is greater than" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "größer ist als"
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "grösser ist als"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "es mayor que"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "est supérieure à"
-          }
-        }
-      }
-    },
-    "is less than" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kleiner ist als"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "es menor que"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "est inférieure à"
-          }
-        }
-      }
-    },
-    "key: %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schlüssel: %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "clave: %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "clé : %@"
-          }
-        }
-      }
-    },
-    "log scale" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "logarithmische Skala"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "escala logarítmica"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "échelle logarithmique"
-          }
-        }
-      }
-    },
-    "low confidence" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "geringe Sicherheit"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "confianza baja"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "confiance faible"
-          }
-        }
-      }
-    },
-    "matching %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "passend zu %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "que coincida con %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "correspondant à %@"
-          }
-        }
-      }
-    },
-    "medium confidence" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "mittlere Sicherheit"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "confianza media"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "confiance moyenne"
-          }
-        }
-      }
-    },
-    "memory list removed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gedächtnis entfernt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "memoria quitada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "mémoire retirée"
-          }
-        }
-      }
-    },
-    "merged into this" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "hierin zusammengeführt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "fusionado en este"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "fusionné dans celui-ci"
-          }
-        }
-      }
-    },
-    "minutes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Minuten"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "minutos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "minutes"
-          }
-        }
-      }
-    },
-    "no reviews" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "keine Bewertungen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "sin reseñas"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "aucun avis"
-          }
-        }
-      }
-    },
-    "none (unlinked)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "keins (unverknüpft)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ninguno (sin enlazar)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "aucun (non relié)"
-          }
-        }
-      }
-    },
-    "not available" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nicht verfügbar"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "no disponible"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "non disponible"
-          }
-        }
-      }
-    },
-    "preference" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vorliebe"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "preferencia"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "préférence"
-          }
-        }
-      }
-    },
-    "price at the store" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preis im Shop"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "precio en la tienda"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "prix en boutique"
-          }
-        }
-      }
-    },
-    "priciest first" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "teuerste zuerst"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "más caros primero"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "plus chers d'abord"
-          }
-        }
-      }
-    },
-    "ready" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "bereit"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "lista"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "prête"
-          }
-        }
-      }
-    },
-    "reasoning of %lld call left out" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Überlegungen von %lld Aufruf weggelassen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "razonamiento de %lld llamada omitido"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "raisonnement de %lld appel omis"
-          }
-        }
-      }
-    },
-    "reasoning of %lld calls left out" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Überlegungen von %lld Aufrufen weggelassen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "razonamiento de %lld llamadas omitido"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "raisonnement de %lld appels omis"
-          }
-        }
-      }
-    },
-    "received, not yet screened" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "eingegangen, noch nicht geprüft"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "recibida, aún sin revisar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "reçue, pas encore examinée"
-          }
-        }
-      }
-    },
-    "rejected" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "abgelehnt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "rechazada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "refusée"
-          }
-        }
-      }
-    },
-    "released" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "veröffentlicht"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "publicada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "publiée"
-          }
-        }
-      }
-    },
-    "replaced by a newer memory" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "durch eine neuere Erinnerung ersetzt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "sustituido por un recuerdo más reciente"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "remplacé par un souvenir plus récent"
-          }
-        }
-      }
-    },
-    "replaced by this" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "hierdurch ersetzt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "reemplazado por este"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "remplacé par celui-ci"
-          }
-        }
-      }
-    },
-    "replaces this" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ersetzt dies"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "reemplaza a este"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "remplace celui-ci"
-          }
-        }
-      }
-    },
-    "same conversation" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dieselbe Unterhaltung"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "misma conversación"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "même conversation"
-          }
-        }
-      }
-    },
-    "same price" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "gleicher Preis"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "mismo precio"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "même prix"
-          }
-        }
-      }
-    },
-    "starred" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "markiert"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "destacada"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "favori"
-          }
-        }
-      }
-    },
-    "the store" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shop"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "la tienda"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "la boutique"
-          }
-        }
-      }
-    },
-    "the value" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "der Wert"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "el valor"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "la valeur"
-          }
-        }
-      }
-    },
-    "took this in" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "hat dies aufgenommen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "absorbió este"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "a absorbé celui-ci"
-          }
-        }
-      }
-    },
-    "topic: %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Thema: %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "tema: %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "sujet : %@"
-          }
-        }
-      }
-    },
-    "typical %@–%@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "üblich %@–%@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "lo habitual: %@–%@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "habituellement %@–%@"
-          }
-        }
-      }
-    },
-    "unknown to the corpus" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dem Korpus unbekannt"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "desconocida para el corpus"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "inconnue du corpus"
-          }
-        }
-      }
-    },
-    "unread" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ungelesen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "no leída"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "non lu"
-          }
-        }
-      }
-    },
-    "until %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "bis %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "hasta el %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "jusqu'au %@"
-          }
-        }
-      }
-    },
-    "until a date" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "befristet"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "hasta una fecha"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "jusqu'à une date"
-          }
-        }
-      }
-    },
-    "up to %@, gusts %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "bis %1$@, Böen %2$@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "hasta %1$@, rachas %2$@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "jusqu’à %1$@, rafales %2$@"
-          }
-        }
-      }
-    },
-    "used %lld time" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld-mal verwendet"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "usado %lld vez"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "utilisé %lld fois"
-          }
-        }
-      }
-    },
-    "used %lld times" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld-mal verwendet"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "usado %lld veces"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "utilisé %lld fois"
-          }
-        }
-      }
-    },
-    "used together %lld time" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld-mal zusammen verwendet"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "usados juntos %lld vez"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "utilisés ensemble %lld fois"
-          }
-        }
-      }
-    },
-    "used together %lld times" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld-mal zusammen verwendet"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "usados juntos %lld veces"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "utilisés ensemble %lld fois"
-          }
-        }
-      }
-    },
-    "was %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "vorher %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "antes %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "avant %@"
-          }
-        }
-      }
-    },
-    "way of working" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vorgehensweise"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "forma de trabajar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "façon de faire"
-          }
-        }
-      }
-    },
-    "−%lld" : {
-      "comment" : "A score that is displayed as a number in a bar. The number is positive if the score is positive, negative if the score is negative, and zero if the score is zero.",
-      "isCommentAutoGenerated" : true
     }
   },
   "version" : "1.1"

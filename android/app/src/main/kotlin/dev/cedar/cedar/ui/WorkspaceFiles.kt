@@ -202,7 +202,7 @@ fun DocumentsView(paths: List<String>, conversationId: String, client: ChatClien
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         paths.forEach { path ->
             Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { viewing = path }
+                Modifier.clip(RoundedCornerShape(CardRadius)).background(MaterialTheme.colorScheme.surfaceVariant).clickable { viewing = path }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

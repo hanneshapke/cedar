@@ -111,7 +111,7 @@ struct ChatView: View {
                     } label: {
                         Label(starred ? "Unstar" : "Star", systemImage: starred ? "star.fill" : "star")
                     }
-                    .tint(starred ? Color.yellow : nil)
+                    .tint(starred ? Theme.attentionFill : nil)
                 }
             }
             if chat.conversationId != nil, app.serverHasContributions, !chat.isPrivate {
@@ -258,7 +258,7 @@ private struct PrivateNote: View {
                     .controlSize(.small)
             }
         }
-        .font(.footnote)
+        .font(.cedar(.footnote))
         .foregroundStyle(Theme.muted)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -273,10 +273,10 @@ private struct Greeting: View {
             CedarBadge()
                 .padding(.bottom, 4)
             Text("What should Cedar take on?")
-                .font(.title2.weight(.semibold))
+                .font(.cedar(.title2, .semibold))
                 .multilineTextAlignment(.center)
             Text("It can search the web, work with your files and run the numbers, in a sealed space of its own. Follow-ups pick up where it left off.")
-                .font(.subheadline)
+                .font(.cedar(.subheadline))
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 340)
@@ -301,22 +301,19 @@ struct UserBubble: View {
                     HStack(spacing: 6) {
                         ForEach(attachments, id: \.self) { file in
                             Label(file.name, systemImage: file.mediaType == "application/pdf" ? "doc.richtext" : "photo")
-                                .font(.caption)
+                                .font(.cedar(.caption))
                                 .lineLimit(1)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .background(Theme.onAccent.opacity(0.18), in: Capsule())
+                                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 3))
                         }
                     }
                 }
             }
-            .foregroundStyle(Theme.onAccent)
-            .tint(Theme.onAccent)
+            .foregroundStyle(Theme.ink)
             .padding(.horizontal, 15)
             .padding(.vertical, 10)
-            .background(Theme.accent, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20,
-                                                                bottomTrailingRadius: 6, topTrailingRadius: 20,
-                                                                style: .continuous))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
         }
     }
 }
@@ -335,11 +332,11 @@ private struct ErrorBanner: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Dismiss")
         }
-        .font(.footnote)
+        .font(.cedar(.footnote))
         .foregroundStyle(Theme.error)
         .padding(12)
-        .background(Theme.error.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.error.opacity(0.25)))
+        .background(Theme.error.opacity(0.1), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Theme.error.opacity(0.25)))
     }
 }
 
@@ -369,7 +366,7 @@ private struct Composer: View {
             row
             if let hint = chat.skillTaskHint {
                 Text(hint)
-                    .font(.footnote)
+                    .font(.cedar(.footnote))
                     .foregroundStyle(Theme.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 14)
@@ -441,7 +438,7 @@ private struct Composer: View {
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(Theme.canvas)
                         .frame(width: 36, height: 36)
-                        .background(Theme.ink, in: Circle())
+                        .background(Theme.ink, in: RoundedRectangle(cornerRadius: Theme.chipRadius))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Stop")
@@ -452,9 +449,9 @@ private struct Composer: View {
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(chat.canSend ? Theme.onAccent : Theme.muted)
+                        .foregroundStyle(chat.canSend ? Theme.onAttention : Theme.muted)
                         .frame(width: 36, height: 36)
-                        .background(chat.canSend ? Theme.accent : Theme.raised, in: Circle())
+                        .background(chat.canSend ? Theme.attentionFill : Theme.raised, in: RoundedRectangle(cornerRadius: Theme.chipRadius))
                         .animation(.snappy(duration: 0.15), value: chat.canSend)
                 }
                 .buttonStyle(.plain)
@@ -463,9 +460,7 @@ private struct Composer: View {
             }
         }
         .padding(5)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.line))
-        .shadow(color: Theme.shadow.opacity(0.08), radius: 16, y: 4)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
     }
 
     /// The camera and the photo library (when the model takes images) and PDFs or images from Files.
@@ -501,7 +496,7 @@ private struct Composer: View {
                 }
             }
             .frame(width: 36, height: 36)
-            .background(Theme.raised, in: Circle())
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.chipRadius))
         }
         .accessibilityLabel(chat.acceptsImages ? "Attach images or PDFs" : "Attach PDFs")
         .disabled(chat.isActive || chat.isAddingAttachments || chat.attachments.count >= OutgoingAttachment.maxFiles)
@@ -517,13 +512,13 @@ private struct SkillToken: View {
     var body: some View {
         Button(action: remove) {
             Text(verbatim: "/\(name)")
-                .font(.body.weight(.medium))
+                .font(.cedar(.body, .medium))
                 .foregroundStyle(Theme.accent)
                 .lineLimit(1)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3)
-                .background(Theme.accentWash, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.accentLine))
+                .background(Theme.accentWash, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Theme.accentLine))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.format("Remove %@", "/\(name)"))
@@ -545,11 +540,11 @@ private struct SkillSuggestions: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: "/\(skill.name)")
-                                .font(.callout.weight(.medium))
+                                .font(.cedar(.callout, .medium))
                                 .foregroundStyle(Theme.accent)
                             if !skill.description.isEmpty {
                                 Text(skill.description)
-                                    .font(.caption)
+                                    .font(.cedar(.caption))
                                     .foregroundStyle(Theme.muted)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
@@ -568,8 +563,7 @@ private struct SkillSuggestions: View {
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxHeight: 220)
         .fixedSize(horizontal: false, vertical: true)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.line))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Skills")
     }
@@ -594,13 +588,13 @@ struct AttachmentChip: View {
                 }
             }
             .frame(width: 28, height: 28)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
             VStack(alignment: .leading, spacing: 0) {
                 Text(file.name)
-                    .font(.caption)
+                    .font(.cedar(.caption))
                     .lineLimit(1)
                 Text(OutgoingAttachment.format(file.data.count))
-                    .font(.caption2)
+                    .font(.cedar(.caption2))
                     .foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: 140, alignment: .leading)
@@ -614,8 +608,7 @@ struct AttachmentChip: View {
         .padding(.leading, 4)
         .padding(.trailing, 8)
         .padding(.vertical, 4)
-        .background(Theme.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.line))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 3))
         .task(id: file.id) {
             guard file.isImage else { return }
             let data = file.data

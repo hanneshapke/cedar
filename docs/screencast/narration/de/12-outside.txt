@@ -1,0 +1,1 @@
+Und du kannst prüfen, was hinausgeht. Jede Fähigkeit hat einen Schalter: Du entscheidest, was Cedar erreichen darf. „Externe Anfragen“ zeigt dann, was Cedar an externe Dienste gesendet hat und was zurückkam. Nach all der Arbeit steht dort: nichts gesendet.

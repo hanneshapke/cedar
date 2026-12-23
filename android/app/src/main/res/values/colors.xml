@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The launcher icon: a cobalt tile, white bars and the resin block. -->
-    <color name="cedar_icon_background">#2438C8</color>
+    <!-- The launcher icon: an ink tile, white bars and the orange one. -->
+    <color name="cedar_icon_background">#0F1413</color>
     <color name="cedar_icon_bar">#FFFFFF</color>
     <color name="cedar_icon_block">#FF7A1A</color>
     <!-- Only the themed (monochrome) icon's mask, where the system replaces the colour. -->
     <color name="cedar_cream">#FFFFFF</color>
-    <!-- The window behind the app before it draws: the paper. -->
-    <color name="cedar_background">#F5F6FB</color>
+    <!-- The window behind the app before it draws: the page. -->
+    <color name="cedar_background">#FFFFFF</color>
 </resources>

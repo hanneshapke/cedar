@@ -35,7 +35,6 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -273,7 +272,7 @@ fun MemoryScreen(app: AppModel) {
                                     MemoryFilter.PROCEDURES to R.string.memory_view_procedures,
                                     MemoryFilter.ARCHIVE to R.string.memory_view_archive,
                                 )) {
-                                    FilterChip(
+                                    ChoiceChip(
                                         selected = app.memoryFilter == filter,
                                         onClick = { app.memoryFilter = filter },
                                         label = { Text(stringResource(label)) },

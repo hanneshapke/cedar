@@ -115,8 +115,8 @@ const cedarGuide = (() => {
     return how && { how, display: Number.isInteger(started.guide_display) ? started.guide_display : null };
   }
 
-  const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>';
-  const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
+  const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7.38 15.99 5.38 13.99 12 7.37 18.62 13.99 16.62 15.99 12 11.36Z"/></svg>';
+  const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M9.55 18.66 3.15 12.26 5.15 10.25 9.55 14.65 18.89 5.31 20.9 7.31Z"/></svg>';
 
   /** What the next message is: null (an ordinary one), 'guide' or 'operate'. */
   const chosen = () => (wanted && offered() ? mode : null);
@@ -375,7 +375,7 @@ const cedarGuide = (() => {
     button.setAttribute('aria-haspopup', 'menu');
     button.setAttribute('aria-expanded', 'false');
     label = el('span', 'cedar-guide-pick-label', tr('guide.menu'));
-    button.insertAdjacentHTML('beforeend', '<svg class="screen" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>');
+    button.insertAdjacentHTML('beforeend', '<svg class="screen" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7.31 21.76V18.93H9.36V16.88H1.12V2.25H22.88V16.88H14.64V18.93H16.69V21.76Z"/></svg>');
     button.append(label);
     button.insertAdjacentHTML('beforeend', CHEVRON);
     menu = el('div', 'cedar-guide-menu');

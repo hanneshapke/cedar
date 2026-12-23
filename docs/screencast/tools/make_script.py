@@ -2,7 +2,12 @@
 """Write the script, the ElevenLabs narration and the captions from narration.json and a take's
 timeline.json.
 
-    make_script.py [timeline.json]     (default: ../timeline.json)
+    make_script.py [timeline.json]             (default: ../timeline.json)
+    make_script.py --draft [timeline.json]
+
+--draft is for a script the film has yet to catch up with: it writes the script and the narration
+texts beside the published film and leaves the captions alone, which belong to that film. The
+times are those of the take given, or else estimated from the length of the narration.
 
 Writes, next to the timeline: script.md, narration-elevenlabs.txt, narration/NN-<scene>.txt (one
 clip each) and captions.srt; and for each narration.<lang>.json here, narration-elevenlabs.<lang>.txt,
@@ -11,15 +16,33 @@ narration/<lang>/NN-<scene>.txt and captions.<lang>.srt.
 import glob, json, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-timeline_path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "timeline.json")
-OUT = os.path.dirname(os.path.abspath(timeline_path))
+args = sys.argv[1:]
+DRAFT = "--draft" in args
+args = [a for a in args if a != "--draft"]
+timeline_path = args[0] if args else None if DRAFT else os.path.join(HERE, "..", "timeline.json")
+OUT = os.path.join(HERE, "..") if DRAFT else os.path.dirname(os.path.abspath(timeline_path))
 scenes = json.load(open(os.path.join(HERE, "narration.json")))
-timeline = json.load(open(timeline_path))
+
+
+def estimated():
+    """Scene times before there is a take: as record.js makes them when no action runs longer."""
+    at, out = 0.0, []
+    for s in scenes:
+        end = at + len(s["text"].split()) / 2.45 + 1.2
+        out.append({"id": s["id"], "start": at, "end": end})
+        at = end
+    return {"duration": at, "scenes": out}
+
+
+timeline = json.load(open(timeline_path)) if timeline_path else estimated()
+if [s["id"] for s in timeline["scenes"]] != [s["id"] for s in scenes]:
+    sys.exit(f"{timeline_path} is a take of another script (its scenes are not those of narration.json): "
+             "record one with take.sh, or use --draft")
 times = {s["id"]: s for s in timeline["scenes"]}
 LEAD = 0.4  # seconds into a scene before its narration starts
 
 # How the text is written for the voice: names a text-to-speech model would misread.
-SPOKEN = [("vLLM", "V L L M"), ("llama.cpp", "llama C P P"), ("your OK", "your okay")]
+SPOKEN = [("vLLM", "V L L M"), ("llama.cpp", "llama C P P"), ("your OK", "your okay"), ("AES-256", "A E S 256")]
 
 
 def spoken(text):
@@ -84,7 +107,10 @@ def clock(t, srt=False):
 
 os.makedirs(os.path.join(OUT, "narration"), exist_ok=True)
 md = ["# Cedar: an introduction (script)", "",
-      f"Running time {clock(timeline['duration'])}. Times are from `timeline.json` of the take in `cedar-intro.mp4`.",
+      f"Running time {clock(timeline['duration'])}. " + (
+          "Not filmed yet: `cedar-intro.mp4`, its captions and `timeline.json` still follow the script before this one. "
+          + ("Times are from a silent trial take." if timeline_path else "Times are estimated from the narration.")
+          if DRAFT else "Times are from `timeline.json` of the take in `cedar-intro.mp4`."),
       "Each scene is at least as long as its narration at about 150 words a minute, so the voice fits when each",
       "clip starts with its scene.", "",
       "| # | Scene | Starts | Ends | Narration |", "| --- | --- | ---: | ---: | ---: |"]
@@ -105,7 +131,8 @@ for i, s in enumerate(scenes, 1):
     srt += entries
 open(os.path.join(OUT, "script.md"), "w").write("\n".join(md + [""] + body))
 open(os.path.join(OUT, "narration-elevenlabs.txt"), "w").write("\n".join(voice).rstrip() + "\n")
-open(os.path.join(OUT, "captions.srt"), "w").write("\n".join(srt))
+if not DRAFT:
+    open(os.path.join(OUT, "captions.srt"), "w").write("\n".join(srt))
 print(f"en: {len(scenes)} scenes, {sum(len(s['text'].split()) for s in scenes)} words, {n_cap} captions")
 
 # The translations (narration.<lang>.json: scene id -> text; terms as in docs/i18n-glossary.md).
@@ -118,8 +145,11 @@ for path in sorted(glob.glob(os.path.join(HERE, "narration.*.json"))):
     texts = json.load(open(path))
     # the language's own take, if there is one: its scenes are as long as its voice clips
     own = os.path.join(OUT, f"timeline.{lang}.json")
-    has_own = os.path.exists(own)
-    times = {s["id"]: s for s in json.load(open(own if has_own else timeline_path))["scenes"]}
+    has_own = not DRAFT and os.path.exists(own)
+    if has_own and [s["id"] for s in json.load(open(own))["scenes"]] != [s["id"] for s in scenes]:
+        print(f"{lang}: {own} is a take of another script; its times and captions are left as they are")
+        continue
+    times = {s["id"]: s for s in (json.load(open(own)) if has_own else timeline)["scenes"]}
     os.makedirs(os.path.join(OUT, "narration", lang), exist_ok=True)
     voice, srt, n_cap, tight = [], [], 0, []
     for i, s in enumerate(scenes, 1):
@@ -130,11 +160,12 @@ for path in sorted(glob.glob(os.path.join(HERE, "narration.*.json"))):
         room = t["end"] - at - 0.2
         clip = clip_seconds(lang, i, s["id"])
         need = clip or len(text) / CPS
-        if need > room and not clip:
+        if need > room and not clip and not DRAFT:   # a draft is timed for English; each language gets its own take
             tight.append(f"{i} {s['id']} (about {need:.0f} s of speech, {room:.0f} s of film)")
         entries, n_cap = captions(text, at, need if clip else min(room, need), n_cap)
         srt += entries
     open(os.path.join(OUT, f"narration-elevenlabs.{lang}.txt"), "w").write("\n".join(voice).rstrip() + "\n")
-    open(os.path.join(OUT, f"captions.{lang}.srt"), "w").write("\n".join(srt))
+    if not DRAFT:
+        open(os.path.join(OUT, f"captions.{lang}.srt"), "w").write("\n".join(srt))
     print(f"{lang}: {sum(len(x.split()) for x in texts.values())} words, {n_cap} captions"
           + ("; may run over: " + "; ".join(tight) if tight else "; every scene fits"))

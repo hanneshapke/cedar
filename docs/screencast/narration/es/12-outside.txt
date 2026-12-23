@@ -1,0 +1,1 @@
+Y puedes comprobar qué sale. Cada habilidad tiene su interruptor: tú decides qué puede alcanzar Cedar. «Solicitudes externas» muestra después lo que Cedar envió a servicios externos y lo que volvió. Después de todo este trabajo, dice: nada enviado.

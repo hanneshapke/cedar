@@ -1,5 +1,8 @@
 package dev.cedar.cedar.ui.cards
 
+import dev.cedar.cedar.ui.CardRadius
+import dev.cedar.cedar.ui.CedarButton
+import dev.cedar.cedar.ui.ChipRadius
 import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
@@ -26,7 +29,6 @@ import androidx.compose.material.icons.outlined.Eco
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Flight
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -165,7 +167,7 @@ fun FlightsCardView(card: FlightsCard) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             card.googleFlightsUrl?.let { url ->
                 if (card.kind == FlightsCard.Kind.BOOKING && card.sellers.isNotEmpty()) {
-                    Button(onClick = { openUrl(context, url) }) {
+                    CedarButton(onClick = { openUrl(context, url) }) {
                         Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.flights_book_google))
@@ -230,7 +232,7 @@ private fun PriceInsight(insights: FlightsCard.Insights, currency: String) {
     val high = insights.typicalHigh
     val typical = if (low != null && high != null) stringResource(R.string.flights_typical_range, priceRange(low, high, currency, 0, 0)) else null
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.1f)).padding(10.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(CardRadius)).background(color.copy(alpha = 0.1f)).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(listOfNotNull(level, typical).joinToString(" — "), style = MaterialTheme.typography.bodyMedium)
@@ -272,7 +274,7 @@ private fun Sparkline(values: List<Double>, color: Color) {
 /** An airline's logo on white (they are drawn for a light background), or a plane without one. */
 @Composable
 private fun AirlineLogo(url: String?, name: String?, size: Int) {
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape(6.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size.dp).clip(RoundedCornerShape(ChipRadius)).background(Color.White), contentAlignment = Alignment.Center) {
         if (url != null) {
             AsyncImage(model = url, contentDescription = name, modifier = Modifier.size(size.dp).padding(2.dp), contentScale = ContentScale.Fit)
         } else {
@@ -286,7 +288,7 @@ private fun TopPickBadge() {
     Text(
         stringResource(R.string.badge_top_pick), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onPrimary,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary).padding(horizontal = 6.dp, vertical = 2.dp),
+        modifier = Modifier.clip(RoundedCornerShape(ChipRadius)).background(MaterialTheme.colorScheme.primary).padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
 
@@ -308,7 +310,7 @@ private fun FlightRow(option: FlightsCard.Option, card: FlightsCard) {
     val depart = option.depart
     val arrive = option.arrive
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(CardRadius))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f))
             .clickable { expanded = !expanded }.padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -433,7 +435,7 @@ private fun FlightDetails(option: FlightsCard.Option) {
 private fun SellerRow(seller: FlightsCard.Seller, currency: String) {
     val secondary = CedarColors.secondaryText
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(CardRadius))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {

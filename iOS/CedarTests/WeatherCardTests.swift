@@ -119,9 +119,9 @@ final class WeatherCardTests: XCTestCase {
         XCTAssertEqual(WeatherCard.conditionKey(2), "Partly cloudy")
         XCTAssertEqual(WeatherCard.conditionKey(4), "")
         // Freezing is blue, mild is green, hot is red.
-        XCTAssertEqual(WeatherCard.hue(celsius: -20), 230)
-        XCTAssertEqual(WeatherCard.hue(celsius: 5), 180)
-        XCTAssertEqual(WeatherCard.hue(celsius: 40), 5)
+        XCTAssertEqual(WeatherCard.warmth(celsius: -20).red, 165)
+        XCTAssertEqual(WeatherCard.warmth(celsius: 16).green, 152)
+        XCTAssertEqual(WeatherCard.warmth(celsius: 40).red, 217)
     }
 
     func testTemperatureScaleSpansTheForecastAndNow() {
