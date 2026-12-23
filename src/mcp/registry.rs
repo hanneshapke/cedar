@@ -115,11 +115,11 @@ impl ServerHealth {
         };
     }
 
-    /// Record what a request's error says of the server: a JSON-RPC error or cedar's own limit
-    /// say nothing.
+    /// Record what a request's error says of the server: a JSON-RPC error, a call refused for a
+    /// scope the token lacks, or cedar's own limit say nothing.
     pub fn record(&self, outcome: Result<(), &McpError>) {
         match outcome {
-            Ok(()) | Err(McpError::Rpc { .. }) => self.success(),
+            Ok(()) | Err(McpError::Rpc { .. } | McpError::InsufficientScope(_)) => self.success(),
             Err(McpError::NotSent(m)) if m == MSG_BUSY => self.release_probe(),
             Err(_) => self.failure(),
         }

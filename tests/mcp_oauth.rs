@@ -286,6 +286,13 @@ impl Authority {
         panic!("{n} requests were never held");
     }
 
+    /// The tokens it gives lack the scope for `what` (`tools/call <tool>`, or `*` for every
+    /// request): the protected server refuses it with 403 `insufficient_scope` (RFC 6750 §3.1).
+    fn lack_scope_for(&self, what: &str) {
+        let challenge = r#"Bearer error="insufficient_scope", scope="tracker.write""#;
+        self.state.lock().unwrap().refused.push((what.into(), Some(challenge)));
+    }
+
     /// The protected server refuses `what` (`tools/call <tool>`) with a bare 403, as Google's
     /// servers refuse credentials.
     fn forbid(&self, what: &str) {
@@ -742,6 +749,56 @@ async fn a_call_that_goes_through_after_a_refusal_shows_the_server_signed_in_aga
     assert_eq!((&g["available"], g.get("sign_in")), (&json!(true), None), "{g}");
     let (_, list) = admin(&app, Method::GET, "", None).await;
     assert_eq!(list["servers"][0]["status"], "ready", "{list}");
+}
+
+#[tokio::test]
+async fn a_tool_refused_for_a_scope_the_token_lacks_leaves_the_server_and_its_other_tools_as_they_were() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![
+        Step::Reply(tool_use("t1", "trk__create", json!({ "title": "a" }))),
+        Step::Reply(text("not allowed")),
+        Step::Reply(tool_use("t2", "trk__create", json!({ "title": "b" }))),
+        Step::Reply(text("not allowed")),
+        Step::Reply(tool_use("t3", "trk__create", json!({ "title": "c" }))),
+        Step::Reply(text("not allowed")),
+        Step::Reply(tool_use("t4", "trk__search", json!({}))),
+        Step::Reply(text("done")),
+    ])
+    .await;
+    signed_in_server(&app, &authority, &url).await;
+    // The sign-in was given the scope to read, not to write. Three failures in a row would rest
+    // the server (its breaker).
+    authority.lack_scope_for("tools/call create");
+    for prompt in ["file one", "file another", "file a third"] {
+        run(&app, prompt).await;
+    }
+    let told = app.llm.requests()[1]["messages"].as_array().unwrap().last().unwrap()["content"][0].to_string();
+    assert!(told.contains("scope") && told.contains("tracker.write"), "the model is told why: {told}");
+    run(&app, "look").await;
+    assert_eq!(remote.calls(), ["search"], "the other tool still works");
+    let renewals = authority.requests().into_iter().filter(|r| r["grant_type"] == "refresh_token").count();
+    assert_eq!(renewals, 0, "a renewed token has the same scope");
+    let (_, list) = admin(&app, Method::GET, "", None).await;
+    assert_eq!(list["servers"][0]["status"], "ready", "{list}");
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], g.get("sign_in")), (&json!(true), None), "{g}");
+}
+
+#[tokio::test]
+async fn a_server_that_refuses_every_request_for_a_scope_the_token_lacks_waits_for_a_sign_in() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    // Not even its tools can be listed: nothing of the server can be used, as when it refuses the
+    // sign-in.
+    authority.lack_scope_for("*");
+    let (status, _) = admin(&app, Method::POST, "/trk/refresh", None).await;
+    assert_ne!(status, StatusCode::OK);
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], &g["sign_in"]), (&json!(false), &json!(true)), "{g}");
 }
 
 /// Approve every tool `trk` lists now.
