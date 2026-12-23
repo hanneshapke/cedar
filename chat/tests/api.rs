@@ -6544,6 +6544,50 @@ async fn mcp_routes_reach_cedar() {
 }
 
 #[tokio::test]
+async fn an_admin_signs_cedar_in_to_an_mcp_server_from_the_page_and_comes_back_to_it() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin"), ("CHAT_PUBLIC_URL", "https://chat.example")]).await;
+    let (status, _) = admin_call(&h, Method::POST, "/api/integrations/mcp/linear/connect", None, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(h.cedar.admin_calls.lock().unwrap().is_empty());
+    // The address to register with the authorization server, beside the servers.
+    let (_, list) = admin_call(&h, Method::GET, "/api/integrations/mcp", Some("admin"), None).await;
+    assert_eq!(list["redirect_uri"], "https://chat.example/api/oauth/mcp/callback", "{list}");
+    assert_eq!(list["route"], "GET /v1/admin/mcp", "{list}");
+    let (status, got) = admin_call(&h, Method::POST, "/api/integrations/mcp/linear/connect", Some("admin"), None).await;
+    assert_eq!(status, StatusCode::OK, "{got}");
+    let (route, sent) = h.cedar.admin_calls.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(route, "POST /v1/admin/mcp/linear/authorize");
+    assert_eq!(sent, json!({ "redirect_uri": "https://chat.example/api/oauth/mcp/callback" }));
+
+    // The authorization server sends the browser back here, which can't add the token.
+    let get = |uri: &str| Request::builder().uri(uri).body(Body::empty()).unwrap();
+    let (status, headers, _) =
+        h.call_full(get("/api/oauth/mcp/callback?state=linear.ab12&code=c0de&iss=https%3A%2F%2Fsso.example")).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(headers["location"], "/?mcp=connected&server=linear");
+    let (route, sent) = h.cedar.admin_calls.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(route, "POST /v1/admin/mcp/linear/callback");
+    assert_eq!(sent, json!({ "state": "linear.ab12", "code": "c0de", "iss": "https://sso.example" }));
+    // `/` opens Today; the outcome is for Settings, on the main page, where it goes.
+    for outcome in ["mcp=connected&server=linear", "mcp=error&server=linear&message=refused"] {
+        let (status, headers, _) = h.call_full(get(&format!("/?{outcome}"))).await;
+        assert_eq!((status, headers["location"].to_str().unwrap()), (StatusCode::TEMPORARY_REDIRECT, format!("/chat/?{outcome}").as_str()));
+    }
+
+    // A sign-in refused, or a state that names no server, ends on the page with why; cedar is not asked.
+    let calls = h.cedar.admin_calls.lock().unwrap().len();
+    let (_, headers, _) = h.call_full(get("/api/oauth/mcp/callback?error=access_denied&state=linear.ab12")).await;
+    let location = headers["location"].to_str().unwrap();
+    assert!(location.starts_with("/?mcp=error&server=linear&message="), "{location}");
+    assert!(location.contains("access_denied"), "{location}");
+    for forged in ["/api/oauth/mcp/callback?state=..%2Fslack.ab&code=c", "/api/oauth/mcp/callback?state=nodot&code=c"] {
+        let (_, headers, _) = h.call_full(get(forged)).await;
+        assert!(headers["location"].to_str().unwrap().starts_with("/?mcp=error&message="), "{forged}");
+    }
+    assert_eq!(h.cedar.admin_calls.lock().unwrap().len(), calls);
+}
+
+#[tokio::test]
 async fn mcp_js_is_served() {
     let h = Harness::new(&[]).await;
     let (status, headers, body) = fetch(&h, "/mcp.js").await;

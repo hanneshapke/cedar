@@ -4,7 +4,8 @@
 // admin connects to Cedar, and the review of their tools. Everything here goes through
 // /api/integrations/mcp*, with the admin token Settings -> Server unlocks; cedar-chat passes the
 // calls to cedar's /v1/admin/mcp. A tool reaches the model only once approved here, and comes back
-// here when its definition changes.
+// here when its definition changes. A server that asks for OAuth is signed in to from here: the
+// browser goes to its authorization server and comes back to /?mcp=….
 //
 // Without the admin token the page is read-only: the servers and the approved tools the agent
 // may use, from cedar's tool catalog (/api/tools, which any user reads), so a user sees what
@@ -42,6 +43,17 @@ const cedarMcp = (() => {
   }
 
   const note = (text, className = 'cedar-set-note') => el('p', className, text);
+  /** A way back cedar won't sign in with: plain http, and not on this computer. MCP authorization
+   * wants https or a localhost address, and cedar refuses the others. */
+  const plainHttpElsewhere = (uri) => {
+    try {
+      const u = new URL(uri);
+      const here = u.hostname === 'localhost' || u.hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(u.hostname);
+      return u.protocol === 'http:' && !here;
+    } catch {
+      return false;
+    }
+  };
   const shell = () => (typeof cedarSettingsShell !== 'undefined' ? cedarSettingsShell : null);
 
   /** The admin token Settings -> Server unlocked, from settings.js (which also keeps it where
@@ -93,6 +105,13 @@ const cedarMcp = (() => {
     return head;
   }
 
+  /** Send the browser to the authorization server of `server`; it comes back to /?mcp=… (see
+   * reportRedirect), once cedar holds the tokens. */
+  async function signIn(server) {
+    const answer = await attempt(() => adminApi('POST', `${seg(server.id)}/connect`));
+    if (answer?.url) location.assign(answer.url);
+  }
+
   /** A server as a card: its name, status and address, what its tools are at, and what to do. */
   function serverRow(server) {
     const row = el('div', 'cedar-set-integration cedar-mcp-server');
@@ -101,6 +120,10 @@ const cedarMcp = (() => {
     const main = el('div', 'cedar-set-integration-main');
     const name = el('div', 'cedar-mcp-name');
     name.append(el('strong', '', server.label || server.id), statusPill(server));
+    if (server.oauth) {
+      const signedIn = !!server.oauth.signed_in;
+      name.append(el('span', `cedar-mcp-status ${signedIn ? 'ready' : 'pending'}`, tr(signedIn ? 'mcp.oauth.signedIn' : 'mcp.oauth.signedOut')));
+    }
     if (server.source === 'file') name.append(el('span', 'cedar-set-badge', tr('mcp.source.file')));
     main.append(name);
     const where = el('small', 'cedar-mcp-where');
@@ -117,6 +140,13 @@ const cedarMcp = (() => {
     main.append(el('small', `cedar-mcp-counts${waiting ? ' waiting' : ''}`, counts.join(' · ')));
 
     const side = el('div', 'cedar-set-integration-side');
+    if (server.oauth) {
+      // "Sign in again" once Cedar has been signed in, whether it still is or the sign-in has
+      // ended: a server that asks to sign in lists its tools only to a signed-in Cedar.
+      const signedIn = !!server.oauth.signed_in;
+      const again = signedIn || (raw.approved || 0) + (raw.pending || 0) + (raw.blocked || 0) > 0;
+      side.append(button(tr(again ? 'mcp.oauth.signInAgain' : 'mcp.oauth.signIn'), () => signIn(server), signedIn ? 'copy-btn' : 'copy-btn primary'));
+    }
     const open = reviewing === server.id;
     const review = button(tr('mcp.review.open'), () => { reviewing = open ? null : server.id; render(); }, waiting && !open ? 'copy-btn primary' : 'copy-btn');
     review.setAttribute('aria-expanded', String(open));
@@ -212,6 +242,35 @@ const cedarMcp = (() => {
     const addBtn = button(`+ ${tr('mcp.header.add')}`, () => addHeader().focus(), 'settings-link cedar-mcp-add-header');
     headerSet.append(headerRows, addBtn, el('small', 'cedar-set-field-note', tr('mcp.hint.headers')));
     form.append(headerSet);
+
+    // Signing in with OAuth, as the client the admin registered with the server's authorization
+    // server. A saved secret is kept unless retyped.
+    const oauthOn = el('input');
+    oauthOn.type = 'checkbox';
+    oauthOn.checked = !!server?.oauth;
+    const oauthField = el('label', 'cedar-set-check');
+    oauthField.append(oauthOn, el('span', '', tr('mcp.oauth.use')));
+    const clientId = input(server?.oauth?.client_id);
+    // The authorization server the client is registered with: cedar signs in there only.
+    const issuer = input(server?.oauth?.issuer, 'url');
+    issuer.placeholder = 'https://sso.example.com';
+    const clientSecret = input('', 'password');
+    clientSecret.placeholder = server?.oauth?.secret_saved ? '••••' : tr('mcp.oauth.secretNone');
+    const oauthBox = el('div', 'cedar-mcp-oauth');
+    oauthBox.append(pair(field('mcp.oauth.clientId', clientId), field('mcp.oauth.issuer', issuer, 'mcp.oauth.issuerHint')), field('mcp.oauth.clientSecret', clientSecret));
+    if (info?.redirect_uri) {
+      oauthBox.append(note(tr('mcp.oauth.help', { uri: info.redirect_uri })));
+      if (plainHttpElsewhere(info.redirect_uri)) oauthBox.append(note(tr('mcp.oauth.redirectHttp'), 'cedar-set-note cedar-set-warn'));
+    }
+    // Off, its fields are left out of the browser's checks: an issuer typed wrong would otherwise
+    // stop Save without a word, from a field that can't be seen.
+    const showOauth = () => {
+      oauthBox.hidden = !oauthOn.checked;
+      for (const i of [clientId, issuer, clientSecret]) i.disabled = !oauthOn.checked;
+    };
+    showOauth();
+    oauthOn.addEventListener('change', showOauth);
+    form.append(oauthField, oauthBox);
     form.append(pair(field('mcp.field.tools', tools, 'mcp.hint.tools'), field('mcp.field.approvals', approvals)));
     form.append(enabledField);
 
@@ -252,11 +311,22 @@ const cedarMcp = (() => {
         approvals: approvals.value,
         enabled: enabled.checked,
       };
+      if (oauthOn.checked) {
+        body.oauth = { client_id: clientId.value.trim(), issuer: issuer.value.trim() };
+        if (clientSecret.value) body.oauth.client_secret = clientSecret.value;
+      } else if (server?.oauth) {
+        body.oauth = null;
+      }
       const target = server ? server.id : id.value.trim();
       save.disabled = true;
-      const done = await attempt(() => adminApi('PUT', seg(target), body));
+      const saved = await attempt(() => adminApi('PUT', seg(target), body));
       save.disabled = false;
-      if (done !== undefined) { formFor = null; reviewing = target; await changed(); }
+      if (saved === undefined) return;
+      formFor = null;
+      reviewing = target;
+      // Its tools are listed once cedar is signed in.
+      if (saved?.oauth && !saved.oauth.signed_in) deps.toast(tr('mcp.oauth.signInNext', { server: saved.label }));
+      await changed();
     });
     return form;
   }
@@ -607,11 +677,29 @@ const cedarMcp = (() => {
     document.addEventListener('cedar-admin-changed', () => { if (section) load(); });
   }
 
+  /** After "Sign in", the authorization server's redirect lands on /?mcp=…: report it, and open
+   * this page on the server's tools, which now wait for review. */
+  function reportRedirect() {
+    const params = new URLSearchParams(location.search);
+    const outcome = params.get('mcp');
+    if (!outcome) return;
+    history.replaceState(null, '', location.pathname + location.hash);
+    deps.toast(outcome === 'connected' ? tr('mcp.oauth.connected') : tr('mcp.oauth.failed', { error: params.get('message') || '' }));
+    if (params.get('server')) reviewing = params.get('server');
+    const btn = document.getElementById('settings-btn');
+    if (btn) { btn.dataset.page = 'mcp'; btn.click(); }
+  }
+
   function init(helpers) {
     deps = helpers;
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
     else bind();
   }
 
-  return { init };
+  /** Call once the app has its config and access token: reports the outcome of a "Sign in". */
+  function start() {
+    reportRedirect();
+  }
+
+  return { init, start };
 })();
