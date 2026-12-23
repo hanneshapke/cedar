@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#F5F6FB">
+<meta name="theme-color" content="#ffffff">
 <title>Share Cedar, get millions of tokens</title>
 <script src="./i18n.js"></script>
 <script src="./i18n/common.js"></script>
@@ -14,138 +14,116 @@
 <meta property="og:description" content="Star Cedar on GitHub or post about it and get up to 8 million tokens of inference at Doubleword. Bring five friends for up to 50 million tokens.">
 <meta property="og:image" content="https://hanneshapke.github.io/cedar/assets/social-preview.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="docs/assets/cedar-mark.svg" type="image/svg+xml">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="icon" href="docs/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@24,500,1,200&display=block">
+<link rel="stylesheet" href="./site.css">
 <style>
-:root{--bg:#F5F6FB;--wash:#EEF0F9;--ink:#0D1020;--muted:#3A4058;--faint:#5C6380;--line:#DDE0EE;--accent:#2438C8;--accent-dark:#1B2B9E;--accent-wash:#E6EAFF;--accent-line:#C3CCFF;--signal:#FF7A1A;--signal-text:#B84A00;--signal-wash:#FFF0E3;--ok:#0B7A5C;--ok-wash:#E0F4EC;--bad:#B3261E;--bad-wash:#FCE8E6;--card:#FFFFFF;--night:#0B0D1A}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:'Instrument Sans',sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
-a{color:var(--accent);text-decoration:none}a:hover{color:var(--accent-dark)}
-::selection{background:var(--accent);color:#FFFFFF}
-code,.mono{font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+/* The share page, on site.css: white, ink and the logo's orange. Green and red only say how a
+   star, a post or a friend stands. */
+:root{--ok:#1d6b4c;--ok-wash:#e5f1eb;--bad:#a8261b;--bad-wash:#fbe9e6;--wait-wash:#ffe8d6;--faint:var(--mid)}
 [hidden]{display:none!important}
-.wrap{max-width:1000px;margin:0 auto;padding:0 28px}
-/* Header and footer: the same as the install guide's (install.html) */
-html{scroll-padding-top:96px}
-.site-header-bar{position:sticky;top:0;z-index:50;background:rgba(245,246,251,.86);-webkit-backdrop-filter:saturate(1.4) blur(12px);backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid var(--line)}
-.site-header{max-width:1160px;margin:0 auto;padding:22px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:10px;color:var(--ink)}
-.brand span{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:23px;letter-spacing:-.02em}
-.site-header nav{display:flex;gap:26px;font-size:15px;font-weight:500;align-items:center;flex-wrap:wrap}
-.site-header nav a{color:var(--ink)}.site-header nav a:hover,.site-header nav a[aria-current]{color:var(--accent)}
-.site-header nav a.dl{background:var(--ink);color:#FFFFFF;padding:10px 18px;border-radius:999px;font-weight:600;transition:transform .2s,background .2s}
-.site-header nav a.dl:hover{background:var(--accent);color:#FFFFFF;transform:translateY(-2px)}
-@media (max-width:720px){html{scroll-padding-top:120px}.site-header-bar header{padding:12px 16px;gap:8px}.site-header-bar nav{flex-wrap:nowrap;gap:18px;width:100%;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding:4px 0}.site-header-bar nav::-webkit-scrollbar{display:none}}
-.site-footer{max-width:1160px;margin:0 auto;padding:30px 28px 40px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px;color:var(--faint);border-top:1px solid var(--line)}
-.site-footer span{display:flex;align-items:center;gap:8px}
-.site-footer .links{gap:20px;flex-wrap:wrap}
-.site-footer .links a{color:var(--ink)}.site-footer .links a:hover,.site-footer .links a[aria-current]{color:var(--accent)}
+.wrap{max-width:1180px;margin-inline:auto;padding-inline:var(--pad)}
+.mono{font-family:var(--mono)}
 
-.eyebrow{display:block;font-size:13px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--signal-text)}
-h1,h2,h3{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;letter-spacing:-.02em;margin:0;-webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word}
-.hero{padding:56px 0 8px;display:flex;flex-direction:column;gap:18px}
-.hero h1{font-size:clamp(40px,6.4vw,72px);line-height:.98;letter-spacing:-.035em;max-width:14ch;-webkit-hyphens:manual;hyphens:manual}
-.hero h1 em{font-style:normal;color:var(--accent)}
-.hero p{margin:0;font-size:20px;line-height:1.45;color:var(--muted);max-width:60ch}
-.proof{font-size:14.5px;color:var(--faint)}
-.proof strong{color:var(--ink)}
+.hero{padding-block:clamp(40px,6vw,104px) 8px;display:flex;flex-direction:column;align-items:flex-start;gap:24px}
+.eyebrow{font:14px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--mid)}
+.hero h1{max-width:11.5em;-webkit-hyphens:manual;hyphens:manual;overflow-wrap:break-word}
+.hero h1 em{font-style:normal;box-shadow:inset 0 -.16em var(--hot)}
+.hero>p:not(.proof){margin:0;max-width:36em;font-size:clamp(18px,1.45vw,23px);line-height:1.42;letter-spacing:-.01em}
+.proof{margin:0;font-size:15px;color:var(--mid)}.proof strong{color:var(--ink);font-weight:600}
 
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;border:0;border-radius:999px;padding:13px 22px;font:600 16px 'Instrument Sans',sans-serif;cursor:pointer;background:var(--ink);color:#FFFFFF;transition:transform .2s,background .2s;white-space:nowrap}
-.btn:hover{background:var(--accent);color:#FFFFFF;transform:translateY(-2px)}
-.btn:disabled{opacity:.5;cursor:default;transform:none;background:var(--ink)}
-.btn.quiet{background:var(--card);color:var(--ink);border:1.5px solid var(--line);padding:11px 18px;font-size:15px}
-.btn.quiet:hover{border-color:var(--accent);color:var(--accent);background:var(--card)}
-.btn.accent{background:var(--accent)}.btn.accent:hover{background:var(--accent-dark)}
-.btn.small{padding:8px 14px;font-size:14px}
-.linklike{background:none;border:0;padding:0;font:inherit;color:var(--accent);cursor:pointer;font-weight:600}
-.btn:focus-visible,.linklike:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+/* Buttons: site.css's .b, in three weights */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 20px;border:0;border-radius:var(--r);background:var(--ink);color:#fff;font:500 17px/1.15 "Instrument Sans",sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;transition:background .2s,color .2s}
+.btn:hover{background:var(--hot);color:var(--ink)}
+.btn:disabled{opacity:.45;cursor:default;background:var(--ink);color:#fff}
+.btn.accent{background:var(--hot);color:var(--ink)}.btn.accent:hover{background:var(--ink);color:#fff}
+.btn.quiet{background:var(--soft);color:var(--ink)}.btn.quiet:hover{background:var(--ink);color:#fff}
+.btn.small{min-height:40px;padding:0 16px;font-size:16px}
+.linklike{background:none;border:0;padding:0;font:inherit;color:var(--ink);cursor:pointer;text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1px}
+.linklike:hover{text-decoration-color:var(--hot);text-decoration-thickness:2px}
 
-.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:18px;margin:44px 0 0}
-.step{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:26px;display:flex;flex-direction:column;gap:10px}
-.step .n{width:34px;height:34px;border-radius:50%;background:var(--accent-wash);color:var(--accent);display:grid;place-items:center;font-weight:700;font-family:'JetBrains Mono',monospace}
-.step h3{font-size:22px}
-.step p{margin:0;font-size:15.5px;line-height:1.5;color:var(--muted)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:8px;margin-top:clamp(40px,5vw,80px)}
+.step{background:var(--soft);border-radius:var(--r);padding:clamp(20px,2.2vw,32px);display:flex;flex-direction:column;gap:12px}
+.step .n{font:14px/1 var(--mono);color:var(--mid)}.step .n::before{content:"0"}
+.step h3{font-size:24px;letter-spacing:-.025em}
+.step p{margin:0;font-size:16px;color:var(--mid)}
 
-.panel{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:clamp(22px,3.4vw,34px);display:flex;flex-direction:column;gap:18px;min-width:0}
-.panel h2{font-size:28px;line-height:1.1}
-.panel>p{margin:0;font-size:16px;line-height:1.5;color:var(--muted)}
-.dash{display:flex;flex-direction:column;gap:18px;margin:40px 0 0}
-.wallet{background:var(--night);color:#EEF0FA;border-color:var(--night);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px;align-items:center}
-.wallet .label{font-size:13px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:#9AA3D0}
-.wallet .sum{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:clamp(56px,9vw,88px);line-height:1;letter-spacing:-.04em;margin:6px 0 2px}
-.wallet .unit{font-family:'Bricolage Grotesque',sans-serif;font-weight:700;font-size:20px;letter-spacing:-.01em;margin:0 0 10px}
-.wallet .sub+.sub{margin-top:4px;color:#9AA3D0}
-.wallet .sub{font-size:15px;color:#C9CEE6;line-height:1.5}
-.meter{display:flex;gap:6px;margin-top:16px}
-.meter i{flex:1;height:10px;border-radius:999px;background:rgba(255,255,255,.14)}
-.meter i.paid{background:#5BE3B5}.meter i.pending{background:var(--signal)}
-.keybox{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:12px;min-width:0}
-.keybox .mono{font-size:14px;overflow-wrap:anywhere;color:#FFFFFF}
-.keybox dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;color:#C9CEE6}
-.keybox dt{color:#9AA3D0}.keybox dd{margin:0;min-width:0;overflow-wrap:anywhere}
-.keybox .btn{background:#FFFFFF;color:var(--ink)}.keybox .btn:hover{background:var(--accent-wash);color:var(--ink)}
-.keybox a{color:#AEB9FF}
-.vouchers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
-.vouchers li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
-.vouchers .amt{font-weight:600;color:#FFFFFF;margin-right:auto}
-.vouchers .when{font-size:13.5px;color:#9AA3D0;flex-basis:100%}
-.vouchers li.done .amt{color:#C9CEE6;font-weight:500}
-.vouchers li.done .when{flex-basis:auto}
+.dash{display:flex;flex-direction:column;gap:8px;margin-top:clamp(40px,5vw,80px)}
+.panel{border:1px solid var(--line);border-radius:var(--r);padding:clamp(20px,2.6vw,40px);display:flex;flex-direction:column;gap:20px}
+.panel h2{font-size:var(--sub);line-height:1.06;letter-spacing:-.035em}
+.panel>p{margin:0;max-width:44em;color:var(--mid)}
 
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px}
-.way{border:1px solid var(--line);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:12px;min-width:0}
-.way h3{font-size:20px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.way p{margin:0;font-size:15px;line-height:1.5;color:var(--muted)}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.badge{display:inline-flex;align-items:center;gap:6px;font:600 12.5px 'Instrument Sans',sans-serif;letter-spacing:0;padding:4px 10px;border-radius:999px;background:var(--wash);color:var(--faint)}
+/* What you have earned: ink, like the privacy policy's opening line */
+.wallet{background:var(--ink);border-color:var(--ink);color:#fff;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:clamp(24px,3vw,48px);align-items:start}
+.label{display:block;font:14px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:#a3aaa7}
+.wallet .sum{font-size:var(--display);font-weight:500;line-height:1;letter-spacing:-.045em;margin:16px 0 4px;font-variant-numeric:tabular-nums}
+.wallet .unit{font-size:var(--sub);font-weight:500;letter-spacing:-.03em;line-height:1.1;margin-bottom:16px}
+.wallet .sub{font-size:16px;color:#d4d8d6}.wallet .sub+.sub{margin-top:4px;color:#a3aaa7}
+.meter{display:flex;gap:4px;margin-top:24px}
+.meter i{flex:1;height:8px;border-radius:2px;background:#2b3230}
+.meter i.paid{background:var(--hot)}.meter i.pending{background:repeating-linear-gradient(-45deg,var(--hot) 0 4px,#2b3230 4px 8px)}
+.keybox{border-radius:var(--r);background:#1c2221;padding:clamp(18px,2vw,28px);display:flex;flex-direction:column;gap:16px}
+.keybox a{color:var(--hot)}.keybox strong{font-weight:600;color:#fff}
+.keybox .btn{background:var(--hot);color:var(--ink)}.keybox .btn:hover{background:#fff}
+.vouchers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.vouchers li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:14px 0;border-top:1px solid #2f3735}
+.vouchers li:first-child{border-top:0;padding-top:0}
+.vouchers .amt{font-weight:500;font-size:19px;margin-right:auto}
+.vouchers .when{flex-basis:100%;font-size:14px;color:#a3aaa7}
+.vouchers li.done .amt{color:#a3aaa7}.vouchers li.done .when{flex-basis:auto}
+
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px}
+.way{background:var(--soft);border-radius:var(--r);padding:clamp(18px,2vw,28px);display:flex;flex-direction:column;gap:14px}
+.way h3{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.way p{margin:0;font-size:16px;color:var(--mid)}
+.way .btn.quiet{background:var(--paper)}.way .btn.quiet:hover{background:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.badge{display:inline-flex;align-items:center;padding:4px 8px;border-radius:3px;background:var(--paper);color:var(--mid);font:13px/1.2 var(--mono);letter-spacing:0}
+.badge:empty{display:none}
 .badge.ok{background:var(--ok-wash);color:var(--ok)}
-.badge.wait{background:var(--signal-wash);color:var(--signal-text)}
+.badge.wait{background:var(--wait-wash);color:var(--ink)}
 .badge.bad{background:var(--bad-wash);color:var(--bad)}
-input[type=text],input[type=url]{flex:1;min-width:0;width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;font:400 15px 'Instrument Sans',sans-serif;color:var(--ink);background:var(--card)}
-input::placeholder{color:#8A90A8}
-.field{display:flex;gap:10px;flex-wrap:wrap}.field input{flex:1 1 220px}
-.msg{font-size:14.5px;line-height:1.45;margin:0}
-.msg.bad{color:var(--bad)}.keybox .msg.bad{color:#FFB4AB}.msg.ok{color:var(--ok)}
-.notice{border-radius:16px;padding:16px 20px;font-size:15.5px;line-height:1.5;background:var(--signal-wash);color:#6B2C00;border:1px solid #FFD2AD}
-.notice.bad{background:var(--bad-wash);color:#7A1410;border-color:#F5C2BD}
-.notice.info{background:var(--accent-wash);color:#16237E;border-color:var(--accent-line)}
-.notice strong{font-weight:700}
-.linkbox{display:flex;gap:10px;align-items:center;background:var(--wash);border-radius:14px;padding:8px 8px 8px 16px;min-width:0}
-.linkbox .mono{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.friends{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-.friends li{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:14px;padding:10px 14px;min-width:0}
-.friends li.empty{border-style:dashed;color:var(--faint);font-size:15px}
-.friends .slot{width:26px;height:26px;border-radius:50%;background:var(--wash);display:grid;place-items:center;font:700 12px 'JetBrains Mono',monospace;color:var(--faint);flex:none}
-.friends li.paid .slot{background:var(--ok);color:#FFFFFF}
-.friends .who{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+input[type=text],input[type=url]{flex:1;width:100%;min-height:52px;border:1px solid var(--line);border-radius:var(--r);padding:0 16px;font:400 17px "Instrument Sans",sans-serif;color:var(--ink);background:var(--paper)}
+input::placeholder{color:#8b918f}
+input:focus-visible{outline:2px solid var(--hot);outline-offset:0;border-color:var(--ink)}
+.field{display:flex;gap:8px;flex-wrap:wrap}.field input{flex:1 1 220px}
+.msg{margin:0;font-size:15px;line-height:1.45}
+.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}.keybox .msg.bad{color:#ffb4a9}
+.notice{border-radius:var(--r);padding:16px 20px;font-size:16px;line-height:1.5;background:var(--wait-wash);color:var(--ink);border-left:4px solid var(--hot)}
+.notice.bad{background:var(--bad-wash);border-left-color:var(--bad)}
+.notice.info{background:var(--soft);border-left-color:var(--ink)}
+.notice strong{font-weight:600}
+.linkbox{display:flex;gap:8px;align-items:center;background:var(--soft);border-radius:var(--r);padding:6px 6px 6px 16px}
+.linkbox .mono{flex:1;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.friends{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.friends li{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
+.friends li.empty{color:var(--mid)}
+.friends .slot{width:28px;height:28px;border-radius:3px;background:var(--soft);display:grid;place-items:center;font:13px/1 var(--mono);color:var(--mid);flex:none}
+.friends li.paid .slot{background:var(--hot);color:var(--ink)}
+.friends .who{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .friends .state{margin-left:auto;display:flex;gap:10px;align-items:center;flex:none}
-.rules{margin:56px 0 72px}
-.rules h2{font-size:27px;margin-bottom:12px}
-.rules ul{margin:0;padding-left:22px;font-size:16px;line-height:1.6;color:var(--muted)}
-.rules li{margin:8px 0}.rules li::marker{color:var(--faint)}
-.rules strong{color:var(--ink);font-weight:600}
-.foot .actions{display:flex;gap:16px;flex-wrap:wrap}
-.foot{font-size:14.5px;color:var(--faint);display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between}
-@keyframes popin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-.dash>*{animation:popin .35s ease both}
-@media (prefers-reduced-motion:reduce){.dash>*{animation:none}.btn{transition:none}}
-@media (max-width:560px){.hero{padding-top:36px}.hero p{font-size:18px}.friends .state .badge{font-size:11.5px}}
+.acct{display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:16px 0;font-size:15px;color:var(--mid)}
+.acct .actions{display:flex;gap:20px;flex-wrap:wrap}
+
+.rules{margin-block:clamp(56px,7vw,120px) clamp(90px,11vw,190px);display:grid;gap:20px}
+.rules h2{font-size:var(--sub);line-height:1.06;letter-spacing:-.035em}
+.rules ul{margin:0;padding-left:1.2em;max-width:46em}
+.rules li{margin:10px 0}.rules li::marker{color:var(--mid)}
+.rules strong{font-weight:600}
+@keyframes popin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.dash>*{animation:popin .3s ease both}
+@media(max-width:560px){.btn{white-space:normal;text-align:center}.friends .state .badge{font-size:12px}}
 </style>
 </head>
 <body>
-<div class="site-header-bar">
-<header class="site-header">
-  <a class="brand" href="./"><img src="docs/assets/cedar-mark.svg" width="30" height="30" alt="Cedar"><span>Cedar</span></a>
-  <nav>
-    <a href="./#does" data-i18n="share.nav.does">What it does</a>
-    <a href="./#private" data-i18n="share.nav.private">Private by design</a>
-    <a href="install.html" data-i18n="share.nav.install">Install</a>
-    <a href="share.html" aria-current="page" data-i18n="share.nav.share">Share &amp; earn</a>
-    <span data-lang-switch></span>
-    <a class="dl" href="https://github.com/hanneshapke/cedar/releases/latest" data-i18n="share.nav.download">Download Cedar</a>
-  </nav>
-</header>
-</div>
+<header class="site"><div class="g">
+<a class="logo" href="./" aria-label="Cedar"><img src="docs/assets/cedar-lockup.svg" width="518" height="103" alt=""></a>
+<nav><a href="./#private" data-i18n="site.nav.private">Privacy</a><a href="./#does" data-i18n="site.nav.does">What it does</a><a href="./#model" data-i18n="site.nav.models">Models</a><a href="./#compare" data-i18n="site.nav.compare">Compare</a>
+<a class="b" href="https://github.com/hanneshapke/cedar/releases/latest" data-i18n="site.nav.download">Download</a>
+<details class="menu"><summary data-i18n-attr="aria-label:site.nav.menu" aria-label="Menu"><span class="i open" aria-hidden="true">menu</span><span class="i shut" aria-hidden="true">close</span></summary><div><a href="./#private" data-i18n="site.nav.private">Privacy</a><a href="./#does" data-i18n="site.nav.does">What it does</a><a href="./#model" data-i18n="site.nav.models">Models</a><a href="./#compare" data-i18n="site.nav.compare">Compare</a></div></details>
+</nav>
+</div></header>
 
 <div class="wrap">
 <main>
@@ -232,10 +210,10 @@ input::placeholder{color:#8A90A8}
         <button class="btn quiet" type="submit" data-i18n="share.invite.add">Save a place</button>
       </form>
       <p class="msg" id="friend-msg" hidden></p>
-      <p class="msg" data-i18n="share.invite.note" style="color:var(--faint)">Saving a place by GitHub name keeps one of your five for that friend. It counts when they star or post after you saved it, or when they join through your link.</p>
+      <p class="msg" data-i18n="share.invite.note" style="color:var(--mid)">Saving a place by GitHub name keeps one of your five for that friend. It counts when they star or post after you saved it, or when they join through your link.</p>
     </div>
 
-    <div class="foot"><span id="whoami"></span><span class="actions"><button class="linklike" id="signout" type="button" data-i18n="share.signout">Sign out</button><button class="linklike" id="delete-open" type="button" aria-controls="delete-panel" aria-expanded="false" data-i18n="share.delete.open">Delete my data</button></span></div>
+    <div class="acct"><span id="whoami"></span><span class="actions"><button class="linklike" id="signout" type="button" data-i18n="share.signout">Sign out</button><button class="linklike" id="delete-open" type="button" aria-controls="delete-panel" aria-expanded="false" data-i18n="share.delete.open">Delete my data</button></span></div>
     <div class="notice bad" id="delete-panel" hidden>
       <p style="margin:0 0 14px" data-i18n="share.delete.text">This deletes everything the program keeps about you. Claim links you haven’t used stop working; tokens you already claimed stay in your Doubleword account. Your GitHub account and X name can’t take part again.</p>
       <div class="row"><button class="btn small" id="delete-confirm" type="button" style="background:var(--bad)" data-i18n="share.delete.confirm">Delete everything</button><button class="btn small quiet" id="delete-cancel" type="button" data-i18n="share.delete.cancel">Keep it</button></div>
@@ -259,10 +237,11 @@ input::placeholder{color:#8A90A8}
 </main>
 </div>
 
-<footer class="site-footer">
-  <span><img src="docs/assets/cedar-mark.svg" width="18" height="18" alt=""><span data-i18n-html="share.footer.license">Free and open source · Apache 2.0 · by <a href="https://github.com/hanneshapke" style="color:var(--ink)">@hanneshapke</a> and contributors</span></span>
-  <span class="links"><a href="https://github.com/hanneshapke/cedar">GitHub</a><a href="install.html" data-i18n="share.footer.install">Install guide</a><a href="share.html" aria-current="page" data-i18n="site.footer.share">Share &amp; earn</a><a href="privacy.html" data-i18n="site.footer.privacy">Privacy</a><span data-lang-switch></span></span>
-</footer>
+<footer class="foot"><div class="g">
+<img src="docs/assets/cedar-lockup-on-dark.svg" width="518" height="103" alt="">
+<p data-i18n-html="site.footer.license">Apache 2.0, by <a href="https://github.com/hanneshapke">@hanneshapke</a> and contributors</p>
+<nav><a href="https://github.com/hanneshapke/cedar">GitHub</a><a href="install.html" data-i18n="share.footer.install">Install guide</a><a href="share.html" aria-current="page" data-i18n="site.footer.share">Share &amp; earn</a><a href="privacy.html" data-i18n="site.footer.privacy">Privacy</a><a href="https://github.com/hanneshapke/cedar/blob/main/README.md" data-i18n="site.footer.developers">Developers</a><span data-lang-switch></span></nav>
+</div></footer>
 
 <script>
 (() => {
