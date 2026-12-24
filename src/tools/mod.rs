@@ -805,7 +805,13 @@ impl ToolSet {
                 .filter(|t| self.server_of(t.name()) == Some(s.id.as_str()))
                 .map(|t| json!({ "name": t.name(), "description": t.description(), "writes": t.effects().is_write(), "pollable": false }))
                 .collect();
-            groups.push(json!({ "id": format!("mcp:{}", s.id), "label": s.label, "parent": MCP_GROUP, "available": s.status == "ready", "tools": tools }));
+            let mut g = json!({ "id": format!("mcp:{}", s.id), "label": s.label, "parent": MCP_GROUP, "available": s.status == "ready", "tools": tools });
+            // The settings pages offer to sign in, as they offer to connect Google.
+            if s.sign_in {
+                g["sign_in"] = json!(true);
+                g["reason"] = json!("Not signed in to this MCP server");
+            }
+            groups.push(g);
         }
         json!({ "groups": groups })
     }

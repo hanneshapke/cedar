@@ -150,6 +150,9 @@ struct Grants {
     calls_held_token: Option<String>,
     /// How many requests have been held so far.
     calls_waited: usize,
+    /// What the protected servers refuse whatever the token, each `tools/call <tool>` or `*` for
+    /// every request, with 403 and this challenge, if any.
+    refused: Vec<(String, Option<&'static str>)>,
 }
 
 fn s256(verifier: &str) -> String {
@@ -281,6 +284,19 @@ impl Authority {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         panic!("{n} requests were never held");
+    }
+
+    /// The tokens it gives lack the scope for `what` (`tools/call <tool>`, or `*` for every
+    /// request): the protected server refuses it with 403 `insufficient_scope` (RFC 6750 §3.1).
+    fn lack_scope_for(&self, what: &str) {
+        let challenge = r#"Bearer error="insufficient_scope", scope="tracker.write""#;
+        self.state.lock().unwrap().refused.push((what.into(), Some(challenge)));
+    }
+
+    /// The protected server refuses `what` (`tools/call <tool>`) with a bare 403, as Google's
+    /// servers refuse credentials.
+    fn forbid(&self, what: &str) {
+        self.state.lock().unwrap().refused.push((what.into(), None));
     }
 
     /// The bearer tokens the protected server at `url` was sent.
@@ -468,7 +484,22 @@ async fn signed_in(
         authority.state.lock().unwrap().presented.push((url, token.to_string()));
     }
     if token.is_some_and(|t| authority.honours(t)) {
-        return next.run(request).await;
+        let refused = authority.state.lock().unwrap().refused.clone();
+        if refused.is_empty() {
+            return next.run(request).await;
+        }
+        // Read for which tool a request is, then pass it on.
+        let (parts, body) = request.into_parts();
+        let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+        let rpc: Value = serde_json::from_slice(&body).unwrap_or_default();
+        let call = format!("tools/call {}", rpc["params"]["name"].as_str().unwrap_or_default());
+        if let Some((_, challenge)) = refused.iter().find(|(what, _)| what == "*" || (rpc["method"] == "tools/call" && *what == call)) {
+            return match challenge {
+                Some(c) => (StatusCode::FORBIDDEN, [(header::WWW_AUTHENTICATE, *c)]).into_response(),
+                None => StatusCode::FORBIDDEN.into_response(),
+            };
+        }
+        return next.run(Request::from_parts(parts, axum::body::Body::from(body))).await;
     }
     let challenge = match metadata {
         Some(metadata) => format!(r#"Bearer resource_metadata="{metadata}", scope="tracker.read""#),
@@ -588,6 +619,186 @@ async fn a_sign_in_the_authorization_server_ended_shows_as_signed_out() {
     assert!(remote.calls().is_empty());
     let (_, list) = admin(&app, Method::GET, "", None).await;
     assert_eq!(list["servers"][0]["oauth"]["signed_in"], false, "an admin signs in again: {list}");
+}
+
+/// The group of server `id` in the tools catalog, as a user's Tools page gets it.
+async fn tools_group(app: &TestApp, id: &str) -> Value {
+    let (status, catalog) = app.json(Method::GET, "/v1/tools", Some(KEY_A), None).await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    let groups = catalog["groups"].as_array().unwrap();
+    groups.iter().find(|g| g["id"] == format!("mcp:{id}")).cloned().unwrap_or_else(|| panic!("no group for {id}: {catalog}"))
+}
+
+#[tokio::test]
+async fn the_tools_page_offers_to_sign_in_to_a_server_cedar_is_not_signed_in_to() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    authority.honour("fixed");
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let body = json!({ "label": "Tracker", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], &g["sign_in"]), (&json!(false), &json!(true)), "saved, never signed in: {g}");
+
+    signed_in_server(&app, &authority, &url).await;
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], g.get("sign_in")), (&json!(true), None), "{g}");
+
+    // A server with a fixed header has nothing to sign in to when it is refused: its header is wrong.
+    let body = json!({ "label": "Fixed", "url": url, "headers": { "authorization": "Bearer fixed" } });
+    let (status, server) = admin(&app, Method::PUT, "/fixed", Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+
+    // The authorization server ends the sign-in, and the next listing finds out.
+    authority.revoke_all();
+    for id in ["trk", "fixed"] {
+        let (status, _) = admin(&app, Method::POST, &format!("/{id}/refresh"), None).await;
+        assert_ne!(status, StatusCode::OK, "{id}");
+    }
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], &g["sign_in"]), (&json!(false), &json!(true)), "{g}");
+    let g = tools_group(&app, "fixed").await;
+    assert_eq!((&g["available"], g.get("sign_in")), (&json!(false), None), "{g}");
+}
+
+#[tokio::test]
+async fn the_tools_page_asks_to_sign_in_again_once_the_client_or_its_issuer_changed() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let other = Authority::start(Options::default()).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    for client in [
+        json!({ "client_id": "cedar-other", "issuer": authority.base }),
+        json!({ "client_id": "cedar-test", "issuer": other.base }),
+    ] {
+        signed_in_server(&app, &authority, &url).await;
+        let g = tools_group(&app, "trk").await;
+        assert_eq!((&g["available"], g.get("sign_in")), (&json!(true), None), "signed in: {g}");
+        // The tokens saved were the old client's, and are gone: Cedar signs in again.
+        let body = json!({ "label": "Tracker", "url": url, "oauth": client });
+        let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{server}");
+        assert_eq!(server["oauth"]["signed_in"], false, "{server}");
+        let g = tools_group(&app, "trk").await;
+        assert_eq!((&g["available"], &g["sign_in"]), (&json!(false), &json!(true)), "{client}: {g}");
+    }
+}
+
+#[tokio::test]
+async fn a_sign_in_that_ends_on_a_call_shows_on_the_tools_page() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![Step::Reply(tool_use("t1", "trk__search", json!({}))), Step::Reply(text("done"))]).await;
+    signed_in_server(&app, &authority, &url).await;
+
+    // The authorization server ends the sign-in, and a run's call finds out before any listing.
+    authority.revoke_all();
+    run(&app, "search").await;
+    assert!(remote.calls().is_empty());
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], &g["sign_in"]), (&json!(false), &json!(true)), "{g}");
+}
+
+#[tokio::test]
+async fn a_sign_in_that_ends_on_calls_shows_on_the_tools_page_while_the_server_rests() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![
+        Step::Reply(tool_use("t1", "trk__search", json!({}))),
+        Step::Reply(tool_use("t2", "trk__search", json!({}))),
+        Step::Reply(tool_use("t3", "trk__search", json!({}))),
+        Step::Reply(text("done")),
+    ])
+    .await;
+    signed_in_server(&app, &authority, &url).await;
+
+    // The sign-in has ended, and three calls refused in a row rest the server (its breaker).
+    authority.revoke_all();
+    run(&app, "search").await;
+    let (_, list) = admin(&app, Method::GET, "", None).await;
+    assert_eq!(list["servers"][0]["status"], "open_breaker", "{list}");
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], &g["sign_in"]), (&json!(false), &json!(true)), "{g}");
+}
+
+#[tokio::test]
+async fn a_call_that_goes_through_after_a_refusal_shows_the_server_signed_in_again() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![
+        Step::Reply(tool_use("t1", "trk__create", json!({ "title": "a" }))),
+        Step::Reply(text("refused")),
+        Step::Reply(tool_use("t2", "trk__search", json!({}))),
+        Step::Reply(text("done")),
+    ])
+    .await;
+    signed_in_server(&app, &authority, &url).await;
+    // A bare 403 can't be told from a sign-in refused: the server shows as signed out.
+    authority.forbid("tools/call create");
+    run(&app, "file it").await;
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], &g["sign_in"]), (&json!(false), &json!(true)), "{g}");
+
+    // The next run's call goes through while the listing still holds: no listing says so.
+    run(&app, "look").await;
+    assert_eq!(remote.calls(), ["search"]);
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], g.get("sign_in")), (&json!(true), None), "{g}");
+    let (_, list) = admin(&app, Method::GET, "", None).await;
+    assert_eq!(list["servers"][0]["status"], "ready", "{list}");
+}
+
+#[tokio::test]
+async fn a_tool_refused_for_a_scope_the_token_lacks_leaves_the_server_and_its_other_tools_as_they_were() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with(vec![
+        Step::Reply(tool_use("t1", "trk__create", json!({ "title": "a" }))),
+        Step::Reply(text("not allowed")),
+        Step::Reply(tool_use("t2", "trk__create", json!({ "title": "b" }))),
+        Step::Reply(text("not allowed")),
+        Step::Reply(tool_use("t3", "trk__create", json!({ "title": "c" }))),
+        Step::Reply(text("not allowed")),
+        Step::Reply(tool_use("t4", "trk__search", json!({}))),
+        Step::Reply(text("done")),
+    ])
+    .await;
+    signed_in_server(&app, &authority, &url).await;
+    // The sign-in was given the scope to read, not to write. Three failures in a row would rest
+    // the server (its breaker).
+    authority.lack_scope_for("tools/call create");
+    for prompt in ["file one", "file another", "file a third"] {
+        run(&app, prompt).await;
+    }
+    let told = app.llm.requests()[1]["messages"].as_array().unwrap().last().unwrap()["content"][0].to_string();
+    assert!(told.contains("scope") && told.contains("tracker.write"), "the model is told why: {told}");
+    run(&app, "look").await;
+    assert_eq!(remote.calls(), ["search"], "the other tool still works");
+    let renewals = authority.requests().into_iter().filter(|r| r["grant_type"] == "refresh_token").count();
+    assert_eq!(renewals, 0, "a renewed token has the same scope");
+    let (_, list) = admin(&app, Method::GET, "", None).await;
+    assert_eq!(list["servers"][0]["status"], "ready", "{list}");
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], g.get("sign_in")), (&json!(true), None), "{g}");
+}
+
+#[tokio::test]
+async fn a_server_that_refuses_every_request_for_a_scope_the_token_lacks_waits_for_a_sign_in() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    // Not even its tools can be listed: nothing of the server can be used, as when it refuses the
+    // sign-in.
+    authority.lack_scope_for("*");
+    let (status, _) = admin(&app, Method::POST, "/trk/refresh", None).await;
+    assert_ne!(status, StatusCode::OK);
+    let g = tools_group(&app, "trk").await;
+    assert_eq!((&g["available"], &g["sign_in"]), (&json!(false), &json!(true)), "{g}");
 }
 
 /// Approve every tool `trk` lists now.
