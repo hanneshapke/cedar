@@ -1591,6 +1591,25 @@ mod tests {
     }
 
     #[test]
+    fn linkup_settings_come_from_the_environment() {
+        let unset = Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a")])).unwrap();
+        assert_eq!(unset.linkup_api_key, None);
+        assert_eq!(unset.linkup_base_url, DEFAULT_LINKUP_BASE_URL);
+
+        let blank = Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a"), ("LINKUP_API_KEY", "  ")]));
+        assert_eq!(blank.unwrap().linkup_api_key, None);
+
+        let cfg = Config::from_lookup(lookup(&[
+            ("CEDAR_API_KEYS", "a"),
+            ("LINKUP_API_KEY", " linkup-secret "),
+            ("LINKUP_API_BASE_URL", "http://localhost:9999/search"),
+        ]))
+        .unwrap();
+        assert_eq!(cfg.linkup_api_key.as_deref(), Some("linkup-secret"));
+        assert_eq!(cfg.linkup_base_url, "http://localhost:9999/search");
+    }
+
+    #[test]
     fn the_computer_is_off_unless_enabled() {
         let cfg = Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a")])).unwrap();
         assert!(!cfg.computer.enabled);

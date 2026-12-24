@@ -168,7 +168,7 @@ That gives the container outbound access to whatever the Docker bridge network c
 only do it on a machine where that is acceptable, or run the sandboxes in OpenShell, which limits
 them to PyPI and npm (see "OpenShell sandboxes" after step 6). Installed packages live in the run's workspace
 and survive follow-up messages until the workspace expires. Web search is separate: the optional
-`web_search` tool (see `BRAVE_API_KEY` in step 4) runs in the cedar process, so the host needs
+`web_search` tool (see step 4) runs in the cedar process, so the host needs
 outbound HTTPS to the engine it uses: `api.search.brave.com`, `api.linkup.so` or your SearXNG
 instance. So do `fetch_url` and `download_file`, which are on by
 default: the host needs outbound HTTP(S) to the sites the agent reads. They refuse private and
@@ -207,6 +207,8 @@ DATABASE_URL=sqlite:///var/lib/cedar/cedar.db
 
 # The model server is registered through the chat UI (step 5), not here.
 # BRAVE_API_KEY=          # enables the web_search tool (key from api-dashboard.search.brave.com)
+# LINKUP_API_KEY=         # the same with Linkup (key from linkup.so)
+# SEARXNG_URL=            # the same with a SearXNG instance, such as http://127.0.0.1:8888
 
 # Tuned for one Spark running a large model (see "Memory" above)
 MAX_CONCURRENT_RUNS=2

@@ -487,6 +487,24 @@ async fn a_searxng_whose_limiter_refuses_cedar_says_so() {
 }
 
 #[tokio::test]
+async fn the_error_page_of_a_searxng_is_not_passed_on() {
+    // A web server in front of the instance may name itself there, by an address of an internal
+    // network.
+    let page = json!("Error reading from remote server: http://searxng.internal:8080/search");
+    let (url, _mock) = start_searxng(vec![(502, page)]).await;
+    let content = search_error(&[("SEARXNG_URL", url.as_str())]).await;
+    assert_eq!(content, "SearXNG error 502 Bad Gateway");
+}
+
+#[tokio::test]
+async fn a_searxng_address_that_leads_nowhere_says_to_check_it() {
+    // The address of its results page, say, where cedar adds /search once more.
+    let (url, _mock) = start_searxng(vec![(200, searxng_results())]).await;
+    let content = search_error(&[("SEARXNG_URL", &format!("{url}/search"))]).await;
+    assert!(content.contains("404") && content.contains("check the address"), "{content}");
+}
+
+#[tokio::test]
 async fn a_searxng_that_finds_nothing_says_which_of_its_engines_did_not_answer() {
     // An instance whose engines all refuse its searches answers 200 all the same.
     let blocked = json!({ "results": [], "unresponsive_engines": [

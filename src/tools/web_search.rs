@@ -10,7 +10,6 @@ use std::time::Duration;
 
 const DEFAULT_COUNT: u64 = 5;
 const MAX_COUNT: u64 = 20;
-const FRESHNESS: [&str; 4] = ["pd", "pw", "pm", "py"];
 /// Brave's free plan allows one request per second, so one retry after this pause is enough.
 const RATE_LIMIT_PAUSE: Duration = Duration::from_secs(1);
 
@@ -78,7 +77,7 @@ pub(crate) async fn check_engine(engine: &dyn SearchEngine, timeout: Duration) -
 }
 
 /// One search result, whichever engine found it.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub(crate) struct Hit {
     title: String,
     url: String,
@@ -172,13 +171,7 @@ impl BraveSearch {
             ("count", search.count.to_string()),
         ];
         if let Some(freshness) = search.freshness {
-            let code = match freshness {
-                Freshness::Day => "pd",
-                Freshness::Week => "pw",
-                Freshness::Month => "pm",
-                Freshness::Year => "py",
-            };
-            params.push(("freshness", code.to_string()));
+            params.push(("freshness", freshness.code().to_string()));
         }
         cedar_egress::send("Brave Search", self.http
             .get(&self.base_url)
@@ -280,7 +273,12 @@ impl SearchEngine for Searxng {
                  server.limiter off in its settings.yml, or let cedar's address through in its \
                  limiter.toml"
             ),
-            _ => bail!("SearXNG error {status}: {}", truncate_output(text.trim(), 300)),
+            StatusCode::NOT_FOUND => {
+                bail!("SearXNG error {status}: check the address of the instance")
+            }
+            // Without the page that came with it: a web server in front of the instance may name
+            // an internal address there.
+            _ => bail!("SearXNG error {status}"),
         }
         // Another service at a mistyped address answers with a page, or with JSON of its own.
         let body: Value = serde_json::from_str(&text).unwrap_or_default();
@@ -390,7 +388,7 @@ impl Tool for WebSearch {
                     "query": { "type": "string", "description": "The search query." },
                     "count": { "type": "integer", "minimum": 1, "maximum": MAX_COUNT,
                                "description": "How many results to return (default 5)." },
-                    "freshness": { "type": "string", "enum": FRESHNESS,
+                    "freshness": { "type": "string", "enum": Freshness::ALL.map(Freshness::code),
                                    "description": "Only results from the past day (pd), week (pw), month (pm), or year (py)." }
                 },
                 "required": ["query"] })
@@ -414,13 +412,27 @@ pub(crate) struct Search<'a> {
     freshness: Option<Freshness>,
 }
 
-/// How recent the results must be: from the past day (pd), week (pw), month (pm), or year (py).
+/// How recent the results must be: from the past day, week, month, or year.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Freshness {
     Day,
     Week,
     Month,
     Year,
+}
+
+impl Freshness {
+    const ALL: [Self; 4] = [Self::Day, Self::Week, Self::Month, Self::Year];
+
+    /// What the model writes, which is also what Brave takes.
+    fn code(self) -> &'static str {
+        match self {
+            Self::Day => "pd",
+            Self::Week => "pw",
+            Self::Month => "pm",
+            Self::Year => "py",
+        }
+    }
 }
 
 fn parse_input(input: &Value) -> Result<Search<'_>> {
@@ -433,14 +445,15 @@ fn parse_input(input: &Value) -> Result<Search<'_>> {
         .as_u64()
         .unwrap_or(DEFAULT_COUNT)
         .clamp(1, MAX_COUNT);
-    let freshness = match input["freshness"].as_str() {
-        None => None,
-        Some("pd") => Some(Freshness::Day),
-        Some("pw") => Some(Freshness::Week),
-        Some("pm") => Some(Freshness::Month),
-        Some("py") => Some(Freshness::Year),
-        Some(f) => bail!("invalid freshness {f:?}; use one of pd, pw, pm, py"),
-    };
+    let freshness = input["freshness"]
+        .as_str()
+        .map(|code| {
+            Freshness::ALL
+                .into_iter()
+                .find(|f| f.code() == code)
+                .ok_or_else(|| anyhow!("invalid freshness {code:?}; use one of pd, pw, pm, py"))
+        })
+        .transpose()?;
     Ok(Search {
         query,
         count,
@@ -475,9 +488,8 @@ fn format_hits(hits: &[Hit], count: usize) -> String {
 fn brave_hits(body: &Value) -> Vec<Hit> {
     body["web"]["results"]
         .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
-        .iter()
+        .into_iter()
+        .flatten()
         .map(|r| Hit {
             title: clean(r["title"].as_str().unwrap_or("(untitled)")),
             url: r["url"].as_str().unwrap_or_default().to_string(),
@@ -493,9 +505,8 @@ fn brave_hits(body: &Value) -> Vec<Hit> {
 fn searxng_hits(body: &Value) -> Vec<Hit> {
     body["results"]
         .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
-        .iter()
+        .into_iter()
+        .flatten()
         .filter_map(|r| {
             Some(Hit {
                 title: one_line(r["title"].as_str().unwrap_or("(untitled)")),
@@ -514,9 +525,8 @@ fn searxng_hits(body: &Value) -> Vec<Hit> {
 fn unresponsive_engines(body: &Value) -> Vec<String> {
     body["unresponsive_engines"]
         .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
-        .iter()
+        .into_iter()
+        .flatten()
         .filter_map(|e| Some(format!("{} ({})", e[0].as_str()?, e[1].as_str()?)))
         .collect()
 }
@@ -526,9 +536,8 @@ fn unresponsive_engines(body: &Value) -> Vec<String> {
 fn linkup_hits(body: &Value) -> Vec<Hit> {
     body["results"]
         .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default()
-        .iter()
+        .into_iter()
+        .flatten()
         .filter(|r| r["type"].as_str() == Some("text"))
         .filter_map(|r| {
             Some(Hit {
