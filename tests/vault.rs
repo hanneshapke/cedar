@@ -236,6 +236,50 @@ async fn wrong_passwords_are_slowed_down_and_an_unlock_file_starts_unlocked() {
         assert!(codes[5..].contains(&429), "{codes:?}");
     }
 
+    // One who guesses makes only themselves wait, and keys that nobody can guess never do.
+    {
+        std::fs::create_dir(dir.path().join("guard")).unwrap();
+        let server = Server::start(&dir.path().join("guard"), &[]);
+        server.wait_for("ready", |s| s["locked"] == false).await;
+        let password = json!({ "password": "correct horse battery" });
+        let recovery = json!({ "recovery_key": server.post("/v1/vault", password.clone()).await.1["recovery_key"] });
+        server.wait_locked().await;
+        assert_eq!(server.post("/v1/vault/unlock", password.clone()).await.0, 202);
+        server.wait_unlocked().await;
+        let (_, device) = server.post("/v1/vault/devices", json!({ "name": "Phone", "password": "correct horse battery" })).await;
+        assert_eq!(server.post("/v1/vault/lock", json!({})).await.0, 202);
+        server.wait_locked().await;
+        let from = async |key: &str, source: &str, body: &Value| {
+            let request = server.http.post(format!("{}/v1/vault/unlock", server.base)).bearer_auth(key).header("x-cedar-attempt-from", source);
+            request.json(body).send().await.unwrap().status().as_u16()
+        };
+        let guess = json!({ "password": "guess guess" });
+        let blocked = async |key: &str, source: &str| {
+            for _ in 0..12 {
+                if from(key, source, &guess).await == 429 {
+                    return;
+                }
+            }
+            panic!("{key} from {source:?} was never made to wait");
+        };
+        blocked(KEY, "address 192.0.2.1").await;
+        // Wrong keys don't count against anyone, however many.
+        for _ in 0..20 {
+            assert_eq!(from(KEY, "address 192.0.2.2", &json!({ "device_id": device["device_id"], "device_secret": "00" })).await, 403);
+        }
+        assert_eq!(from(KEY, "address 192.0.2.2", &guess).await, 403);
+        // A key that isn't trusted can't pass for others to get round its own wait.
+        blocked("plain-key", "address 192.0.2.3").await;
+        assert_eq!(from("plain-key", "address 192.0.2.4", &guess).await, 429);
+        assert_eq!(from(KEY, "address 192.0.2.2", &password).await, 202, "the right password was refused");
+        server.wait_unlocked().await;
+        // The same on an open server, for the source that has to wait.
+        blocked(KEY, "address 192.0.2.1").await;
+        for key in [&device, &recovery] {
+            assert_eq!(from(KEY, "address 192.0.2.1", key).await, 200);
+        }
+    }
+
     // A server that has to come back by itself reads the password from a file.
     let file = dir.path().join("unlock");
     std::fs::write(&file, "correct horse battery\n").unwrap();

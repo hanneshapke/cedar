@@ -25,7 +25,7 @@
 //! | `PUT /v1/vault/keys/chat` | admin or service | note that this database is encrypted now or, proving the password, about to be decrypted |
 
 use crate::api::AppState;
-use crate::auth::{self, Admin, AuthKeys, Service};
+use crate::auth::{self, Admin, AuthKeys, Service, Source};
 use crate::config::Config;
 use crate::error::AppError;
 use anyhow::{Context, Result};
@@ -37,6 +37,7 @@ use axum::{middleware, Extension, Json, Router};
 use cedar_vault::{Credential, KdfParams, MasterKey, UnlockError, Vault};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -45,6 +46,9 @@ use tokio_util::sync::CancellationToken;
 /// Wrong attempts that cost nothing; after them each one doubles the wait, up to [`MAX_WAIT`].
 const FREE_ATTEMPTS: u32 = 5;
 const MAX_WAIT: Duration = Duration::from_secs(60);
+/// Wrong passwords within an hour, from everybody together, after which none is checked.
+const MAX_PER_HOUR: usize = 200;
+const HOUR: Duration = Duration::from_secs(3600);
 
 /// What to do once the server has shut down, before it starts afresh.
 enum After {
@@ -171,9 +175,9 @@ impl VaultCtl {
     }
 
     /// The master key, if `credential` opens the key file. Wrong ones are slowed down.
-    async fn verify(&self, credential: Credential) -> Result<MasterKey, AppError> {
+    async fn verify(&self, source: &Source, credential: Credential) -> Result<MasterKey, AppError> {
         let vault = self.open.lock().unwrap().as_ref().map(|o| o.vault.clone()).ok_or_else(not_enabled)?;
-        self.guard.unlock(vault, credential).await
+        self.guard.unlock(source, vault, credential).await
     }
 
     /// Change the key file, or ask for the restart that does: one at a time, and none once a
@@ -201,47 +205,115 @@ fn not_enabled() -> AppError {
     AppError::Conflict("encryption is not turned on".into())
 }
 
-/// Slows guessing: one password check at a time (each takes tens of megabytes), and after
-/// [`FREE_ATTEMPTS`] wrong ones a wait that doubles. Counted for the server as a whole, since
-/// whoever guesses can come from any address; a right answer clears it.
+/// Slows guessing passwords: one check at a time (each takes tens of megabytes), and the limits of
+/// [`Attempts`]. The recovery key and a device's key are 256 random bits, which nobody guesses and
+/// which take no time to check, so they are never made to wait: whatever somebody does to use the
+/// limits up, they open the server.
 #[derive(Default)]
 struct Guard {
-    gate: tokio::sync::Mutex<()>,
-    state: Mutex<(u32, Option<Instant>)>,
+    gate: Arc<tokio::sync::Mutex<()>>,
+    attempts: Mutex<Attempts>,
 }
 
 impl Guard {
-    async fn unlock(&self, vault: Vault, credential: Credential) -> Result<MasterKey, AppError> {
-        let _one_at_a_time = self.gate.lock().await;
-        if let Some(until) = self.state.lock().unwrap().1 {
-            let left = until.saturating_duration_since(Instant::now());
-            if !left.is_zero() {
-                return Err(AppError::TooManyRequests(format!(
-                    "too many wrong attempts; try again in {} s",
-                    left.as_secs().max(1)
-                )));
-            }
+    async fn unlock(&self, source: &Source, vault: Vault, credential: Credential) -> Result<MasterKey, AppError> {
+        if !matches!(credential, Credential::Password(_)) {
+            return vault.unlock(&credential).map_err(|e| match e {
+                UnlockError::Wrong => AppError::WrongCredential,
+                UnlockError::Other(e) => AppError::Internal(e),
+            });
         }
-        let result = tokio::task::spawn_blocking(move || vault.unlock(&credential))
-            .await
-            .map_err(|e| AppError::Internal(e.into()))?;
-        let mut state = self.state.lock().unwrap();
+        let one_at_a_time = self.gate.clone().lock_owned().await;
+        // Counted as wrong before it is checked, so that hanging up doesn't make a guess free.
+        self.attempts.lock().unwrap().start(&source.0, Instant::now()).map_err(|left| {
+            AppError::TooManyRequests(format!("too many wrong attempts; try again in {} s", left.as_secs().max(1)))
+        })?;
+        let result = tokio::task::spawn_blocking(move || {
+            // Until the check is over, even if the request is gone by then.
+            let _one_at_a_time = one_at_a_time;
+            vault.unlock(&credential)
+        })
+        .await
+        .map_err(|e| AppError::Internal(e.into()))?;
+        let mut attempts = self.attempts.lock().unwrap();
         match result {
             Ok(master) => {
-                *state = (0, None);
+                attempts.right(&source.0);
                 Ok(master)
             }
             Err(UnlockError::Wrong) => {
-                state.0 += 1;
-                if state.0 >= FREE_ATTEMPTS {
-                    let wait = Duration::from_secs(1u64 << (state.0 - FREE_ATTEMPTS).min(6)).min(MAX_WAIT);
-                    state.1 = Some(Instant::now() + wait);
-                }
-                tracing::warn!(wrong_attempts = state.0, "an unlock attempt failed");
+                let wrong = attempts.wrong(&source.0, Instant::now());
+                tracing::warn!(wrong_attempts = wrong, "an unlock attempt failed");
                 Err(AppError::WrongCredential)
             }
             Err(UnlockError::Other(e)) => Err(AppError::Internal(e)),
         }
+    }
+}
+
+/// The wrong passwords of the last hour. Each source (see [`Source`]) has its own count: after
+/// [`FREE_ATTEMPTS`] its wait doubles, up to [`MAX_WAIT`], and nobody else waits for it. All
+/// together have [`MAX_PER_HOUR`], or many addresses would guess as fast as they are many. One
+/// source by itself, or two, can't use that up.
+#[derive(Default)]
+struct Attempts {
+    sources: HashMap<String, Tries>,
+    /// When each was made, oldest first; never more than [`MAX_PER_HOUR`].
+    all: VecDeque<Instant>,
+}
+
+struct Tries {
+    wrong: u32,
+    last: Instant,
+}
+
+impl Tries {
+    /// How long after the last one the next may be made.
+    fn wait(&self) -> Duration {
+        match self.wrong.checked_sub(FREE_ATTEMPTS) {
+            None => Duration::ZERO,
+            Some(over) => Duration::from_secs(1u64 << over.min(6)).min(MAX_WAIT),
+        }
+    }
+}
+
+impl Attempts {
+    /// An attempt by `source`, counted as a wrong one until [`Self::right`]; or how long it has to
+    /// wait first.
+    fn start(&mut self, source: &str, now: Instant) -> Result<(), Duration> {
+        let old = |at: &Instant| now.saturating_duration_since(*at) >= HOUR;
+        self.sources.retain(|_, t| !old(&t.last));
+        while self.all.front().is_some_and(old) {
+            self.all.pop_front();
+        }
+        if let Some(tries) = self.sources.get(source) {
+            let left = (tries.last + tries.wait()).saturating_duration_since(now);
+            if !left.is_zero() {
+                return Err(left);
+            }
+        }
+        if self.all.len() >= MAX_PER_HOUR {
+            return Err((self.all[0] + HOUR).saturating_duration_since(now));
+        }
+        self.all.push_back(now);
+        let tries = self.sources.entry(source.into()).or_insert(Tries { wrong: 0, last: now });
+        tries.wrong += 1;
+        tries.last = now;
+        Ok(())
+    }
+
+    /// The one started last was right.
+    fn right(&mut self, source: &str) {
+        self.sources.remove(source);
+        self.all.pop_back();
+    }
+
+    /// The one started last was wrong: the wait begins now. How many that makes for `source`.
+    fn wrong(&mut self, source: &str, now: Instant) -> u32 {
+        self.sources.get_mut(source).map_or(0, |tries| {
+            tries.last = now;
+            tries.wrong
+        })
     }
 }
 
@@ -346,10 +418,10 @@ async fn enable(
 
 /// On an unlocked server an unlock changes nothing, but still says whether the password or key
 /// is right, so a client can check one, and a chat in front can pass an unlock on blindly.
-async fn check(State(state): State<AppState>, body: Body<Proof>) -> Result<Json<Value>, AppError> {
+async fn check(State(state): State<AppState>, Extension(source): Extension<Source>, body: Body<Proof>) -> Result<Json<Value>, AppError> {
     let Json(proof) = body?;
     if state.vault.enabled() {
-        state.vault.verify(proof.credential()?).await?;
+        state.vault.verify(&source, proof.credential()?).await?;
     }
     Ok(Json(json!({ "enabled": state.vault.enabled(), "locked": false })))
 }
@@ -376,6 +448,7 @@ struct PasswordBody {
 
 async fn set_password(
     State(state): State<AppState>,
+    Extension(source): Extension<Source>,
     Extension(admin): Extension<Admin>,
     body: Body<PasswordBody>,
 ) -> Result<Json<Value>, AppError> {
@@ -387,7 +460,7 @@ async fn set_password(
             cedar_vault::MIN_PASSWORD_CHARS
         )));
     }
-    state.vault.verify(body.proof.owner_credential()?).await?;
+    state.vault.verify(&source, body.proof.owner_credential()?).await?;
     let vault = state.vault.clone();
     // Stretching the new password takes as long as checking one.
     tokio::task::spawn_blocking(move || {
@@ -417,6 +490,7 @@ struct RotateBody {
 /// (see `server::serve`).
 async fn rotate(
     State(state): State<AppState>,
+    Extension(source): Extension<Source>,
     Extension(admin): Extension<Admin>,
     body: Body<RotateBody>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
@@ -431,7 +505,7 @@ async fn rotate(
             cedar_vault::MIN_PASSWORD_CHARS
         )));
     }
-    state.vault.verify(body.proof.owner_credential()?).await?;
+    state.vault.verify(&source, body.proof.owner_credential()?).await?;
     let vault = state.vault.clone();
     let recovery_key = tokio::task::spawn_blocking(move || {
         let kdf = vault.kdf;
@@ -460,9 +534,9 @@ struct DeviceBody {
 }
 
 /// Any key may enroll a device, because the password it has to come with is what counts.
-async fn add_device(State(state): State<AppState>, body: Body<DeviceBody>) -> Result<Json<Value>, AppError> {
+async fn add_device(State(state): State<AppState>, Extension(source): Extension<Source>, body: Body<DeviceBody>) -> Result<Json<Value>, AppError> {
     let Json(body) = body?;
-    state.vault.verify(body.proof.owner_credential()?).await?;
+    state.vault.verify(&source, body.proof.owner_credential()?).await?;
     let (id, secret) = state.vault.change(|open| open.vault.add_device(&open.master, &body.name))?;
     tracing::info!(device = %id, "a device was enrolled to unlock");
     Ok(Json(json!({ "device_id": id, "device_secret": secret })))
@@ -483,12 +557,13 @@ async fn remove_device(
 
 async fn disable(
     State(state): State<AppState>,
+    Extension(source): Extension<Source>,
     Extension(admin): Extension<Admin>,
     body: Body<Proof>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
     admin_only(admin)?;
     let Json(proof) = body?;
-    state.vault.verify(proof.owner_credential()?).await?;
+    state.vault.verify(&source, proof.owner_credential()?).await?;
     state.vault.change(|_| {
         *state.vault.after.lock().unwrap() = Some(After::Decrypt);
         state.vault.restart.cancel();
@@ -538,6 +613,7 @@ struct ChatStateBody {
 /// or, with the password, that it is about to decrypt it (see [`Vault::may_be_plain`]).
 async fn chat_state(
     State(state): State<AppState>,
+    Extension(source): Extension<Source>,
     Extension(admin): Extension<Admin>,
     Extension(service): Extension<Service>,
     body: Body<ChatStateBody>,
@@ -545,7 +621,7 @@ async fn chat_state(
     chat_only(admin, service)?;
     let Json(body) = body?;
     if !body.encrypted {
-        state.vault.verify(body.proof.owner_credential()?).await?;
+        state.vault.verify(&source, body.proof.owner_credential()?).await?;
     }
     state.vault.change(|open| {
         // Not on the word of a chat that got its key before a rotation and says so after it: the
@@ -646,12 +722,58 @@ pub async fn serve_locked(
     Ok(master)
 }
 
-async fn unlock(State(state): State<LockedState>, body: Body<Proof>) -> Result<(StatusCode, Json<Value>), AppError> {
+async fn unlock(State(state): State<LockedState>, Extension(source): Extension<Source>, body: Body<Proof>) -> Result<(StatusCode, Json<Value>), AppError> {
     let Json(proof) = body?;
-    let master = state.guard.unlock(state.vault.clone(), proof.credential()?).await?;
+    let master = state.guard.unlock(&source, state.vault.clone(), proof.credential()?).await?;
     *state.unlocked.lock().unwrap() = Some(master);
     state.done.cancel();
     tracing::info!("unlocked; starting");
     // The real server takes over the address in a moment; `GET /v1/vault` says when.
     Ok((StatusCode::ACCEPTED, Json(json!({ "enabled": true, "locked": false, "starting": true }))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SECOND: Duration = Duration::from_secs(1);
+
+    #[test]
+    fn a_source_that_guesses_waits_alone() {
+        let (mut attempts, now) = (Attempts::default(), Instant::now());
+        for _ in 0..FREE_ATTEMPTS {
+            assert_eq!(attempts.start("guesses", now), Ok(()));
+        }
+        assert_eq!(attempts.start("guesses", now), Err(SECOND));
+        assert_eq!(attempts.start("other", now), Ok(()));
+        // The wait counts from when the check was over, and doubles.
+        attempts.wrong("guesses", now + SECOND);
+        assert_eq!(attempts.start("guesses", now + SECOND), Err(SECOND));
+        assert_eq!(attempts.start("guesses", now + 2 * SECOND), Ok(()));
+        assert_eq!(attempts.start("guesses", now + 2 * SECOND), Err(2 * SECOND));
+        // A right one starts over, and is not counted.
+        let made = attempts.all.len();
+        assert_eq!(attempts.start("guesses", now + 4 * SECOND), Ok(()));
+        attempts.right("guesses");
+        assert_eq!(attempts.all.len(), made);
+        assert_eq!(attempts.start("guesses", now + 4 * SECOND), Ok(()));
+    }
+
+    #[test]
+    fn two_sources_cannot_use_up_everybodys_attempts_but_all_together_are_limited() {
+        let (mut attempts, start) = (Attempts::default(), Instant::now());
+        for second in 0..3 * 3600 {
+            let now = start + second * SECOND;
+            while attempts.start("a", now).is_ok() {}
+            while attempts.start("b", now).is_ok() {}
+            assert!(attempts.all.len() < MAX_PER_HOUR);
+        }
+        let (mut attempts, now) = (Attempts::default(), start);
+        for n in 0..MAX_PER_HOUR {
+            assert_eq!(attempts.start(&format!("address {n}"), now), Ok(()));
+        }
+        assert_eq!(attempts.start("one more", now), Err(HOUR));
+        assert_eq!(attempts.start("one more", now + HOUR), Ok(()));
+        assert_eq!((attempts.sources.len(), attempts.all.len()), (1, 1), "old ones are forgotten");
+    }
 }

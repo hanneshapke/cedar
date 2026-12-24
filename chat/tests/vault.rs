@@ -411,3 +411,28 @@ async fn the_chat_moves_to_a_rotated_master_key() {
     }
     caught_up(&second).await;
 }
+
+/// Behind a proxy on this computer, as with `tailscale serve`: it says who is asking.
+#[tokio::test(flavor = "multi_thread")]
+async fn somebody_guessing_on_the_lock_screen_does_not_shut_the_owner_out() {
+    use reqwest::Method;
+    let dir = tempfile::tempdir().unwrap();
+    let stack = Stack::start(dir.path());
+    stack.wait_chat("running", "/api/config", |c| c["locked"] == false).await;
+    assert_eq!(stack.chat(Method::POST, "/api/vault", Some(json!({ "password": PASSWORD }))).await.0, 202);
+    stack.wait_open().await;
+    assert_eq!(stack.chat(Method::POST, "/api/lock", None).await.0, 202);
+    stack.wait_locked().await;
+    let unlock = async |forwarded: &str, password: &str| {
+        let request = stack.http.post(format!("{}/api/unlock", stack.chat)).header("x-forwarded-for", forwarded);
+        request.json(&json!({ "password": password })).send().await.unwrap().status().as_u16()
+    };
+    let mut codes = Vec::new();
+    while codes.last() != Some(&429) {
+        assert!(codes.len() < 12, "never made to wait: {codes:?}");
+        // A made-up address in front of the proxy's changes nothing.
+        codes.push(unlock(&format!("203.0.113.{}, 198.51.100.7", codes.len()), "guess guess").await);
+    }
+    assert_eq!(unlock("198.51.100.8", PASSWORD).await, 202, "after {codes:?}");
+    stack.wait_open().await;
+}

@@ -23,7 +23,7 @@ use crate::config::Config;
 use crate::error::AppError;
 use anyhow::{bail, Context, Result};
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
@@ -31,6 +31,7 @@ use cedar_vault::db::{self, DbState};
 use cedar_vault::DbKey;
 use reqwest::Method;
 use serde_json::{json, Value};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -275,7 +276,7 @@ async fn serve_locked(cfg: &Config, cedar: CedarClient, shutdown: impl std::futu
         }
     });
     let done = state.done.clone();
-    axum::serve(listener, app)
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(async move {
             tokio::select! {
                 _ = done.cancelled() => {}
@@ -290,9 +291,26 @@ async fn serve_locked(cfg: &Config, cedar: CedarClient, shutdown: impl std::futu
 
 type Body = Result<Json<Value>, JsonRejection>;
 
-async fn unlock(State(state): State<Locked>, body: Body) -> Result<(StatusCode, Json<Value>), AppError> {
+/// Who an attempt on the locked server comes from: the address, for IPv6 its /64, which is what one
+/// customer has. Behind a proxy on this computer (`tailscale serve`, nginx) that is the last
+/// address in `X-Forwarded-For`, which the proxy put there; those before it anyone can send.
+fn source(peer: IpAddr, headers: &HeaderMap) -> String {
+    let forwarded = headers.get_all("x-forwarded-for").iter().next_back().and_then(|v| v.to_str().ok()?.rsplit(',').next()?.trim().parse().ok());
+    let address = if peer.to_canonical().is_loopback() { forwarded.unwrap_or(peer) } else { peer };
+    match address.to_canonical() {
+        IpAddr::V4(v4) => format!("address {v4}"),
+        IpAddr::V6(v6) => format!("address {}/64", Ipv6Addr::from_bits(v6.to_bits() >> 64 << 64)),
+    }
+}
+
+async fn unlock(
+    State(state): State<Locked>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Body,
+) -> Result<(StatusCode, Json<Value>), AppError> {
     let Json(proof) = body?;
-    state.cedar.vault_call(Method::POST, "/unlock", Some(&proof)).await?;
+    state.cedar.vault_call_from(&source(peer.ip(), &headers), Method::POST, "/unlock", Some(&proof)).await?;
     // Cedar starts for real now (and encrypts its database, the first time).
     if !wait_for(&state.cedar, CEDAR_RESTART, unlocked).await {
         return Err(AppError::BadGateway("cedar took the password but has not started yet; try again in a moment".into()));
@@ -531,4 +549,28 @@ async fn disable(Scoped(state): Scoped, headers: HeaderMap, body: Body) -> Resul
     *vault.after.lock().unwrap() = Some(After::Decrypt { then_disable: (!alone).then_some(proof) });
     vault.restart.cancel();
     Ok((StatusCode::ACCEPTED, Json(json!({ "enabled": false, "locked": false }))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn attempts_count_for_the_address_they_come_from() {
+        let from = |peer: &str, forwarded: &[&str]| {
+            let mut headers = HeaderMap::new();
+            for value in forwarded {
+                headers.append("x-forwarded-for", value.parse().unwrap());
+            }
+            source(peer.parse().unwrap(), &headers)
+        };
+        assert_eq!(from("192.0.2.1", &[]), "address 192.0.2.1");
+        assert_eq!(from("::ffff:192.0.2.1", &[]), "address 192.0.2.1");
+        assert_eq!(from("2001:db8:1:2:3:4:5:6", &[]), "address 2001:db8:1:2::/64");
+        // Only a proxy on this computer is believed, and only what it added itself.
+        assert_eq!(from("192.0.2.1", &["198.51.100.7"]), "address 192.0.2.1");
+        assert_eq!(from("127.0.0.1", &["203.0.113.9, 198.51.100.7"]), "address 198.51.100.7");
+        assert_eq!(from("::1", &["203.0.113.9", "198.51.100.7"]), "address 198.51.100.7");
+        assert_eq!(from("127.0.0.1", &["nonsense"]), "address 127.0.0.1");
+    }
 }

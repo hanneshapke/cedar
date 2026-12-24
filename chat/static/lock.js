@@ -482,7 +482,7 @@ const cedarLock = (() => {
             try {
               await call('PUT', '/vault/password', { password: current, new_password: password });
             } catch (e) {
-              if (e.code !== 'wrong_credential') throw e;
+              if (e.code !== 'wrong_credential' && e.status !== 429) throw e;
               await call('PUT', '/vault/password', { recovery_key: current, new_password: password });
             }
             deps.toast(tr('lock.changed'));
@@ -501,7 +501,7 @@ const cedarLock = (() => {
             try {
               answer = await call('POST', '/vault/rotate', { password: current, new_password: password });
             } catch (e) {
-              if (e.code !== 'wrong_credential') throw e;
+              if (e.code !== 'wrong_credential' && e.status !== 429) throw e;
               answer = await call('POST', '/vault/rotate', { recovery_key: current, new_password: password });
             }
             recoveryKey = answer.recovery_key || '';
