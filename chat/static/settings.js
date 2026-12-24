@@ -458,10 +458,11 @@ const cedarSettings = (() => {
     return out;
   }
 
-  /** The Connect button of an ability, which opens `panel` (hidden until then) with the key's form. */
-  function connectButton(kind, panel) {
+  /** The Connect button of an ability, or another `label` for one that works already, which opens
+   *  `panel` (hidden until then) with the key's form. */
+  function connectButton(kind, panel, label = tr('settings.tools.connect')) {
     panel.hidden = true;
-    const connect = button(tr('settings.tools.connect'), () => {
+    const connect = button(label, () => {
       panel.hidden = !panel.hidden;
       connect.setAttribute('aria-expanded', String(!panel.hidden));
       if (!panel.hidden) connectPanel(kind, panel);
@@ -548,6 +549,11 @@ const cedarSettings = (() => {
       // The tools' own names mean something to whoever reads traces, and to nobody else.
       sub.textContent = g.tools.map((t) => t.name).join(', ');
       sub.classList.add('dbg');
+      if (g.id === 'web_search' && deps.config().admin_enabled) {
+        // Which engine it uses is chosen under Server too, but this is where people look for it.
+        panel = el('div', 'cedar-set-connect');
+        side.append(connectButton('search', panel, tr('settings.search.change')));
+      }
     } else {
       sub.textContent = tr('settings.tools.pending');
     }
@@ -589,6 +595,9 @@ const cedarSettings = (() => {
     return { text: tr('settings.tools.turnedOff'), connect: '' };
   }
 
+  /** Where the Tools page last drew the search engines. */
+  let searchPanel = null;
+
   /**
    * What "Connect" opens under an ability: the key's own form, right there. Keys are the
    * server's, so a browser that may not save them yet is asked for the admin password first,
@@ -615,7 +624,8 @@ const cedarSettings = (() => {
         shell()?.refresh('server');
         connectPanel(kind, panel);
       });
-      panel.replaceChildren(note(tr('settings.tools.connectLocked')), ...(error ? [note(error, 'cedar-set-error')] : []), form);
+      const locked = kind === 'search' ? tr('settings.search.locked') : tr('settings.tools.connectLocked');
+      panel.replaceChildren(note(locked), ...(error ? [note(error, 'cedar-set-error')] : []), form);
       input.focus();
       return;
     }
@@ -638,6 +648,7 @@ const cedarSettings = (() => {
       return;
     }
     if (kind === 'search') {
+      searchPanel = panel;
       // Any one of them will do, and the address of a SearXNG is saved even where keys can't be.
       panel.replaceChildren(...(status.storage ? [] : [note(tr('settings.tools.connectElsewhere'))]), ...searchRows(status));
       return;
@@ -2012,7 +2023,9 @@ const cedarSettings = (() => {
           await adminApi('PUT', '/integrations/web-search', { engine });
           deps.toast(tr('settings.search.using', { name }));
           renderIntegrations();
-          refreshTools();
+          // The Tools page may show the same rows. The rest of it doesn't change, and drawing it
+          // again would drop the switches flipped there and not saved yet.
+          if (searchPanel?.isConnected && !searchPanel.hidden) connectPanel('search', searchPanel);
         } catch (err) { deps.toast(err.message); }
       });
       // First of the buttons: the badge then takes its place, and Remove doesn't move under the pointer.

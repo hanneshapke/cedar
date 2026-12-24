@@ -1478,7 +1478,8 @@ in cedar's environment are shown as "Managed by environment" and can't be change
 Under **Web search**, the engine in use says so and any other that is set up, in cedar's
 environment included, has a *Use* button: the next message searches with the one you choose. Until
 you choose, cedar takes SearXNG, then Linkup, then Brave Search. A SearXNG instance has no key: its
-address is shown whole, and can be saved without `CEDAR_SECRET_KEY`.
+address is shown whole, and can be saved without `CEDAR_SECRET_KEY`. The same engines open from
+Settings → **Tools**, with **Change engine** next to Web search.
 
 Settings → **Models** holds cedar's [models](#models) (each with its **Max tokens per reply**, 16384
 unless set) above your own defaults for new conversations and the system prompt. By default
