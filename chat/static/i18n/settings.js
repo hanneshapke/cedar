@@ -1,7 +1,7 @@
 'use strict';
 
 // Text of the Settings dialog and the shared modules around it (settings.js, settings-shell.js,
-// models.js, notify.js, schedule.js, star.js, search.js, attach.js, confirm.js, update.js, pairing.js,
+// models.js, notify.js, schedule.js, star.js, search.js, attach.js, update.js, pairing.js,
 // ui-pref.js, trace-view.js, contrib-view.js). See i18n.js for the format.
 
 cedarI18n.add({
@@ -232,8 +232,6 @@ cedarI18n.add({
     'attach.tooMany': { one: "At most {count} file per message", other: "At most {count} files per message" },
     'attach.tooMuch': "The files would add up to more than {size}",
     'attach.wrongType': "{name}: only PNG, JPEG, GIF, WebP and PDF files can be attached",
-    'confirm.cancel': "Cancel",
-    'confirm.ok': "OK",
     'memory.confirmForgetAll': { one: "Forget the one thing Cedar remembers about you? This can't be undone.", other: "Forget all {count} things Cedar remembers about you? This can't be undone." },
     'memory.count': "Remembered: {count}",
     'memory.countOf': "Remembered: {count} of {max}",
@@ -1258,8 +1256,6 @@ cedarI18n.add({
     'attach.tooMany': { one: "Höchstens {count} Datei pro Nachricht", other: "Höchstens {count} Dateien pro Nachricht" },
     'attach.tooMuch': "Die Dateien wären zusammen größer als {size}",
     'attach.wrongType': "{name}: Nur PNG-, JPEG-, GIF-, WebP- und PDF-Dateien können angehängt werden",
-    'confirm.cancel': "Abbrechen",
-    'confirm.ok': "OK",
     'memory.confirmForgetAll': { one: "Die eine Erinnerung, die Cedar über dich hat, vergessen? Das lässt sich nicht rückgängig machen.", other: "Alle {count} Erinnerungen, die Cedar über dich hat, vergessen? Das lässt sich nicht rückgängig machen." },
     'memory.count': "Gemerkt: {count}",
     'memory.countOf': "Gemerkt: {count} von {max}",
@@ -2284,8 +2280,6 @@ cedarI18n.add({
     'attach.tooMany': { one: "{count} fichier au maximum par message", other: "{count} fichiers au maximum par message" },
     'attach.tooMuch': "Les fichiers dépasseraient {size} au total",
     'attach.wrongType': "{name}\u00a0: seuls les fichiers PNG, JPEG, GIF, WebP et PDF peuvent être joints",
-    'confirm.cancel': "Annuler",
-    'confirm.ok': "OK",
     'memory.confirmForgetAll': { one: "Oublier le souvenir que Cedar a de vous\u00a0? Cette action est irréversible.", other: "Oublier les {count} souvenirs que Cedar a de vous\u00a0? Cette action est irréversible." },
     'memory.count': "Mémorisé\u00a0: {count}",
     'memory.countOf': "Mémorisé\u00a0: {count} sur {max}",
@@ -3310,8 +3304,6 @@ cedarI18n.add({
     'attach.tooMany': { one: "Como máximo {count} archivo por mensaje", other: "Como máximo {count} archivos por mensaje" },
     'attach.tooMuch': "Los archivos sumarían más de {size}",
     'attach.wrongType': "{name}: solo se pueden adjuntar archivos PNG, JPEG, GIF, WebP y PDF",
-    'confirm.cancel': "Cancelar",
-    'confirm.ok': "Aceptar",
     'memory.confirmForgetAll': { one: "¿Olvidar el recuerdo que Cedar tiene de ti? No se puede deshacer.", other: "¿Olvidar los {count} recuerdos que Cedar tiene de ti? No se puede deshacer." },
     'memory.count': "Recordado: {count}",
     'memory.countOf': "Recordado: {count} de {max}",

@@ -6093,6 +6093,20 @@ async fn the_today_page_is_served_with_its_script_and_text() {
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains("/today/today.js") && html.contains("/i18n/today.js"), "{html}");
     assert!(html.contains("/skills.js") && html.contains("/i18n/skills.js") && html.contains("/skills.css"), "the ask box has the slash commands");
+    // Update in the banner asks first, with confirm.js: the Mac app's window answers the
+    // browser's confirm() with Cancel without showing it, so Update did nothing on Today.
+    assert!(html.contains("<script src=\"/confirm.js\">"), "Today loads the in-page confirm dialog");
+    assert!(html.find("src=\"/i18n/common.js\"") < html.find("src=\"/confirm.js\""), "Today loads the translations before confirm.js");
+    let mut words = String::new();
+    for src in html.split("<script src=\"").skip(1).filter_map(|s| s.split('"').next()).filter(|s| s.starts_with("/i18n/")) {
+        words.push_str(&h.call(Method::GET, src, None, None).await.1);
+    }
+    let (_, confirm) = h.call(Method::GET, "/confirm.js", None, None).await;
+    let keys: Vec<&str> = confirm.split("tr('").skip(1).filter_map(|s| s.split('\'').next()).collect();
+    assert!(!keys.is_empty(), "confirm.js shows translated words");
+    for key in keys {
+        assert!(words.contains(&format!("'{key}':")), "Today loads the words of the confirm dialog: {key}");
+    }
     for path in ["/today/today.js", "/today/today.css", "/i18n/today.js"] {
         assert_eq!(h.call(Method::GET, path, None, None).await.0, StatusCode::OK, "{path}");
     }
