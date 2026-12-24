@@ -109,7 +109,19 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
         Some((keys_path, mut key_file)) => {
             let master = match crate::vault::unlock_from_file(&cfg, keys_path, &key_file) {
                 Some(master) => master,
-                None => match crate::vault::serve_locked(&cfg, key_file.clone(), shutdown_signal()).await? {
+                None => match async {
+                    // Nothing plain may be left in memory either. Beside the lock screen, which
+                    // doesn't wait for Docker, and only until somebody unlocks.
+                    tokio::select! {
+                        opened = crate::vault::serve_locked(&cfg, key_file.clone(), shutdown_signal()) => opened,
+                        _ = async {
+                            crate::sandbox::leftovers::remove_while_locked(&cfg.sandbox.docker_bin).await;
+                            std::future::pending::<()>().await
+                        } => unreachable!("pending"),
+                    }
+                }
+                .await?
+                {
                     Some(master) => {
                         crate::vault::forget_lock(keys_path);
                         master
@@ -185,6 +197,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     });
     crate::sandbox::openshell_off_for_encryption(&store, sandboxes.docker_sealing()).await?;
     let sandboxes_at_exit = sandboxes.clone();
+    let docker_at_exit = cfg.sandbox.docker_bin.clone();
     let bind_addr = cfg.bind_addr;
     let workspace_ttl = cfg.workspace_ttl;
 
@@ -323,6 +336,16 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     manager.drain(SHUTDOWN_GRACE).await;
     // The runs just cancelled have webhooks to send; give them a moment.
     state_webhooks_stop(&state_for_shutdown, webhooks).await;
+    // With encryption on, no plain files stay in memory once cedar is gone: a run that was still
+    // finishing would leave its sandbox behind.
+    if vault.enabled() {
+        match tokio::time::timeout(SHUTDOWN_GRACE, crate::sandbox::leftovers::remove(&docker_at_exit)).await {
+            Ok(Ok(0)) => {}
+            Ok(Ok(n)) => tracing::warn!(count = n, "removed containers that were still running"),
+            Ok(Err(e)) => tracing::warn!(error = %format!("{e:#}"), "could not look for containers that are still running"),
+            Err(_) => tracing::warn!("Docker took too long; containers may still be running"),
+        }
+    }
     if vault.restarting() {
         // Turning encryption off: the sealed workspaces go back on disk first, while the key is
         // still here. If that fails, everything stays encrypted, the key file with it.

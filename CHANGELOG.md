@@ -7,6 +7,7 @@
 - **Encryption at rest: a swapped database, and a chat that decrypted too easily.** A plain database put in place of an encrypted one was encrypted at the next unlock and used, planted settings and all. cedar and cedar-chat now refuse it with an error that says what to do. And cedar-chat decrypted its own database whenever cedar said that encryption was off, even an empty cedar at the same address; it now wants a proof made with its key, or its owner turning encryption off in Settings. **Update cedar and cedar-chat together**: turned off at an older cedar's own API, encryption stays on in the chat until you turn it off there. `GET /v1/vault/keys/chat` also returns `may_be_plain`, and there is a new `PUT /v1/vault/keys/chat`.
 - **Wrong passwords no longer lock everybody out.** Anyone who could open the lock screen could keep the right password from being accepted by sending wrong ones. Only the address they come from has to wait now, with a limit of 200 an hour for all together, and the recovery key and enrolled phones always work.
 - **Lock now locks, with `CEDAR_UNLOCK_FILE` too.** A cedar that reads its password from a file said it was locked and unlocked itself seconds later. It now stays locked, through restarts, updates and reboots, until somebody unlocks it.
+- **No sandbox outlives a lock.** After a crash, or a run that was slow to stop, a sandbox could keep an encrypted workspace's plain files in memory while Cedar was locked, until somebody unlocked it. Cedar now removes its containers when it stops and when it starts locked.
 
 ## 0.18.0
 

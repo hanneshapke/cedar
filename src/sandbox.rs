@@ -19,6 +19,7 @@
 //! run; see [`seal`]. Sandboxes then run on Docker only.
 
 pub mod docker;
+pub mod leftovers;
 pub mod openshell;
 pub mod seal;
 

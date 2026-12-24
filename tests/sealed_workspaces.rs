@@ -9,7 +9,7 @@
 use cedar::config::SandboxConfig;
 use cedar::policy::Policy;
 use cedar::sandbox::seal::{self, Backing};
-use cedar::sandbox::{DockerSandboxFactory, Seal, SandboxFactory};
+use cedar::sandbox::{leftovers, DockerSandboxFactory, Seal, SandboxFactory};
 use cedar_vault::{KdfParams, Vault};
 use std::process::Command;
 use std::sync::Arc;
@@ -135,6 +135,40 @@ async fn a_damaged_seal_stops_the_run_instead_of_starting_empty() {
     // The damaged seal is still there, for whoever looks into it: nothing sealed over it.
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
     factory.remove_workspace(ws).await.unwrap();
+}
+
+/// What a crash leaves: the kept sandbox (paused), and a container of the files API.
+#[tokio::test]
+#[ignore = "needs Docker and the cedar-sandbox image"]
+async fn leftover_containers_go_with_the_plain_files_they_hold() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let factory = DockerSandboxFactory::new(config()).with_seal(seal(dir.path()));
+    let (kept, looked_at) = (Uuid::now_v7(), Uuid::now_v7());
+    let mut sandboxes = Vec::new();
+    for ws in [kept, looked_at] {
+        let sb = factory.create(Uuid::now_v7(), ws).await.unwrap();
+        sb.exec(&format!("echo {SECRET} > a.txt"), 10 * SECOND, 1000).await.unwrap();
+        factory.seal_workspace(ws).await.unwrap();
+        sandboxes.push(sb);
+    }
+    sandboxes[0].pause().await;
+    let volume = format!("cedar-ws-{looked_at}:/workspace");
+    let run = Command::new("docker").args(["run", "-d", "-v", &volume, &config().image, "sleep", "300"]).output().unwrap();
+    assert!(run.status.success());
+    sandboxes[1].destroy().await;
+    assert!(seal::held("docker", kept).await.unwrap() && seal::held("docker", looked_at).await.unwrap());
+
+    assert!(leftovers::remove("docker").await.unwrap() >= 2);
+    for ws in [kept, looked_at] {
+        assert!(!seal::held("docker", ws).await.unwrap());
+        assert_eq!(entries(ws), 0, "the files are still in memory");
+        // As they were sealed, they come back.
+        let read = factory.read_workspace_file(ws, "a.txt", 100).await.unwrap().unwrap();
+        assert_eq!(read.bytes, format!("{SECRET}\n").as_bytes());
+        factory.remove_workspace(ws).await.unwrap();
+    }
+    assert_eq!(leftovers::remove("docker").await.unwrap(), 0);
 }
 
 #[tokio::test]

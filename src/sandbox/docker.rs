@@ -9,7 +9,7 @@
 use super::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const LABEL: &str = "cedar.run";
+pub(super) const LABEL: &str = "cedar.run";
 /// Extra time beyond the in-container `timeout` before the host gives up on `docker exec`.
 const EXEC_BACKSTOP: Duration = Duration::from_secs(10);
 const WRITE_SCRIPT: &str = r#"mkdir -p -- "$(dirname -- "$1")" && cat > "$1""#;

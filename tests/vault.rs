@@ -522,3 +522,75 @@ async fn a_lock_holds_against_the_unlock_file_until_somebody_unlocks() {
     let server = Server::start(dir.path(), &extra);
     server.wait_unlocked().await;
 }
+
+/// A sandbox that is left running has a workspace's plain files in memory. A stand-in for `docker`
+/// keeps its containers as files in a folder, so this needs no daemon.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn no_container_is_left_while_locked_or_stopped() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let (docker, containers) = (dir.path().join("docker"), dir.path().join("containers"));
+    let down = dir.path().join("down");
+    std::fs::create_dir(&containers).unwrap();
+    // `ps` finds a container by its label or volume, which is what its file holds.
+    let script = format!(
+        "#!/bin/sh\n[ -e '{down}' ] && exit 1\ncd '{containers}' || exit 1\ncase \"$1 $2\" in\n\
+         'volume ls') case \"$*\" in *cedar.workspace*) echo cedar-ws-1;; esac;;\n\
+         'ps -aq') shift 2; while [ $# -gt 0 ]; do grep -lxF -- \"$2\" *; shift 2; done;;\n\
+         'rm -f') rm \"$@\";;\nesac\nexit 0\n",
+        down = down.display(),
+        containers = containers.display()
+    );
+    std::fs::write(&docker, script).unwrap();
+    std::fs::set_permissions(&docker, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let extra = [("DOCKER_BIN", docker.to_str().unwrap())];
+    let leave = || {
+        for (name, found_by) in [("run", "label=cedar.run"), ("browser", "label=cedar.browser"), ("desktop", "label=cedar.computer"), ("files", "volume=cedar-ws-1")] {
+            std::fs::write(containers.join(name), found_by).unwrap();
+        }
+        std::fs::write(containers.join("not-cedars"), "label=other").unwrap();
+    };
+    let left = || {
+        let mut names: Vec<_> = std::fs::read_dir(&containers).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        names
+    };
+    let gone = async || {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while left() != ["not-cedars"] {
+            assert!(Instant::now() < deadline, "left: {:?}", left());
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+
+    let password = json!({ "password": "correct horse battery" });
+    let mut server = Server::start(dir.path(), &extra);
+    server.wait_for("ready", |s| s["locked"] == false).await;
+    assert_eq!(server.post("/v1/vault", password.clone()).await.0, 202);
+    server.wait_locked().await;
+    assert_eq!(server.post("/v1/vault/unlock", password).await.0, 202);
+    server.wait_unlocked().await;
+
+    // A crash, and then Docker isn't there yet either.
+    leave();
+    server.child.kill().unwrap();
+    server.child.wait().unwrap();
+    std::fs::write(&down, "").unwrap();
+    let mut server = Server::start(dir.path(), &extra);
+    server.wait_locked().await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(left().len(), 5);
+    std::fs::remove_file(&down).unwrap();
+    gone().await;
+    assert_eq!(server.get("/v1/vault").await.1["locked"], true);
+
+    // Stopped for good, with something still running: no later start removes it.
+    assert_eq!(server.post("/v1/vault/unlock", json!({ "password": "correct horse battery" })).await.0, 202);
+    server.wait_unlocked().await;
+    leave();
+    let pid = server.child.id().to_string();
+    assert!(Command::new("kill").args(["-TERM", &pid]).status().unwrap().success());
+    server.child.wait().unwrap();
+    assert_eq!(left(), ["not-cedars"]);
+}
