@@ -1,4 +1,4 @@
-Linking the Cedar app to your computer takes a few minutes.
+Cedar on the go: a private agent in your pocket. Linking your phone to your computer takes a few minutes.
 
 On your computer, click Set up Tailscale for me. Cedar installs it; you sign in.
 
@@ -8,4 +8,4 @@ Then turn on sharing. Cedar does the rest: a private HTTPS address and a QR code
 
 On your phone, install Tailscale with the same account. In Cedar, scan the code and tap Save.
 
-That's it. It works whenever your computer is awake.
+That's it. Your private agent is in your pocket, and it works whenever your computer is awake.

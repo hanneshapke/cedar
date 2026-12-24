@@ -2,8 +2,10 @@
 // Film film.html: set its clock to each frame's time, take a picture, and hand the pictures to
 // ffmpeg. The film is drawn, so every take is the same.
 //
-//   render.js <timeline.json> <out.mp4>        the whole film, 30 frames a second, no sound
-//   render.js <timeline.json> <out.png> <s>    one frame, at <s> seconds
+//   render.js <lang> <timeline.json> <out.mp4>        the whole film, 30 frames a second, no sound
+//   render.js <lang> <timeline.json> <out.png> <s>    one frame, at <s> seconds
+//
+// lang is en, de, fr or es: what is written in the film (strings.js).
 //
 // Playwright comes from ../tools (npm install there) or from the system.
 const path = require('path');
@@ -13,14 +15,14 @@ let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require(path.join(__dirname, '../tools/node_modules/playwright'))); }
 
 const FPS = 30;
-const [timelineFile, out, at] = process.argv.slice(2);
-if (!timelineFile || !out) { console.error('usage: render.js <timeline.json> <out.mp4 | out.png seconds>'); process.exit(1); }
+const [lang, timelineFile, out, at] = process.argv.slice(2);
+if (!timelineFile || !out) { console.error('usage: render.js <lang> <timeline.json> <out.mp4 | out.png seconds>'); process.exit(1); }
 
 (async () => {
     const timeline = JSON.parse(fs.readFileSync(timelineFile, 'utf8'));
     const browser = await chromium.launch();
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
-    await page.addInitScript(t => { window.TIMELINE = t; }, timeline);
+    await page.addInitScript(([t, l]) => { window.TIMELINE = t; window.LANG = l; }, [timeline, lang]);
     await page.goto('file://' + path.join(__dirname, 'film.html'));
     await page.evaluate(() => window.ready);
     if (at !== undefined) {

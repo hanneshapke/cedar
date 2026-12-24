@@ -1,0 +1,1 @@
+Einmalig schaltest du in der Admin-Konsole von Tailscale Magic DNS und HTTPS Certificates ein.

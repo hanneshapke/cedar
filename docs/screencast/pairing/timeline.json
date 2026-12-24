@@ -4,38 +4,38 @@
     {
       "id": "title",
       "start": 0.0,
-      "end": 3.41,
-      "voice": 3.16
+      "end": 6.55,
+      "voice": 6.3
     },
     {
       "id": "computer",
-      "start": 3.41,
-      "end": 8.52,
+      "start": 6.55,
+      "end": 11.66,
       "voice": 4.86
     },
     {
       "id": "console",
-      "start": 8.52,
-      "end": 14.44,
+      "start": 11.66,
+      "end": 17.58,
       "voice": 5.67
     },
     {
       "id": "share",
-      "start": 14.44,
-      "end": 20.54,
+      "start": 17.58,
+      "end": 23.68,
       "voice": 5.85
     },
     {
       "id": "phone",
-      "start": 20.54,
-      "end": 26.35,
+      "start": 23.68,
+      "end": 29.49,
       "voice": 5.56
     },
     {
       "id": "recap",
-      "start": 26.35,
-      "end": 30.0,
-      "voice": 3.0
+      "start": 29.49,
+      "end": 35.65,
+      "voice": 4.91
     }
   ]
 }

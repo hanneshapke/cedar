@@ -2,7 +2,7 @@
 <!-- The film "Link your phone to Cedar", drawn here: a 1920×1080 page whose every movement is a
      paused animation, so render.js can set the clock and take a picture of each frame.
      Opened in a browser on its own it plays in real time with estimated scene lengths; add
-     ?t=12.5 to see one moment. render.js gives it the take's scene times (window.TIMELINE). -->
+     ?t=12.5 to see one moment and ?lang=de for another language (strings.js). render.js gives it the take's scene times (window.TIMELINE). -->
 <html lang="en">
 <meta charset="utf-8">
 <title>Link your phone to Cedar</title>
@@ -62,11 +62,11 @@ h1,h2,h3,p{margin:0;font-weight:500}
 .finder .frame::after{right:0;bottom:0;border-left:0;border-top:0}
 
 /* The list on the right: who does what, filled in as the film goes. */
-#panel{position:absolute;left:1310px;top:0;width:610px;height:1080px;background:var(--soft);padding:150px 56px 0;opacity:0}
+#panel{position:absolute;left:1310px;top:0;width:610px;height:1080px;background:var(--soft);padding:120px 50px 0;opacity:0}
 #panel section+section{margin-top:44px}
 #panel header{display:flex;align-items:center;gap:14px;margin-bottom:18px}
 #panel header span:not(.chip){font-size:21px;color:var(--mid)}
-#panel li{list-style:none;display:flex;gap:16px;align-items:flex-start;padding:10px 0;font-size:25px;line-height:1.25;opacity:0}
+#panel li{list-style:none;display:flex;gap:16px;align-items:flex-start;padding:9px 0;font-size:24px;line-height:1.25;opacity:0}
 #panel ul{margin:0;padding:0}
 #panel .tick{width:30px;height:30px;margin-top:1px}#panel .tick svg{width:18px;height:18px}
 
@@ -92,12 +92,16 @@ h1,h2,h3,p{margin:0;font-weight:500}
 <!-- 1. The title -->
 <div class="scene" id="s-title">
   <img class="logo" src="../../assets/cedar-lockup.svg" alt="Cedar">
-  <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:54px">
+  <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:46px">
     <div class="pair" id="t-pair"><svg><use href="#computer"/></svg><div class="gap"></div><svg><use href="#mobile"/></svg></div>
-    <h1 id="t-h" style="font-size:104px;letter-spacing:-.04em;line-height:1">Link your phone to Cedar</h1>
+    <div id="t-h" style="text-align:center">
+      <div class="mono" style="color:var(--hot);font-size:26px;margin-bottom:26px" data-t="kicker">Cedar on the go</div>
+      <h1 style="font-size:100px;letter-spacing:-.04em;line-height:1;max-width:1600px;text-wrap:balance" data-t="title">Link your phone to Cedar</h1>
+      <p style="font-size:44px;letter-spacing:-.02em;margin-top:28px" data-t="why">A private agent in your pocket.</p>
+    </div>
     <div class="row" id="t-key" style="gap:14px;font-size:30px;color:var(--mid)">
-      <span class="chip you">You</span><span style="margin-right:26px">what you do</span>
-      <span class="chip cedar">Cedar</span><span>what is done for you</span>
+      <span class="chip you" data-t="you">You</span><span style="margin-right:26px" data-t="keyYou">what you do</span>
+      <span class="chip cedar">Cedar</span><span data-t="keyCedar">what is done for you</span>
     </div>
   </div>
 </div>
@@ -105,25 +109,25 @@ h1,h2,h3,p{margin:0;font-weight:500}
 <!-- 2. Tailscale on the computer -->
 <div class="scene" id="s-computer">
   <img class="logo" src="../../assets/cedar-lockup.svg" alt="">
-  <div class="step"><div class="mono">Step 1 of 4 · On your computer</div><h2>Tailscale, a private link<br>between your devices</h2></div>
+  <div class="step"><div class="mono" data-t="s1step">Step 1 of 4 · On your computer</div><h2 data-t="s1h">Tailscale, a private link<br>between your devices</h2></div>
   <div class="win" style="left:80px;top:400px;width:1150px;height:500px">
     <div class="bar"><i></i><i></i><i></i><span>Cedar</span></div>
     <div class="body">
-      <h3>iPhone, iPad &amp; Android</h3>
-      <p class="dim" style="margin-bottom:30px">Tailscale isn’t installed on this computer yet.</p>
-      <div class="row"><span class="btn" id="c-btn">Set up Tailscale for me</span><span class="chip cedar hid" id="c-chip">Cedar installs it</span></div>
+      <h3 data-t="shareTitle">iPhone, iPad &amp; Android</h3>
+      <p class="dim" style="margin-bottom:30px" data-t="notInstalled">Tailscale isn’t installed on this computer yet.</p>
+      <div class="row"><span class="btn" id="c-btn" data-t="setup">Set up Tailscale for me</span><span class="chip cedar hid" id="c-chip" data-t="cedarInstalls">Cedar installs it</span></div>
       <div style="position:relative;margin-top:38px;height:40px">
-        <div class="row hid" id="c-prog" style="position:absolute"><div class="track"><b id="c-fill"></b></div><span class="dim">Installing Tailscale…</span></div>
-        <div class="row hid" id="c-done" style="position:absolute"><span class="tick"><svg><use href="#ok"/></svg></span><span>Tailscale is installed and open</span></div>
+        <div class="row hid" id="c-prog" style="position:absolute"><div class="track"><b id="c-fill"></b></div><span class="dim" data-t="installing">Installing Tailscale…</span></div>
+        <div class="row hid" id="c-done" style="position:absolute"><span class="tick"><svg><use href="#ok"/></svg></span><span data-t="installed">Tailscale is installed and open</span></div>
       </div>
     </div>
   </div>
-  <div class="win hid" id="c-login" style="left:700px;top:640px;width:500px;height:230px;background:var(--soft)">
+  <div class="win hid" id="c-login" style="left:700px;top:676px;width:500px;height:210px;background:var(--soft)">
     <div class="body" style="padding:28px 32px">
-      <div class="row" style="justify-content:space-between;margin-bottom:22px"><h3 style="margin:0">Tailscale</h3><span class="chip you">You sign in</span></div>
+      <div class="row" style="justify-content:space-between;margin-bottom:22px"><h3 style="margin:0">Tailscale</h3><span class="chip you" data-t="youSignIn">You sign in</span></div>
       <div style="position:relative;height:60px">
-        <span class="btn" id="c-in" style="position:absolute">Log in…</span>
-        <div class="row hid" id="c-ind" style="position:absolute;height:60px"><span class="tick hot"><svg><use href="#okink"/></svg></span><span>Logged in</span></div>
+        <span class="btn" id="c-in" style="position:absolute" data-t="login">Log in…</span>
+        <div class="row hid" id="c-ind" style="position:absolute;height:60px"><span class="tick hot"><svg><use href="#okink"/></svg></span><span data-t="loggedIn">Logged in</span></div>
       </div>
     </div>
   </div>
@@ -132,11 +136,11 @@ h1,h2,h3,p{margin:0;font-weight:500}
 <!-- 3. Two switches in Tailscale's admin console -->
 <div class="scene" id="s-console">
   <img class="logo" src="../../assets/cedar-lockup.svg" alt="">
-  <div class="step"><div class="mono">Step 2 of 4 · In Tailscale’s admin console</div><h2>Two switches, once</h2></div>
+  <div class="step"><div class="mono" data-t="s2step">Step 2 of 4 · In Tailscale’s admin console</div><h2 data-t="s2h">Two switches, once</h2></div>
   <div class="win" style="left:80px;top:400px;width:1150px;height:440px">
     <div class="bar"><i></i><i></i><i></i><span>login.tailscale.com/admin/dns</span></div>
     <div class="body">
-      <div class="row" style="justify-content:space-between;margin-bottom:22px"><h3 style="margin:0">DNS</h3><span class="chip you">You, one time only</span></div>
+      <div class="row" style="justify-content:space-between;margin-bottom:22px"><h3 style="margin:0">DNS</h3><span class="chip you" data-t="onceChip">You, one time only</span></div>
       <div class="set"><b>MagicDNS</b><div class="toggle" id="k-a"><b></b></div></div>
       <div class="set"><b>HTTPS Certificates</b><div class="toggle" id="k-b"><b></b></div></div>
     </div>
@@ -146,18 +150,18 @@ h1,h2,h3,p{margin:0;font-weight:500}
 <!-- 4. Sharing, and what Cedar then does -->
 <div class="scene" id="s-share">
   <img class="logo" src="../../assets/cedar-lockup.svg" alt="">
-  <div class="step"><div class="mono">Step 3 of 4 · In Cedar, on your computer</div><h2>Turn on sharing</h2></div>
+  <div class="step"><div class="mono" data-t="s3step">Step 3 of 4 · In Cedar, on your computer</div><h2 data-t="s3h">Turn on sharing</h2></div>
   <div class="win" style="left:80px;top:400px;width:1150px;height:520px">
     <div class="bar"><i></i><i></i><i></i><span>Cedar</span></div>
     <div class="body">
-      <h3 style="margin-bottom:24px">iPhone, iPad &amp; Android</h3>
-      <div class="row" style="margin-bottom:34px"><span class="box" id="h-box"><svg id="h-check"><use href="#okink"/></svg></span><span>Share with the phone apps over Tailscale</span><span class="chip you">You</span></div>
+      <h3 style="margin-bottom:24px" data-t="shareTitle">iPhone, iPad &amp; Android</h3>
+      <div class="row" style="margin-bottom:34px"><span class="box" id="h-box"><svg id="h-check"><use href="#okink"/></svg></span><span data-t="toggle">Share with the phone apps over Tailscale</span><span class="chip you" data-t="you">You</span></div>
       <div style="display:flex;justify-content:space-between;align-items:flex-start">
         <div>
-          <span class="chip cedar hid" id="h-chip" style="margin-bottom:20px">Cedar does the rest</span>
-          <div class="row hid" id="h-1" style="margin-bottom:16px"><span class="tick"><svg><use href="#ok"/></svg></span><span>A private address <span class="url dim">https://my-mac.….ts.net</span></span></div>
-          <div class="row hid" id="h-2" style="margin-bottom:16px"><span class="tick"><svg><use href="#ok"/></svg></span><span>An HTTPS certificate</span></div>
-          <div class="row hid" id="h-3"><span class="tick"><svg><use href="#ok"/></svg></span><span>A QR code for the app</span></div>
+          <span class="chip cedar hid" id="h-chip" style="margin-bottom:20px" data-t="cedarRest">Cedar does the rest</span>
+          <div class="row hid" id="h-1" style="margin-bottom:16px"><span class="tick"><svg><use href="#ok"/></svg></span><span><span data-t="privAddr">A private address</span> <span class="url dim">https://my-mac.….ts.net</span></span></div>
+          <div class="row hid" id="h-2" style="margin-bottom:16px"><span class="tick"><svg><use href="#ok"/></svg></span><span data-t="cert">An HTTPS certificate</span></div>
+          <div class="row hid" id="h-3"><span class="tick"><svg><use href="#ok"/></svg></span><span data-t="qr">A QR code for the app</span></div>
         </div>
         <div class="qr hid" id="h-qr"><svg class="qrcode" width="210" height="210"></svg></div>
       </div>
@@ -168,7 +172,7 @@ h1,h2,h3,p{margin:0;font-weight:500}
 <!-- 5. The phone -->
 <div class="scene" id="s-phone">
   <img class="logo" src="../../assets/cedar-lockup.svg" alt="">
-  <div class="step"><div class="mono">Step 4 of 4 · On your phone</div><h2>Tailscale,<br>then scan<br>the code</h2></div>
+  <div class="step"><div class="mono" data-t="s4step">Step 4 of 4 · On your phone</div><h2 data-t="s4h">Tailscale,<br>then scan<br>the code</h2></div>
   <div class="win" style="left:80px;top:560px;width:420px;height:400px">
     <div class="bar"><i></i><i></i><i></i><span>Cedar</span></div>
     <div class="body" style="padding:26px;display:grid;place-items:center"><div class="qr" id="p-src"><svg class="qrcode" width="240" height="240"></svg></div></div>
@@ -176,20 +180,20 @@ h1,h2,h3,p{margin:0;font-weight:500}
   <div class="phone" style="left:700px;top:170px">
     <div class="screen" id="p-ts">
       <h3>Tailscale</h3>
-      <div class="set" style="padding:20px 0"><b style="font-size:26px">Connected</b><div class="toggle" id="p-tog"><b></b></div></div>
-      <p class="dim" style="margin:6px 0 26px">Signed in with the same account as your computer.</p>
-      <span class="chip you">You install it</span>
+      <div class="set" style="padding:20px 0"><b style="font-size:26px" data-t="connected">Connected</b><div class="toggle" id="p-tog"><b></b></div></div>
+      <p class="dim" style="margin:6px 0 26px" data-t="sameAccount">Signed in with the same account as your computer.</p>
+      <span class="chip you" data-t="youInstall">You install it</span>
     </div>
     <div class="screen hid" id="p-cedar">
-      <h3>Settings</h3>
+      <h3 data-t="settings">Settings</h3>
       <div style="position:relative;height:60px;margin-bottom:24px">
-        <span class="btn" id="p-scan" style="position:absolute;width:100%;justify-content:center">Scan QR Code</span>
+        <span class="btn" id="p-scan" style="position:absolute;width:100%;justify-content:center" data-t="scan">Scan QR Code</span>
       </div>
-      <div class="field"><small>Server address</small><span class="dim" id="p-f1a" style="position:absolute">https://</span><span class="hid" id="p-f1b">https://my-mac.….ts.net</span></div>
-      <div class="field"><small>Access token</small><span class="hid" id="p-f2">••••••••••••••••</span>&nbsp;</div>
-      <div class="row hid" id="p-ok" style="margin:22px 0 14px;gap:12px"><span class="tick"><svg><use href="#ok"/></svg></span><span>Connected</span></div>
-      <span class="chip cedar hid" id="p-chip" style="margin-bottom:22px">Cedar fills it in</span>
-      <div><span class="btn hid" id="p-save" style="width:100%;justify-content:center;background:var(--hot);color:var(--ink)">Save</span></div>
+      <div class="field"><small data-t="address">Address</small><span class="dim" id="p-f1a" style="position:absolute">https://</span><span class="hid" id="p-f1b">https://my-mac.….ts.net</span></div>
+      <div class="field"><small data-t="token">Access token</small><span class="hid" id="p-f2">••••••••••••••••</span>&nbsp;</div>
+      <div class="row hid" id="p-ok" style="margin:22px 0 14px;gap:12px"><span class="tick"><svg><use href="#ok"/></svg></span><span data-t="connected">Connected</span></div>
+      <span class="chip cedar hid" id="p-chip" style="margin-bottom:22px" data-t="cedarFills">Cedar fills it in</span>
+      <div><span class="btn hid" id="p-save" style="width:100%;justify-content:center;background:var(--hot);color:var(--ink)" data-t="save">Save</span></div>
     </div>
     <div class="finder hid" id="p-finder"><div class="frame"><div class="qr" style="border:0"><svg class="qrcode" width="200" height="200"></svg></div></div></div>
   </div>
@@ -198,38 +202,47 @@ h1,h2,h3,p{margin:0;font-weight:500}
 <!-- 6. Done -->
 <div class="scene" id="s-recap">
   <img class="logo" src="../../assets/cedar-lockup.svg" alt="">
-  <div style="position:absolute;left:80px;top:0;width:1150px;height:1080px;display:flex;flex-direction:column;justify-content:center;gap:50px">
+  <div style="position:absolute;left:80px;top:0;width:1150px;height:1080px;display:flex;flex-direction:column;justify-content:center;gap:44px">
     <div class="pair" style="justify-content:flex-start"><svg><use href="#computer"/></svg><div class="wire" id="r-wire"></div><svg><use href="#mobile"/></svg></div>
-    <h1 style="font-size:120px;letter-spacing:-.04em;line-height:1">That’s it.</h1>
-    <p id="r-note" style="font-size:36px;line-height:1.3;color:var(--mid);max-width:900px">It works while your computer is awake and Cedar is running.</p>
+    <h1 style="font-size:120px;letter-spacing:-.04em;line-height:1" data-t="done">That’s it.</h1>
+    <div id="r-note" style="max-width:1050px">
+      <p style="font-size:50px;letter-spacing:-.025em;line-height:1.15" data-t="doneWhy">Your private agent, in your pocket.</p>
+      <p style="font-size:32px;line-height:1.3;color:var(--mid);margin-top:22px" data-t="note">It works while your computer is awake and Cedar is running.</p>
+    </div>
   </div>
 </div>
 
 <aside id="panel">
   <section>
-    <header><span class="chip you">You</span><span>only you can do this</span></header>
+    <header><span class="chip you" data-t="you">You</span><span data-t="youSub">only you can do this</span></header>
     <ul>
-      <li id="y1"><span class="tick hot"><svg><use href="#okink"/></svg></span>Sign in to Tailscale on the computer</li>
-      <li id="y2"><span class="tick hot"><svg><use href="#okink"/></svg></span>Turn on MagicDNS and HTTPS Certificates, once</li>
-      <li id="y3"><span class="tick hot"><svg><use href="#okink"/></svg></span>Turn on sharing in Cedar</li>
-      <li id="y4"><span class="tick hot"><svg><use href="#okink"/></svg></span>Install Tailscale on the phone, same account</li>
-      <li id="y5"><span class="tick hot"><svg><use href="#okink"/></svg></span>Scan the QR code</li>
+      <li id="y1"><span class="tick hot"><svg><use href="#okink"/></svg></span><span data-t="y1">Sign in to Tailscale on the computer</span></li>
+      <li id="y2"><span class="tick hot"><svg><use href="#okink"/></svg></span><span data-t="y2">Turn on MagicDNS and HTTPS Certificates, once</span></li>
+      <li id="y3"><span class="tick hot"><svg><use href="#okink"/></svg></span><span data-t="y3">Turn on sharing in Cedar</span></li>
+      <li id="y4"><span class="tick hot"><svg><use href="#okink"/></svg></span><span data-t="y4">Install Tailscale on the phone, same account</span></li>
+      <li id="y5"><span class="tick hot"><svg><use href="#okink"/></svg></span><span data-t="y5">Scan the QR code</span></li>
     </ul>
   </section>
   <section>
-    <header><span class="chip cedar">Cedar</span><span>done for you</span></header>
+    <header><span class="chip cedar">Cedar</span><span data-t="cedarSub">done for you</span></header>
     <ul>
-      <li id="a1"><span class="tick"><svg><use href="#ok"/></svg></span>Installs Tailscale on the computer</li>
-      <li id="a2"><span class="tick"><svg><use href="#ok"/></svg></span>Serves the chat over HTTPS, to your devices only</li>
-      <li id="a3"><span class="tick"><svg><use href="#ok"/></svg></span>Makes the QR code</li>
-      <li id="a4"><span class="tick"><svg><use href="#ok"/></svg></span>Fills in the app and tests the connection</li>
+      <li id="a1"><span class="tick"><svg><use href="#ok"/></svg></span><span data-t="a1">Installs Tailscale on the computer</span></li>
+      <li id="a2"><span class="tick"><svg><use href="#ok"/></svg></span><span data-t="a2">Serves the chat over HTTPS, to your devices only</span></li>
+      <li id="a3"><span class="tick"><svg><use href="#ok"/></svg></span><span data-t="a3">Makes the QR code</span></li>
+      <li id="a4"><span class="tick"><svg><use href="#ok"/></svg></span><span data-t="a4">Fills in the app and tests the connection</span></li>
     </ul>
   </section>
 </aside>
 
+<script src="strings.js"></script>
 <script>
+// The film's language: render.js sets window.LANG, or ?lang=de in the address. English is in the page.
+const LANG = window.LANG || new URLSearchParams(location.search).get('lang') || 'en';
+document.documentElement.lang = LANG;
+for (const el of document.querySelectorAll('[data-t]')) { const text = (window.STRINGS[LANG] || {})[el.dataset.t]; if (text) el.innerHTML = text; }
+
 // Scene times in seconds: the take's (render.js sets window.TIMELINE), or an estimate.
-const TL = window.TIMELINE || { scenes: [['title', 3.4], ['computer', 5.1], ['console', 5.9], ['share', 6.1], ['phone', 5.8], ['recap', 3.7]]
+const TL = window.TIMELINE || { scenes: [['title', 6.5], ['computer', 5.1], ['console', 5.9], ['share', 6.1], ['phone', 5.8], ['recap', 6.5]]
     .reduce((a, [id, d]) => (a.push({ id, start: a.length ? a[a.length - 1].end : 0, end: (a.length ? a[a.length - 1].end : 0) + d }), a), []) };
 const S = Object.fromEntries(TL.scenes.map(s => [s.id, s]));
 const $ = id => document.getElementById(id);
@@ -246,7 +259,7 @@ for (const svg of document.querySelectorAll('.qrcode')) {
     svg.setAttribute('viewBox', `0 0 ${n} ${n}`); svg.innerHTML = `<g fill="#0f1413">${cells}</g>`;
 }
 
-// Where things are, measured before anything moves.
+// Where things are, measured before anything moves (and after the fonts are there: see build).
 const centre = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
 
 const all = [];
@@ -291,8 +304,9 @@ function scene(id, build) {
     build(t, pointer, len);
 }
 
+function build() {
 scene('title', t => {
-    show($('t-pair'), t(.05), .5); show($('t-h'), t(.14), .5); show($('t-key'), t(.34), .5);
+    show($('t-pair'), t(.03), .5); show($('t-h'), t(.08), .5); show($('t-key'), t(.55), .5);
 });
 A($('panel'), [{ opacity: 0, transform: 'translateX(40px)' }, { opacity: 1, transform: 'none' }], S.computer.start, .5);
 
@@ -331,16 +345,20 @@ scene('phone', (t, pointer) => {
 });
 
 scene('recap', t => {
-    A($('r-wire'), [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], t(.08), .7);
-    show($('r-note'), t(.35), .5);
+    A($('r-wire'), [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], t(.05), .7);
+    show($('r-note'), t(.16), .5);
 });
+}
 
 // The clock. render.js calls setTime for each frame; on its own the page plays, or shows ?t=.
 window.DURATION = TL.scenes[TL.scenes.length - 1].end;
 window.setTime = s => { for (const a of all) a.currentTime = s * 1000; };
-window.ready = document.fonts.ready.then(() => true);
-const q = new URLSearchParams(location.search).get('t');
-if (q !== null) setTime(+q);
-else if (!window.TIMELINE) { const t0 = performance.now(); (function tick() { setTime(((performance.now() - t0) / 1000) % (DURATION + 1)); requestAnimationFrame(tick); })(); }
+window.ready = document.fonts.ready.then(() => {
+    build();
+    const q = new URLSearchParams(location.search).get('t');
+    if (q !== null) setTime(+q);
+    else if (!window.TIMELINE) { const t0 = performance.now(); (function tick() { setTime(((performance.now() - t0) / 1000) % (DURATION + 1)); requestAnimationFrame(tick); })(); }
+    return true;
+});
 </script>
 </html>

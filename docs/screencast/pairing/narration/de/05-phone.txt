@@ -1,0 +1,1 @@
+Installiere Tailscale auf dem Smartphone, mit demselben Konto. Scanne in Cedar den Code und tippe auf Speichern.

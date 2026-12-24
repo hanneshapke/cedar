@@ -1,0 +1,57 @@
+1
+00:00:00,150 --> 00:00:01,320
+Cedar donde vayas:
+
+2
+00:00:01,370 --> 00:00:03,558
+un agente privado en tu bolsillo.
+
+3
+00:00:03,608 --> 00:00:06,134
+Vincular tu celular toma unos minutos.
+
+4
+00:00:06,430 --> 00:00:10,923
+En tu computadora, haz clic en Configurar
+Tailscale automáticamente.
+
+5
+00:00:10,973 --> 00:00:13,329
+Cedar lo instala; tú inicias sesión.
+
+6
+00:00:13,630 --> 00:00:19,249
+Una sola vez, en la consola de Tailscale,
+activa MagicDNS y HTTPS Certificates.
+
+7
+00:00:19,550 --> 00:00:21,865
+Luego activa el uso compartido.
+
+8
+00:00:21,915 --> 00:00:23,391
+Cedar hace el resto:
+
+9
+00:00:23,441 --> 00:00:26,213
+una dirección privada y un código QR.
+
+10
+00:00:26,510 --> 00:00:29,936
+En tu celular, instala Tailscale con la
+misma cuenta.
+
+11
+00:00:29,986 --> 00:00:32,756
+En Cedar, escanea el código y toca
+Guardar.
+
+12
+00:00:33,060 --> 00:00:33,712
+Eso es todo.
+
+13
+00:00:33,762 --> 00:00:38,156
+Tu agente privado va en tu bolsillo,
+mientras tu computadora esté encendida.
+
