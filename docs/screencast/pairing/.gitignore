@@ -1,2 +1,4 @@
 audio*/
 *.silent.mp4
+upload-state.json
+upload-state.json.part

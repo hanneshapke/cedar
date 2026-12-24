@@ -1,0 +1,134 @@
+{
+  "en": {
+    "heading": "English",
+    "language": "en",
+    "title": "Link your phone to Cedar: a private agent in your pocket",
+    "intro": "Use Cedar on the go. The Cedar app on your iPhone or Android phone talks to the Cedar on your own computer over a private connection, so your assistant is in your pocket and your data stays at home.",
+    "you_heading": "What you do:",
+    "you": [
+      "Sign in to Tailscale on the computer",
+      "Turn on MagicDNS and HTTPS Certificates in Tailscale's admin console, once",
+      "Turn on sharing in Cedar",
+      "Install Tailscale on the phone, with the same account",
+      "Scan the QR code in the Cedar app"
+    ],
+    "cedar_heading": "What Cedar does for you:",
+    "cedar": [
+      "Installs Tailscale on the computer",
+      "Serves the chat over HTTPS, to your devices only",
+      "Makes the QR code",
+      "Fills in the app and tests the connection"
+    ],
+    "closing": [
+      "It works while your computer is awake and Cedar is running. The film shows the desktop app on a Mac or a Windows PC; on Linux you install Tailscale yourself.\nhttps://github.com/hanneshapke/cedar",
+      "Subtitles are available in the player. The screens in this film are drawn, with the apps' own button names."
+    ],
+    "tags": [
+      "Cedar",
+      "AIassistant",
+      "privacy",
+      "Tailscale",
+      "selfhosted",
+      "opensource"
+    ]
+  },
+  "de": {
+    "heading": "Deutsch",
+    "language": "de",
+    "title": "Verbinde dein Smartphone mit Cedar: ein privater Agent in deiner Tasche",
+    "intro": "Nutze Cedar unterwegs. Die Cedar-App auf deinem iPhone oder Android-Smartphone spricht über eine private Verbindung mit dem Cedar auf deinem eigenen Computer. So hast du deinen Assistenten in der Tasche, und deine Daten bleiben zu Hause.",
+    "you_heading": "Was du tust:",
+    "you": [
+      "Auf dem Computer bei Tailscale anmelden",
+      "In der Admin-Konsole von Tailscale MagicDNS und HTTPS Certificates einschalten, einmalig",
+      "In Cedar das Teilen einschalten",
+      "Tailscale auf dem Smartphone installieren, mit demselben Konto",
+      "In der Cedar-App den QR-Code scannen"
+    ],
+    "cedar_heading": "Was Cedar für dich erledigt:",
+    "cedar": [
+      "Installiert Tailscale auf dem Computer",
+      "Stellt den Chat über HTTPS bereit, nur für deine Geräte",
+      "Erstellt den QR-Code",
+      "Füllt die App aus und testet die Verbindung"
+    ],
+    "closing": [
+      "Es funktioniert, solange dein Computer wach ist und Cedar läuft. Der Film zeigt die Desktop-App auf einem Mac oder Windows-PC; unter Linux installierst du Tailscale selbst.\nhttps://github.com/hanneshapke/cedar",
+      "Untertitel gibt es im Player. Die Bildschirme in diesem Film sind gezeichnet, mit den Namen der Schaltflächen aus den Apps."
+    ],
+    "tags": [
+      "Cedar",
+      "KIAssistent",
+      "Datenschutz",
+      "Tailscale",
+      "selfhosted",
+      "OpenSource"
+    ]
+  },
+  "fr": {
+    "heading": "Français",
+    "language": "fr",
+    "title": "Reliez votre téléphone à Cedar : un agent privé dans votre poche",
+    "intro": "Utilisez Cedar en déplacement. L’app Cedar sur votre iPhone ou votre téléphone Android communique avec le Cedar de votre propre ordinateur par une connexion privée : votre assistant est dans votre poche, et vos données restent chez vous.",
+    "you_heading": "Ce que vous faites :",
+    "you": [
+      "Vous connecter à Tailscale sur l’ordinateur",
+      "Activer MagicDNS et HTTPS Certificates dans la console d’administration de Tailscale, une seule fois",
+      "Activer le partage dans Cedar",
+      "Installer Tailscale sur le téléphone, avec le même compte",
+      "Scanner le code QR dans l’app Cedar"
+    ],
+    "cedar_heading": "Ce que Cedar fait pour vous :",
+    "cedar": [
+      "Installe Tailscale sur l’ordinateur",
+      "Sert le chat en HTTPS, pour vos appareils uniquement",
+      "Crée le code QR",
+      "Remplit l’app et teste la connexion"
+    ],
+    "closing": [
+      "Cela fonctionne tant que votre ordinateur est allumé et que Cedar est en service. Le film montre l’app de bureau sur un Mac ou un PC Windows ; sous Linux, vous installez Tailscale vous-même.\nhttps://github.com/hanneshapke/cedar",
+      "Des sous-titres sont disponibles dans le lecteur. Les écrans de ce film sont dessinés, avec les noms des boutons des apps."
+    ],
+    "tags": [
+      "Cedar",
+      "assistantIA",
+      "confidentialité",
+      "Tailscale",
+      "selfhosted",
+      "opensource"
+    ]
+  },
+  "es": {
+    "heading": "Español",
+    "language": "es",
+    "title": "Vincula tu celular con Cedar: un agente privado en tu bolsillo",
+    "intro": "Usa Cedar donde vayas. La app de Cedar en tu iPhone o tu celular Android habla con el Cedar de tu propia computadora por una conexión privada: tu asistente va en tu bolsillo y tus datos se quedan en casa.",
+    "you_heading": "Lo que haces tú:",
+    "you": [
+      "Iniciar sesión en Tailscale en la computadora",
+      "Activar MagicDNS y HTTPS Certificates en la consola de administración de Tailscale, una sola vez",
+      "Activar el uso compartido en Cedar",
+      "Instalar Tailscale en el celular, con la misma cuenta",
+      "Escanear el código QR en la app de Cedar"
+    ],
+    "cedar_heading": "Lo que Cedar hace por ti:",
+    "cedar": [
+      "Instala Tailscale en la computadora",
+      "Sirve el chat por HTTPS, solo para tus dispositivos",
+      "Crea el código QR",
+      "Completa la app y prueba la conexión"
+    ],
+    "closing": [
+      "Funciona mientras tu computadora esté encendida y Cedar esté en ejecución. El video muestra la app de escritorio en una Mac o una PC con Windows; en Linux instalas Tailscale tú.\nhttps://github.com/hanneshapke/cedar",
+      "Hay subtítulos disponibles en el reproductor. Las pantallas de este video están dibujadas, con los nombres de los botones de las apps."
+    ],
+    "tags": [
+      "Cedar",
+      "asistenteIA",
+      "privacidad",
+      "Tailscale",
+      "selfhosted",
+      "opensource"
+    ]
+  }
+}

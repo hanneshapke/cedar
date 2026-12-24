@@ -19,6 +19,27 @@ closes on the reason. In English, German, French and Spanish.
 | `strings.js` | What is written in the film, in German, French and Spanish; the English is in `film.html` |
 | `film.html` | The film itself, a drawn page. Open it in a browser to watch it; `?t=12.5` shows one moment, `?lang=de` another language |
 | `make.sh`, `make.py`, `render.js` | What makes the film |
+| `upload.py`, `youtube.json` | Puts the films on YouTube, and the title and description of each |
+
+## On YouTube
+
+`upload.py` uploads the four films that are here, each with its captions, title and description
+(`youtube.json`), and lists their addresses at the end. It signs in the way the intro film's
+`publish.py` does, with the same OAuth client and saved sign-in (see
+[All languages at once](../README.md#all-languages-at-once)).
+
+```sh
+docs/screencast/pairing/upload.py --dry-run             # what it would do, and the texts
+docs/screencast/pairing/upload.py                       # upload them, as private videos
+docs/screencast/pairing/upload.py --privacy unlisted    # let anyone with the address watch; or public
+docs/screencast/pairing/upload.py de                    # one language
+```
+
+Run it again after a failure or a change to the texts or captions: no film is uploaded twice.
+YouTube can't replace a film, so a changed one needs `--new-video`, which leaves the old video
+where it is. `upload-state.json` (not in the repository) remembers the videos: keep it. A video
+has to be unlisted or public before the apps can show it, and YouTube keeps uploads from a
+project it has not audited private whatever `--privacy` says; then set that in YouTube Studio.
 
 ## What is real and what is drawn
 
