@@ -813,7 +813,7 @@ impl Store {
     /// Open the database at `url`, encrypted under `key` if one is given (cedar hands it out, see
     /// `crate::vault`). A plain database is encrypted in place first if cedar says it may be plain,
     /// and refused if not: it is not the one that was encrypted. Without a key an encrypted one is
-    /// refused rather than misread.
+    /// refused rather than misread. One still under a key from before a rotation moves to the new.
     pub async fn connect_keyed(url: &str, key: Option<&crate::vault::ChatKey>) -> Result<Self> {
         use cedar_vault::db::{self, DbState};
         let opts = SqliteConnectOptions::from_str(url).with_context(|| format!("invalid CHAT_DATABASE_URL {url:?}"))?;
@@ -829,6 +829,9 @@ impl Store {
                     );
                     tracing::info!(database = %path.display(), "encrypting the database");
                     db::encrypt_file(&path, &key.key).await?;
+                }
+                if db::change_key(&path, &key.previous, &key.key).await? {
+                    tracing::info!(database = %path.display(), "the database is encrypted under the new key");
                 }
                 db::keyed(opts, &key.key)
             }

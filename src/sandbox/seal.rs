@@ -94,6 +94,74 @@ impl Seal {
         }
     }
 
+    /// After the master key was rotated: encrypt every workspace still sealed under one of the
+    /// earlier keys `old` under the current one. Returns how many. Fails if one could not be moved
+    /// now (a full disk, say), after trying the rest; the old keys are needed until none fails. One
+    /// that no key opens is damaged, which it was before too, and is left as it is.
+    pub async fn change_key(&self, old: &[DbKey]) -> Result<usize> {
+        // Left by a crash, under an earlier key. Nothing is being sealed yet when this runs.
+        for entry in std::fs::read_dir(&self.dir)? {
+            let path = entry?.path();
+            if path.extension().is_some_and(|e| e == "sealing") {
+                std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
+            }
+        }
+        let mut moved = 0;
+        let mut failed = None;
+        for ws in self.sealed()? {
+            match self.change_key_of(ws, old).await {
+                Ok(Some(true)) => moved += 1,
+                Ok(Some(false)) => {}
+                Ok(None) => tracing::error!(workspace_id = %ws, "a sealed workspace opens with no key: it is damaged"),
+                Err(e) => failed = Some(e.context(format!("moving workspace {ws} to the new key"))),
+            }
+        }
+        failed.map_or(Ok(moved), Err)
+    }
+
+    /// Whether the workspace had to be moved; `None` if nothing opens it.
+    async fn change_key_of(&self, ws: Uuid, old: &[DbKey]) -> Result<Option<bool>> {
+        for key in old {
+            // Read whole first, so that a damaged file is told from a failure to write the new one.
+            if self.opens_with(ws, key).await? {
+                self.reseal(ws, key).await?;
+                return Ok(Some(true));
+            }
+        }
+        Ok(self.opens_with(ws, &self.key).await?.then_some(false))
+    }
+
+    async fn opens_with(&self, ws: Uuid, key: &DbKey) -> Result<bool> {
+        let file = tokio::io::BufReader::new(tokio::fs::File::open(self.path(ws)).await?);
+        match cedar_vault::stream::open(key.bytes(), ws.as_bytes(), file, tokio::io::sink()).await {
+            Ok(_) => Ok(true),
+            Err(e) if e.chain().any(|c| c.is::<std::io::Error>()) => Err(e),
+            Err(_) => Ok(false),
+        }
+    }
+
+    async fn reseal(&self, ws: Uuid, old: &DbKey) -> Result<()> {
+        let input = tokio::io::BufReader::new(tokio::fs::File::open(self.path(ws)).await?);
+        let tmp = self.path(ws).with_extension("sealing");
+        let mut out = tokio::io::BufWriter::new(tokio::fs::File::from_std(private_file(&tmp)?));
+        let (plain_in, plain_out) = tokio::io::duplex(4 * cedar_vault::stream::CHUNK);
+        let (opened, sealed) = tokio::join!(
+            cedar_vault::stream::open(old.bytes(), ws.as_bytes(), input, plain_in),
+            cedar_vault::stream::seal(self.key.bytes(), ws.as_bytes(), plain_out, &mut out),
+        );
+        // The writing side's error first: it is what makes the reading side fail.
+        let done = match sealed.and(opened) {
+            Ok(_) => out.into_inner().sync_all().await.map_err(Into::into),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = done {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
+        std::fs::rename(&tmp, self.path(ws))?;
+        Ok(())
+    }
+
     /// `docker volume create` options for a workspace kept in memory, owned by the agent's user.
     pub fn volume_options(&self) -> Vec<String> {
         [

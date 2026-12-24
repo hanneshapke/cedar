@@ -189,6 +189,44 @@ async fn without_docker_encryption_turns_off_unless_a_workspace_is_sealed() {
     assert!(format!("{error:#}").contains("needs Docker"), "{error:#}");
 }
 
+/// Needs no Docker: only the sealed files change.
+#[tokio::test]
+async fn sealed_workspaces_move_to_a_new_key() {
+    use cedar_vault::{stream, WORKSPACES};
+    let dir = tempfile::tempdir().unwrap();
+    let keys = dir.path().join("cedar.db.keys");
+    let (mut vault, old, _) = Vault::create(&keys, "a long enough password", None, KdfParams::for_tests()).unwrap();
+    let (new, _) = vault.rotate(&old, "a long enough password").unwrap();
+    let (old, new) = (old.db_key(WORKSPACES), new.db_key(WORKSPACES));
+    let seal = Seal::new(new.clone(), Seal::dir_beside(&keys), "64m".into()).unwrap();
+    let files = SECRET.repeat(20_000);
+    let put = async |ws: Uuid, key: &cedar_vault::DbKey| {
+        let mut out = Vec::new();
+        stream::seal(key.bytes(), ws.as_bytes(), files.as_bytes(), &mut out).await.unwrap();
+        std::fs::write(sealed_file(dir.path(), ws), &out).unwrap();
+        out
+    };
+    let (moves, moved, damaged) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    put(moves, &old).await;
+    let as_it_was = put(moved, &new).await;
+    let mut cut = put(damaged, &old).await;
+    cut.truncate(cut.len() / 2);
+    std::fs::write(sealed_file(dir.path(), damaged), &cut).unwrap();
+    let left = sealed_file(dir.path(), Uuid::now_v7()).with_extension("sealing");
+    std::fs::write(&left, "from a crash").unwrap();
+
+    assert_eq!(seal.change_key(std::slice::from_ref(&old)).await.unwrap(), 1);
+    let now = std::fs::read(sealed_file(dir.path(), moves)).unwrap();
+    let mut plain = Vec::new();
+    stream::open(new.bytes(), moves.as_bytes(), now.as_slice(), &mut plain).await.unwrap();
+    assert!(plain == files.as_bytes());
+    assert!(stream::open(old.bytes(), moves.as_bytes(), now.as_slice(), tokio::io::sink()).await.is_err());
+    assert!(std::fs::read(sealed_file(dir.path(), moved)).unwrap() == as_it_was);
+    assert!(std::fs::read(sealed_file(dir.path(), damaged)).unwrap() == cut, "a damaged one is left alone");
+    assert!(!left.exists());
+    assert_eq!(seal.change_key(&[old]).await.unwrap(), 0);
+}
+
 /// Docker's default log driver writes what a container prints to the disk: here, the plain files.
 /// A stand-in for `docker` notes how it is run, so this needs no daemon.
 #[cfg(unix)]

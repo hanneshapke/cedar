@@ -349,3 +349,83 @@ async fn a_plain_database_in_place_of_the_encrypted_one_is_refused() {
     server.wait_unlocked().await;
     assert!(server.profile().await.contains(SECRET));
 }
+
+/// A copy of the key file with the old password opens everything until the master key is replaced.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rotated_master_key_shuts_out_everything_from_before() {
+    use reqwest::Method;
+    let dir = tempfile::tempdir().unwrap();
+    let keys = dir.path().join("cedar.db.keys");
+    let (old, new) = (json!({ "password": "correct horse battery" }), json!({ "password": "a much better one" }));
+    let mut server = Server::start(dir.path(), &[]);
+    server.wait_for("ready", |s| s["locked"] == false).await;
+    let (_, body) = server.post("/v1/vault", old.clone()).await;
+    let old_recovery = json!({ "recovery_key": body["recovery_key"] });
+    server.wait_locked().await;
+    assert_eq!(server.post("/v1/vault/unlock", old.clone()).await.0, 202);
+    server.wait_unlocked().await;
+    server.call(Method::PUT, "/v1/memory/profile", KEY, Some(json!({ "text": SECRET }))).await.unwrap();
+    let (_, device) = server.post("/v1/vault/devices", json!({ "name": "Phone", "password": "correct horse battery" })).await;
+    let old_keys = std::fs::read(&keys).unwrap();
+    let old_chat_key = server.get("/v1/vault/keys/chat").await.1["key"].clone();
+
+    // Only an admin with the password or the recovery key, and not with a password that short.
+    let with = |proof: &Value, new_password: &str| {
+        let mut body = proof.clone();
+        body["new_password"] = json!(new_password);
+        body
+    };
+    let refused = server.call(Method::POST, "/v1/vault/rotate", "plain-key", Some(with(&old, "a much better one"))).await.unwrap().0;
+    assert_eq!(refused, 403);
+    for (body, code) in [(with(&json!({ "password": "nope nope nope" }), "a much better one"), 403), (with(&device, "a much better one"), 400), (with(&old, "short"), 400), (old_recovery.clone(), 400)] {
+        assert_eq!(server.post("/v1/vault/rotate", body).await.0, code);
+    }
+    assert_eq!(std::fs::read(&keys).unwrap(), old_keys);
+
+    let (code, body) = server.post("/v1/vault/rotate", with(&old, "a much better one")).await;
+    assert_eq!(code, 202, "{body}");
+    let recovery = json!({ "recovery_key": body["recovery_key"] });
+    server.wait_locked().await;
+    for proof in [&old, &old_recovery, &device] {
+        assert_eq!(server.post("/v1/vault/unlock", proof.clone()).await.0, 403);
+    }
+    assert_eq!(server.post("/v1/vault/unlock", new.clone()).await.0, 202);
+    server.wait_unlocked().await;
+    assert!(server.profile().await.contains(SECRET));
+    assert_eq!(server.post("/v1/vault/unlock", recovery.clone()).await.0, 200);
+    assert_eq!(server.get("/v1/vault").await.1["devices"], json!([]));
+
+    // The chat gets the new key, and the old one until it says that its database has moved.
+    let chat = server.get("/v1/vault/keys/chat").await.1;
+    assert_ne!(chat["key"], old_chat_key);
+    assert_eq!(chat["previous_keys"], json!([old_chat_key]));
+    // Not if it says so of the old key, as a chat does that was slow to encrypt.
+    let id = |key: &Value| cedar_vault::DbKey::from_hex(key.as_str().unwrap()).unwrap().id();
+    for said in [json!({ "encrypted": true }), json!({ "encrypted": true, "key_id": id(&old_chat_key) })] {
+        assert_eq!(server.call(Method::PUT, "/v1/vault/keys/chat", KEY, Some(said)).await.unwrap().0, 200);
+        assert_eq!(server.get("/v1/vault/keys/chat").await.1["previous_keys"], json!([old_chat_key]));
+    }
+    server.call(Method::PUT, "/v1/vault/keys/chat", KEY, Some(json!({ "encrypted": true, "key_id": id(&chat["key"]) }))).await.unwrap();
+    assert_eq!(server.get("/v1/vault/keys/chat").await.1["previous_keys"], json!([]));
+    assert!(!file_contains(&keys, "previous"), "an old key is still in the key file");
+
+    // What an attacker kept opens its own key file still, but no longer the database.
+    server.child.kill().unwrap();
+    server.child.wait().unwrap();
+    let new_keys = std::fs::read(&keys).unwrap();
+    std::fs::write(&keys, old_keys).unwrap();
+    let mut server = Server::start(dir.path(), &[]);
+    server.wait_locked().await;
+    assert_eq!(server.post("/v1/vault/unlock", old).await.0, 202);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while server.child.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "the old key file still opens the database");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    std::fs::write(&keys, new_keys).unwrap();
+    let server = Server::start(dir.path(), &[]);
+    server.wait_locked().await;
+    assert_eq!(server.post("/v1/vault/unlock", recovery).await.0, 202);
+    server.wait_unlocked().await;
+    assert!(server.profile().await.contains(SECRET));
+}

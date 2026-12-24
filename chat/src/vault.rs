@@ -56,17 +56,18 @@ enum After {
 #[derive(Clone)]
 pub struct ChatKey {
     pub key: DbKey,
+    /// Those from before cedar's master key was rotated, until this database is known to have moved.
+    pub previous: Vec<DbKey>,
     /// The database may still be plain, and is then to be encrypted: encryption is being turned on
     /// or off (see `cedar_vault::Vault::may_be_plain`).
     pub may_be_plain: bool,
 }
 
-/// Have cedar note that this database is encrypted, once it is open under `key`.
+/// Have cedar note that this database is encrypted, once it is open under `key`; it then forgets
+/// the keys from before a rotation.
 pub async fn note_encrypted(cedar: &CedarClient, key: Option<&ChatKey>) {
-    if !key.is_some_and(|k| k.may_be_plain) {
-        return;
-    }
-    match cedar.vault_call(Method::PUT, "/keys/chat", Some(&json!({ "encrypted": true }))).await {
+    let Some(key) = key.filter(|k| k.may_be_plain || !k.previous.is_empty()) else { return };
+    match cedar.vault_call(Method::PUT, "/keys/chat", Some(&json!({ "encrypted": true, "key_id": key.key.id() }))).await {
         Ok(_) => {}
         Err(e) if too_old(&e) => {}
         Err(e) => tracing::warn!(error = %e, "could not tell cedar that this database is encrypted; tried again at the next start"),
@@ -80,7 +81,17 @@ fn too_old(e: &AppError) -> bool {
 
 /// Whether `status`, which says that encryption is off, comes from the cedar that `key` is from.
 fn off_is_proven(key: &DbKey, status: &Value) -> bool {
-    status["chat_off_proof"].as_str().is_some_and(|proof| key.is_off_proof(proof))
+    status["chat_off_proofs"].as_array().is_some_and(|proofs| proofs.iter().filter_map(Value::as_str).any(|proof| key.is_off_proof(proof)))
+}
+
+/// Whether cedar has rotated its master key since this server got `key`. Only if it says that
+/// `key` is an earlier one of its own: another cedar's key would not open this database, and
+/// restarting for it would forget the one that does.
+async fn rotated(cedar: &CedarClient, key: &DbKey, status: &Value) -> bool {
+    if !unlocked(status) || status["chat_key_id"].as_str().is_none_or(|id| id == key.id()) {
+        return false;
+    }
+    cedar.vault_chat_key().await.is_ok_and(|now| now.previous.iter().any(|k| k.id() == key.id()))
 }
 
 /// This database's key while it is open, and the switch that restarts the server.
@@ -319,6 +330,8 @@ pub fn watch(state: AppState, stop: CancellationToken) -> JoinHandle<()> {
                 "cedar is locked"
             } else if status["enabled"] == true && vault.key.is_none() {
                 "cedar encrypts now; encrypting this database too"
+            } else if matches!(&vault.key, Some(key) if rotated(&state.cedar, key, &status).await) {
+                "cedar has a new master key; moving this database to it"
             } else if let (Some(key), true) = (&vault.key, status["enabled"] == false) {
                 if !off_is_proven(key, &status) {
                     // Not locked either: this process may be the last to have the key.
@@ -350,6 +363,7 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/unlock", post(check))
         .route("/lock", post(lock))
         .route("/vault/password", put(set_password))
+        .route("/vault/rotate", post(rotate))
         .route("/vault/devices", post(add_device))
         .route("/vault/devices/{id}", delete(remove_device))
 }
@@ -368,7 +382,8 @@ async fn status(Scoped(state): Scoped, headers: HeaderMap) -> Result<Json<Value>
         }
     }
     if let Some(fields) = status.as_object_mut() {
-        fields.remove("chat_off_proof");
+        fields.remove("chat_off_proofs");
+        fields.remove("chat_key_id");
     }
     let behind = vault.db_path.is_some() && status["locked"] == false && (status["enabled"] == true) != vault.key.is_some();
     status["changing"] = json!(behind || vault.busy.load(Ordering::SeqCst) || vault.restarting());
@@ -383,11 +398,28 @@ async fn enable(Scoped(state): Scoped, headers: HeaderMap, body: Body) -> Result
     api::require_owner(&state, &headers)?;
     let Json(body) = body?;
     let password = body["password"].as_str().unwrap_or_default().to_string();
+    let answer = restart_cedar(&state, "", &json!({ "password": password }), password.clone()).await?;
+    Ok((StatusCode::ACCEPTED, Json(answer)))
+}
+
+/// Replace cedar's master key, and with it this database's: what [`enable`] does, for keys that
+/// are there already. The answer has the new recovery key.
+async fn rotate(Scoped(state): Scoped, headers: HeaderMap, body: Body) -> Result<(StatusCode, Json<Value>), AppError> {
+    api::require_owner(&state, &headers)?;
+    let Json(body) = body?;
+    let password = body["new_password"].as_str().or(body["password"].as_str()).unwrap_or_default().to_string();
+    let answer = restart_cedar(&state, "/rotate", &body, password).await?;
+    Ok((StatusCode::ACCEPTED, Json(answer)))
+}
+
+/// `POST` to the vault route `path`, after which cedar restarts locked; then, in the background,
+/// unlock it with `password` and restart this server too. Cedar's answer.
+async fn restart_cedar(state: &AppState, path: &str, body: &Value, password: String) -> Result<Value, AppError> {
     let vault = state.vault.clone();
     if vault.busy.swap(true, Ordering::SeqCst) {
         return Err(AppError::Conflict("a change to the encryption is already under way".into()));
     }
-    let answer = match state.cedar.vault_call(Method::POST, "", Some(&json!({ "password": password }))).await {
+    let answer = match state.cedar.vault_call(Method::POST, path, Some(body)).await {
         Ok(answer) => answer,
         Err(e) => {
             vault.busy.store(false, Ordering::SeqCst);
@@ -406,7 +438,7 @@ async fn enable(Scoped(state): Scoped, headers: HeaderMap, body: Body) -> Result
         // Either way this server restarts: to encrypt its database, or to show the lock screen.
         vault.restart.cancel();
     });
-    Ok((StatusCode::ACCEPTED, Json(answer)))
+    Ok(answer)
 }
 
 /// On a running server everything is unlocked already; this says whether a password or key is

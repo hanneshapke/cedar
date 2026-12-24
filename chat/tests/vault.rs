@@ -360,3 +360,54 @@ async fn a_plain_database_in_place_of_the_chats_is_refused() {
     assert_eq!(state(dir.path(), "chat.db"), Encrypted);
     assert_eq!(stack.cedar(Method::GET, "/v1/vault/keys/chat", None).await.1["may_be_plain"], false);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_chat_moves_to_a_rotated_master_key() {
+    use reqwest::Method;
+    let dir = tempfile::tempdir().unwrap();
+    let stack = Stack::start(dir.path());
+    stack.wait_chat("running", "/api/config", |c| c["locked"] == false).await;
+    assert_eq!(stack.chat(Method::POST, "/api/conversations", Some(json!({ "title": SECRET }))).await.0, 201);
+    assert_eq!(stack.chat(Method::POST, "/api/vault", Some(json!({ "password": PASSWORD }))).await.0, 202);
+    stack.wait_open().await;
+    // Null while cedar restarts or is locked.
+    let key = async || match stack.http.get(format!("{}/v1/vault/keys/chat", stack.cedar)).bearer_auth(KEY).send().await {
+        Ok(answer) => answer.json::<Value>().await.unwrap_or_default(),
+        Err(_) => Value::Null,
+    };
+    // The chat has the current key, opened its database with it, and told cedar so.
+    let caught_up = async |old: &Value| {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            let now = key().await;
+            if now["key"].is_string() && now["key"] != *old && now["previous_keys"] == json!([]) {
+                break;
+            }
+            assert!(Instant::now() < deadline, "the chat never moved: {now}");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        stack.wait_open().await;
+        assert!(stack.titles().await.contains(SECRET));
+        assert!(!std::fs::read_to_string(dir.path().join("cedar.db.keys")).unwrap().contains("previous"));
+    };
+
+    // From the chat, which opens both again by itself.
+    let first = key().await["key"].clone();
+    assert_eq!(stack.chat(Method::POST, "/api/vault/rotate", Some(json!({ "password": "wrong horse battery" }))).await.0, 403);
+    let (code, body) = stack.chat(Method::POST, "/api/vault/rotate", Some(json!({ "password": PASSWORD, "new_password": "a much better one" }))).await;
+    assert_eq!(code, 202, "{body}");
+    assert!(body["recovery_key"].is_string());
+    caught_up(&first).await;
+    let status = stack.chat(Method::GET, "/api/vault", None).await.1;
+    assert!(status["chat_key_id"].is_null(), "{status}");
+
+    // At cedar, unlocked again before the chat has asked: it still notices.
+    let second = key().await["key"].clone();
+    assert_eq!(stack.cedar(Method::POST, "/v1/vault/rotate", Some(json!({ "password": "a much better one" }))).await.0, 202);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while stack.http.post(format!("{}/v1/vault/unlock", stack.cedar)).bearer_auth(KEY).json(&json!({ "password": "a much better one" })).send().await.map_or(0, |r| r.status().as_u16()) != 202 {
+        assert!(Instant::now() < deadline, "cedar never restarted locked");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    caught_up(&second).await;
+}

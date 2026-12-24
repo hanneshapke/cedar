@@ -92,6 +92,38 @@ pub async fn decrypt_file(path: &Path, key: &DbKey) -> Result<()> {
     export(path, Some(key), None).await.with_context(|| format!("decrypting {}", path.display()))
 }
 
+/// Move the encrypted database at `path` to the key `to`, from whichever of the earlier keys `from`
+/// it is under; the way [`encrypt_file`] does it. Whether that was needed: not for one that is
+/// under `to` already (a rotation that was interrupted), or that is plain or missing.
+pub async fn change_key(path: &Path, from: &[DbKey], to: &DbKey) -> Result<bool> {
+    if from.is_empty() || db_state(path)? != DbState::Encrypted || opens_with(path, to).await? {
+        return Ok(false);
+    }
+    for key in from.iter().rev() {
+        if opens_with(path, key).await? {
+            export(path, Some(key), Some(to)).await.with_context(|| format!("moving {} to the new key", path.display()))?;
+            return Ok(true);
+        }
+    }
+    bail!("{} opens with neither the current key nor an earlier one", path.display())
+}
+
+/// Whether the encrypted database at `path` is under `key`.
+async fn opens_with(path: &Path, key: &DbKey) -> Result<bool> {
+    let read = async {
+        let mut conn = SqliteConnection::connect_with(&open_options(path, Some(key))).await?;
+        let read = sqlx::query("SELECT count(*) FROM sqlite_master").execute(&mut conn).await;
+        conn.close().await?;
+        read
+    };
+    match read.await {
+        Ok(_) => Ok(true),
+        // SQLITE_NOTADB: what a wrong key makes of it.
+        Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("26") => Ok(false),
+        Err(e) => Err(e).with_context(|| format!("opening {}", path.display())),
+    }
+}
+
 fn sibling(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(suffix);
@@ -312,6 +344,29 @@ mod tests {
         let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|f| f.unwrap().file_name()).filter(|f| f.to_string_lossy().contains(".rekey")).collect();
         assert!(left.is_empty(), "{left:?}");
         assert!(std::fs::read(&path).unwrap() == raw, "the database was changed");
+    }
+
+    #[tokio::test]
+    async fn a_database_moves_to_a_new_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let live = dir.path().join("live.db");
+        let path = dir.path().join("a.db");
+        let (k1, k2, k3) = (key(dir.path(), "k1"), key(dir.path(), "k2"), key(dir.path(), "k3"));
+        let mut conn = open(&live, Some(&k1)).await.unwrap();
+        sqlx::query("CREATE TABLE notes (body TEXT)").execute(&mut conn).await.unwrap();
+        sqlx::query("INSERT INTO notes VALUES ('written last')").execute(&mut conn).await.unwrap();
+        // As a crash leaves it, with the row in the log only: trying keys must not lose that.
+        std::fs::copy(&live, &path).unwrap();
+        std::fs::copy(sibling(&live, "-wal"), sibling(&path, "-wal")).unwrap();
+        conn.close().await.unwrap();
+
+        assert!(change_key(&path, std::slice::from_ref(&k2), &k3).await.is_err(), "k1 is in neither place");
+        assert!(change_key(&path, &[k1.clone(), k2.clone()], &k3).await.unwrap());
+        assert!(!change_key(&path, &[k1.clone(), k2], &k3).await.unwrap(), "it has moved already");
+        assert!(!opens_with(&path, &k1).await.unwrap());
+        let mut conn = open(&path, Some(&k3)).await.unwrap();
+        let body: String = sqlx::query_scalar("SELECT body FROM notes").fetch_one(&mut conn).await.unwrap();
+        assert_eq!(body, "written last");
     }
 
     #[cfg(unix)]

@@ -114,6 +114,13 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
                     None => return Ok(()),
                 },
             };
+            // After a rotation of the master key: what is still under the old one moves first.
+            let previous = key_file.previous_keys(&master, cedar_vault::CEDAR_DB)?;
+            if let Some(path) = cedar_vault::db::db_path(&cfg.database_url)? {
+                if cedar_vault::db::change_key(&path, &previous, &master.db_key(cedar_vault::CEDAR_DB)).await? {
+                    tracing::info!(database = %path.display(), "the database is encrypted under the new key");
+                }
+            }
             let store = Store::connect_keyed(
                 &cfg.database_url,
                 Some(&master.db_key(cedar_vault::CEDAR_DB)),
@@ -125,10 +132,13 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
             if let Err(e) = key_file.set_may_be_plain(&master, cedar_vault::CEDAR_DB, false) {
                 tracing::error!(error = %format!("{e:#}"), "could not note in the key file that the database is encrypted; tried again at the next start");
             }
+            if let Err(e) = key_file.forget_previous_keys(cedar_vault::CEDAR_DB) {
+                tracing::error!(error = %format!("{e:#}"), "could not remove the database's old key from the key file; tried again at the next start");
+            }
             Some((store, key_file, master))
         }
     };
-    let (store, opened) = match opened {
+    let (store, mut opened) = match opened {
         Some((store, key_file, master)) => (store, Some((key_file, master))),
         None => (Store::connect(&cfg.database_url).await.context("opening the database")?, None),
     };
@@ -136,12 +146,26 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
         tracing::info!("the database is encrypted at rest, and unlocked");
     }
     // With encryption on, workspaces are kept in memory and sealed between runs.
-    let seal = match (&opened, &keys_path) {
-        (Some((_, master)), Some(keys_path)) => Some(Arc::new(crate::sandbox::Seal::new(
-            master.db_key(cedar_vault::WORKSPACES),
-            crate::sandbox::Seal::dir_beside(keys_path),
-            cfg.encrypted_workspace_size.clone(),
-        )?)),
+    let seal = match (&mut opened, &keys_path) {
+        (Some((key_file, master)), Some(keys_path)) => {
+            let seal = crate::sandbox::Seal::new(
+                master.db_key(cedar_vault::WORKSPACES),
+                crate::sandbox::Seal::dir_beside(keys_path),
+                cfg.encrypted_workspace_size.clone(),
+            )?;
+            let previous = key_file.previous_keys(master, cedar_vault::WORKSPACES)?;
+            if !previous.is_empty() {
+                let moved = match seal.change_key(&previous).await {
+                    Ok(n) => key_file.forget_previous_keys(cedar_vault::WORKSPACES).map(|()| n),
+                    Err(e) => Err(e),
+                };
+                match moved {
+                    Ok(n) => tracing::info!(count = n, "the sealed workspaces are encrypted under the new key"),
+                    Err(e) => tracing::error!(error = %format!("{e:#}"), "not every sealed workspace could move to the new key, and those left can't be opened; tried again at the next start"),
+                }
+            }
+            Some(Arc::new(seal))
+        }
         _ => None,
     };
     let vault = Arc::new(crate::vault::VaultCtl::new(keys_path, opened));
