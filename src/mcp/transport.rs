@@ -449,11 +449,6 @@ fn classify_connect(e: &ClientInitializeError) -> (McpError, Retry) {
     if e.is_authorization_required() {
         return (McpError::Unauthorized, Retry::Auth);
     }
-    if let Some(StreamableHttpError::Client(c @ CedarHttpError::Http(_))) = find::<StreamableHttpError<CedarHttpError>>(e) {
-        if c.not_sent() {
-            return (McpError::NotSent(format!("could not connect: {c}")), Retry::Fresh);
-        }
-    }
     (McpError::NotSent(format!("could not connect: {e}")), Retry::No)
 }
 
