@@ -1,0 +1,1 @@
+Una sola vez, en la consola de Tailscale, activa Magic DNS y HTTPS Certificates.

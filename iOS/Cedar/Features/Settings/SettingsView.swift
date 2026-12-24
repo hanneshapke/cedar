@@ -208,6 +208,15 @@ struct SettingsView: View {
             if !tailscaleInstalled && draft.needsTailscale {
                 tailscaleMissing
             }
+            // The film of the steps on the computer and the phone, in the app's language: the
+            // catalog has each language's address under the English one.
+            if let video = URL(string: L10n.string("https://youtu.be/pg3CeO9GBIM")) {
+                Button {
+                    openURL(video)
+                } label: {
+                    Label("Watch the setup video", systemImage: "play.rectangle")
+                }
+            }
         } header: {
             Text("Your Cedar")
         } footer: {

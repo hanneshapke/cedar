@@ -1,0 +1,11 @@
+Cedar für unterwegs: ein privater Agent in deiner Tasche. Dein Smartphone zu verbinden dauert nur ein paar Minuten.
+
+Klicke auf deinem Computer auf „Tailscale für mich einrichten“. Cedar installiert es, du meldest dich an.
+
+Einmalig schaltest du in der Admin-Konsole von Tailscale Magic DNS und HTTPS Certificates ein.
+
+Dann schaltest du das Teilen ein. Den Rest erledigt Cedar: eine private HTTPS-Adresse und einen QR-Code.
+
+Installiere Tailscale auf dem Smartphone, mit demselben Konto. Scanne in Cedar den Code und tippe auf Speichern.
+
+Das war’s. Dein privater Agent ist in deiner Tasche, solange dein Computer wach ist.

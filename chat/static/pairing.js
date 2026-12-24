@@ -225,6 +225,11 @@ const cedarPairing = (() => {
     const computer = tr(COMPUTER[p.platform] || 'pairing.computer.other');
     const parts = [];
 
+    // The film of these steps (docs/screencast/pairing), on YouTube in the page's language.
+    const video = note('');
+    video.append(...rich('pairing.video', { link: link(tr('pairing.video.url'), tr('pairing.video.link')) }));
+    parts.push(video);
+
     // Pair: the address, the code and the tokens.
     const pair = [];
     const addr = row(tr('pairing.address'), p.server

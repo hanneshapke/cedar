@@ -1,0 +1,1 @@
+Dann schaltest du das Teilen ein. Den Rest erledigt Cedar: eine private HTTPS-Adresse und einen QR-Code.

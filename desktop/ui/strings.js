@@ -190,6 +190,7 @@ cedarI18n.add({
 
     'share.title': 'iPhone, iPad & Android',
     'html.share.about': 'The Cedar iOS and Android apps connect over HTTPS only. Cedar can serve the chat on your <a href="https://tailscale.com" target="_blank" rel="noreferrer">Tailscale</a> network with <code>tailscale serve</code>, so devices logged in to the same tailnet reach it and nothing else does. This needs Tailscale on <span class="this-computer">this computer</span> and the phone, and MagicDNS and HTTPS Certificates turned on in the admin console. Turning it on or off restarts Cedar once, so the chat learns its new address; a response still running is stopped.',
+    'html.share.video': '<a href="https://youtu.be/pg3CeO9GBIM" target="_blank" rel="noreferrer">Watch the setup video</a>: the steps in under a minute, and which of them Cedar does for you. It opens on YouTube.',
     'share.toggle': 'Share with the phone apps over Tailscale',
     'share.copyAddress': 'Copy address',
     'share.showQr': 'Show QR code',
@@ -435,6 +436,7 @@ cedarI18n.add({
 
     'share.title': 'iPhone, iPad & Android',
     'html.share.about': 'Die Cedar-Apps für iOS und Android verbinden sich nur über HTTPS. Cedar kann den Chat mit <code>tailscale serve</code> in deinem <a href="https://tailscale.com" target="_blank" rel="noreferrer">Tailscale</a>-Netz bereitstellen, sodass ihn nur Geräte erreichen, die im selben Tailnet angemeldet sind. Dafür brauchst du Tailscale auf <span class="this-computer">diesem Computer</span> und dem Smartphone, und in der Admin-Konsole müssen MagicDNS und HTTPS Certificates eingeschaltet sein. Beim Ein- oder Ausschalten startet Cedar einmal neu, damit der Chat seine neue Adresse kennt; eine laufende Antwort wird dabei gestoppt.',
+    'html.share.video': '<a href="https://youtu.be/1AW0Nlfdpv0" target="_blank" rel="noreferrer">Video zur Einrichtung ansehen</a>: die Schritte in unter einer Minute, und welche davon Cedar für dich erledigt. Es öffnet sich auf YouTube.',
     'share.toggle': 'Über Tailscale mit den Smartphone-Apps teilen',
     'share.copyAddress': 'Adresse kopieren',
     'share.showQr': 'QR-Code anzeigen',
@@ -680,6 +682,7 @@ cedarI18n.add({
 
     'share.title': 'iPhone, iPad et Android',
     'html.share.about': 'Les apps Cedar pour iOS et Android se connectent uniquement en HTTPS. Cedar peut servir le chat sur votre réseau <a href="https://tailscale.com" target="_blank" rel="noreferrer">Tailscale</a> avec <code>tailscale serve</code>, de sorte que seuls les appareils connectés au même tailnet y accèdent. Il faut pour cela Tailscale sur <span class="this-computer">cet ordinateur</span> et sur le téléphone, ainsi que MagicDNS et HTTPS Certificates activés dans la console d’administration. L’activer ou le désactiver redémarre Cedar une fois, pour que le chat connaisse sa nouvelle adresse ; une réponse en cours est alors arrêtée.',
+    'html.share.video': '<a href="https://youtu.be/3EPaZRMT5us" target="_blank" rel="noreferrer">Regarder la vidéo de configuration</a> : les étapes en moins d’une minute, et celles que Cedar fait pour vous. Elle s’ouvre sur YouTube.',
     'share.toggle': 'Partager avec les apps pour téléphone via Tailscale',
     'share.copyAddress': 'Copier l’adresse',
     'share.showQr': 'Afficher le code QR',
@@ -927,6 +930,7 @@ cedarI18n.add({
 
     'share.title': 'iPhone, iPad y Android',
     'html.share.about': 'Las apps de Cedar para iOS y Android solo se conectan por HTTPS. Cedar puede servir el chat en tu red de <a href="https://tailscale.com" target="_blank" rel="noreferrer">Tailscale</a> con <code>tailscale serve</code>, de modo que solo lleguen a él los dispositivos con sesión iniciada en la misma tailnet. Para ello necesitas Tailscale en <span class="this-computer">esta computadora</span> y en el celular, y tener activados MagicDNS y HTTPS Certificates en la consola de administración. Activarlo o desactivarlo reinicia Cedar una vez para que el chat conozca su nueva dirección; si hay una respuesta en curso, se detiene.',
+    'html.share.video': '<a href="https://youtu.be/TjTve6nPZms" target="_blank" rel="noreferrer">Ver el video de configuración</a>: los pasos en menos de un minuto, y cuáles hace Cedar por ti. Se abre en YouTube.',
     'share.toggle': 'Compartir con las apps del celular a través de Tailscale',
     'share.copyAddress': 'Copiar dirección',
     'share.showQr': 'Mostrar código QR',

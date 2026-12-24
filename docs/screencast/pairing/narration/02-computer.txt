@@ -1,0 +1,1 @@
+On your computer, click Set up Tailscale for me. Cedar installs it; you sign in.
