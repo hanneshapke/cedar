@@ -1,5 +1,6 @@
 //! Integrations an admin can set up through the API instead of the environment: the model
-//! registry (the models runs can use, each with its server and API key), a Brave Search key, a
+//! registry (the models runs can use, each with its server and API key), the engines of
+//! `web_search` (a SearXNG instance, a Linkup key, a Brave Search key) and which one it uses, a
 //! Best Buy key, a SerpApi key, a Slack bot token, a Google OAuth client and, through it, a Google
 //! account ("Connect Google"). Credentials are kept encrypted (see [`crate::secrets`]).
 //! Saving or removing a key rebuilds the tool set, and a change to the registry rebuilds the
@@ -13,9 +14,10 @@
 //! (`X-Cedar-User`) never does: they connect an account of their own through the same client
 //! (`/v1/google`), and until they have, their runs have no Google tools at all.
 //!
-//! The environment wins for the Brave, Best Buy and SerpApi keys, the Slack token, the Google
-//! client and the Google account: a credential set there is reported as such and can't be changed here. Models are only
-//! ever registered here.
+//! The environment wins for the SearXNG address, the Linkup, Brave, Best Buy and SerpApi keys, the
+//! Slack token, the Google client and the Google account: what is set there is reported as such and
+//! can't be changed here. Models are only ever registered here, and the engine of `web_search`
+//! only ever chosen here.
 
 use crate::api::MAX_MODEL_LEN;
 use crate::config::{
@@ -34,7 +36,7 @@ use crate::secrets::{self, SecretStore};
 use crate::store::Store;
 use crate::tools::custom::SavedSecrets;
 use crate::auth::Owner;
-use crate::tools::{AccountTools, BestBuy, BraveSearch, Overrides, SearchFlights, SlackApi, Tool, ToolSet};
+use crate::tools::{check_engine, AccountTools, BestBuy, BraveSearch, EngineId, Linkup, Overrides, SearchFlights, Searxng, SlackApi, Tool, ToolSet};
 use anyhow::{anyhow, Context, Result};
 use arc_swap::{ArcSwap, ArcSwapOption};
 use base64::Engine;
@@ -61,6 +63,11 @@ const MAX_REASONING_LEVELS: usize = 16;
 const MAX_REASONING_LEVEL_LEN: usize = 32;
 /// The id the single model server saved by earlier versions becomes.
 const LEGACY_MODEL_ID: &str = "default";
+/// The address of the SearXNG instance an admin saved. It is no secret, so it is kept with the
+/// server's settings, which needs no `CEDAR_SECRET_KEY`.
+const SEARXNG_SETTING: &str = "searxng_url";
+/// The engine an admin chose for `web_search`.
+const SEARCH_ENGINE_SETTING: &str = "web_search_engine";
 
 #[path = "integrations_mcp.rs"]
 mod mcp_admin;
@@ -653,8 +660,17 @@ impl Integrations {
         }
         speech.set_choice(voice);
         let mut overrides = Overrides { media: Some(self.media.clone()), ..Overrides::default() };
+        match self.saved_searxng_url().await {
+            Ok(url) => overrides.searxng_url = url,
+            Err(e) => tracing::warn!(error = %format!("{e:#}"), "ignoring the saved SearXNG address"),
+        }
+        match self.store.setting(SEARCH_ENGINE_SETTING).await {
+            Ok(saved) => overrides.search_engine = saved.and_then(|v| serde_json::from_value(v).ok()),
+            Err(e) => tracing::warn!(error = %format!("{e:#}"), "ignoring the search engine chosen"),
+        }
         if let Some(secrets) = &self.secrets {
             for (name, slot) in [
+                (secrets::LINKUP_API_KEY, &mut overrides.linkup_api_key),
                 (secrets::BRAVE_API_KEY, &mut overrides.brave_api_key),
                 (secrets::BESTBUY_API_KEY, &mut overrides.bestbuy_api_key),
                 (secrets::SERPAPI_API_KEY, &mut overrides.serpapi_api_key),
@@ -1316,7 +1332,10 @@ impl Integrations {
             }
         };
         vec![
-            ("web_search", "Needs a Brave Search API key".into()),
+            (
+                "web_search",
+                "Needs a SearXNG instance, or a Linkup or Brave Search API key".into(),
+            ),
             ("web_fetch", off("WEB_FETCH")),
             ("weather", off("WEATHER")),
             ("maps", off("MAPS")),
@@ -1404,6 +1423,18 @@ impl Integrations {
                 None => Ok(None),
             }
         };
+        let searxng = match (&self.cfg.searxng_url, self.saved_searxng_url().await?) {
+            (Some(url), _) => json!({ "configured": true, "source": "env", "url": redact_url(url) }),
+            (None, Some(url)) => json!({ "configured": true, "source": "ui", "url": url }),
+            (None, None) => json!({ "configured": false, "source": null }),
+        };
+        let linkup = match (&self.cfg.linkup_api_key, meta(secrets::LINKUP_API_KEY).await?) {
+            (Some(key), _) => {
+                json!({ "configured": true, "source": "env", "last4": secrets::last4(key) })
+            }
+            (None, Some(m)) => json!({ "configured": true, "source": "ui", "last4": m["last4"] }),
+            (None, None) => json!({ "configured": false, "source": null }),
+        };
         let brave = match (&self.cfg.brave_api_key, meta(secrets::BRAVE_API_KEY).await?) {
             (Some(key), _) => {
                 json!({ "configured": true, "source": "env", "last4": secrets::last4(key) })
@@ -1489,6 +1520,9 @@ impl Integrations {
         Ok(json!({
             "storage": self.secrets.is_some(),
             "models": self.models.load().len(),
+            "web_search": { "engine": self.tools.load().search_engine() },
+            "searxng": searxng,
+            "linkup": linkup,
             "brave": brave,
             "bestbuy": bestbuy,
             "serpapi": serpapi,
@@ -1507,11 +1541,7 @@ impl Integrations {
     }
 
     fn writable(&self, in_env: bool) -> Result<&SecretStore, AppError> {
-        if in_env {
-            return Err(AppError::Conflict(
-                "this is set in the server's environment; change it there".into(),
-            ));
-        }
+        not_in_env(in_env)?;
         self.secrets.as_ref().ok_or_else(|| {
             AppError::Conflict("saving integrations needs CEDAR_SECRET_KEY on the server".into())
         })
@@ -1551,6 +1581,88 @@ impl Integrations {
         }
         self.reload().await?;
         tracing::info!("Brave Search key removed");
+        Ok(())
+    }
+
+    /// Choose which of the engines set up `web_search` uses, and rebuild the tools. The choice is
+    /// kept while that engine is not set up: another stands in for it until it is again.
+    pub async fn set_search_engine(&self, engine: EngineId) -> Result<(), AppError> {
+        let _guard = self.changing.lock().await;
+        if !self.tools.load().search_engines().contains(&engine) {
+            return Err(AppError::BadRequest(format!("{} is not set up", engine.name())));
+        }
+        self.store.set_setting(SEARCH_ENGINE_SETTING, Some(&json!(engine))).await?;
+        self.reload().await?;
+        tracing::info!(engine = engine.name(), "engine of web_search chosen");
+        Ok(())
+    }
+
+    /// The address of the SearXNG instance an admin saved.
+    async fn saved_searxng_url(&self) -> Result<Option<String>> {
+        let saved = self.store.setting(SEARXNG_SETTING).await?;
+        Ok(saved.and_then(|url| url.as_str().map(String::from)))
+    }
+
+    /// Check a SearXNG instance with one search, then save its address and rebuild the tools.
+    pub async fn set_searxng_url(&self, url: &str) -> Result<(), AppError> {
+        not_in_env(self.cfg.searxng_url.is_some())?;
+        let url = normalize_searxng_url(url).map_err(AppError::BadRequest)?;
+        check_engine(&Searxng::new(&url)?, REQUEST_TIMEOUT)
+            .await
+            .map_err(|e| AppError::BadRequest(format!("{e:#}")))?;
+        let _guard = self.changing.lock().await;
+        self.store.set_setting(SEARXNG_SETTING, Some(&json!(url))).await?;
+        self.reload().await?;
+        tracing::info!("SearXNG address saved; web_search is on");
+        Ok(())
+    }
+
+    pub async fn remove_searxng_url(&self) -> Result<(), AppError> {
+        not_in_env(self.cfg.searxng_url.is_some())?;
+        let _guard = self.changing.lock().await;
+        if self.saved_searxng_url().await?.is_none() {
+            return Err(AppError::NotFound("no SearXNG address is saved"));
+        }
+        self.store.set_setting(SEARXNG_SETTING, None).await?;
+        self.reload().await?;
+        tracing::info!("SearXNG address removed");
+        Ok(())
+    }
+
+    /// Check a Linkup key with one search, then save it and rebuild the tools.
+    pub async fn set_linkup_key(&self, key: &str) -> Result<(), AppError> {
+        let secrets = self.writable(self.cfg.linkup_api_key.is_some())?;
+        let key = key.trim();
+        if key.is_empty() || key.len() > MAX_SECRET_LEN || key.chars().any(char::is_control) {
+            return Err(AppError::BadRequest(
+                "api_key is missing or malformed".into(),
+            ));
+        }
+        let engine = Linkup::new(key.to_string(), self.cfg.linkup_base_url.clone())?;
+        check_engine(&engine, REQUEST_TIMEOUT)
+            .await
+            .map_err(|e| AppError::BadRequest(format!("{e:#}")))?;
+        let _guard = self.changing.lock().await;
+        secrets
+            .put(
+                secrets::LINKUP_API_KEY,
+                key,
+                &json!({ "last4": secrets::last4(key) }),
+            )
+            .await?;
+        self.reload().await?;
+        tracing::info!("Linkup key saved; web_search is on");
+        Ok(())
+    }
+
+    pub async fn remove_linkup_key(&self) -> Result<(), AppError> {
+        let secrets = self.writable(self.cfg.linkup_api_key.is_some())?;
+        let _guard = self.changing.lock().await;
+        if !secrets.delete(secrets::LINKUP_API_KEY).await? {
+            return Err(AppError::NotFound("no Linkup key is saved"));
+        }
+        self.reload().await?;
+        tracing::info!("Linkup key removed");
         Ok(())
     }
 
@@ -2031,6 +2143,41 @@ fn normalize_llm_url(raw: &str) -> Result<String, String> {
     if url.path() == "/" {
         url.set_path("/v1");
     }
+    Ok(url.as_str().trim_end_matches('/').to_string())
+}
+
+/// Refuses to change what the environment sets.
+fn not_in_env(in_env: bool) -> Result<(), AppError> {
+    if in_env {
+        return Err(AppError::Conflict(
+            "this is set in the server's environment; change it there".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// The address of a SearXNG instance as stored: http(s), without a query, a fragment or a trailing
+/// slash. It is kept as it is and shown to admins, so it can't carry a user or password.
+fn normalize_searxng_url(raw: &str) -> Result<String, String> {
+    let raw = raw.trim();
+    let url = reqwest::Url::parse(raw)
+        .ok()
+        .filter(|url| raw.len() <= 500 && matches!(url.scheme(), "http" | "https"));
+    let Some(mut url) = url else {
+        return Err(
+            "url must be the http(s) address of a SearXNG instance, like http://localhost:8888"
+                .into(),
+        );
+    };
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(
+            "url must not carry a user or password; an instance that asks for them goes in \
+             SEARXNG_URL, in the server's environment"
+                .into(),
+        );
+    }
+    url.set_query(None);
+    url.set_fragment(None);
     Ok(url.as_str().trim_end_matches('/').to_string())
 }
 

@@ -522,6 +522,9 @@ pub fn router(state: AppState) -> Router {
         .route("/records", get(list_records).delete(delete_all_records))
         .route("/records/{name}", get(get_record_set).delete(delete_record_set))
         .route("/integrations", get(get_integrations))
+        .route("/integrations/web-search", put(put_search_engine))
+        .route("/integrations/searxng", put(put_searxng_url).delete(delete_searxng_url))
+        .route("/integrations/linkup", put(put_linkup_key).delete(delete_linkup_key))
         .route("/integrations/brave", put(put_brave_key).delete(delete_brave_key))
         .route("/integrations/bestbuy", put(put_bestbuy_key).delete(delete_bestbuy_key))
         .route("/integrations/serpapi", put(put_serpapi_key).delete(delete_serpapi_key))
@@ -2528,6 +2531,57 @@ async fn put_google_client(
 async fn delete_google_client(Scoped(state): Scoped, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&state, &headers)?;
     state.cedar.remove_google_client().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearchEngineBody {
+    engine: String,
+}
+
+async fn put_search_engine(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<SearchEngineBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    Ok(Json(state.cedar.set_search_engine(&body.engine).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearxngBody {
+    url: String,
+}
+
+async fn put_searxng_url(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<SearxngBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    Ok(Json(state.cedar.set_searxng_url(&body.url).await?))
+}
+
+async fn delete_searxng_url(Scoped(state): Scoped, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&state, &headers)?;
+    state.cedar.remove_searxng_url().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn put_linkup_key(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<BraveKeyBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    Ok(Json(state.cedar.set_linkup_key(&body.api_key).await?))
+}
+
+async fn delete_linkup_key(Scoped(state): Scoped, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&state, &headers)?;
+    state.cedar.remove_linkup_key().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

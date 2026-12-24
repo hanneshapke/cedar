@@ -10,6 +10,7 @@ use serde_json::Value;
 use sqlx::Row;
 
 pub const BRAVE_API_KEY: &str = "brave_api_key";
+pub const LINKUP_API_KEY: &str = "linkup_api_key";
 pub const BESTBUY_API_KEY: &str = "bestbuy_api_key";
 pub const SERPAPI_API_KEY: &str = "serpapi_api_key";
 /// A Slack app's bot token; the metadata names the workspace and the app's user.

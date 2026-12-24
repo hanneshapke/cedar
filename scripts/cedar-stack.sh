@@ -323,8 +323,14 @@ RUST_LOG=info,sqlx=warn
 # it offline (the agent then only has what sandbox/Dockerfile installs).
 SANDBOX_NETWORK=bridge
 # Brave Search API key (https://api-dashboard.search.brave.com/). Turns on the web_search tool,
-# which runs in cedar, not the sandbox. Without it the model has no way to search the web.
+# which runs in cedar, not the sandbox. Without it, LINKUP_API_KEY or SEARXNG_URL, the model has
+# no way to search the web.
 # BRAVE_API_KEY=
+# Or a Linkup API key (https://www.linkup.so), used instead of Brave.
+# LINKUP_API_KEY=
+# Or a SearXNG instance's address, used instead of either and with no key (it must allow the json
+# format): see .env.example.
+# SEARXNG_URL=http://localhost:8888
 
 # cedar-chat (its CEDAR_API_KEY is the first of CEDAR_API_KEYS)
 # Keep it on loopback: when Tailscale is logged in, the script serves it to your tailnet over HTTPS

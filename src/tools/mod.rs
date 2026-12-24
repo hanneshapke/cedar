@@ -83,7 +83,8 @@ pub use transit::PlanTrip;
 pub use speak::{GenerateSpeech, NAME as GENERATE_SPEECH};
 pub use transcribe::{TranscribeAudio, MAX_SECONDS as TRANSCRIBE_MAX_SECONDS, NAME as TRANSCRIBE_AUDIO};
 pub use weather::WeatherForecast;
-pub use web_search::BraveSearch;
+pub use web_search::{BraveSearch, EngineId};
+pub(crate) use web_search::{check_engine, Linkup, Searxng};
 
 use crate::actions::ActionsContext;
 use crate::browser::BrowserSession;
@@ -386,6 +387,8 @@ pub struct ToolSet {
     /// `mcp_search`, when a run's requests carry only some of the MCP tools (see
     /// [`crate::mcp::budget`]).
     mcp_search: Option<Arc<crate::mcp::budget::McpSearch>>,
+    /// The engines set up for `web_search`: the first is the one it uses.
+    search_engines: Vec<EngineId>,
 }
 
 impl ToolSet {
@@ -399,6 +402,7 @@ impl ToolSet {
             mcp_server_of: HashMap::new(),
             mcp_servers: Vec::new(),
             mcp_search: None,
+            search_engines: Vec::new(),
         }
     }
 
@@ -416,7 +420,8 @@ impl ToolSet {
         ])
     }
 
-    /// The standard tools, plus `web_search` if a Brave API key is configured, `fetch_url` and
+    /// The standard tools, plus `web_search` if a SearXNG instance, a Linkup API key or a Brave API
+    /// key is configured or saved (with the one an admin chose, else the first), `fetch_url` and
     /// `download_file` unless `WEB_FETCH` is off, `weather_forecast` unless `WEATHER` is off,
     /// `show_map` unless `MAPS` is off, `show_recipe` unless `RECIPES` is off, `plan_trip` unless
     /// `TRANSIT` is off, `search_flights` if a SerpApi key is configured or saved (and `FLIGHTS`
@@ -449,15 +454,30 @@ impl ToolSet {
     /// [`crate::integrations::Integrations::tools_for`]).
     pub fn build_parts(cfg: &Config, overrides: &Overrides) -> Result<(Self, Option<AccountTools>)> {
         let mut set = Self::standard();
+        let searxng_url = cfg.searxng_url.as_ref().or(overrides.searxng_url.as_ref());
+        let linkup_key = cfg
+            .linkup_api_key
+            .as_ref()
+            .or(overrides.linkup_api_key.as_ref());
         let brave_key = cfg
             .brave_api_key
             .as_ref()
             .or(overrides.brave_api_key.as_ref());
+        let mut engines: Vec<Box<dyn web_search::SearchEngine>> = Vec::new();
+        if let Some(url) = searxng_url {
+            engines.push(Box::new(Searxng::new(url)?));
+        }
+        if let Some(key) = linkup_key {
+            engines.push(Box::new(Linkup::new(key.clone(), cfg.linkup_base_url.clone())?));
+        }
         if let Some(key) = brave_key {
-            set.tools.push(Arc::new(BraveSearch::new(
-                key.clone(),
-                cfg.brave_base_url.clone(),
-            )?));
+            engines.push(Box::new(BraveSearch::new(key.clone(), cfg.brave_base_url.clone())?));
+        }
+        // The one an admin chose goes first; the others keep their order.
+        engines.sort_by_key(|engine| Some(engine.id()) != overrides.search_engine);
+        set.search_engines = engines.iter().map(|engine| engine.id()).collect();
+        if let Some(engine) = engines.into_iter().next() {
+            set.tools.push(Arc::new(web_search::WebSearch::new(engine)));
         }
         if cfg.web_fetch {
             let client = Arc::new(WebClient::new(cfg.web_fetch_allow_private)?);
@@ -633,7 +653,18 @@ impl ToolSet {
             mcp_server_of: self.mcp_server_of.clone(),
             mcp_servers: self.mcp_servers.clone(),
             mcp_search: self.mcp_search.clone(),
+            search_engines: self.search_engines.clone(),
         }
+    }
+
+    /// The engines set up for `web_search`.
+    pub fn search_engines(&self) -> &[EngineId] {
+        &self.search_engines
+    }
+
+    /// The one of them `web_search` uses.
+    pub fn search_engine(&self) -> Option<EngineId> {
+        self.search_engines.first().copied()
     }
 
     /// The same set with `mcp_search`, for one run.
@@ -930,6 +961,10 @@ fn mentions(words: &std::collections::HashSet<String>, word: &str) -> bool {
 /// Credentials saved through the admin API, used where the environment sets none.
 #[derive(Default, Clone)]
 pub struct Overrides {
+    /// The engine an admin chose for `web_search`, used while it is set up.
+    pub search_engine: Option<EngineId>,
+    pub searxng_url: Option<String>,
+    pub linkup_api_key: Option<String>,
     pub brave_api_key: Option<String>,
     pub bestbuy_api_key: Option<String>,
     pub serpapi_api_key: Option<String>,

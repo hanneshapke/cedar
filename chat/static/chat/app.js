@@ -463,7 +463,7 @@ function isDocument(tool) {
   return tool.name === 'generate_pdf' && (!format || format === 'markdown');
 }
 
-/** Brave results as cedar formats them: "1. Title\n   url (age)\n   snippet". */
+/** Search results as cedar formats them: "1. Title\n   url (age)\n   snippet". */
 function parseSearchResults(output) {
   const results = [];
   for (const block of String(output || '').split(/\n\s*\n/)) {

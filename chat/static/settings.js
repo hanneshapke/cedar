@@ -7,8 +7,9 @@
 //     get, the default model, turn limit and system prompt (GET/PUT /api/settings). Both edit one
 //     draft and save it through the dialog's footer.
 //   - The "Server" page, for admins only (CHAT_ADMIN_TOKEN): the models cedar has registered
-//     (each with its server, API key and reasoning levels), its Brave Search, Best Buy and SerpApi keys and its Google
-//     account. The admin token is kept for this browser session and sent as X-Admin-Token. A
+//     (each with its server, API key and reasoning levels), the engines its web search can use
+//     (SearXNG, Linkup, Brave Search) and which one it does, its Best Buy and SerpApi keys and its
+//     Google account. The admin token is kept for this browser session and sent as X-Admin-Token. A
 //     change to the models reloads cedarModels (models.js) and dispatches `cedar-models-changed`
 //     on `document`, so the apps refill their pickers.
 //   - A "Tools" button next to the model pickers that changes the tools of one conversation
@@ -583,7 +584,7 @@ const cedarSettings = (() => {
     if (page && /^Nobody chose/.test(reason)) return { text: tr('settings.tools.notSetUp'), connect: '', page, half: { transcription: 'in', text_to_speech: 'out' }[g.id] };
     if (/Google/.test(reason)) return { text: tr('settings.tools.needsGoogle'), connect: 'google' };
     if (/^Needs /.test(reason)) {
-      return { text: tr('settings.tools.needsKey'), connect: { web_search: 'brave', flights: 'serpapi', products: 'brave', slack: 'slack' }[g.id] || '' };
+      return { text: tr('settings.tools.needsKey'), connect: { web_search: 'search', flights: 'serpapi', products: 'brave', slack: 'slack' }[g.id] || '' };
     }
     return { text: tr('settings.tools.turnedOff'), connect: '' };
   }
@@ -634,6 +635,11 @@ const cedarSettings = (() => {
     }
     if (kind === 'google') {
       panel.replaceChildren(note(tr('settings.tools.connectGoogle')), button(tr('settings.tools.connectGoogleOpen'), () => shell()?.go('server'), 'settings-ghost'));
+      return;
+    }
+    if (kind === 'search') {
+      // Any one of them will do, and the address of a SearXNG is saved even where keys can't be.
+      panel.replaceChildren(...(status.storage ? [] : [note(tr('settings.tools.connectElsewhere'))]), ...searchRows(status));
       return;
     }
     if (!status.storage) {
@@ -898,7 +904,7 @@ const cedarSettings = (() => {
     if (!status.storage) {
       parts.push(note(tr('settings.server.noStorage')));
     }
-    parts.push(block('Brave Search', braveRow(status)), block('Best Buy', bestbuyRow(status)), block('SerpApi', serpapiRow(status)), block('Slack', slackRow(status)), block(tr('settings.google.block'), googleClientRow(status), googleRow(status)), block(tr('settings.server.attachments'), await imageSizeRow()), block(tr('settings.server.sandbox'), await sandboxIdleRow()));
+    parts.push(block(tr('settings.search.block'), note(tr('settings.search.intro')), ...searchRows(status)), block('Best Buy', bestbuyRow(status)), block('SerpApi', serpapiRow(status)), block('Slack', slackRow(status)), block(tr('settings.google.block'), googleClientRow(status), googleRow(status)), block(tr('settings.server.attachments'), await imageSizeRow()), block(tr('settings.server.sandbox'), await sandboxIdleRow()));
     const tools = await personalToolsBlock();
     if (tools) parts.push(block(tr('settings.server.personalTools'), tools));
     const market = await marketplaceBlock();
@@ -1982,6 +1988,61 @@ const cedarSettings = (() => {
     return form;
   }
 
+  /**
+   * The engines web search can use, in the order cedar takes them while nobody chose one: the one
+   * in use says so, and any other that is set up has a button to use it instead.
+   */
+  function searchRows(status) {
+    const engines = [
+      ['searxng', 'SearXNG', searxngRow(status)],
+      ['linkup', 'Linkup', linkupRow(status)],
+      ['brave', 'Brave Search', braveRow(status)],
+    ];
+    // An older cedar doesn't say which engine it uses: it has no choice to offer.
+    if (!status.web_search) return engines.map(([, , row]) => row);
+    return engines.map(([engine, name, row]) => {
+      if (!status[engine].configured) return row;
+      const side = row.querySelector('.cedar-set-integration-side');
+      if (status.web_search.engine === engine) {
+        side.prepend(badge(tr('settings.search.inUse'), 'ok'));
+        return row;
+      }
+      const use = button(tr('settings.search.use'), async () => {
+        try {
+          await adminApi('PUT', '/integrations/web-search', { engine });
+          deps.toast(tr('settings.search.using', { name }));
+          renderIntegrations();
+          refreshTools();
+        } catch (err) { deps.toast(err.message); }
+      });
+      // First of the buttons: the badge then takes its place, and Remove doesn't move under the pointer.
+      side.insertBefore(use, side.querySelector('button'));
+      return row;
+    });
+  }
+
+  function searxngRow(status) {
+    // Its address is no secret, so cedar can keep it without storage for keys.
+    return keyRow(status.searxng, true, {
+      name: 'SearXNG',
+      what: tr('settings.searxng.what'),
+      path: '/integrations/searxng',
+      saved: tr('settings.searxng.saved'),
+      removeAsk: tr('settings.searxng.remove'),
+      address: tr('settings.searxng.address'),
+    });
+  }
+
+  function linkupRow(status) {
+    return keyRow(status.linkup, status.storage, {
+      name: 'Linkup',
+      what: tr('settings.linkup.what'),
+      path: '/integrations/linkup',
+      saved: tr('settings.linkup.saved'),
+      removeAsk: tr('settings.linkup.remove'),
+    });
+  }
+
   function braveRow(status) {
     return keyRow(status.brave, status.storage, {
       name: 'Brave Search',
@@ -2047,25 +2108,31 @@ const cedarSettings = (() => {
    * A row for an API key cedar keeps for a tool: its last four characters and where it is set,
    * and, when cedar can store keys and the environment doesn't set it, a form to add or replace
    * it (cedar checks it first) and a button to remove it. `k` is the key's entry in cedar's
-   * integration status, `{configured, source, last4}`.
+   * integration status, `{configured, source, last4}`. For a service reached by its address
+   * instead (`{configured, source, url}`), `address` names the field, and the address is shown
+   * whole: it is no secret.
    */
-  function keyRow(k = {}, storage, { name, what, path, saved, removeAsk }) {
+  function keyRow(k = {}, storage, { name, what, path, saved, removeAsk, address }) {
     const { row, main, side } = integrationRow(name, what);
-    if (k.source === 'env') {
-      side.append(badge(`••••${k.last4 || ''}`, 'ok'), badge(tr('settings.byEnv')));
-      return row;
-    }
-    if (k.configured) side.append(badge(`••••${k.last4 || ''}`, 'ok'));
-    else side.append(badge(tr('settings.notSet')));
-    if (!storage) return row;
+    if (!k.configured) side.append(badge(tr('settings.notSet')));
+    else if (address) main.append(el('code', '', k.url || ''));
+    else side.append(badge(`••••${k.last4 || ''}`, 'ok'));
+    if (k.source === 'env') side.append(badge(tr('settings.byEnv')));
+    if (k.source === 'env' || !storage) return row;
 
     const edit = el('form', 'cedar-set-inline');
     edit.hidden = true;
     const input = el('input');
-    input.type = 'password';
+    input.type = address ? 'text' : 'password';
     input.autocomplete = 'off';
-    input.placeholder = tr('settings.apiKeyOf', { name });
-    input.setAttribute('aria-label', tr('settings.apiKeyOf', { name }));
+    if (address) {
+      input.inputMode = 'url';
+      input.spellcheck = false;
+      input.value = k.url || '';
+    }
+    const label = address || tr('settings.apiKeyOf', { name });
+    input.placeholder = label;
+    input.setAttribute('aria-label', label);
     const saveBtn = button(tr('settings.checkSave'), () => edit.requestSubmit(), 'primary');
     edit.append(input, saveBtn, button(tr('settings.cancel'), () => { edit.hidden = true; }));
     edit.addEventListener('submit', async (e) => {
@@ -2074,7 +2141,7 @@ const cedarSettings = (() => {
       saveBtn.disabled = true;
       saveBtn.textContent = tr('settings.checking');
       try {
-        await adminApi('PUT', path, { api_key: input.value.trim() });
+        await adminApi('PUT', path, { [address ? 'url' : 'api_key']: input.value.trim() });
         deps.toast(saved);
         renderIntegrations();
         refreshTools();
@@ -2084,7 +2151,8 @@ const cedarSettings = (() => {
         deps.toast(err.message);
       }
     });
-    side.append(button(k.configured ? tr('settings.replace') : tr('settings.addKey'), () => { edit.hidden = false; input.focus(); }));
+    const add = address ? tr('settings.addAddress') : tr('settings.addKey');
+    side.append(button(k.configured ? tr('settings.replace') : add, () => { edit.hidden = false; input.focus(); }));
     if (k.configured) {
       side.append(button(tr('settings.remove'), async () => {
         if (!(await cedarConfirm(removeAsk, { ok: tr('settings.remove') }))) return;
