@@ -19,6 +19,7 @@ approval, memory and the list of what went out; an agent, Today, and "On my scre
 | `timeline.json` | When each scene of the take starts and ends, in seconds |
 | `loop/` | The 21-second cut: a silent loop for a web page, the same with upbeat music, and a vertical reel, each in four languages |
 | `youtube.md` | The title and the description, with chapters, of each film on YouTube. `tools/publish.py` writes a language's section from `tools/youtube.json` when it makes the film |
+| `pairing/` | A second film, 30 seconds: how to link the phone app with Cedar, and what is done for you. See [its README](pairing/README.md) |
 | `tools/` | Everything that makes the above |
 
 ## All languages at once

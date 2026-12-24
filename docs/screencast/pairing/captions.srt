@@ -1,0 +1,44 @@
+1
+00:00:00,150 --> 00:00:03,261
+Linking the Cedar app to your computer
+takes a few minutes.
+
+2
+00:00:03,560 --> 00:00:06,462
+On your computer, click Set up Tailscale
+for me.
+
+3
+00:00:06,512 --> 00:00:08,369
+Cedar installs it; you sign in.
+
+4
+00:00:08,670 --> 00:00:14,289
+Once, in Tailscale's admin console, turn
+on MagicDNS and HTTPS Certificates.
+
+5
+00:00:14,590 --> 00:00:17,612
+Then turn on sharing. Cedar does the rest:
+
+6
+00:00:17,662 --> 00:00:20,391
+a private HTTPS address and a QR code.
+
+7
+00:00:20,690 --> 00:00:23,966
+On your phone, install Tailscale with the
+same account.
+
+8
+00:00:24,016 --> 00:00:26,204
+In Cedar, scan the code and tap Save.
+
+9
+00:00:26,500 --> 00:00:27,039
+That's it.
+
+10
+00:00:27,089 --> 00:00:29,454
+It works whenever your computer is awake.
+
