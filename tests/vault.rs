@@ -14,10 +14,22 @@ struct Server {
     http: reqwest::Client,
 }
 
+/// Kill a server and wait until it is gone. On Windows, one that has restarted itself is a child of
+/// the process started here (see `cedar_vault::restart`), and would live on with the database and
+/// the port.
+fn stop(child: &mut Child) {
+    if cfg!(windows) && matches!(child.try_wait(), Ok(None)) {
+        let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &child.id().to_string()]).stdout(Stdio::null()).status();
+        // It doesn't wait for them to let go of their files.
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 impl Drop for Server {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        stop(&mut self.child);
     }
 }
 
@@ -454,8 +466,7 @@ async fn a_rotated_master_key_shuts_out_everything_from_before() {
     assert!(!file_contains(&keys, "previous"), "an old key is still in the key file");
 
     // What an attacker kept opens its own key file still, but no longer the database.
-    server.child.kill().unwrap();
-    server.child.wait().unwrap();
+    stop(&mut server.child);
     let new_keys = std::fs::read(&keys).unwrap();
     std::fs::write(&keys, old_keys).unwrap();
     let mut server = Server::start(dir.path(), &[]);
@@ -574,8 +585,7 @@ async fn no_container_is_left_while_locked_or_stopped() {
 
     // A crash, and then Docker isn't there yet either.
     leave();
-    server.child.kill().unwrap();
-    server.child.wait().unwrap();
+    stop(&mut server.child);
     std::fs::write(&down, "").unwrap();
     let mut server = Server::start(dir.path(), &extra);
     server.wait_locked().await;

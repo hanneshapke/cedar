@@ -12,10 +12,22 @@ const PASSWORD: &str = "correct horse battery";
 
 struct Proc(Child);
 
+/// Kill a server and wait until it is gone. On Windows, one that has restarted itself is a child of
+/// the process started here (see `cedar_vault::restart`), and would live on with the database and
+/// the port.
+fn stop(child: &mut Child) {
+    if cfg!(windows) && matches!(child.try_wait(), Ok(None)) {
+        let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &child.id().to_string()]).stdout(Stdio::null()).status();
+        // It doesn't wait for them to let go of their files.
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 impl Drop for Proc {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        stop(&mut self.0);
     }
 }
 
@@ -57,14 +69,12 @@ impl Stack {
 
     /// Stop cedar and start one on the database in `dir` at the same address.
     fn replace_cedar(&mut self, dir: &Path) {
-        let _ = self._cedar.0.kill();
-        let _ = self._cedar.0.wait();
+        stop(&mut self._cedar.0);
         self._cedar = Self::start_cedar(dir, port_of(&self.cedar));
     }
 
     fn stop_chat(&mut self) {
-        let _ = self._chat.0.kill();
-        let _ = self._chat.0.wait();
+        stop(&mut self._chat.0);
     }
 
     fn restart_chat(&mut self) {
