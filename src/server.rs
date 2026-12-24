@@ -105,7 +105,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     }
     let opened = match keys_path.as_deref().map(cedar_vault::Vault::load).transpose()?.flatten() {
         None => None,
-        Some(key_file) => {
+        Some(mut key_file) => {
             let master = match crate::vault::unlock_from_file(&cfg, &key_file) {
                 Some(master) => master,
                 None => match crate::vault::serve_locked(&cfg, key_file.clone(), shutdown_signal()).await? {
@@ -114,14 +114,24 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
                     None => return Ok(()),
                 },
             };
-            Some((key_file, master))
+            let store = Store::connect_keyed(
+                &cfg.database_url,
+                Some(&master.db_key(cedar_vault::CEDAR_DB)),
+                key_file.may_be_plain(&master, cedar_vault::CEDAR_DB),
+            )
+            .await
+            .context("opening the encrypted database (do the key file and the database belong together?)")?;
+            // It is encrypted now, and a plain one found here later is not it.
+            if let Err(e) = key_file.set_may_be_plain(&master, cedar_vault::CEDAR_DB, false) {
+                tracing::error!(error = %format!("{e:#}"), "could not note in the key file that the database is encrypted; tried again at the next start");
+            }
+            Some((store, key_file, master))
         }
     };
-    let db_key = opened.as_ref().map(|(_, master)| master.db_key(cedar_vault::CEDAR_DB));
-    let store = Store::connect_keyed(&cfg.database_url, db_key.as_ref())
-        .await
-        .context(if db_key.is_some() { "opening the encrypted database (do the key file and the database belong together?)" } else { "opening the database" })?;
-    drop(db_key);
+    let (store, opened) = match opened {
+        Some((store, key_file, master)) => (store, Some((key_file, master))),
+        None => (Store::connect(&cfg.database_url).await.context("opening the database")?, None),
+    };
     if opened.is_some() {
         tracing::info!("the database is encrypted at rest, and unlocked");
     }

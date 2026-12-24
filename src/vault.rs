@@ -21,6 +21,7 @@
 //! | `DELETE /v1/vault/devices/{id}` | admin | remove a device |
 //! | `DELETE /v1/vault` | admin | turn encryption off, proving the password |
 //! | `GET /v1/vault/keys/chat` | admin or service | the key of the database of the chat in front |
+//! | `PUT /v1/vault/keys/chat` | admin or service | note that this database is encrypted now or, proving the password, about to be decrypted |
 
 use crate::api::AppState;
 use crate::auth::{self, Admin, AuthKeys, Service};
@@ -74,6 +75,10 @@ impl VaultCtl {
     }
 
     pub fn new(keys_path: Option<PathBuf>, open: Option<(Vault, MasterKey)>) -> Self {
+        // A proof from an earlier time says nothing while encryption is on (or on again).
+        if let (Some(path), true) = (&keys_path, open.is_some()) {
+            let _ = std::fs::remove_file(off_path(path));
+        }
         Self {
             keys_path,
             open: Mutex::new(open.map(|(vault, master)| Open { vault, master })),
@@ -119,9 +124,18 @@ impl VaultCtl {
         let Some(After::Decrypt) = self.after.lock().unwrap().take() else {
             return Ok(());
         };
-        let Some(open) = self.open.lock().unwrap().take() else {
+        let Some(mut open) = self.open.lock().unwrap().take() else {
             return Ok(());
         };
+        // If this stops after the database is plain and before the key file is gone, the next
+        // start finds it plain, and may.
+        open.vault.set_may_be_plain(&open.master, cedar_vault::CEDAR_DB, true)?;
+        // The chat in front decrypts its own database only on this (see `DbKey::off_proof`), and
+        // nobody can make it once the key is gone, so it comes first.
+        if let Some(keys) = &self.keys_path {
+            let path = off_path(keys);
+            std::fs::write(&path, open.master.db_key(cedar_vault::CHAT_DB).off_proof()).with_context(|| format!("writing {}", path.display()))?;
+        }
         if let Some(path) = cedar_vault::db::db_path(database_url)? {
             tracing::info!(database = %path.display(), "decrypting the database");
             cedar_vault::db::decrypt_file(&path, &open.master.db_key(cedar_vault::CEDAR_DB)).await?;
@@ -132,12 +146,19 @@ impl VaultCtl {
 
     fn status(&self) -> Value {
         let open = self.open.lock().unwrap();
-        json!({
+        let mut status = json!({
             "available": self.keys_path.is_some(),
             "enabled": open.is_some(),
             "locked": false,
             "devices": open.as_ref().map(|o| o.vault.devices()).unwrap_or_default(),
-        })
+        });
+        // Not a secret: all it does is convince a chat that still has the key.
+        if let (None, Some(keys)) = (open.as_ref(), &self.keys_path) {
+            if let Ok(proof) = std::fs::read_to_string(off_path(keys)) {
+                status["chat_off_proof"] = json!(proof.trim());
+            }
+        }
+        status
     }
 
     /// The master key, if `credential` opens the key file. Wrong ones are slowed down.
@@ -151,6 +172,14 @@ impl VaultCtl {
         let open = open.as_mut().ok_or_else(not_enabled)?;
         Ok(f(open)?)
     }
+}
+
+/// Where the proof that encryption was turned off is kept, for the chat in front: beside where the
+/// key file was.
+fn off_path(keys: &std::path::Path) -> PathBuf {
+    let mut name = keys.file_name().unwrap_or_default().to_os_string();
+    name.push(".off");
+    keys.with_file_name(name)
 }
 
 fn not_enabled() -> AppError {
@@ -254,7 +283,7 @@ pub fn routes() -> Router<AppState> {
         .route("/vault/password", put(set_password))
         .route("/vault/devices", post(add_device))
         .route("/vault/devices/{id}", delete(remove_device))
-        .route("/vault/keys/chat", get(chat_key))
+        .route("/vault/keys/chat", get(chat_key).put(chat_state))
 }
 
 async fn status(State(state): State<AppState>) -> Json<Value> {
@@ -408,14 +437,46 @@ async fn chat_key(
     Extension(admin): Extension<Admin>,
     Extension(service): Extension<Service>,
 ) -> Result<Json<Value>, AppError> {
-    if !admin.0 && !service.0 {
-        return Err(AppError::Forbidden(
-            "only an admin or service key gets the chat's database key (see CEDAR_ADMIN_KEYS, CEDAR_SERVICE_KEYS)",
-        ));
-    }
+    chat_only(admin, service)?;
     let open = state.vault.open.lock().unwrap();
     let open = open.as_ref().ok_or(AppError::NotFound("encryption is not turned on"))?;
-    Ok(Json(json!({ "key": open.master.db_key(cedar_vault::CHAT_DB).to_hex().as_str() })))
+    Ok(Json(json!({
+        "key": open.master.db_key(cedar_vault::CHAT_DB).to_hex().as_str(),
+        "may_be_plain": open.vault.may_be_plain(&open.master, cedar_vault::CHAT_DB),
+    })))
+}
+
+fn chat_only(admin: Admin, service: Service) -> Result<(), AppError> {
+    if admin.0 || service.0 {
+        return Ok(());
+    }
+    Err(AppError::Forbidden(
+        "only an admin or service key gets the chat's database key (see CEDAR_ADMIN_KEYS, CEDAR_SERVICE_KEYS)",
+    ))
+}
+
+#[derive(Deserialize)]
+struct ChatStateBody {
+    encrypted: bool,
+    #[serde(flatten)]
+    proof: Proof,
+}
+
+/// The chat says that its database is encrypted now, so that a plain one is refused from here on;
+/// or, with the password, that it is about to decrypt it (see [`Vault::may_be_plain`]).
+async fn chat_state(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Extension(service): Extension<Service>,
+    body: Body<ChatStateBody>,
+) -> Result<Json<Value>, AppError> {
+    chat_only(admin, service)?;
+    let Json(body) = body?;
+    if !body.encrypted {
+        state.vault.verify(body.proof.owner_credential()?).await?;
+    }
+    state.vault.change(|open| open.vault.set_may_be_plain(&open.master, cedar_vault::CHAT_DB, !body.encrypted))?;
+    Ok(Json(json!({ "may_be_plain": !body.encrypted })))
 }
 
 // -- locked ---------------------------------------------------------------------------------

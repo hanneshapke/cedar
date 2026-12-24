@@ -8,7 +8,11 @@
 //!   pages, says so (`"locked": true` in `/api/config`), passes an unlock on to cedar
 //!   (`POST /api/unlock`) and refuses the rest with `423` until cedar is open.
 //! * While running it follows cedar ([`watch`]): when cedar locks, or encryption is turned on or
-//!   off there, this server restarts itself into the matching state.
+//!   off there, this server restarts itself into the matching state. That encryption is off it
+//!   believes only with a proof made with its key ([`DbKey::off_proof`]): an empty cedar, or
+//!   something else at its address, must not get this database decrypted.
+//! * Cedar's key file notes when this database is encrypted ([`note_encrypted`]). A plain one is
+//!   refused from then on, since somebody put it there.
 //! * `/api/vault` and its neighbours are cedar's `/v1/vault` routes for the settings page, plus
 //!   what this server has to do around them (unlock cedar again after turning encryption on,
 //!   decrypt its own database before cedar forgets the key).
@@ -46,6 +50,37 @@ enum After {
     /// Decrypt this database; then, with a proof (the password), have cedar turn encryption off.
     /// Without one cedar already has, and this is catching up while the key is still in memory.
     Decrypt { then_disable: Option<Value> },
+}
+
+/// This database's key as cedar hands it out.
+#[derive(Clone)]
+pub struct ChatKey {
+    pub key: DbKey,
+    /// The database may still be plain, and is then to be encrypted: encryption is being turned on
+    /// or off (see `cedar_vault::Vault::may_be_plain`).
+    pub may_be_plain: bool,
+}
+
+/// Have cedar note that this database is encrypted, once it is open under `key`.
+pub async fn note_encrypted(cedar: &CedarClient, key: Option<&ChatKey>) {
+    if !key.is_some_and(|k| k.may_be_plain) {
+        return;
+    }
+    match cedar.vault_call(Method::PUT, "/keys/chat", Some(&json!({ "encrypted": true }))).await {
+        Ok(_) => {}
+        Err(e) if too_old(&e) => {}
+        Err(e) => tracing::warn!(error = %e, "could not tell cedar that this database is encrypted; tried again at the next start"),
+    }
+}
+
+/// A cedar from before `PUT /v1/vault/keys/chat`.
+fn too_old(e: &AppError) -> bool {
+    matches!(e, AppError::Upstream { status: StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED, .. })
+}
+
+/// Whether `status`, which says that encryption is off, comes from the cedar that `key` is from.
+fn off_is_proven(key: &DbKey, status: &Value) -> bool {
+    status["chat_off_proof"].as_str().is_some_and(|proof| key.is_off_proof(proof))
 }
 
 /// This database's key while it is open, and the switch that restarts the server.
@@ -124,7 +159,7 @@ fn unlocked(status: &Value) -> bool {
 /// How the database is to be opened.
 pub enum Start {
     /// With this key, or plain.
-    Open(Option<DbKey>),
+    Open(Option<ChatKey>),
     /// The server was stopped while it was locked.
     Stop,
 }
@@ -166,7 +201,7 @@ pub async fn start(cfg: &Config, cedar: &CedarClient, shutdown: impl std::future
     })
 }
 
-async fn chat_key(cedar: &CedarClient) -> Result<DbKey> {
+async fn chat_key(cedar: &CedarClient) -> Result<ChatKey> {
     cedar.vault_chat_key().await.map_err(|e| match e {
         AppError::Upstream { status: StatusCode::FORBIDDEN, .. } => anyhow::anyhow!(
             "cedar's database is encrypted, and CEDAR_API_KEY may not have the key for this one: \
@@ -182,7 +217,7 @@ async fn chat_key(cedar: &CedarClient) -> Result<DbKey> {
 struct Locked {
     cfg: Arc<Config>,
     cedar: CedarClient,
-    key: Arc<Mutex<Option<DbKey>>>,
+    key: Arc<Mutex<Option<ChatKey>>>,
     done: CancellationToken,
 }
 
@@ -200,7 +235,7 @@ impl Locked {
 /// `/api/unlock`, and `423` for the rest of `/api`. These need no access token: users' tokens
 /// are in the database that is locked, and the password is what counts here (cedar slows
 /// guessing it). Returns this database's key once cedar is unlocked, from here or anywhere.
-async fn serve_locked(cfg: &Config, cedar: CedarClient, shutdown: impl std::future::Future<Output = ()> + Send + 'static) -> Result<Option<DbKey>> {
+async fn serve_locked(cfg: &Config, cedar: CedarClient, shutdown: impl std::future::Future<Output = ()> + Send + 'static) -> Result<Option<ChatKey>> {
     let state = Locked { cfg: Arc::new(cfg.clone()), cedar, key: Arc::default(), done: CancellationToken::new() };
     let api = Router::new()
         .route("/config", get(|State(s): State<Locked>| async move { Json(api::config_json(&s.cfg, true)) }))
@@ -266,6 +301,7 @@ pub fn watch(state: AppState, stop: CancellationToken) -> JoinHandle<()> {
         if vault.db_path.is_none() {
             return;
         }
+        let mut told = false;
         loop {
             tokio::select! {
                 _ = stop.cancelled() => return,
@@ -283,7 +319,18 @@ pub fn watch(state: AppState, stop: CancellationToken) -> JoinHandle<()> {
                 "cedar is locked"
             } else if status["enabled"] == true && vault.key.is_none() {
                 "cedar encrypts now; encrypting this database too"
-            } else if status["enabled"] == false && vault.key.is_some() {
+            } else if let (Some(key), true) = (&vault.key, status["enabled"] == false) {
+                if !off_is_proven(key, &status) {
+                    // Not locked either: this process may be the last to have the key.
+                    if !std::mem::replace(&mut told, true) {
+                        tracing::error!(
+                            "cedar says that encryption is off, but does not prove it is the cedar this database was encrypted with; \
+                             the database stays encrypted. Check CEDAR_URL and cedar's DATABASE_URL. If that cedar is gone for good, \
+                             do not stop this server, which has the only key left: turn encryption off in Settings (DELETE /api/vault) first"
+                        );
+                    }
+                    continue;
+                }
                 // The key is gone from cedar and only in this process: use it while it is here.
                 *vault.after.lock().unwrap() = Some(After::Decrypt { then_disable: None });
                 "cedar no longer encrypts; decrypting this database too"
@@ -313,6 +360,16 @@ pub(crate) fn routes() -> Router<AppState> {
 async fn status(Scoped(state): Scoped, headers: HeaderMap) -> Result<Json<Value>, AppError> {
     let mut status = state.cedar.vault_status().await?.unwrap_or_else(|| json!({ "available": false, "enabled": false, "locked": false, "devices": [] }));
     let vault = &state.vault;
+    if let (Some(key), true) = (&vault.key, status["enabled"] == false) {
+        if !off_is_proven(key, &status) {
+            // Cedar can't speak for this database, which is encrypted (see `watch`).
+            status["available"] = json!(true);
+            status["enabled"] = json!(true);
+        }
+    }
+    if let Some(fields) = status.as_object_mut() {
+        fields.remove("chat_off_proof");
+    }
     let behind = vault.db_path.is_some() && status["locked"] == false && (status["enabled"] == true) != vault.key.is_some();
     status["changing"] = json!(behind || vault.busy.load(Ordering::SeqCst) || vault.restarting());
     status["manage"] = json!(api::require_owner(&state, &headers).is_ok());
@@ -418,14 +475,28 @@ async fn disable(Scoped(state): Scoped, headers: HeaderMap, body: Body) -> Resul
         return Err(AppError::BadRequest("a device can only unlock; give the password or the recovery key".into()));
     }
     let checked = state.cedar.vault_call(Method::POST, "/unlock", Some(&proof)).await?;
-    if checked["enabled"] != true {
+    let vault = &state.vault;
+    // Cedar has no encryption, and this database does: only its owner can say that this is meant.
+    let alone = checked["enabled"] != true;
+    if alone && vault.key.is_none() {
         return Err(AppError::Conflict("encryption is not turned on".into()));
     }
-    let vault = &state.vault;
     if vault.busy.swap(true, Ordering::SeqCst) {
         return Err(AppError::Conflict("a change to the encryption is already under way".into()));
     }
-    *vault.after.lock().unwrap() = Some(After::Decrypt { then_disable: Some(proof) });
+    if !alone {
+        // Should cedar then fail to turn it off, this database is plain and may be encrypted again.
+        let mut note = proof.clone();
+        note["encrypted"] = json!(false);
+        match state.cedar.vault_call(Method::PUT, "/keys/chat", Some(&note)).await {
+            Err(e) if !too_old(&e) => {
+                vault.busy.store(false, Ordering::SeqCst);
+                return Err(e);
+            }
+            _ => {}
+        }
+    }
+    *vault.after.lock().unwrap() = Some(After::Decrypt { then_disable: (!alone).then_some(proof) });
     vault.restart.cancel();
     Ok((StatusCode::ACCEPTED, Json(json!({ "enabled": false, "locked": false }))))
 }

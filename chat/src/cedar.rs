@@ -870,10 +870,12 @@ impl CedarClient {
     }
 
     /// The key of this chat's own database, which only an unlocked cedar gives out.
-    pub async fn vault_chat_key(&self) -> Result<cedar_vault::DbKey, AppError> {
+    pub async fn vault_chat_key(&self) -> Result<crate::vault::ChatKey, AppError> {
         let own = self.as_user(None);
         let body: Value = own.json(own.http.get(own.url("/vault/keys/chat"))).await?;
-        cedar_vault::DbKey::from_hex(body["key"].as_str().unwrap_or_default()).map_err(|e| AppError::BadGateway(format!("unreadable key from cedar: {e}")))
+        let key = cedar_vault::DbKey::from_hex(body["key"].as_str().unwrap_or_default()).map_err(|e| AppError::BadGateway(format!("unreadable key from cedar: {e}")))?;
+        // A cedar from before it kept track doesn't say; it takes a plain database as it always did.
+        Ok(crate::vault::ChatKey { key, may_be_plain: body["may_be_plain"].as_bool().unwrap_or(true) })
     }
 
     /// Whether cedar lets this client act for its user: one small request as them. `Forbidden`

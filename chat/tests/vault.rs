@@ -23,6 +23,10 @@ fn free_port() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
 }
 
+fn port_of(url: &str) -> u16 {
+    url.rsplit(':').next().unwrap().parse().unwrap()
+}
+
 /// `cedar` is another package's binary, so cargo does not build it for these tests by itself.
 fn cedar_binary() -> PathBuf {
     let status = Command::new(env!("CARGO")).args(["build", "--quiet", "-p", "cedar", "--bin", "cedar"]).status().expect("running cargo");
@@ -36,6 +40,7 @@ fn cedar_binary() -> PathBuf {
 struct Stack {
     _cedar: Proc,
     _chat: Proc,
+    dir: PathBuf,
     cedar: String,
     chat: String,
     http: reqwest::Client,
@@ -44,6 +49,30 @@ struct Stack {
 impl Stack {
     fn start(dir: &Path) -> Self {
         let (cedar_port, chat_port) = (free_port(), free_port());
+        let cedar = Self::start_cedar(dir, cedar_port);
+        let stack_cedar = format!("http://127.0.0.1:{cedar_port}");
+        let chat = Self::start_chat(dir, chat_port, &stack_cedar);
+        Self { _cedar: cedar, _chat: chat, dir: dir.into(), cedar: stack_cedar, chat: format!("http://127.0.0.1:{chat_port}"), http: reqwest::Client::new() }
+    }
+
+    /// Stop cedar and start one on the database in `dir` at the same address.
+    fn replace_cedar(&mut self, dir: &Path) {
+        let _ = self._cedar.0.kill();
+        let _ = self._cedar.0.wait();
+        self._cedar = Self::start_cedar(dir, port_of(&self.cedar));
+    }
+
+    fn stop_chat(&mut self) {
+        let _ = self._chat.0.kill();
+        let _ = self._chat.0.wait();
+    }
+
+    fn restart_chat(&mut self) {
+        self.stop_chat();
+        self._chat = Self::start_chat(&self.dir, port_of(&self.chat), &self.cedar);
+    }
+
+    fn start_cedar(dir: &Path, cedar_port: u16) -> Proc {
         let cedar = Command::new(cedar_binary())
             .env("DATABASE_URL", format!("sqlite://{}", dir.join("cedar.db").display()))
             .env("BIND_ADDR", format!("127.0.0.1:{cedar_port}"))
@@ -53,7 +82,6 @@ impl Stack {
             .stdin(Stdio::null())
             .spawn()
             .unwrap();
-        let stack_cedar = format!("http://127.0.0.1:{cedar_port}");
         // The chat asks cedar how to open its database, so cedar comes first (as the app and the
         // systemd units start them).
         let deadline = Instant::now() + Duration::from_secs(60);
@@ -61,16 +89,20 @@ impl Stack {
             assert!(Instant::now() < deadline, "cedar never listened");
             std::thread::sleep(Duration::from_millis(50));
         }
+        Proc(cedar)
+    }
+
+    fn start_chat(dir: &Path, chat_port: u16, cedar: &str) -> Proc {
         let chat = Command::new(env!("CARGO_BIN_EXE_cedar-chat"))
             .env("CHAT_DATABASE_URL", format!("sqlite://{}", dir.join("chat.db").display()))
             .env("CHAT_BIND_ADDR", format!("127.0.0.1:{chat_port}"))
-            .env("CEDAR_URL", &stack_cedar)
+            .env("CEDAR_URL", cedar)
             .env("CEDAR_API_KEY", KEY)
             .env("RUST_LOG", "error")
             .stdin(Stdio::null())
             .spawn()
             .unwrap();
-        Self { _cedar: Proc(cedar), _chat: Proc(chat), cedar: stack_cedar, chat: format!("http://127.0.0.1:{chat_port}"), http: reqwest::Client::new() }
+        Proc(chat)
     }
 
     async fn call(&self, method: reqwest::Method, url: String, body: Option<Value>) -> Option<(u16, Value)> {
@@ -248,4 +280,83 @@ async fn encryption_turned_on_and_off_at_cedar_reaches_the_chat() {
     }
     stack.wait_chat("unencrypted", "/api/vault", |v| v["enabled"] == false && v["changing"] == false).await;
     assert!(stack.titles().await.contains(SECRET));
+}
+
+/// An empty cedar at the address says that encryption is off, which is true of its own database.
+#[tokio::test(flavor = "multi_thread")]
+async fn another_cedar_saying_encryption_is_off_does_not_decrypt_the_chat() {
+    use cedar_vault::db::DbState::{Encrypted, Plain};
+    use reqwest::Method;
+    let (dir, empty) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let mut stack = Stack::start(dir.path());
+    stack.wait_chat("running", "/api/config", |c| c["locked"] == false).await;
+    assert_eq!(stack.chat(Method::POST, "/api/conversations", Some(json!({ "title": SECRET }))).await.0, 201);
+    assert_eq!(stack.chat(Method::POST, "/api/vault", Some(json!({ "password": PASSWORD }))).await.0, 202);
+    stack.wait_open().await;
+
+    stack.replace_cedar(empty.path());
+    // The chat asks every 5 seconds.
+    tokio::time::sleep(Duration::from_secs(12)).await;
+    assert_eq!(state(dir.path(), "chat.db"), Encrypted);
+    let status = stack.chat(Method::GET, "/api/vault", None).await.1;
+    assert_eq!((&status["enabled"], &status["changing"]), (&json!(true), &json!(false)), "{status}");
+    assert!(stack.titles().await.contains(SECRET));
+
+    // The real one is back, locked, and the chat follows it again.
+    stack.replace_cedar(dir.path());
+    stack.wait_locked().await;
+    assert_eq!(stack.chat(Method::POST, "/api/unlock", Some(json!({ "password": PASSWORD }))).await.0, 202);
+    stack.wait_open().await;
+    assert!(stack.titles().await.contains(SECRET));
+
+    // Should the real one be gone for good, the owner can still say so.
+    stack.replace_cedar(empty.path());
+    assert_eq!(stack.chat(Method::DELETE, "/api/vault", Some(json!({ "password": PASSWORD }))).await.0, 202);
+    stack.wait_chat("unencrypted", "/api/vault", |v| v["enabled"] == false && v["changing"] == false).await;
+    assert_eq!(state(dir.path(), "chat.db"), Plain);
+    assert!(stack.titles().await.contains(SECRET));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plain_database_in_place_of_the_chats_is_refused() {
+    use cedar_vault::db::DbState::{Encrypted, Plain};
+    use reqwest::Method;
+    let dir = tempfile::tempdir().unwrap();
+    let mut stack = Stack::start(dir.path());
+    stack.wait_chat("running", "/api/config", |c| c["locked"] == false).await;
+    stack.stop_chat();
+    let (db, planted) = (dir.path().join("chat.db"), dir.path().join("planted.db"));
+    std::fs::copy(&db, &planted).unwrap();
+    stack.restart_chat();
+    stack.wait_chat("running", "/api/config", |c| c["locked"] == false).await;
+    assert_eq!(stack.chat(Method::POST, "/api/vault", Some(json!({ "password": PASSWORD }))).await.0, 202);
+    stack.wait_open().await;
+
+    let plant = || {
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(dir.path().join(format!("chat.db{suffix}")));
+        }
+        std::fs::copy(&planted, &db).unwrap();
+    };
+    stack.stop_chat();
+    plant();
+    stack.restart_chat();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let status = loop {
+        if let Some(status) = stack._chat.0.try_wait().unwrap() {
+            break status;
+        }
+        assert!(Instant::now() < deadline, "the chat took the planted database");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    assert!(!status.success());
+    assert_eq!(state(dir.path(), "chat.db"), Plain);
+
+    // As when cedar fails to turn encryption off after the chat decrypted: the owner's password
+    // allowed it, so it is encrypted again rather than refused.
+    assert_eq!(stack.cedar(Method::PUT, "/v1/vault/keys/chat", Some(json!({ "encrypted": false, "password": PASSWORD }))).await.0, 200);
+    stack.restart_chat();
+    stack.wait_open().await;
+    assert_eq!(state(dir.path(), "chat.db"), Encrypted);
+    assert_eq!(stack.cedar(Method::GET, "/v1/vault/keys/chat", None).await.1["may_be_plain"], false);
 }

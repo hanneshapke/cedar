@@ -155,6 +155,16 @@ async fn the_database_is_encrypted_locked_and_unlocked() {
     assert_eq!(code, 200);
     assert_eq!(body["key"].as_str().unwrap().len(), 64);
     assert_eq!(server.call(reqwest::Method::GET, "/v1/vault/keys/chat", "plain-key", None).await.unwrap().0, 403);
+    // It says when its database is encrypted, and takes that back only with the password.
+    assert_eq!(body["may_be_plain"], true);
+    let put = |key: &'static str, body: Value| server.call(reqwest::Method::PUT, "/v1/vault/keys/chat", key, Some(body));
+    assert_eq!(put("plain-key", json!({ "encrypted": true })).await.unwrap().0, 403);
+    assert_eq!(put(KEY, json!({ "encrypted": true })).await.unwrap().0, 200);
+    assert_eq!(server.get("/v1/vault/keys/chat").await.1["may_be_plain"], false);
+    assert_eq!(put(KEY, json!({ "encrypted": false })).await.unwrap().0, 400);
+    assert_eq!(put(KEY, json!({ "encrypted": false, "password": "nope nope nope" })).await.unwrap().0, 403);
+    assert_eq!(server.get("/v1/vault/keys/chat").await.1["may_be_plain"], false);
+    assert_eq!(put(KEY, json!({ "encrypted": false, "password": "correct horse battery" })).await.unwrap().0, 200);
 
     // A device is enrolled with the password and then unlocks by itself.
     let (code, _) = server.post("/v1/vault/devices", json!({ "name": "Phone", "password": "nope nope nope" })).await;
@@ -289,4 +299,46 @@ async fn an_unfinished_copy_is_removed_while_still_locked() {
     let server = Server::start(dir.path(), &[]);
     server.wait_locked().await;
     assert!(!copy.exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plain_database_in_place_of_the_encrypted_one_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db, planted) = (dir.path().join("cedar.db"), dir.path().join("planted.db"));
+    let password = json!({ "password": "correct horse battery" });
+    {
+        let server = Server::start(dir.path(), &[]);
+        server.wait_for("ready", |s| s["locked"] == false).await;
+        assert_eq!(server.post("/v1/vault", password.clone()).await.0, 202);
+        server.wait_locked().await;
+        // Still plain: encrypted at the first unlock.
+        std::fs::copy(&db, &planted).unwrap();
+        assert_eq!(server.post("/v1/vault/unlock", password.clone()).await.0, 202);
+        server.wait_unlocked().await;
+        server.call(reqwest::Method::PUT, "/v1/memory/profile", KEY, Some(json!({ "text": SECRET }))).await.unwrap();
+    }
+    let aside = dir.path().join("aside");
+    std::fs::create_dir(&aside).unwrap();
+    for file in ["cedar.db", "cedar.db-wal", "cedar.db-shm"] {
+        let _ = std::fs::rename(dir.path().join(file), aside.join(file));
+    }
+    std::fs::copy(&planted, &db).unwrap();
+    let mut server = Server::start(dir.path(), &[]);
+    server.wait_locked().await;
+    assert_eq!(server.post("/v1/vault/unlock", password.clone()).await.0, 202);
+    let status = tokio::task::spawn_blocking(move || server.child.wait().unwrap()).await.unwrap();
+    assert!(!status.success());
+    assert_eq!(cedar_vault::db::db_state(&db).unwrap(), cedar_vault::db::DbState::Plain, "it was taken in");
+
+    // With the real one back, all is as it was.
+    std::fs::remove_file(&db).unwrap();
+    for file in std::fs::read_dir(&aside).unwrap() {
+        let file = file.unwrap();
+        std::fs::rename(file.path(), dir.path().join(file.file_name())).unwrap();
+    }
+    let server = Server::start(dir.path(), &[]);
+    server.wait_locked().await;
+    assert_eq!(server.post("/v1/vault/unlock", password).await.0, 202);
+    server.wait_unlocked().await;
+    assert!(server.profile().await.contains(SECRET));
 }

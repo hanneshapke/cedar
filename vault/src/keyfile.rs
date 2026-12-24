@@ -13,6 +13,7 @@ use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use zeroize::{Zeroize, Zeroizing};
@@ -41,6 +42,10 @@ impl MasterKey {
     pub fn db_key(&self, purpose: &str) -> DbKey {
         DbKey(Zeroizing::new(hmac(self.0.as_ref(), &[b"cedar-vault:v1:", purpose.as_bytes()])))
     }
+
+    fn mac(&self) -> Hmac<Sha256> {
+        <Hmac<Sha256> as Mac>::new_from_slice(self.0.as_ref()).expect("HMAC takes a key of any length")
+    }
 }
 
 /// A database's key (see [`MasterKey::db_key`]).
@@ -55,6 +60,23 @@ impl DbKey {
 
     pub fn to_hex(&self) -> Zeroizing<String> {
         Zeroizing::new(hex::encode(self.0.as_ref()))
+    }
+
+    /// What cedar leaves behind when it turns encryption off, for a server that holds this key (the
+    /// chat in front): only who had the key could say it, so "encryption is off" with this is true,
+    /// and without it may come from another cedar, or from something else at its address.
+    pub fn off_proof(&self) -> String {
+        hex::encode(self.off_mac().finalize().into_bytes())
+    }
+
+    pub fn is_off_proof(&self, proof: &str) -> bool {
+        hex::decode(proof).is_ok_and(|proof| self.off_mac().verify_slice(&proof).is_ok())
+    }
+
+    fn off_mac(&self) -> Hmac<Sha256> {
+        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(self.0.as_ref()).expect("HMAC takes a key of any length");
+        mac.update(b"cedar-vault:v1:encryption-is-off");
+        mac
     }
 
     pub fn from_hex(text: &str) -> Result<Self> {
@@ -151,6 +173,10 @@ struct KeyFile {
     version: u32,
     created_at: u64,
     slots: Vec<Slot>,
+    /// The databases that may still be plain, by purpose, each with a MAC under the master key (see
+    /// [`Vault::may_be_plain`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    may_be_plain: BTreeMap<String, String>,
 }
 
 /// An enrolled device, as listed in Settings.
@@ -199,9 +225,13 @@ impl Vault {
             None => OsRng.fill_bytes(recovery_bytes.as_mut()),
         }
         let now = now();
-        let mut vault = Self { path: path.to_path_buf(), file: KeyFile { version: VERSION, created_at: now, slots: Vec::new() }, kdf };
+        let mut vault = Self { path: path.to_path_buf(), file: KeyFile { version: VERSION, created_at: now, slots: Vec::new(), may_be_plain: BTreeMap::new() }, kdf };
         vault.file.slots.push(password_slot(&master, password, kdf)?);
         vault.file.slots.push(random_key_slot(&master, RECOVERY_SLOT, Kind::Recovery, None, recovery_bytes.as_ref())?);
+        // Encryption is only being turned on: neither database is encrypted yet.
+        for purpose in [crate::CEDAR_DB, crate::CHAT_DB] {
+            vault.file.may_be_plain.insert(purpose.into(), plain_mark(&master, purpose));
+        }
         vault.save()?;
         Ok((vault, master, format_recovery(&recovery_bytes)))
     }
@@ -248,6 +278,32 @@ impl Vault {
         let slot = password_slot(master, password, self.kdf)?;
         self.file.slots.retain(|s| s.id != PASSWORD_SLOT);
         self.file.slots.insert(0, slot);
+        self.save()
+    }
+
+    /// Whether the database of `purpose` may be found plain, and is then to be encrypted: true from
+    /// the moment encryption is turned on until that is done, and while it is being turned off.
+    /// At any other time a plain database is not the one that was encrypted, but one somebody put
+    /// in its place. The mark can't be made without the master key, and a key file from before
+    /// there were marks has none, so what is missing or changed means no.
+    pub fn may_be_plain(&self, master: &MasterKey, purpose: &str) -> bool {
+        let Some(mark) = self.file.may_be_plain.get(purpose).and_then(|m| hex::decode(m).ok()) else { return false };
+        let mut mac = master.mac();
+        mac.update(PLAIN_MARK);
+        mac.update(purpose.as_bytes());
+        mac.verify_slice(&mark).is_ok()
+    }
+
+    /// See [`Vault::may_be_plain`]. Writes the file only if this changes it.
+    pub fn set_may_be_plain(&mut self, master: &MasterKey, purpose: &str, may: bool) -> Result<()> {
+        if may {
+            if self.may_be_plain(master, purpose) {
+                return Ok(());
+            }
+            self.file.may_be_plain.insert(purpose.into(), plain_mark(master, purpose));
+        } else if self.file.may_be_plain.remove(purpose).is_none() {
+            return Ok(());
+        }
         self.save()
     }
 
@@ -356,6 +412,12 @@ fn password_kek(password: &str, salt: &[u8], kdf: KdfParams) -> Result<Zeroizing
 /// The wrapping key for a secret that is 256 random bits already: no stretching needed.
 fn random_kek(secret: &[u8], salt: &[u8]) -> Zeroizing<[u8; 32]> {
     Zeroizing::new(hmac(secret, &[b"cedar-vault:v1:kek:", salt]))
+}
+
+const PLAIN_MARK: &[u8] = b"cedar-vault:v1:may-be-plain:";
+
+fn plain_mark(master: &MasterKey, purpose: &str) -> String {
+    hex::encode(hmac(master.0.as_ref(), &[PLAIN_MARK, purpose.as_bytes()]))
 }
 
 fn aad(id: &str, kind: &Kind) -> Vec<u8> {
@@ -515,5 +577,33 @@ mod tests {
         assert_ne!(*master.db_key("db:cedar").to_hex(), *master.db_key("db:chat").to_hex());
         let key = master.db_key("db:chat");
         assert_eq!(*DbKey::from_hex(&key.to_hex()).unwrap().to_hex(), *key.to_hex());
+    }
+
+    #[test]
+    fn a_database_may_be_plain_only_with_a_mark_made_with_the_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.keys");
+        let (mut vault, master, _) = Vault::create(&path, "correct horse", None, KdfParams::for_tests()).unwrap();
+        assert!(vault.may_be_plain(&master, crate::CEDAR_DB) && vault.may_be_plain(&master, crate::CHAT_DB));
+        vault.set_may_be_plain(&master, crate::CEDAR_DB, false).unwrap();
+        let mut vault = Vault::load(&path).unwrap().unwrap();
+        assert!(!vault.may_be_plain(&master, crate::CEDAR_DB) && vault.may_be_plain(&master, crate::CHAT_DB));
+        // Another database's mark, or another key's, does not do.
+        let chat = vault.file.may_be_plain[crate::CHAT_DB].clone();
+        for forged in [chat, plain_mark(&MasterKey::random(), crate::CEDAR_DB), "00".into(), "no hex".into()] {
+            vault.file.may_be_plain.insert(crate::CEDAR_DB.into(), forged);
+            assert!(!vault.may_be_plain(&master, crate::CEDAR_DB));
+        }
+        vault.set_may_be_plain(&master, crate::CEDAR_DB, true).unwrap();
+        assert!(Vault::load(&path).unwrap().unwrap().may_be_plain(&master, crate::CEDAR_DB));
+    }
+
+    #[test]
+    fn only_the_key_proves_that_encryption_is_off() {
+        let (key, other) = (MasterKey::random().db_key(crate::CHAT_DB), MasterKey::random().db_key(crate::CHAT_DB));
+        assert!(key.is_off_proof(&key.off_proof()));
+        for wrong in [other.off_proof(), String::new(), "00".into(), "no hex".into()] {
+            assert!(!key.is_off_proof(&wrong));
+        }
     }
 }
