@@ -71,6 +71,8 @@ pub struct VaultCtl {
     guard: Guard,
     restart: CancellationToken,
     after: Mutex<Option<After>>,
+    /// `CEDAR_UNLOCK_FILE` is set.
+    unlock_file: bool,
 }
 
 impl VaultCtl {
@@ -91,6 +93,7 @@ impl VaultCtl {
             guard: Guard::default(),
             restart: CancellationToken::new(),
             after: Mutex::new(None),
+            unlock_file: false,
         }
     }
 
@@ -98,6 +101,21 @@ impl VaultCtl {
     pub fn with_kdf(mut self, kdf: KdfParams) -> Self {
         self.kdf = kdf;
         self
+    }
+
+    /// With `CEDAR_UNLOCK_FILE` set, a lock has to be noted (see [`locked_path`]), or the restart
+    /// would undo it.
+    pub fn with_unlock_file(mut self, set: bool) -> Self {
+        self.unlock_file = set;
+        self
+    }
+
+    fn note_lock(&self) -> Result<()> {
+        let Some(keys) = self.keys_path.as_ref().filter(|_| self.unlock_file) else { return Ok(()) };
+        let path = locked_path(keys);
+        std::fs::File::create(&path)
+            .and_then(|file| file.sync_all())
+            .with_context(|| format!("not locked, since CEDAR_UNLOCK_FILE would unlock it again: writing {}", path.display()))
     }
 
     pub fn enabled(&self) -> bool {
@@ -196,9 +214,31 @@ impl VaultCtl {
 /// Where the proof that encryption was turned off is kept, for the chat in front: beside where the
 /// key file was.
 fn off_path(keys: &std::path::Path) -> PathBuf {
+    beside(keys, ".off")
+}
+
+/// The file that says somebody locked cedar, so that `CEDAR_UNLOCK_FILE` doesn't open it again: not
+/// in the restart that locks it, nor after a crash, an update or a reboot. Gone once somebody
+/// unlocks it.
+fn locked_path(keys: &std::path::Path) -> PathBuf {
+    beside(keys, ".locked")
+}
+
+fn beside(keys: &std::path::Path, suffix: &str) -> PathBuf {
     let mut name = keys.file_name().unwrap_or_default().to_os_string();
-    name.push(".off");
+    name.push(suffix);
     keys.with_file_name(name)
+}
+
+/// Somebody unlocked cedar: from here on it may start by itself again.
+pub fn forget_lock(keys: &std::path::Path) {
+    let path = locked_path(keys);
+    match std::fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            tracing::warn!(file = %path.display(), error = %e, "could not remove this file; until it is gone, CEDAR_UNLOCK_FILE is not used");
+        }
+        _ => {}
+    }
 }
 
 fn not_enabled() -> AppError {
@@ -434,6 +474,7 @@ async fn lock(
     if !state.vault.enabled() {
         return Err(not_enabled());
     }
+    state.vault.note_lock()?;
     tracing::info!("locking");
     state.vault.restart.cancel();
     Ok((StatusCode::ACCEPTED, Json(json!({ "enabled": true, "locked": true }))))
@@ -637,9 +678,16 @@ async fn chat_state(
 // -- locked ---------------------------------------------------------------------------------
 
 /// The password or recovery key in `CEDAR_UNLOCK_FILE`, tried at start. `None` (with a warning)
-/// if there is no such setting or it opens nothing: the server then starts locked.
-pub fn unlock_from_file(cfg: &Config, vault: &Vault) -> Option<MasterKey> {
+/// if there is no such setting, it opens nothing, or somebody locked cedar: the server then starts
+/// locked.
+pub fn unlock_from_file(cfg: &Config, keys: &std::path::Path, vault: &Vault) -> Option<MasterKey> {
     let path = cfg.unlock_file.as_ref()?;
+    let locked = locked_path(keys);
+    // What can't be told counts as locked.
+    if locked.try_exists().unwrap_or(true) {
+        tracing::info!(file = %locked.display(), "somebody locked cedar; CEDAR_UNLOCK_FILE is not used until somebody unlocks it");
+        return None;
+    }
     let text = match std::fs::read_to_string(path) {
         Ok(t) => cedar_vault::zeroize::Zeroizing::new(t),
         Err(e) => {

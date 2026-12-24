@@ -103,13 +103,17 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
             Err(e) => tracing::error!(error = %format!("{e:#}"), "an unfinished copy of the database is still there; remove it by hand"),
         }
     }
-    let opened = match keys_path.as_deref().map(cedar_vault::Vault::load).transpose()?.flatten() {
+    let key_file = keys_path.as_deref().map(cedar_vault::Vault::load).transpose()?.flatten();
+    let opened = match keys_path.as_deref().zip(key_file) {
         None => None,
-        Some(mut key_file) => {
-            let master = match crate::vault::unlock_from_file(&cfg, &key_file) {
+        Some((keys_path, mut key_file)) => {
+            let master = match crate::vault::unlock_from_file(&cfg, keys_path, &key_file) {
                 Some(master) => master,
                 None => match crate::vault::serve_locked(&cfg, key_file.clone(), shutdown_signal()).await? {
-                    Some(master) => master,
+                    Some(master) => {
+                        crate::vault::forget_lock(keys_path);
+                        master
+                    }
                     // Stopped while locked.
                     None => return Ok(()),
                 },
@@ -168,7 +172,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
         }
         _ => None,
     };
-    let vault = Arc::new(crate::vault::VaultCtl::new(keys_path, opened));
+    let vault = Arc::new(crate::vault::VaultCtl::new(keys_path, opened).with_unlock_file(cfg.unlock_file.is_some()));
     let database_url = cfg.database_url.clone();
     let store_at_exit = store.clone();
     // One client per registered model; Integrations fills it from the registry and keeps it

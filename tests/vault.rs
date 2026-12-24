@@ -473,3 +473,52 @@ async fn a_rotated_master_key_shuts_out_everything_from_before() {
     server.wait_unlocked().await;
     assert!(server.profile().await.contains(SECRET));
 }
+
+/// Which file unlocks it at the start says nothing about whether somebody wants it locked now.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lock_holds_against_the_unlock_file_until_somebody_unlocks() {
+    let dir = tempfile::tempdir().unwrap();
+    let password = json!({ "password": "correct horse battery" });
+    let file = dir.path().join("unlock");
+    std::fs::write(&file, "correct horse battery").unwrap();
+    let extra = [("CEDAR_UNLOCK_FILE", file.to_str().unwrap())];
+    let noted = dir.path().join("cedar.db.keys.locked");
+    // Longer than a start that unlocks itself takes.
+    let stays_locked = async |server: &Server| {
+        server.wait_locked().await;
+        for _ in 0..30 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            assert_eq!(server.get("/v1/vault").await.1["locked"], true, "it unlocked itself");
+        }
+    };
+    {
+        let server = Server::start(dir.path(), &extra);
+        server.wait_for("ready", |s| s["locked"] == false).await;
+        // Turning encryption on is no lock: the file opens it.
+        assert_eq!(server.post("/v1/vault", password.clone()).await.0, 202);
+        server.wait_unlocked().await;
+        assert!(!noted.exists());
+
+        // Not a lock that would not hold: here it can't be noted.
+        std::fs::create_dir(&noted).unwrap();
+        assert_eq!(server.post("/v1/vault/lock", json!({})).await.0, 500);
+        assert_eq!(server.get("/v1/vault").await.1["locked"], false);
+        std::fs::remove_dir(&noted).unwrap();
+
+        assert_eq!(server.post("/v1/vault/lock", json!({})).await.0, 202);
+        stays_locked(&server).await;
+    }
+    // Nor does a crash or a reboot undo it, or a wrong password.
+    {
+        let server = Server::start(dir.path(), &extra);
+        stays_locked(&server).await;
+        assert_eq!(server.post("/v1/vault/unlock", json!({ "password": "guess guess" })).await.0, 403);
+        assert!(noted.exists());
+        assert_eq!(server.post("/v1/vault/unlock", password).await.0, 202);
+        server.wait_unlocked().await;
+        assert!(!noted.exists());
+    }
+    // Somebody unlocked it, so it comes back by itself again.
+    let server = Server::start(dir.path(), &extra);
+    server.wait_unlocked().await;
+}
