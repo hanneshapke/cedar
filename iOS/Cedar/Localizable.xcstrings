@@ -10889,6 +10889,29 @@
         }
       }
     },
+    "https://youtu.be/pg3CeO9GBIM" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "https://youtu.be/1AW0Nlfdpv0"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "https://youtu.be/TjTve6nPZms"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "https://youtu.be/3EPaZRMT5us"
+          }
+        }
+      }
+    },
     "Humidity" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24208,6 +24231,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Regardez-le travailler"
+          }
+        }
+      }
+    },
+    "Watch the setup video" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video zur Einrichtung ansehen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver el video de configuración"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regarder la vidéo de configuration"
           }
         }
       }

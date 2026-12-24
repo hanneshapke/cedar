@@ -41,6 +41,20 @@ where it is. `upload-state.json` (not in the repository) remembers the videos: k
 has to be unlisted or public before the apps can show it, and YouTube keeps uploads from a
 project it has not audited private whatever `--privacy` says; then set that in YouTube Studio.
 
+The films are up, unlisted, and the clients link to them from where a phone is connected: the
+chat's Settings → Phone page (`pairing.video.url` in `chat/static/i18n/settings.js`), the desktop
+app's iPhone, iPad & Android section (`html.share.video` in `desktop/ui/strings.js` and
+`index.html`), the Android app's Settings (`setup_video_url` in each `strings.xml`) and the iOS
+app's (the address itself is the key in `Localizable.xcstrings`). A film uploaded again gets a new
+address, which goes in those places:
+
+| Language | Address |
+| --- | --- |
+| English | https://youtu.be/pg3CeO9GBIM |
+| German | https://youtu.be/1AW0Nlfdpv0 |
+| French | https://youtu.be/3EPaZRMT5us |
+| Spanish | https://youtu.be/TjTve6nPZms |
+
 ## What is real and what is drawn
 
 Everything on screen is drawn: there is no recording of the desktop app, of Tailscale or of a
