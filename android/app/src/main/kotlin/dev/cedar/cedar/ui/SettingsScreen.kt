@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Visibility
@@ -76,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -281,6 +283,14 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                 }
                 if (!tailscaleInstalled && draft.needsTailscale) {
                     TailscaleMissing { TailscaleApp.openStore(context) }
+                }
+                // The film of the steps on the computer and the phone, in the app's language.
+                val uriHandler = LocalUriHandler.current
+                val setupVideo = stringResource(R.string.setup_video_url)
+                QuietButton(onClick = { uriHandler.openUri(setupVideo) }) {
+                    Icon(Icons.Outlined.PlayCircle, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.setup_video))
                 }
                 Footnote(stringResource(R.string.server_footnote))
 

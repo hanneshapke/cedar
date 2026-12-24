@@ -109,6 +109,12 @@ fn problem_text(p: &str) -> &'static str {
     }
 }
 
+/// What a failed check keeps as a server's `last_error`: the first 500 characters of `error`, the
+/// server's own message being as long as it likes.
+pub fn last_error_text(error: impl std::fmt::Display) -> String {
+    error.to_string().chars().take(500).collect()
+}
+
 const SERVER_COLS: &str = "id, label, url, header_names, tool_filter, approvals, enabled, source, fingerprint, era, \
     protocol_version, server_name, server_version, last_checked_at, last_error, last_error_kind, created_at, updated_at";
 const TOOL_COLS: &str = "server_id, remote_name, name, definition, definition_sha, approved_sha, approved_definition, \
@@ -277,7 +283,7 @@ impl Store {
             }
             Err(e) => {
                 let kind = if matches!(e, McpError::Unauthorized) { "unauthorized" } else { "unreachable" };
-                let text: String = e.to_string().chars().take(500).collect();
+                let text = last_error_text(e);
                 sqlx::query("UPDATE mcp_servers SET last_checked_at = ?, last_error = ?, last_error_kind = ? WHERE id = ?")
                     .bind(now_ms())
                     .bind(text)

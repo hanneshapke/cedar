@@ -1467,7 +1467,7 @@ impl Store {
     /// creation time. Exactly one entry is the default afterwards: this one if `is_default` is
     /// set or it is the only entry, else the one that was.
     pub async fn upsert_model(&self, entry: &ModelEntry) -> Result<ModelEntry> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let now = now_ms();
         let existing = sqlx::query("SELECT position, created_at FROM models WHERE id = ?")
             .bind(&entry.id)
@@ -1643,6 +1643,44 @@ async fn insert_event(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Saving a model reads before it writes; another write in between must not fail it with
+    /// "database is locked" (SQLITE_BUSY_SNAPSHOT, which `busy_timeout` doesn't wait out).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_model_is_saved_while_something_else_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::connect(&format!("sqlite://{}/cedar.db", dir.path().display())).await.unwrap();
+        let entry = ModelEntry {
+            id: "m".into(),
+            label: "m".into(),
+            model: "m".into(),
+            base_url: "http://localhost:8000/v1".into(),
+            reasoning_levels: vec![],
+            default_reasoning: None,
+            multimodal: false,
+            video: false,
+            max_tokens: 1024,
+            context_window: None,
+            is_default: true,
+            price: None,
+            position: 0,
+            listed_models: None,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        };
+        let writer = {
+            let store = store.clone();
+            tokio::spawn(async move {
+                for i in 0..300 {
+                    store.set_setting("other", Some(&json!(i))).await.unwrap();
+                }
+            })
+        };
+        for _ in 0..100 {
+            store.upsert_model(&entry).await.unwrap();
+        }
+        writer.await.unwrap();
+    }
 
     fn new_run(owner: &str) -> NewRun {
         NewRun {

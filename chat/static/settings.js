@@ -581,6 +581,8 @@ const cedarSettings = (() => {
     const reason = g.reason || '';
     const page = { transcription: 'voice', text_to_speech: 'voice', image_generation: 'pictures' }[g.id];
     if (page && /^Nobody chose/.test(reason)) return { text: tr('settings.tools.notSetUp'), connect: '', page, half: { transcription: 'in', text_to_speech: 'out' }[g.id] };
+    // An MCP server Cedar isn't signed in to (any more): "Connect" signs it in.
+    if (g.sign_in) return { text: tr('settings.tools.needsSignIn'), connect: g.id };
     if (/Google/.test(reason)) return { text: tr('settings.tools.needsGoogle'), connect: 'google' };
     if (/^Needs /.test(reason)) {
       return { text: tr('settings.tools.needsKey'), connect: { web_search: 'brave', flights: 'serpapi', products: 'brave', slack: 'slack' }[g.id] || '' };
@@ -614,10 +616,12 @@ const cedarSettings = (() => {
         shell()?.refresh('server');
         connectPanel(kind, panel);
       });
-      panel.replaceChildren(note(tr('settings.tools.connectLocked')), ...(error ? [note(error, 'cedar-set-error')] : []), form);
+      const why = kind.startsWith('mcp:') ? 'settings.tools.connectMcpLocked' : 'settings.tools.connectLocked';
+      panel.replaceChildren(note(tr(why)), ...(error ? [note(error, 'cedar-set-error')] : []), form);
       input.focus();
       return;
     }
+    // Also tells a password cedar-chat refuses, which is then asked for again.
     panel.replaceChildren(note(tr('settings.loading')));
     let status;
     try {
@@ -630,6 +634,12 @@ const cedarSettings = (() => {
       } else {
         panel.replaceChildren(note(e.message, 'cedar-set-error'));
       }
+      return;
+    }
+    // An MCP server's sign-in (mcp.js): the browser goes to its authorization server and comes
+    // back to Settings → MCP servers, on the server's tools.
+    if (kind.startsWith('mcp:')) {
+      panel.replaceChildren(note(tr('settings.tools.connectMcp')), button(tr('mcp.oauth.signIn'), () => cedarMcp.signIn(kind.slice(4)), 'primary'));
       return;
     }
     if (kind === 'google') {
@@ -2561,9 +2571,14 @@ const cedarSettings = (() => {
   async function refreshTools() {
     try { await loadCatalog(true); } catch { /* the next render retries */ }
     if (!document.getElementById('settings-dialog')?.open) return;
-    if (toolsSection) renderTools(toolsSection);
-    if (modelSection) renderModel(modelSection);
-    shell()?.refresh();
+    // Both pages are drawn from one draft, which drawing them takes again from what is saved: with
+    // changes unsaved on either, both stay as they are until saved, which draws them anew.
+    const s = shell();
+    if (!s?.isDirty('tools') && !s?.isDirty('model')) {
+      if (toolsSection) renderTools(toolsSection);
+      if (modelSection) renderModel(modelSection);
+    }
+    s?.refresh();
   }
 
   // -- the composer's Tools button ---------------------------------------------------------------

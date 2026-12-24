@@ -197,9 +197,7 @@ pub fn tool_setup_args(cfg: &SandboxConfig, name: &str, requirements: &[String])
     args.extend(locked_down(cfg, &cfg.tools_network, "128"));
     args.extend([
         "-v".to_string(),
-        format!("{}:{TOOL_ENV_MOUNT}", tool_env_volume(name)),
-        "-w".into(),
-        TOOL_ENV_MOUNT.into(),
+        format!("{}:{TOOL_ENV_MOUNT}", tool_env_volume(name))
     ]);
     args.extend(tool_env_args(&[]));
     args.extend(

@@ -200,6 +200,10 @@ a.card-title:hover { text-decoration: underline; text-underline-offset: 3px; }
 dialog { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 24px; }
 dialog form { display: flex; flex-direction: column; gap: 12px; }
 dialog input { height: 40px; padding: 0 12px; border-radius: 4px; border: 0; background: var(--soft); width: 100%; }
+/* The row of buttons of the dialogs confirm.js and update.js draw: Cancel beside the .primary. */
+.dialog-actions { flex-direction: row; justify-content: flex-end; margin-top: 16px; }
+.ghost { min-height: 40px; padding: 0 16px; border-radius: 4px; border: 0; background: var(--soft); font-weight: 500; cursor: pointer; }
+.ghost:hover { background: var(--primary-bg); color: var(--primary-ink); }
 
 @media (max-width: 640px) {
   /* On a phone the sticky header packs into three tight rows: the brand with what needs you and
@@ -221,7 +225,7 @@ dialog input { height: 40px; padding: 0 12px; border-radius: 4px; border: 0; bac
 }
 /* Touch: every control is at least 44px tall. */
 @media (pointer: coarse) {
-  .icon, .btn, .needs, .primary, .when span, .when-detail input, .when-detail select, .actions button, .actions a, .answer input { height: 44px; }
+  .icon, .btn, .needs, .primary, .ghost, .when span, .when-detail input, .when-detail select, .actions button, .actions a, .answer input { height: 44px; }
   .icon { min-width: 44px; }
   .private, .see-earlier, .linkish { min-height: 44px; }
 }

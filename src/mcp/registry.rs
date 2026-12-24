@@ -115,11 +115,11 @@ impl ServerHealth {
         };
     }
 
-    /// Record what a request's error says of the server: a JSON-RPC error or cedar's own limit
-    /// say nothing.
+    /// Record what a request's error says of the server: a JSON-RPC error, a call refused for a
+    /// scope the token lacks, or cedar's own limit say nothing.
     pub fn record(&self, outcome: Result<(), &McpError>) {
         match outcome {
-            Ok(()) | Err(McpError::Rpc { .. }) => self.success(),
+            Ok(()) | Err(McpError::Rpc { .. } | McpError::InsufficientScope(_)) => self.success(),
             Err(McpError::NotSent(m)) if m == MSG_BUSY => self.release_probe(),
             Err(_) => self.failure(),
         }
@@ -172,6 +172,8 @@ pub struct ServerRuntime {
     /// One listing at a time.
     refresh: tokio::sync::Mutex<()>,
     status: Mutex<ServerStatus>,
+    /// cedar signs in to the server with OAuth (an admin saved a client for it).
+    signs_in: bool,
 }
 
 impl ServerRuntime {
@@ -197,7 +199,19 @@ impl ServerRuntime {
                 },
                 last_checked_at: row.last_checked_at,
             }),
+            signs_in: false,
         }
+    }
+
+    /// The server signs in with OAuth and cedar isn't signed in: it never was (the server was
+    /// never listed), or the server has refused the sign-in since. Whether its breaker rests it
+    /// after the calls refused doesn't change that.
+    pub fn waits_for_sign_in(&self) -> bool {
+        if !self.signs_in || !self.enabled {
+            return false;
+        }
+        let s = self.status.lock().unwrap();
+        matches!((s.last_error_kind, s.last_checked_at), (Some("unauthorized"), _) | (None, None))
     }
 
     pub fn transport(&self) -> Arc<dyn McpTransport> {
@@ -216,6 +230,21 @@ impl ServerRuntime {
     /// Forget the listing, so the next run or refresh lists again.
     pub fn invalidate(&self) {
         *self.listed.lock().unwrap() = None;
+    }
+
+    /// The server refused cedar's credentials on a call, renewed or not: it shows as after a
+    /// listing it refused (waiting for a sign-in, when cedar signs in to it) until the next
+    /// listing, or a call that goes through.
+    pub fn refused(&self) {
+        *self.status.lock().unwrap() = ServerStatus { last_error_kind: Some("unauthorized"), last_checked_at: Some(now_ms()) };
+    }
+
+    /// A call went through: the server took cedar's credentials, whatever it refused before.
+    pub fn answered(&self) {
+        let mut s = self.status.lock().unwrap();
+        if s.last_error_kind == Some("unauthorized") {
+            *s = ServerStatus { last_error_kind: None, last_checked_at: Some(now_ms()) };
+        }
     }
 
     fn fresh(&self) -> bool {
@@ -413,16 +442,26 @@ pub struct ServerCard {
     pub id: String,
     pub label: String,
     pub status: &'static str,
+    /// An admin has to sign cedar in to the server (see [`ServerRuntime::waits_for_sign_in`]).
+    pub sign_in: bool,
 }
 
 pub struct McpRegistry {
     cfg: Arc<Config>,
     servers: ArcSwap<HashMap<String, Arc<ServerRuntime>>>,
+    /// The lock of each server's OAuth tokens (see [`Self::oauth_lock`]).
+    oauth_locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl McpRegistry {
     pub fn new(cfg: Arc<Config>) -> Self {
-        Self { cfg, servers: ArcSwap::from_pointee(HashMap::new()) }
+        Self { cfg, servers: ArcSwap::from_pointee(HashMap::new()), oauth_locks: Mutex::default() }
+    }
+
+    /// The lock of a server's OAuth tokens. Every [`super::oauth::OAuthAuth`] of the server holds
+    /// it while it reads, renews and saves them, since a refresh token may be good for one use only.
+    pub fn oauth_lock(&self, server: &str) -> Arc<tokio::sync::Mutex<()>> {
+        self.oauth_locks.lock().unwrap().entry(server.to_string()).or_default().clone()
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<ServerRuntime>> {
@@ -450,6 +489,19 @@ impl McpRegistry {
                 row.enabled = false;
                 row.last_error_kind = Some("unreachable".into());
             }
+            // A server signed in to with OAuth: its tokens are read at each request.
+            let oauth = match (secrets, row.source.as_str()) {
+                (Some(s), "api") => match super::oauth::saved_client(s, &row.id).await {
+                    Ok(client) => client.map(|c| (c, s.clone())),
+                    Err(e) => {
+                        tracing::warn!(server = %row.id, error = %format!("{e:#}"), "an MCP server's OAuth client can't be read");
+                        row.enabled = false;
+                        row.last_error_kind = Some("unreachable".into());
+                        None
+                    }
+                },
+                _ => None,
+            };
             let mut hasher = Sha256::new();
             hasher.update(row.fingerprint.as_bytes());
             for (k, v) in &headers {
@@ -457,6 +509,14 @@ impl McpRegistry {
                 hasher.update(k.as_bytes());
                 hasher.update([0]);
                 hasher.update(v.as_bytes());
+            }
+            if let Some((client, _)) = &oauth {
+                hasher.update([1]);
+                hasher.update(client.id.as_bytes());
+                // Another authorization server is another sign-in: the runtime starts again from
+                // what the server's row says.
+                hasher.update([0]);
+                hasher.update(client.issuer.as_bytes());
             }
             let key: [u8; 32] = hasher.finalize().into();
             if let Some(rt) = current.get(&row.id).filter(|rt| {
@@ -468,8 +528,18 @@ impl McpRegistry {
             }
             // One server that can't be set up leaves the others as they are, and offers nothing.
             let made = super::validate::headers(&headers).map_err(anyhow::Error::msg).and_then(|pairs| {
-                let auth: Arc<dyn McpAuth> = Arc::new(StaticHeaders::new(pairs));
                 let http = super::http::mcp_http_client(self.cfg.mcp_allow_private)?;
+                let auth: Arc<dyn McpAuth> = match &oauth {
+                    Some((_, secrets)) => Arc::new(super::oauth::OAuthAuth::new(
+                        &row.id,
+                        &row.url,
+                        secrets.clone(),
+                        http.clone(),
+                        pairs,
+                        self.oauth_lock(&row.id),
+                    )),
+                    None => Arc::new(StaticHeaders::new(pairs)),
+                };
                 Ok(Arc::new(RmcpTransport::new(row.url.as_str(), http, auth)))
             });
             let transport = match made {
@@ -479,7 +549,9 @@ impl McpRegistry {
                     continue;
                 }
             };
-            let rt = Arc::new(ServerRuntime::new(&row, transport, key));
+            let mut rt = ServerRuntime::new(&row, transport, key);
+            rt.signs_in = oauth.is_some();
+            let rt = Arc::new(rt);
             rt.offer_from(store).await;
             next.insert(row.id.clone(), rt);
         }
@@ -544,7 +616,12 @@ impl McpRegistry {
             if rt.enabled {
                 snap.tools.extend(rt.offered().iter().cloned());
             }
-            snap.servers.push(ServerCard { id: rt.id.clone(), label: rt.label.clone(), status: rt.status() });
+            snap.servers.push(ServerCard {
+                id: rt.id.clone(),
+                label: rt.label.clone(),
+                status: rt.status(),
+                sign_in: rt.waits_for_sign_in(),
+            });
         }
         snap
     }

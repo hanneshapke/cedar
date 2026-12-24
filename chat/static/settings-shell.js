@@ -19,7 +19,7 @@
 //   })
 //
 // Pages report their state with setDirty(id, count) and setStatus(id, text, kind), and call
-// refresh(id) when their summary changed. A click on #settings-btn opens the dialog on the page
+// refresh(id) when their summary changed; isDirty(id) says whether a page has changes unsaved. A click on #settings-btn opens the dialog on the page
 // last used in this session, or on the one named in the button's data-page (the inbox's "Change
 // in Settings" asks for 'notify', the Google redirect for 'server', What Cedar knows for 'tools').
 // While Cedar has no model, it opens on Models, since nothing else works until there is one.
@@ -369,5 +369,8 @@ const cedarSettingsShell = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
 
-  return { register, go, open, refresh, setDirty, setStatus, ownerNote, isOpen: () => Boolean(dialog?.open), current: () => current };
+  return {
+    register, go, open, refresh, setDirty, setStatus, ownerNote,
+    isOpen: () => Boolean(dialog?.open), current: () => current, isDirty: (id) => Boolean(dirty.get(id)),
+  };
 })();

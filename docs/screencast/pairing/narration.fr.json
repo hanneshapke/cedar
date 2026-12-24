@@ -1,0 +1,27 @@
+[
+  {
+    "id": "title",
+    "text": "Cedar en déplacement : un agent privé dans votre poche. Relier votre téléphone prend quelques minutes."
+  },
+  {
+    "id": "computer",
+    "text": "Sur votre ordinateur, cliquez sur Configurer Tailscale pour moi. Cedar l’installe ; vous vous connectez."
+  },
+  {
+    "id": "console",
+    "text": "Une seule fois, dans la console d’administration de Tailscale, activez MagicDNS et HTTPS Certificates.",
+    "say": "Une seule fois, dans la console d’administration de Tailscale, activez Magic DNS et HTTPS Certificates."
+  },
+  {
+    "id": "share",
+    "text": "Activez ensuite le partage. Cedar fait le reste : une adresse HTTPS privée et un code QR."
+  },
+  {
+    "id": "phone",
+    "text": "Sur votre téléphone, installez Tailscale avec le même compte. Dans Cedar, scannez le code et touchez Enregistrer."
+  },
+  {
+    "id": "recap",
+    "text": "C’est tout. Votre agent privé est dans votre poche, tant que votre ordinateur est allumé."
+  }
+]
