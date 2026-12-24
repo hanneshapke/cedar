@@ -133,6 +133,13 @@ const cedarSettings = (() => {
     return on;
   }
 
+  /** Turns a group on ('all') or off ('none'), its children with it, and its parent after them. */
+  function setGroup(state, g, value) {
+    state.set(g.id, value);
+    for (const c of childrenOf(g.id)) state.set(c.id, value);
+    if (g.parent) state.set(g.parent, fromChildren(state, g.parent));
+  }
+
   /** Per group: 'all', 'none', or a Set of the tool names that are on. */
   function decode(tools) {
     const state = new Map();
@@ -222,9 +229,7 @@ const cedarSettings = (() => {
         const kids = childrenOf(g.id);
         const writes = kids.length ? kids.flatMap(writesIn) : writesIn(g);
         if (box.checked && !(await confirmWrites(writes))) { box.checked = false; return; }
-        state.set(g.id, box.checked ? 'all' : 'none');
-        for (const c of kids) state.set(c.id, box.checked ? 'all' : 'none');
-        if (g.parent) state.set(g.parent, fromChildren(state, g.parent));
+        setGroup(state, g, box.checked ? 'all' : 'none');
         sync();
         onChange(state);
       });
@@ -299,6 +304,7 @@ const cedarSettings = (() => {
     const saved = decode(prefs.tools);
     let n = 0;
     for (const [id, v] of toolState) {
+      if (childrenOf(id).length) continue; // on or off as its children are
       const s = saved.get(id);
       const same = v === s || (v instanceof Set && s instanceof Set && v.size === s.size && [...v].every((t) => s.has(t)));
       if (!same) n++;
@@ -415,6 +421,10 @@ const cedarSettings = (() => {
     { id: 'services', groups: [] },
   ];
 
+  // What sets each row's switch from `toolState`, by group: a parent's and its children's follow
+  // one another.
+  const switches = new Map();
+
   /**
    * The tool rows under their headings. What is switched off for the whole Cedar, which nobody
    * can change from this page, is folded into one line at the end of its heading; Google, which
@@ -425,6 +435,7 @@ const cedarSettings = (() => {
       const id = g.parent && groups().some((p) => p.id === g.parent) ? g.parent : g.id;
       return TOOL_SECTIONS.find((sec) => sec.groups.includes(id)) || TOOL_SECTIONS[TOOL_SECTIONS.length - 1];
     };
+    switches.clear();
     const out = [];
     for (const sec of TOOL_SECTIONS) {
       const mine = groups().filter((g) => sectionOf(g) === sec);
@@ -492,10 +503,11 @@ const cedarSettings = (() => {
     sw.addEventListener('click', async () => {
       const on = toolState.get(g.id) === 'none';
       if (on && !(await confirmWrites(writesIn(g)))) return;
-      toolState.set(g.id, on ? 'all' : 'none');
-      syncSwitch();
+      setGroup(toolState, g, on ? 'all' : 'none');
+      for (const sync of switches.values()) sync();
       onChange();
     });
+    switches.set(g.id, syncSwitch);
     main.append(el('span', 'cedar-set-row-name', g.label));
     let panel = null;
     if (!g.available) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **MCP servers stay off when you switch them off.** In the web chat, a server switched off in Settings → Tools was on again once saved, and switching *MCP servers* off left every server on, though the page said *Saved*. The group's switch and its servers' now follow one another, as they already did in the menu of the *Tools* button by the message box.
+
 ## 0.18.1
 
 - **Encryption at rest: four holes closed.** With encryption on, what a workspace held could reach the disk in plain text through Docker's own log each time it was sealed or a file was opened; those containers now keep no log. The database's key could be written to cedar's and cedar-chat's logs, at the default level when opening the database took over a second; statements on an encrypted database are no longer logged. A device enrolled to unlock could also enroll another, change the password and turn encryption off; those now take the password or the recovery key (`400` otherwise). And when turning encryption off failed or was interrupted, a readable `.rekey` copy of the database could stay beside it; it is removed at once, or at the next start. **If you use encryption**, look for `PRAGMA key` in your old logs: if it is there, replace the encryption key (below), and delete those logs.

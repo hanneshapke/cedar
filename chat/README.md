@@ -1055,8 +1055,8 @@ headers or tools waiting for review.
 
 An approval card for an MCP tool names its server and shows every argument the server will
 receive. In the outbox, a call cut off while it was being sent may already have gone through: it
-can be sent again only with **Send again anyway**. In the tool picker, each server is a group of
-its own under *MCP servers*.
+can be sent again only with **Send again anyway**. In the tool picker and on the Tools page, each
+server is a group of its own under *MCP servers*, whose switch turns them all on or off.
 
 ### Memory
 
