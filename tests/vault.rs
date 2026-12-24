@@ -326,7 +326,14 @@ async fn a_plain_database_in_place_of_the_encrypted_one_is_refused() {
     let mut server = Server::start(dir.path(), &[]);
     server.wait_locked().await;
     assert_eq!(server.post("/v1/vault/unlock", password.clone()).await.0, 202);
-    let status = tokio::task::spawn_blocking(move || server.child.wait().unwrap()).await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let status = loop {
+        if let Some(status) = server.child.try_wait().unwrap() {
+            break status;
+        }
+        assert!(Instant::now() < deadline, "the planted database was taken");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
     assert!(!status.success());
     assert_eq!(cedar_vault::db::db_state(&db).unwrap(), cedar_vault::db::DbState::Plain, "it was taken in");
 
