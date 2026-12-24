@@ -241,19 +241,28 @@ pub struct Store {
 
 impl Store {
     pub async fn connect(url: &str) -> Result<Self> {
-        Self::connect_keyed(url, None).await
+        Self::connect_keyed(url, None, false).await
     }
 
-    /// Open the database at `url`, encrypted under `key` if one is given. A plain database is
-    /// encrypted in place first, so turning encryption on is: make the key file, then open with
-    /// its key. Without a key an encrypted database is refused rather than misread.
-    pub async fn connect_keyed(url: &str, key: Option<&cedar_vault::DbKey>) -> Result<Self> {
+    /// Open the database at `url`, encrypted under `key` if one is given. With `may_be_plain` (see
+    /// [`cedar_vault::Vault::may_be_plain`]) a plain database is encrypted in place first, so
+    /// turning encryption on is: make the key file, then open with its key. Without, a plain one
+    /// is refused: it is not the one that was encrypted. Without a key an encrypted database is
+    /// refused rather than misread.
+    pub async fn connect_keyed(url: &str, key: Option<&cedar_vault::DbKey>, may_be_plain: bool) -> Result<Self> {
         use cedar_vault::db::{self, DbState};
         let opts = SqliteConnectOptions::from_str(url)
             .with_context(|| format!("invalid DATABASE_URL {url:?}"))?;
         let opts = match (key, db::db_path(url)?) {
             (Some(key), Some(path)) => {
                 if db::db_state(&path)? == DbState::Plain {
+                    anyhow::ensure!(
+                        may_be_plain,
+                        "{0} is not encrypted, but its key file says it was: somebody may have put another database \
+                         in its place. Put the encrypted one back (from a backup, say). If you do want to use this \
+                         one, move the key file {0}.keys away, start cedar and turn encryption on again",
+                        path.display()
+                    );
                     tracing::info!(database = %path.display(), "encrypting the database");
                     db::encrypt_file(&path, key).await?;
                 }

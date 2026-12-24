@@ -95,38 +95,96 @@ impl Extensions {
 /// fresh run of the same program, so in those cases this function does not return.
 pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     let keys_path = cedar_vault::db::keys_path(&cfg.database_url)?;
-    let opened = match keys_path.as_deref().map(cedar_vault::Vault::load).transpose()?.flatten() {
+    // Before it waits locked: a crash while encryption was being turned off left it in plain text.
+    if let Some(path) = cedar_vault::db::db_path(&cfg.database_url)? {
+        match cedar_vault::db::remove_unfinished_copy(&path) {
+            Ok(false) => {}
+            Ok(true) => tracing::warn!("removed an unfinished copy of the database that a crash left behind"),
+            Err(e) => tracing::error!(error = %format!("{e:#}"), "an unfinished copy of the database is still there; remove it by hand"),
+        }
+    }
+    let key_file = keys_path.as_deref().map(cedar_vault::Vault::load).transpose()?.flatten();
+    let opened = match keys_path.as_deref().zip(key_file) {
         None => None,
-        Some(key_file) => {
-            let master = match crate::vault::unlock_from_file(&cfg, &key_file) {
+        Some((keys_path, mut key_file)) => {
+            let master = match crate::vault::unlock_from_file(&cfg, keys_path, &key_file) {
                 Some(master) => master,
-                None => match crate::vault::serve_locked(&cfg, key_file.clone(), shutdown_signal()).await? {
-                    Some(master) => master,
+                None => match async {
+                    // Nothing plain may be left in memory either. Beside the lock screen, which
+                    // doesn't wait for Docker, and only until somebody unlocks.
+                    tokio::select! {
+                        opened = crate::vault::serve_locked(&cfg, key_file.clone(), shutdown_signal()) => opened,
+                        _ = async {
+                            crate::sandbox::leftovers::remove_while_locked(&cfg.sandbox.docker_bin).await;
+                            std::future::pending::<()>().await
+                        } => unreachable!("pending"),
+                    }
+                }
+                .await?
+                {
+                    Some(master) => {
+                        crate::vault::forget_lock(keys_path);
+                        master
+                    }
                     // Stopped while locked.
                     None => return Ok(()),
                 },
             };
-            Some((key_file, master))
+            // After a rotation of the master key: what is still under the old one moves first.
+            let previous = key_file.previous_keys(&master, cedar_vault::CEDAR_DB)?;
+            if let Some(path) = cedar_vault::db::db_path(&cfg.database_url)? {
+                if cedar_vault::db::change_key(&path, &previous, &master.db_key(cedar_vault::CEDAR_DB)).await? {
+                    tracing::info!(database = %path.display(), "the database is encrypted under the new key");
+                }
+            }
+            let store = Store::connect_keyed(
+                &cfg.database_url,
+                Some(&master.db_key(cedar_vault::CEDAR_DB)),
+                key_file.may_be_plain(&master, cedar_vault::CEDAR_DB),
+            )
+            .await
+            .context("opening the encrypted database (do the key file and the database belong together?)")?;
+            // It is encrypted now, and a plain one found here later is not it.
+            if let Err(e) = key_file.set_may_be_plain(&master, cedar_vault::CEDAR_DB, false) {
+                tracing::error!(error = %format!("{e:#}"), "could not note in the key file that the database is encrypted; tried again at the next start");
+            }
+            if let Err(e) = key_file.forget_previous_keys(cedar_vault::CEDAR_DB) {
+                tracing::error!(error = %format!("{e:#}"), "could not remove the database's old key from the key file; tried again at the next start");
+            }
+            Some((store, key_file, master))
         }
     };
-    let db_key = opened.as_ref().map(|(_, master)| master.db_key(cedar_vault::CEDAR_DB));
-    let store = Store::connect_keyed(&cfg.database_url, db_key.as_ref())
-        .await
-        .context(if db_key.is_some() { "opening the encrypted database (do the key file and the database belong together?)" } else { "opening the database" })?;
-    drop(db_key);
+    let (store, mut opened) = match opened {
+        Some((store, key_file, master)) => (store, Some((key_file, master))),
+        None => (Store::connect(&cfg.database_url).await.context("opening the database")?, None),
+    };
     if opened.is_some() {
         tracing::info!("the database is encrypted at rest, and unlocked");
     }
     // With encryption on, workspaces are kept in memory and sealed between runs.
-    let seal = match (&opened, &keys_path) {
-        (Some((_, master)), Some(keys_path)) => Some(Arc::new(crate::sandbox::Seal::new(
-            master.db_key(cedar_vault::WORKSPACES),
-            crate::sandbox::Seal::dir_beside(keys_path),
-            cfg.encrypted_workspace_size.clone(),
-        )?)),
+    let seal = match (&mut opened, &keys_path) {
+        (Some((key_file, master)), Some(keys_path)) => {
+            let seal = crate::sandbox::Seal::new(
+                master.db_key(cedar_vault::WORKSPACES),
+                crate::sandbox::Seal::dir_beside(keys_path),
+                cfg.encrypted_workspace_size.clone(),
+            )?;
+            let previous = key_file.previous_keys(master, cedar_vault::WORKSPACES)?;
+            if !previous.is_empty() {
+                let moved = match seal.change_key(&previous).await {
+                    Ok(n) => key_file.forget_previous_keys(cedar_vault::WORKSPACES).map(|()| n),
+                    Err(e) => Err(e),
+                };
+                match moved {
+                    Ok(n) => tracing::info!(count = n, "the sealed workspaces are encrypted under the new key"),
+                    Err(e) => tracing::error!(error = %format!("{e:#}"), "not every sealed workspace could move to the new key, and those left can't be opened; tried again at the next start"),
+                }
+            }
+            Some(Arc::new(seal))
+        }
         _ => None,
     };
-    let vault = Arc::new(crate::vault::VaultCtl::new(keys_path, opened));
+    let vault = Arc::new(crate::vault::VaultCtl::new(keys_path, opened).with_unlock_file(cfg.unlock_file.is_some()));
     let database_url = cfg.database_url.clone();
     let store_at_exit = store.clone();
     // One client per registered model; Integrations fills it from the registry and keeps it
@@ -139,6 +197,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     });
     crate::sandbox::openshell_off_for_encryption(&store, sandboxes.docker_sealing()).await?;
     let sandboxes_at_exit = sandboxes.clone();
+    let docker_at_exit = cfg.sandbox.docker_bin.clone();
     let bind_addr = cfg.bind_addr;
     let workspace_ttl = cfg.workspace_ttl;
 
@@ -277,6 +336,16 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     manager.drain(SHUTDOWN_GRACE).await;
     // The runs just cancelled have webhooks to send; give them a moment.
     state_webhooks_stop(&state_for_shutdown, webhooks).await;
+    // With encryption on, no plain files stay in memory once cedar is gone: a run that was still
+    // finishing would leave its sandbox behind.
+    if vault.enabled() {
+        match tokio::time::timeout(SHUTDOWN_GRACE, crate::sandbox::leftovers::remove(&docker_at_exit)).await {
+            Ok(Ok(0)) => {}
+            Ok(Ok(n)) => tracing::warn!(count = n, "removed containers that were still running"),
+            Ok(Err(e)) => tracing::warn!(error = %format!("{e:#}"), "could not look for containers that are still running"),
+            Err(_) => tracing::warn!("Docker took too long; containers may still be running"),
+        }
+    }
     if vault.restarting() {
         // Turning encryption off: the sealed workspaces go back on disk first, while the key is
         // still here. If that fails, everything stays encrypted, the key file with it.

@@ -37,6 +37,9 @@ pub struct CedarClient {
 /// The header that names the user a request is for. cedar takes it from a key in its
 /// `CEDAR_SERVICE_KEYS` only.
 pub const USER_HEADER: &str = "x-cedar-user";
+/// The header that says who an unlock attempt comes from, so that one who guesses doesn't make
+/// everybody else wait. cedar takes it from the keys that may have this database's key.
+const SOURCE_HEADER: &str = "x-cedar-attempt-from";
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Encrypting or opening a memory export derives its key slowly on purpose, and an import then
@@ -860,9 +863,16 @@ impl CedarClient {
     }
 
     /// `POST`, `PUT` or `DELETE` on one of the vault routes, with cedar's answer.
+    /// Wrong passwords in it count for this client's user.
     pub async fn vault_call(&self, method: reqwest::Method, path: &str, body: Option<&Value>) -> Result<Value, AppError> {
+        let user = self.user.map_or_else(|| "primary".to_string(), |user| user.to_string());
+        self.vault_call_from(&format!("user {user}"), method, path, body).await
+    }
+
+    /// The same, with wrong passwords counted for `source`.
+    pub async fn vault_call_from(&self, source: &str, method: reqwest::Method, path: &str, body: Option<&Value>) -> Result<Value, AppError> {
         let own = self.as_user(None);
-        let mut req = own.http.request(method, own.url(&format!("/vault{path}"))).timeout(REQUEST_TIMEOUT);
+        let mut req = own.http.request(method, own.url(&format!("/vault{path}"))).header(SOURCE_HEADER, source).timeout(REQUEST_TIMEOUT);
         if let Some(body) = body {
             req = req.json(body);
         }
@@ -871,10 +881,15 @@ impl CedarClient {
     }
 
     /// The key of this chat's own database, which only an unlocked cedar gives out.
-    pub async fn vault_chat_key(&self) -> Result<cedar_vault::DbKey, AppError> {
+    pub async fn vault_chat_key(&self) -> Result<crate::vault::ChatKey, AppError> {
         let own = self.as_user(None);
         let body: Value = own.json(own.http.get(own.url("/vault/keys/chat"))).await?;
-        cedar_vault::DbKey::from_hex(body["key"].as_str().unwrap_or_default()).map_err(|e| AppError::BadGateway(format!("unreadable key from cedar: {e}")))
+        let key = cedar_vault::DbKey::from_hex(body["key"].as_str().unwrap_or_default()).map_err(|e| AppError::BadGateway(format!("unreadable key from cedar: {e}")))?;
+        // A cedar from before it kept track doesn't say; it takes a plain database as it always did.
+        let previous = body["previous_keys"].as_array().map(Vec::as_slice).unwrap_or_default();
+        let previous = previous.iter().map(|k| cedar_vault::DbKey::from_hex(k.as_str().unwrap_or_default())).collect::<Result<_, _>>();
+        let previous = previous.map_err(|e| AppError::BadGateway(format!("unreadable key from cedar: {e}")))?;
+        Ok(crate::vault::ChatKey { key, previous, may_be_plain: body["may_be_plain"].as_bool().unwrap_or(true) })
     }
 
     /// Whether cedar lets this client act for its user: one small request as them. `Forbidden`
