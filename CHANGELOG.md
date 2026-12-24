@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **MCP servers stay off when you switch them off.** In the web chat, a server switched off in Settings → Tools was on again once saved, and switching *MCP servers* off left every server on, though the page said *Saved*. The group's switch and its servers' now follow one another, as they already did in the menu of the *Tools* button by the message box.
+- **Settings can be saved after an MCP server is removed.** When the saved choice of tools named that server on its own, saving anything in Settings → Models failed with *cedar offers no tool or tool group*. What a saved choice already names is now accepted again, as cedar itself accepts it, and the same goes for one conversation's tools and for an agent's.
 
 ## 0.18.1
 

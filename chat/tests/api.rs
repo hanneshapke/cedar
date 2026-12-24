@@ -6707,3 +6707,33 @@ async fn mcp_server_groups_pass_clean_tools() {
     let (status, _) = h.json(Method::PUT, "/api/settings", Some(json!({ "tools": ["mcp:nope"] }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn a_saved_selection_may_still_name_a_server_that_was_removed() {
+    let h = Harness::new(&[]).await;
+    let (cid, _) = h.finished_conversation("weather please", "sunny").await;
+    let conversation = format!("/api/conversations/{cid}/tools");
+    let saved = json!({ "tools": ["mcp:linear", "weather"] });
+    h.cedar.mcp_catalog.store(true, std::sync::atomic::Ordering::SeqCst);
+    h.json(Method::PUT, "/api/settings", Some(saved.clone())).await;
+    h.json(Method::PUT, &conversation, Some(saved.clone())).await;
+    // It takes the conversation's tools.
+    let (_, schedule) = h.json(Method::POST, "/api/schedules", Some(schedule_body(&cid))).await;
+    let id = schedule["id"].as_str().unwrap();
+    let (schedule, agent) = (format!("/api/schedules/{id}"), format!("/api/agents/{id}"));
+    h.cedar.mcp_catalog.store(false, std::sync::atomic::Ordering::SeqCst);
+
+    // The Models page sends the saved tools along with what it changes.
+    let (status, prefs) = h.json(Method::PUT, "/api/settings", Some(json!({ "tools": saved["tools"], "system": "be brief" }))).await;
+    assert_eq!(status, StatusCode::OK, "{prefs}");
+    assert_eq!((&prefs["tools"], &prefs["system"]), (&saved["tools"], &json!("be brief")));
+    for (method, uri) in [(Method::PUT, &conversation), (Method::PATCH, &schedule), (Method::PATCH, &agent)] {
+        let (status, body) = h.json(method, uri, Some(saved.clone())).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+        assert_eq!(body["tools"], saved["tools"], "{uri}");
+    }
+
+    // Anything else cedar doesn't offer is refused as before.
+    let (status, _) = h.json(Method::PUT, "/api/settings", Some(json!({ "tools": ["mcp:linear", "mcp:nope"] }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
