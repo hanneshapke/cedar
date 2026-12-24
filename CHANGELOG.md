@@ -4,6 +4,7 @@
 
 - **Sign in to MCP servers from Settings.** Settings → MCP servers takes the OAuth client of a server that asks to sign in, with the authorization server it is registered with, shows the redirect URI to register there, and signs Cedar in with one click: the browser goes to the authorization server and comes back to the server's tools, waiting for review. Each server says whether Cedar is signed in, and offers *Sign in again* once it has been, whether the sign-in still holds or has ended.
 - **MCP servers that ask to sign in.** An admin adds such a server with the OAuth client registered for cedar and the authorization server it is registered with (`"oauth": {"client_id", "issuer"}`), then signs in once in a browser (`POST /v1/admin/mcp/{id}/authorize`, then `/callback`). cedar signs in only with that authorization server, when the MCP server names it, including one that publishes only OpenID Connect discovery such as LemonLDAP::NG, refuses one without PKCE, asks for a token for that server alone, keeps the tokens encrypted and renews the access token as it expires. A sign-in that ends shows as such, and an admin signs in again.
+- **Adding a model no longer fails with "database is locked".** Since Cedar records what it sends to outside services, saving a model on a server elsewhere often failed, as the record of the request that checks the server was written at the same moment. The Mac and Windows app then said it could not reach the model and stayed on its setup page.
 
 ## 0.18.0
 

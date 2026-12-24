@@ -1458,7 +1458,10 @@ impl Store {
     /// creation time. Exactly one entry is the default afterwards: this one if `is_default` is
     /// set or it is the only entry, else the one that was.
     pub async fn upsert_model(&self, entry: &ModelEntry) -> Result<ModelEntry> {
-        let mut tx = self.pool.begin().await?;
+        // It reads before it writes. SQLite doesn't wait to turn a read into a write: it fails at
+        // once ("database is locked") if anyone else writes in between, as the record of the
+        // request that asked the model server for its models does. So take the write lock first.
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let now = now_ms();
         let existing = sqlx::query("SELECT position, created_at FROM models WHERE id = ?")
             .bind(&entry.id)
@@ -2057,5 +2060,46 @@ mod tests {
         assert!(store.delete_finished_run(child.id).await.unwrap());
         assert!(store.delete_finished_run(run.id).await.unwrap());
         assert!(store.list_attachments(run.id).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_model_is_saved_while_something_else_is_being_written() {
+        // A file, since an in-memory database has a single connection.
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!("sqlite://{}", dir.path().join("cedar.db").display());
+        let store = Store::connect(&url).await.unwrap();
+        let entry = ModelEntry {
+            id: "m".into(),
+            label: "M".into(),
+            model: "m".into(),
+            base_url: "http://m.test/v1".into(),
+            reasoning_levels: vec![],
+            default_reasoning: None,
+            multimodal: false,
+            video: false,
+            max_tokens: crate::models::DEFAULT_MAX_TOKENS,
+            context_window: None,
+            is_default: false,
+            price: None,
+            position: 0,
+            listed_models: None,
+            created_at: to_dt(0),
+            updated_at: to_dt(0),
+        };
+
+        // Another connection has the write lock, as the record of the request that just asked the
+        // model server for its models does.
+        let other = store.pool().begin_with("BEGIN IMMEDIATE").await.unwrap();
+        let saving = tokio::spawn({
+            let store = store.clone();
+            async move { store.upsert_model(&entry).await }
+        });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        other.commit().await.unwrap();
+
+        // It waited its turn.
+        let saved = saving.await.unwrap().unwrap();
+        assert!(saved.is_default);
+        assert_eq!(store.list_models().await.unwrap(), [saved]);
     }
 }
