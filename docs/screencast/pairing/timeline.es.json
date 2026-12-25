@@ -1,0 +1,41 @@
+{
+  "lead": 0.15,
+  "scenes": [
+    {
+      "id": "title",
+      "start": 0.0,
+      "end": 6.28,
+      "voice": 6.03
+    },
+    {
+      "id": "computer",
+      "start": 6.28,
+      "end": 13.48,
+      "voice": 6.95
+    },
+    {
+      "id": "console",
+      "start": 13.48,
+      "end": 19.4,
+      "voice": 5.67
+    },
+    {
+      "id": "share",
+      "start": 19.4,
+      "end": 26.36,
+      "voice": 6.71
+    },
+    {
+      "id": "phone",
+      "start": 26.36,
+      "end": 32.91,
+      "voice": 6.3
+    },
+    {
+      "id": "recap",
+      "start": 32.91,
+      "end": 39.31,
+      "voice": 5.15
+    }
+  ]
+}

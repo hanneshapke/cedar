@@ -494,6 +494,13 @@ impl Integrations {
         }
         let fingerprint = review::fingerprint(&url, &identity, &tools);
         let mut row = server_row(old.as_ref(), id, &body.label, &url, names, tools.clone(), &approvals, enabled, "api", fingerprint.clone());
+        if client.is_some() && !keep_tokens {
+            // Signed in as another client or at another authorization server, if at all: what the
+            // server last answered is not what it will answer now, and Cedar waits for a sign-in.
+            row.last_checked_at = None;
+            row.last_error = None;
+            row.last_error_kind = None;
+        }
         if ended {
             row.last_checked_at = Some(now_ms());
             row.last_error = Some("the OAuth sign-in has ended; sign in again".into());

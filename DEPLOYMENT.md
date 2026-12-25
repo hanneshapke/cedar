@@ -617,7 +617,8 @@ is the backup (stop the services first, or lock cedar, so nothing is being writt
 reboot or `systemctl restart cedar` the services are locked until someone enters the password in
 the chat; to have them come back by themselves, put the password in a file only the `cedar` user
 reads and name it in `CEDAR_UNLOCK_FILE` in `/etc/cedar/cedar.env`, knowing that this protects
-backups and copied files, not the machine.
+backups and copied files, not the machine. After **Lock now** they stay locked, through reboots
+too, until someone enters the password.
 
 Agent workspaces are Docker volumes named `cedar-ws-*`. cedar deletes them after
 `WORKSPACE_TTL_SECS` (24 h by default), so don't treat them as storage.

@@ -9,7 +9,7 @@
 use super::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const LABEL: &str = "cedar.run";
+pub(super) const LABEL: &str = "cedar.run";
 /// Extra time beyond the in-container `timeout` before the host gives up on `docker exec`.
 const EXEC_BACKSTOP: Duration = Duration::from_secs(10);
 const WRITE_SCRIPT: &str = r#"mkdir -p -- "$(dirname -- "$1")" && cat > "$1""#;
@@ -34,6 +34,8 @@ pub fn run_args(cfg: &SandboxConfig, run_id: Uuid, workspace_id: Uuid) -> Vec<St
         &container_name(run_id),
         "--label",
         &format!("{LABEL}={run_id}"),
+        "--log-driver", // as in `locked_down`: nothing of a workspace in Docker's logs
+        "none",
         "--network",
         network(cfg),
         "--memory",
@@ -195,9 +197,7 @@ pub fn tool_setup_args(cfg: &SandboxConfig, name: &str, requirements: &[String])
     args.extend(locked_down(cfg, &cfg.tools_network, "128"));
     args.extend([
         "-v".to_string(),
-        format!("{}:{TOOL_ENV_MOUNT}", tool_env_volume(name)),
-        "-w".into(),
-        TOOL_ENV_MOUNT.into(),
+        format!("{}:{TOOL_ENV_MOUNT}", tool_env_volume(name))
     ]);
     args.extend(tool_env_args(&[]));
     args.extend(
@@ -775,6 +775,7 @@ mod tests {
         let ws = Uuid::max();
         let args = run_args(&cfg(), id, ws);
         let joined = args.join(" ");
+        assert!(joined.contains("--log-driver none"));
         assert!(joined.contains("--network none"));
         assert!(joined.contains("--cap-drop ALL"));
         assert!(joined.contains("--security-opt no-new-privileges"));

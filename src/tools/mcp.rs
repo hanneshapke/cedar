@@ -216,6 +216,11 @@ impl McpTool {
         };
         let outcome = self.transport.call_tool(&self.remote_name, args, ctx.timeout).await;
         runtime.health.record(outcome.as_ref().map(|_| ()));
+        match &outcome {
+            Ok(_) | Err(McpError::Rpc { .. }) => runtime.answered(),
+            Err(McpError::Unauthorized) => runtime.refused(),
+            _ => {}
+        }
         if let Err(McpError::Rpc { code: -32602, message }) = &outcome {
             let m = message.to_ascii_lowercase();
             if m.contains("unknown tool") || m.contains("not found") {

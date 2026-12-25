@@ -1,0 +1,1 @@
+Then turn on sharing. Cedar does the rest: a private HTTPS address and a QR code.

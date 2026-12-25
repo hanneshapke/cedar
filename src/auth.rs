@@ -32,6 +32,14 @@ impl Owner {
     }
 }
 
+/// The header in which a chat in front says who an unlock attempt comes from (an address, say).
+pub const SOURCE_HEADER: &str = "x-cedar-attempt-from";
+
+/// Whose wrong passwords a request's attempt counts with (see `vault::Guard`): the API key's, or
+/// what a trusted key says in [`SOURCE_HEADER`]. Another key that says something is ignored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Source(pub String);
+
 /// Whether the request's key may act for users (it is in `CEDAR_SERVICE_KEYS`): name one in
 /// `X-Cedar-User`, and follow every user's finished runs (`GET /v1/events?users=all`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,6 +123,14 @@ pub async fn require_auth(
     let (mut owner, admin, service) = token
         .and_then(|t| keys.authenticate_roles(t))
         .ok_or(AppError::Unauthorized)?;
+    let mut source = owner.0.clone();
+    if admin.0 || service.0 {
+        if let Some(from) = req.headers().get(SOURCE_HEADER).and_then(|v| v.to_str().ok()) {
+            source.push(' ');
+            source.extend(from.chars().take(64));
+        }
+    }
+    req.extensions_mut().insert(Source(source));
     // A service key acting for one of its users: everything the request reads and writes is that
     // user's. Without the header it acts as itself, like any other key. A key that isn't a
     // service key is refused rather than answered as itself, which would mix users up silently.

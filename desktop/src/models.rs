@@ -198,122 +198,6 @@ pub async fn list_models(base_url: &str, api_key: &str) -> Result<Vec<String>> {
     Ok(ids)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn base_urls_get_a_scheme_and_a_v1_path() {
-        assert_eq!(normalize_base_url("127.0.0.1:11434").unwrap(), "http://127.0.0.1:11434/v1");
-        assert_eq!(normalize_base_url("http://localhost:1234/v1/").unwrap(), "http://localhost:1234/v1");
-        assert_eq!(normalize_base_url("https://spark.tail.net:8000/v1?x=1").unwrap(), "https://spark.tail.net:8000/v1");
-        assert_eq!(normalize_base_url("http://host/api").unwrap(), "http://host/api");
-        assert!(normalize_base_url("").is_err());
-        assert!(normalize_base_url("ftp://x").is_err());
-    }
-
-    #[test]
-    fn model_lists_with_and_without_a_data_field() {
-        let wrapped: ModelList = serde_json::from_str(r#"{"object":"list","data":[{"id":"b"},{"id":"a"},{"id":"b"}]}"#).unwrap();
-        assert_eq!(wrapped.ids(), ["a", "b"]);
-        let bare: ModelList = serde_json::from_str(r#"[{"id":"z","type":"chat"},{"id":"y"}]"#).unwrap();
-        assert_eq!(bare.ids(), ["y", "z"]);
-        assert!(serde_json::from_str::<ModelList>(r#"{"error":"no"}"#).is_err());
-        assert!(serde_json::from_str::<ModelList>(r#""ok""#).is_err());
-    }
-
-    #[test]
-    fn the_shared_list_is_well_formed() {
-        let list = model_servers();
-        let mut hosts = Vec::new();
-        for p in &list.providers {
-            assert!(p.base_url.starts_with("https://"), "{}", p.name);
-            assert!(p.docs.starts_with("https://"), "{}", p.name);
-            // Saved as it is listed: nothing is added to or cut from the address.
-            assert_eq!(normalize_base_url(&p.base_url).unwrap(), p.base_url, "{}", p.name);
-            hosts.push(host_of(&p.base_url).unwrap());
-        }
-        let count = hosts.len();
-        hosts.sort();
-        hosts.dedup();
-        assert_eq!(hosts.len(), count, "two providers share a host");
-        assert_eq!(list.providers[..3].iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Doubleword", "Baseten", "Nebius"]);
-        assert_eq!(
-            list.presets.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
-            ["Ollama", "LM Studio", "vLLM", "llama.cpp", "SGLang"]
-        );
-        for p in &list.presets {
-            assert_eq!(normalize_base_url(&p.base_url).unwrap(), p.base_url, "{}", p.name);
-            assert!(p.hint.starts_with("preset."), "{}", p.name);
-        }
-    }
-
-    #[test]
-    fn every_provider_has_models_to_suggest_and_the_file_names_only_known_providers() {
-        let list = model_servers();
-        for p in &list.providers {
-            assert!(!p.suggested.is_empty(), "{}", p.name);
-        }
-        // A provider's own suggestions come before the default ones.
-        let deepseek = list.providers.iter().find(|p| p.name == "DeepSeek").unwrap();
-        assert_eq!(deepseek.suggested.last().map(String::as_str), Some("gemma 4 31b"));
-        assert!(deepseek.suggested.contains(&"deepseek chat".to_string()));
-        let file: SuggestedModels = serde_json::from_str(include_str!("../../chat/static/suggested-models.json")).unwrap();
-        for name in file.providers.keys() {
-            assert!(list.providers.iter().any(|p| &p.name == name), "{name} is not in model-servers.json");
-        }
-    }
-
-    #[test]
-    fn the_source_of_a_model_server() {
-        // Nothing chosen.
-        assert_eq!(source("", ""), "");
-        assert_eq!(source("hosted", " "), "");
-        // What the page recorded.
-        assert_eq!(source("hosted", "https://llm.example.com/v1"), SOURCE_HOSTED);
-        assert_eq!(source("own", "https://api.groq.com/openai/v1"), SOURCE_OWN);
-        // A config from before it was recorded: by the address.
-        for p in &model_servers().providers {
-            assert_eq!(source("", &p.base_url), SOURCE_HOSTED, "{}", p.name);
-        }
-        assert_eq!(source("", "https://API.Together.ai/v1/"), SOURCE_HOSTED);
-        assert_eq!(source("", "http://127.0.0.1:11434/v1"), SOURCE_OWN);
-        assert_eq!(source("", "https://llm.example.com/v1"), SOURCE_OWN);
-        assert_eq!(source("llama", "http://10.0.0.5:8000/v1"), SOURCE_OWN);
-    }
-
-    #[test]
-    fn what_cedar_is_sent_for_an_entry() {
-        let own = Entry { id: REGISTRY_ID, base_url: "x", api_key: " key ", model: " qwen3:30b ", extras: None, make_default: false };
-        let json = serde_json::to_value(spec(&own, "http://127.0.0.1:11434/v1")).unwrap();
-        assert_eq!(json, serde_json::json!({
-            "base_url": "http://127.0.0.1:11434/v1", "model": "qwen3:30b", "label": "qwen3:30b", "api_key": "key",
-            // Nobody said whether it reads images, and the list doesn't name it: cedar tries it.
-            "detect_images": true,
-        }));
-        // A model the list names goes with what the list says.
-        let listed = Entry { id: REGISTRY_ID, base_url: "x", api_key: "", model: "zai-org/GLM-5.3", extras: None, make_default: false };
-        let json = serde_json::to_value(spec(&listed, "https://api.doubleword.ai/v1")).unwrap();
-        assert_eq!((&json["detect_images"], &json["images_hint"]), (&serde_json::json!(true), &serde_json::json!(false)));
-        assert_eq!(listed_images("deepseek-ai/DeepSeek-V4.1-Flash"), Some(true));
-        assert_eq!(listed_images("deepseek-ai/DeepSeek-V4-Pro-0813"), Some(false));
-        assert_eq!(listed_images("some/unknown-model"), None);
-        // The one just chosen becomes the default; one the app installed brings what it knows.
-        let extras = Extras { label: "Gemma 4 12B", max_tokens: Some(8192), reasoning_levels: &["low", "high"], multimodal: true };
-        let llama = Entry { id: LLAMA_ID, base_url: "x", api_key: "k", model: "gemma-4-12b", extras: Some(extras), make_default: true };
-        let json = serde_json::to_value(spec(&llama, "http://127.0.0.1:18081/v1")).unwrap();
-        assert_eq!(json, serde_json::json!({
-            "base_url": "http://127.0.0.1:18081/v1", "model": "gemma-4-12b", "label": "Gemma 4 12B", "api_key": "k",
-            "is_default": true, "max_tokens": 8192, "reasoning_levels": ["low", "high"], "default_reasoning": "",
-            "multimodal": true,
-        }));
-        // An entry cedar already has keeps its reply limit: none is sent.
-        let extras = Extras { label: "Gemma 4 12B", max_tokens: None, reasoning_levels: &[], multimodal: true };
-        let kept = Entry { id: LLAMA_ID, base_url: "x", api_key: "k", model: "gemma-4-12b", extras: Some(extras), make_default: false };
-        assert!(serde_json::to_value(spec(&kept, "x")).unwrap().get("max_tokens").is_none());
-    }
-}
-
 /// The registry entries the app manages: the model server the user named on the setup page, and
 /// the model the app runs with llama.cpp. The chat's Settings page can add others beside them.
 pub const REGISTRY_ID: &str = "default";
@@ -454,4 +338,120 @@ pub async fn register(cedar_url: &str, cedar_api_key: &str, entry: Entry<'_>) ->
         .and_then(|v| v["error"]["message"].as_str().map(str::to_string))
         .unwrap_or(body);
     bail!("cedar did not accept the model ({status}): {message}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base_urls_get_a_scheme_and_a_v1_path() {
+        assert_eq!(normalize_base_url("127.0.0.1:11434").unwrap(), "http://127.0.0.1:11434/v1");
+        assert_eq!(normalize_base_url("http://localhost:1234/v1/").unwrap(), "http://localhost:1234/v1");
+        assert_eq!(normalize_base_url("https://spark.tail.net:8000/v1?x=1").unwrap(), "https://spark.tail.net:8000/v1");
+        assert_eq!(normalize_base_url("http://host/api").unwrap(), "http://host/api");
+        assert!(normalize_base_url("").is_err());
+        assert!(normalize_base_url("ftp://x").is_err());
+    }
+
+    #[test]
+    fn model_lists_with_and_without_a_data_field() {
+        let wrapped: ModelList = serde_json::from_str(r#"{"object":"list","data":[{"id":"b"},{"id":"a"},{"id":"b"}]}"#).unwrap();
+        assert_eq!(wrapped.ids(), ["a", "b"]);
+        let bare: ModelList = serde_json::from_str(r#"[{"id":"z","type":"chat"},{"id":"y"}]"#).unwrap();
+        assert_eq!(bare.ids(), ["y", "z"]);
+        assert!(serde_json::from_str::<ModelList>(r#"{"error":"no"}"#).is_err());
+        assert!(serde_json::from_str::<ModelList>(r#""ok""#).is_err());
+    }
+
+    #[test]
+    fn the_shared_list_is_well_formed() {
+        let list = model_servers();
+        let mut hosts = Vec::new();
+        for p in &list.providers {
+            assert!(p.base_url.starts_with("https://"), "{}", p.name);
+            assert!(p.docs.starts_with("https://"), "{}", p.name);
+            // Saved as it is listed: nothing is added to or cut from the address.
+            assert_eq!(normalize_base_url(&p.base_url).unwrap(), p.base_url, "{}", p.name);
+            hosts.push(host_of(&p.base_url).unwrap());
+        }
+        let count = hosts.len();
+        hosts.sort();
+        hosts.dedup();
+        assert_eq!(hosts.len(), count, "two providers share a host");
+        assert_eq!(list.providers[..3].iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Doubleword", "Baseten", "Nebius"]);
+        assert_eq!(
+            list.presets.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
+            ["Ollama", "LM Studio", "vLLM", "llama.cpp", "SGLang"]
+        );
+        for p in &list.presets {
+            assert_eq!(normalize_base_url(&p.base_url).unwrap(), p.base_url, "{}", p.name);
+            assert!(p.hint.starts_with("preset."), "{}", p.name);
+        }
+    }
+
+    #[test]
+    fn every_provider_has_models_to_suggest_and_the_file_names_only_known_providers() {
+        let list = model_servers();
+        for p in &list.providers {
+            assert!(!p.suggested.is_empty(), "{}", p.name);
+        }
+        // A provider's own suggestions come before the default ones.
+        let deepseek = list.providers.iter().find(|p| p.name == "DeepSeek").unwrap();
+        assert_eq!(deepseek.suggested.last().map(String::as_str), Some("gemma 4 31b"));
+        assert!(deepseek.suggested.contains(&"deepseek chat".to_string()));
+        let file: SuggestedModels = serde_json::from_str(include_str!("../../chat/static/suggested-models.json")).unwrap();
+        for name in file.providers.keys() {
+            assert!(list.providers.iter().any(|p| &p.name == name), "{name} is not in model-servers.json");
+        }
+    }
+
+    #[test]
+    fn the_source_of_a_model_server() {
+        // Nothing chosen.
+        assert_eq!(source("", ""), "");
+        assert_eq!(source("hosted", " "), "");
+        // What the page recorded.
+        assert_eq!(source("hosted", "https://llm.example.com/v1"), SOURCE_HOSTED);
+        assert_eq!(source("own", "https://api.groq.com/openai/v1"), SOURCE_OWN);
+        // A config from before it was recorded: by the address.
+        for p in &model_servers().providers {
+            assert_eq!(source("", &p.base_url), SOURCE_HOSTED, "{}", p.name);
+        }
+        assert_eq!(source("", "https://API.Together.ai/v1/"), SOURCE_HOSTED);
+        assert_eq!(source("", "http://127.0.0.1:11434/v1"), SOURCE_OWN);
+        assert_eq!(source("", "https://llm.example.com/v1"), SOURCE_OWN);
+        assert_eq!(source("llama", "http://10.0.0.5:8000/v1"), SOURCE_OWN);
+    }
+
+    #[test]
+    fn what_cedar_is_sent_for_an_entry() {
+        let own = Entry { id: REGISTRY_ID, base_url: "x", api_key: " key ", model: " qwen3:30b ", extras: None, make_default: false };
+        let json = serde_json::to_value(spec(&own, "http://127.0.0.1:11434/v1")).unwrap();
+        assert_eq!(json, serde_json::json!({
+            "base_url": "http://127.0.0.1:11434/v1", "model": "qwen3:30b", "label": "qwen3:30b", "api_key": "key",
+            // Nobody said whether it reads images, and the list doesn't name it: cedar tries it.
+            "detect_images": true,
+        }));
+        // A model the list names goes with what the list says.
+        let listed = Entry { id: REGISTRY_ID, base_url: "x", api_key: "", model: "zai-org/GLM-5.3", extras: None, make_default: false };
+        let json = serde_json::to_value(spec(&listed, "https://api.doubleword.ai/v1")).unwrap();
+        assert_eq!((&json["detect_images"], &json["images_hint"]), (&serde_json::json!(true), &serde_json::json!(false)));
+        assert_eq!(listed_images("deepseek-ai/DeepSeek-V4.1-Flash"), Some(true));
+        assert_eq!(listed_images("deepseek-ai/DeepSeek-V4-Pro-0813"), Some(false));
+        assert_eq!(listed_images("some/unknown-model"), None);
+        // The one just chosen becomes the default; one the app installed brings what it knows.
+        let extras = Extras { label: "Gemma 4 12B", max_tokens: Some(8192), reasoning_levels: &["low", "high"], multimodal: true };
+        let llama = Entry { id: LLAMA_ID, base_url: "x", api_key: "k", model: "gemma-4-12b", extras: Some(extras), make_default: true };
+        let json = serde_json::to_value(spec(&llama, "http://127.0.0.1:18081/v1")).unwrap();
+        assert_eq!(json, serde_json::json!({
+            "base_url": "http://127.0.0.1:18081/v1", "model": "gemma-4-12b", "label": "Gemma 4 12B", "api_key": "k",
+            "is_default": true, "max_tokens": 8192, "reasoning_levels": ["low", "high"], "default_reasoning": "",
+            "multimodal": true,
+        }));
+        // An entry cedar already has keeps its reply limit: none is sent.
+        let extras = Extras { label: "Gemma 4 12B", max_tokens: None, reasoning_levels: &[], multimodal: true };
+        let kept = Entry { id: LLAMA_ID, base_url: "x", api_key: "k", model: "gemma-4-12b", extras: Some(extras), make_default: false };
+        assert!(serde_json::to_value(spec(&kept, "x")).unwrap().get("max_tokens").is_none());
+    }
 }

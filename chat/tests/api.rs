@@ -961,6 +961,13 @@ async fn any_admin(State(s): State<Shared>, method: Method, uri: axum::http::Uri
     if method == Method::DELETE {
         return StatusCode::NO_CONTENT.into_response();
     }
+    // "Sign in": cedar answers with the authorization server's page, whose state names the server.
+    // `local`'s is on this computer, over plain http.
+    if let Some(id) = route.strip_prefix("POST /v1/admin/mcp/").and_then(|r| r.strip_suffix("/authorize")) {
+        let host = if id == "local" { "http://127.0.0.1:9000" } else { "https://sso.example" };
+        let url = format!("{host}/authorize?client_id=cedar&state={id}.ab12");
+        return Json(json!({ "route": route, "body": body, "url": url })).into_response();
+    }
     Json(json!({ "route": route, "body": body })).into_response()
 }
 
@@ -6118,6 +6125,20 @@ async fn the_today_page_is_served_with_its_script_and_text() {
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains("/today/today.js") && html.contains("/i18n/today.js"), "{html}");
     assert!(html.contains("/skills.js") && html.contains("/i18n/skills.js") && html.contains("/skills.css"), "the ask box has the slash commands");
+    // Update in the banner asks first, with confirm.js: the Mac app's window answers the
+    // browser's confirm() with Cancel without showing it, so Update did nothing on Today.
+    assert!(html.contains("<script src=\"/confirm.js\">"), "Today loads the in-page confirm dialog");
+    assert!(html.find("src=\"/i18n/common.js\"") < html.find("src=\"/confirm.js\""), "Today loads the translations before confirm.js");
+    let mut words = String::new();
+    for src in html.split("<script src=\"").skip(1).filter_map(|s| s.split('"').next()).filter(|s| s.starts_with("/i18n/")) {
+        words.push_str(&h.call(Method::GET, src, None, None).await.1);
+    }
+    let (_, confirm) = h.call(Method::GET, "/confirm.js", None, None).await;
+    let keys: Vec<&str> = confirm.split("tr('").skip(1).filter_map(|s| s.split('\'').next()).collect();
+    assert!(!keys.is_empty(), "confirm.js shows translated words");
+    for key in keys {
+        assert!(words.contains(&format!("'{key}':")), "Today loads the words of the confirm dialog: {key}");
+    }
     for path in ["/today/today.js", "/today/today.css", "/i18n/today.js"] {
         assert_eq!(h.call(Method::GET, path, None, None).await.0, StatusCode::OK, "{path}");
     }
@@ -6617,6 +6638,82 @@ async fn an_admin_signs_cedar_in_to_an_mcp_server_from_the_page_and_comes_back_t
         assert!(headers["location"].to_str().unwrap().starts_with("/?mcp=error&message="), "{forged}");
     }
     assert_eq!(h.cedar.admin_calls.lock().unwrap().len(), calls);
+}
+
+#[tokio::test]
+async fn an_mcp_sign_in_the_app_sent_to_the_browser_ends_on_a_page_of_its_own() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin")]).await;
+    let get = |uri: &str| Request::builder().uri(uri).body(Body::empty()).unwrap();
+
+    let (status, got) = admin_call(&h, Method::POST, "/api/integrations/mcp/linear/connect?browser=1", Some("admin"), None).await;
+    assert_eq!(status, StatusCode::OK, "{got}");
+    assert_eq!(got["browser"], true, "{got}");
+    let (status, headers, body) = h.call_full(get("/api/oauth/mcp/callback?state=linear.ab12&code=c0de")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(headers["content-type"].to_str().unwrap().starts_with("text/html"));
+    assert!(body.contains("Cedar is signed in to linear"), "{body}");
+    assert!(body.contains("go back to Cedar"), "{body}");
+    let (route, sent) = h.cedar.admin_calls.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(route, "POST /v1/admin/mcp/linear/callback");
+    assert_eq!(sent, json!({ "state": "linear.ab12", "code": "c0de" }));
+
+    // Only once: the same state again is an ordinary callback.
+    let (status, headers, _) = h.call_full(get("/api/oauth/mcp/callback?state=linear.ab12&code=c0de")).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(headers["location"], "/?mcp=connected&server=linear");
+
+    // A refusal is said on the page, escaped.
+    admin_call(&h, Method::POST, "/api/integrations/mcp/linear/connect?browser=1", Some("admin"), None).await;
+    let (status, _, body) = h.call_full(get("/api/oauth/mcp/callback?state=linear.ab12&error=%3Cb%3E")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("Cedar is not signed in to linear") && body.contains("&lt;b&gt;"), "{body}");
+}
+
+#[tokio::test]
+async fn an_mcp_sign_in_over_plain_http_stays_in_the_apps_window() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin")]).await;
+    let get = |uri: &str| Request::builder().uri(uri).body(Body::empty()).unwrap();
+
+    // The app only sends https pages to the browser: the window goes to this one itself, and
+    // comes back to the page.
+    let (status, got) = admin_call(&h, Method::POST, "/api/integrations/mcp/local/connect?browser=1", Some("admin"), None).await;
+    assert_eq!(status, StatusCode::OK, "{got}");
+    assert_eq!(got["browser"], false, "{got}");
+    let (status, headers, _) = h.call_full(get("/api/oauth/mcp/callback?state=local.ab12&code=c0de")).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    assert_eq!(headers["location"], "/?mcp=connected&server=local");
+}
+
+#[tokio::test]
+async fn the_app_learns_how_an_mcp_sign_in_it_sent_to_the_browser_ended() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin")]).await;
+    let get = |uri: &str| Request::builder().uri(uri).body(Body::empty()).unwrap();
+    let ended = "/api/integrations/mcp/linear/connect?state=linear.ab12";
+
+    let (_, got) = admin_call(&h, Method::POST, "/api/integrations/mcp/linear/connect?browser=1", Some("admin"), None).await;
+    assert_eq!(got["browser"], true, "{got}");
+    // Until the browser comes back, nothing is known; and only an admin may ask.
+    let (status, _) = admin_call(&h, Method::GET, ended, None, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, got) = admin_call(&h, Method::GET, ended, Some("admin"), None).await;
+    assert_eq!((status, got), (StatusCode::OK, json!({ "done": false })));
+
+    // The app learns it even when Cedar was signed in already, which its page can't see.
+    h.call_full(get("/api/oauth/mcp/callback?state=linear.ab12&code=c0de")).await;
+    let (_, got) = admin_call(&h, Method::GET, ended, Some("admin"), None).await;
+    assert_eq!(got, json!({ "done": true, "ok": true }));
+    // Another server's state says nothing of this one.
+    let (_, got) = admin_call(&h, Method::GET, "/api/integrations/mcp/other/connect?state=linear.ab12", Some("admin"), None).await;
+    assert_eq!(got, json!({ "done": false }));
+
+    // A new sign-in starts afresh, and a refusal comes with why.
+    admin_call(&h, Method::POST, "/api/integrations/mcp/linear/connect?browser=1", Some("admin"), None).await;
+    let (_, got) = admin_call(&h, Method::GET, ended, Some("admin"), None).await;
+    assert_eq!(got, json!({ "done": false }));
+    h.call_full(get("/api/oauth/mcp/callback?state=linear.ab12&error=access_denied")).await;
+    let (_, got) = admin_call(&h, Method::GET, ended, Some("admin"), None).await;
+    assert_eq!((&got["done"], &got["ok"]), (&json!(true), &json!(false)), "{got}");
+    assert!(got["message"].as_str().is_some_and(|m| m.contains("access_denied")), "{got}");
 }
 
 #[tokio::test]
