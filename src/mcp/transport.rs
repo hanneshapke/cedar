@@ -254,16 +254,10 @@ impl RmcpTransport {
 
     /// The credentials made ready for a request ([`McpAuth::prepare`]) under the caller's scope,
     /// so a token renewed for it is recorded as the caller's: rmcp sends from tasks of its own.
-    /// In a task of its own, a renewal goes on to its end when the request stops waiting for it
-    /// after `timeout`, or is dropped: a refresh token may be good for one use only, and the one
-    /// that replaces it is saved then.
     async fn credentials(&self, timeout: Duration) -> Result<Prepared, String> {
-        let auth = self.auth.clone();
-        let ready = cedar_egress::scope_opt(cedar_egress::current(), async move { auth.prepare().await });
-        match tokio::time::timeout(timeout, tokio::spawn(ready)).await {
+        match tokio::time::timeout(timeout, self.auth.clone().prepare()).await {
             Err(_) => Err("the credentials were not renewed in time".into()),
-            Ok(Err(failed)) => Err(failed.to_string()),
-            Ok(Ok(ready)) => ready.map_err(|e| format!("{e:#}")),
+            Ok(ready) => ready.map_err(|e| format!("{e:#}")),
         }
     }
 

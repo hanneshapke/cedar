@@ -11,11 +11,17 @@ Status: implemented, December 2026 (issue #294). How to use it is in the README'
   list, call) and `McpError`, which says whether a call may be made again.
 - `src/mcp/auth.rs`: `McpAuth`, what a request carries to be let in. `prepare` makes it ready
   before each try, under the scope of whoever asks the server something, and renews a token that
-  is due then, so the request for it is recorded as theirs (`cedar_egress`); `headers`, called
-  from rmcp's own tasks, only reads what `prepare` left. The renewal takes from the request's
-  time, in a task that goes on to its end if the request stops waiting: the refresh token it
-  brings is saved. A refusal counts for the token refused: one that another request renewed
-  since is sent as it is.
+  is due then, so the request for it is recorded as theirs (`cedar_egress`). One renewal of a
+  token runs at a time and takes from the request's time. A request that stops waiting leaves
+  the renewal it began, which goes on to its end so the refresh token it brings is saved, and
+  none if it was still waiting for its turn: against an authorization server that hangs, nothing
+  queues up behind requests that are gone. A refusal counts for the token refused, waits for no
+  renewal, and leaves one that another request renewed since.
+- The headers `prepare` returns belong to a connection (`CedarHttp`), whose requests rmcp sends
+  from its own tasks. A renewed token replaces the one it carries. A connection opened with a
+  token never goes on without one, nor the other way round: a server that answers anyone would
+  leave the tools it keeps for who signed in out of the rest of a listing, and cedar would take
+  them for gone.
 - `src/mcp/acl.rs`: what a server says (names, schemas, descriptions, content) turned into what
   cedar's tools and models take.
 - `src/mcp/review.rs`: pure functions. A tool's definition is its canonical JSON; its `sha` covers

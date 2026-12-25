@@ -9,12 +9,13 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Form, Json, Router};
 use cedar::config::GoogleOAuthConfig;
-use cedar::mcp::{GoogleAuth, GoogleOAuth, McpAuth, Prepared};
+use cedar::mcp::{GoogleAuth, GoogleOAuth, McpAuth, McpError, McpTransport, Prepared, RmcpTransport};
 use common::*;
 use reqwest::header::AUTHORIZATION;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 #[derive(Default)]
 struct Mock {
@@ -37,17 +38,24 @@ struct Mock {
     call_delay: Option<std::time::Duration>,
     /// How long the access tokens it issues last, in seconds (an hour when None).
     token_expires_in: Option<u64>,
+    /// How long the token endpoint waits before it answers a request.
+    token_delay: Mutex<Duration>,
 }
 
 async fn token(
     State(mock): State<Arc<Mock>>,
     Form(form): Form<HashMap<String, String>>,
 ) -> Json<Value> {
-    let mut requests = mock.token_requests.lock().unwrap();
-    requests.push(form);
+    let issued = {
+        let mut requests = mock.token_requests.lock().unwrap();
+        requests.push(form);
+        requests.len()
+    };
+    let delay = *mock.token_delay.lock().unwrap();
+    tokio::time::sleep(delay).await;
     let expires_in = mock.token_expires_in.unwrap_or(3600);
     Json(
-        json!({ "access_token": format!("tok-{}", requests.len()), "expires_in": expires_in, "token_type": "Bearer" }),
+        json!({ "access_token": format!("tok-{issued}"), "expires_in": expires_in, "token_type": "Bearer" }),
     )
 }
 
@@ -459,6 +467,18 @@ async fn a_google_token_that_lasts_under_a_minute_is_asked_for_once_per_request_
     assert!(calls.iter().all(|c| c["run_id"] == id), "{calls:?}");
 }
 
+/// The credentials of Google's servers, with the token endpoint of the mock at `base`.
+fn google_auth(base: &str) -> Arc<GoogleAuth> {
+    let google = GoogleOAuth::new(GoogleOAuthConfig {
+        client_id: "client".into(),
+        client_secret: "secret".into(),
+        refresh_token: "refresh".into(),
+        token_url: format!("{base}/token"),
+    })
+    .unwrap();
+    Arc::new(GoogleAuth(Arc::new(google)))
+}
+
 /// The `Authorization` header of a request made ready.
 fn authorization(prepared: &Prepared) -> Option<&str> {
     prepared
@@ -471,24 +491,67 @@ fn authorization(prepared: &Prepared) -> Option<&str> {
 #[tokio::test]
 async fn a_google_token_asked_for_since_a_server_refused_another_request_is_the_one_sent() {
     let (base, mock) = start(Mock::default()).await;
-    let google = GoogleOAuth::new(GoogleOAuthConfig {
-        client_id: "client".into(),
-        client_secret: "secret".into(),
-        refresh_token: "refresh".into(),
-        token_url: format!("{base}/token"),
-    })
-    .unwrap();
-    let auth = GoogleAuth(Arc::new(google));
+    let auth = google_auth(&base);
     // Two requests are made ready with the same token.
-    let first = auth.prepare().await.unwrap();
-    let second = auth.prepare().await.unwrap();
+    let first = auth.clone().prepare().await.unwrap();
+    let second = auth.clone().prepare().await.unwrap();
     // The server refuses the first: the token is not sent again, and the next try asks for another.
     assert!(auth.invalidate(&first).await);
-    assert_eq!(authorization(&auth.prepare().await.unwrap()), Some("Bearer tok-2"));
+    assert_eq!(authorization(&auth.clone().prepare().await.unwrap()), Some("Bearer tok-2"));
     // The refusal of the second comes after: it was of the token asked for before, not this one.
     assert!(auth.invalidate(&second).await);
+    assert_eq!(authorization(&auth.clone().prepare().await.unwrap()), Some("Bearer tok-2"));
+    assert_eq!(mock.token_requests.lock().unwrap().len(), 2, "asked for once again, for both");
+}
+
+#[tokio::test]
+async fn a_refusal_is_heard_while_google_is_asked_for_a_token() {
+    let (base, mock) = start(Mock::default()).await;
+    let auth = google_auth(&base);
+    let first = auth.clone().prepare().await.unwrap();
+    let second = auth.clone().prepare().await.unwrap();
+    // The server refuses the first, and Google takes its time to give another token.
+    *mock.token_delay.lock().unwrap() = Duration::from_secs(2);
+    assert!(auth.invalidate(&first).await);
+    let asked = tokio::spawn({
+        let auth = auth.clone();
+        async move { auth.prepare().await.unwrap() }
+    });
+    while mock.token_requests.lock().unwrap().len() < 2 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    // The refusal of the second doesn't wait for that token, nor have one more asked for.
+    let heard = tokio::time::timeout(Duration::from_secs(1), auth.invalidate(&second)).await;
+    assert_eq!(heard, Ok(true), "the refusal waited for the token asked for");
+    assert_eq!(authorization(&asked.await.unwrap()), Some("Bearer tok-2"));
     assert_eq!(authorization(&auth.prepare().await.unwrap()), Some("Bearer tok-2"));
     assert_eq!(mock.token_requests.lock().unwrap().len(), 2, "asked for once again, for both");
+}
+
+#[tokio::test]
+async fn calls_that_gave_up_on_a_google_token_leave_none_to_ask_for() {
+    // Google's tokens last less than the minute before expiry when cedar asks for another: each
+    // request asks first.
+    let (base, mock) = start(Mock {
+        token_expires_in: Some(30),
+        ..Default::default()
+    })
+    .await;
+    let auth = google_auth(&base);
+    let transport = RmcpTransport::new(format!("{base}/mcp"), reqwest::Client::new(), auth.clone());
+    // Google takes its time: three calls give up, one after the other.
+    *mock.token_delay.lock().unwrap() = Duration::from_secs(2);
+    for _ in 0..3 {
+        let args = serde_json::Map::new();
+        let called = transport.call_tool("search_threads", &args, Duration::from_millis(50)).await;
+        assert!(matches!(called, Err(McpError::NotSent(_))), "{called:?}");
+    }
+    // The next request takes its turn right after the one the first call began: the calls that
+    // gave up have none waiting.
+    *mock.token_delay.lock().unwrap() = Duration::ZERO;
+    auth.prepare().await.unwrap();
+    let asked = mock.token_requests.lock().unwrap().len();
+    assert_eq!(asked, 2, "for the first call, and for this request");
 }
 
 #[tokio::test]

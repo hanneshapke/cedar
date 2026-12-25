@@ -12,7 +12,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
 use cedar::mcp::oauth::OAuthAuth;
-use cedar::mcp::{McpAuth, Prepared};
+use cedar::mcp::{McpAuth, McpError, McpTransport, Prepared, RmcpTransport};
 use cedar::secrets::SecretStore;
 use common::*;
 use futures_util::StreamExt;
@@ -1827,6 +1827,13 @@ async fn a_token_renewed_to_list_the_tools_again_for_a_run_is_recorded_with_the_
     assert!(renewal["tool"].is_null(), "the run's tools were being listed, no tool called: {renewal}");
 }
 
+/// The credentials of `trk` at `url`, whose tokens `app` saved (`CEDAR_SECRET_KEY` of
+/// [`app_with`]), with `renewing` as the lock of its renewals.
+fn auth_of(app: &TestApp, url: &str, renewing: Arc<tokio::sync::Mutex<()>>) -> Arc<OAuthAuth> {
+    let secrets = SecretStore::new(app.state.store.clone(), &[0xab; 32]);
+    Arc::new(OAuthAuth::new("trk", url, secrets, reqwest::Client::new(), Vec::new(), renewing))
+}
+
 /// The `Authorization` header of a request made ready.
 fn authorization(prepared: &Prepared) -> Option<&str> {
     prepared.headers().iter().find(|(name, _)| *name == AUTHORIZATION).map(|(_, value)| value.to_str().unwrap())
@@ -1838,21 +1845,90 @@ async fn a_token_renewed_since_the_server_refused_another_request_is_the_one_sen
     let url = protected(Remote::default(), &authority).await;
     let app = app_with(vec![]).await;
     signed_in_server(&app, &authority, &url).await;
-    // The server's tokens, as the app saved them (`CEDAR_SECRET_KEY` of `app_with`).
-    let secrets = SecretStore::new(app.state.store.clone(), &[0xab; 32]);
-    let auth = OAuthAuth::new("trk", &url, secrets, reqwest::Client::new(), Vec::new(), Arc::default());
+    let auth = auth_of(&app, &url, Arc::default());
     let renewals = || authority.requests().iter().filter(|r| r["grant_type"] == "refresh_token").count();
     // Two requests are made ready with the token the server is about to stop taking.
-    let first = auth.prepare().await.unwrap();
-    let second = auth.prepare().await.unwrap();
+    let first = auth.clone().prepare().await.unwrap();
+    let second = auth.clone().prepare().await.unwrap();
     authority.revoke_access();
     // The server refuses the first: the token is not sent again, and the next try renews it.
     assert!(auth.invalidate(&first).await);
-    assert_eq!(authorization(&auth.prepare().await.unwrap()), Some("Bearer access-2"));
+    assert_eq!(authorization(&auth.clone().prepare().await.unwrap()), Some("Bearer access-2"));
     // The refusal of the second comes after: it was of the token renewed since, not of this one.
     assert!(auth.invalidate(&second).await);
+    assert_eq!(authorization(&auth.clone().prepare().await.unwrap()), Some("Bearer access-2"));
+    assert_eq!(renewals(), 1, "renewed once, for both");
+}
+
+#[tokio::test]
+async fn a_refusal_is_heard_while_a_renewal_hangs() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    let auth = auth_of(&app, &url, Arc::default());
+    let renewals = || authority.requests().iter().filter(|r| r["grant_type"] == "refresh_token").count();
+    let first = auth.clone().prepare().await.unwrap();
+    let second = auth.clone().prepare().await.unwrap();
+    // The server stops taking the token. The first request has it renewed, and the authorization
+    // server doesn't answer.
+    authority.revoke_access();
+    authority.hold();
+    assert!(auth.invalidate(&first).await);
+    let renewed = tokio::spawn({
+        let auth = auth.clone();
+        async move { auth.prepare().await.unwrap() }
+    });
+    authority.renewals(1).await;
+    // The refusal of the second doesn't wait for that renewal, nor ask for another.
+    let heard = tokio::time::timeout(Duration::from_secs(5), auth.invalidate(&second)).await;
+    assert_eq!(heard, Ok(true), "the refusal waited for the renewal under way");
+    authority.release();
+    assert_eq!(authorization(&renewed.await.unwrap()), Some("Bearer access-2"));
     assert_eq!(authorization(&auth.prepare().await.unwrap()), Some("Bearer access-2"));
     assert_eq!(renewals(), 1, "renewed once, for both");
+}
+
+#[tokio::test]
+async fn calls_that_gave_up_on_a_renewal_leave_none_to_come() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    let auth = auth_of(&app, &url, Arc::default());
+    let transport = RmcpTransport::new(url.as_str(), reqwest::Client::new(), auth.clone());
+    let renewals = || authority.requests().iter().filter(|r| r["grant_type"] == "refresh_token").count();
+    // The server stops taking the token, and the authorization server doesn't answer: three calls
+    // give up, one after the other.
+    authority.revoke_access();
+    authority.hold();
+    for _ in 0..3 {
+        let called = transport.call_tool("search", &serde_json::Map::new(), Duration::from_millis(200)).await;
+        assert!(matches!(called, Err(McpError::NotSent(_))), "{called:?}");
+    }
+    // The renewal the first asked for ends, put off. The next request takes its turn right after:
+    // the calls that gave up have none waiting.
+    authority.set_down(true);
+    authority.release();
+    assert!(auth.prepare().await.is_err());
+    assert_eq!(renewals(), 2, "the one under way, and this one");
+}
+
+#[tokio::test]
+async fn a_token_that_still_holds_is_sent_when_another_renewal_takes_too_long() {
+    // Its tokens last less than the minute before expiry when cedar renews them.
+    let authority = Authority::start(Options { refresh: true, expires_in: Some(50), ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    let token = authority.presented_to(&url).last().cloned().unwrap();
+    // Another request is renewing it, and doesn't come to its end.
+    let turn = Arc::new(tokio::sync::Mutex::new(()));
+    let _taken = turn.clone().lock_owned().await;
+    let auth = auth_of(&app, &url, turn);
+    let ready = tokio::time::timeout(Duration::from_secs(15), auth.prepare()).await;
+    let ready = ready.expect("waited more than 10 seconds for the other renewal").unwrap();
+    assert_eq!(authorization(&ready), Some(format!("Bearer {token}").as_str()));
 }
 
 /// The review status of each tool of `trk`, by name.

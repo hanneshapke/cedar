@@ -42,8 +42,9 @@ pub(crate) const MAX_DESCRIPTION_BYTES: usize = 2000;
 pub(crate) const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 /// How long reaching a server may take.
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-/// How long getting a Google access token may take.
-pub(crate) const AUTH_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long a request to an authorization server (Google's included) may take, and how long a
+/// request waits for another's renewal of the same token.
+pub(crate) const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long connecting to a server and listing its tools may take. Connecting can wait 10
 /// seconds on `server/discover` before rmcp falls back to `initialize`, so this is longer.
 pub(crate) const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
