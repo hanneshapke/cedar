@@ -660,8 +660,8 @@ How triggers behave:
   skips what was missed while it was paused: a clock moves to its next time, and a watcher learns
   anew what is there.
 - **A one-off switches itself off** after its run.
-- **Mail, calendar and Drive need Google** connected under Settings → Integrations, with cedar's built-in
-  Google backend (not `GOOGLE_BACKEND=mcp`). A calendar trigger looks at timed events; an all-day
+- **Mail, calendar and Drive need Google** connected under Settings → Integrations, with either
+  of cedar's Google backends. A calendar trigger looks at timed events; an all-day
   event has no start to be minutes before.
 - **A personal tool as the thing to watch** runs its code on every check, in a container made for
   the call, with nobody approving it. It can be checked every 5 minutes at most.

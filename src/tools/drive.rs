@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// The tools implemented here, in the order they are offered.
-const TOOLS: &[&str] = &["search_files", "get_file", "read_document", "download_file"];
+pub(super) const TOOLS: &[&str] = &["search_files", "get_file", "read_document", "download_file"];
 /// The metadata asked for about a file.
 const FILE_FIELDS: &str = "id,name,mimeType,size,createdTime,modifiedTime,owners(displayName,emailAddress),lastModifyingUser(displayName,emailAddress),webViewLink,parents,description,shared";
 /// Largest text `read_document` fetches from Drive.
@@ -26,7 +26,7 @@ const MAX_READ_BYTES: usize = 8 * 1024 * 1024;
 /// Largest file `download_file` saves (Google's own export limit is 10 MB).
 const MAX_DOWNLOAD_BYTES: usize = 25 * 1024 * 1024;
 /// How much of a document `read_document` returns at once unless asked otherwise.
-const DEFAULT_MAX_CHARS: usize = 40_000;
+pub(super) const DEFAULT_MAX_CHARS: usize = 40_000;
 const MAX_CHARS: usize = 200_000;
 
 const MIME_DOCUMENT: &str = "application/vnd.google-apps.document";
@@ -69,78 +69,11 @@ impl Tool for DriveTool {
     }
 
     fn description(&self) -> &str {
-        match self.op {
-            "search_files" => {
-                "Find files in the user's Google Drive (their own and ones shared with them) by \
-                 words in the name or the content, by kind (Google Doc, Sheet, Slides, folder, \
-                 PDF, ...), folder and modification date, newest first. Returns each file's ID, \
-                 which the other drive_ and sheets_ tools take."
-            }
-            "get_file" => {
-                "Details of one Drive file by ID: name, kind, size, owner, who last changed it \
-                 and when, its folder and link."
-            }
-            "read_document" => {
-                "Read a file in the user's Google Drive as text: a Google Doc (as Markdown, with \
-                 headings, lists and tables), Google Slides (the text of every slide), or a plain \
-                 text, Markdown, CSV or JSON file. A Google Sheet gives its first tab as CSV; use \
-                 the sheets_ tools for a particular tab or range. For a PDF, Word or Excel file use \
-                 drive_download_file and then read_document. Long documents come in parts: the \
-                 result says the total length and where to continue with offset."
-            }
-            "download_file" => {
-                "Save a Drive file into the workspace so the sandbox tools can work on it: a \
-                 Google Doc as docx, PDF, Markdown or text, a Sheet as xlsx or CSV, Slides as \
-                 pptx or PDF, any other file as it is (up to 25 MB). Then use read_document, \
-                 run_python, or the other sandbox tools on the saved file."
-            }
-            _ => unreachable!("not a Drive tool: {}", self.op),
-        }
+        description_of(self.op)
     }
 
     fn schema(&self) -> Value {
-        let file_id =
-            json!({ "type": "string", "description": "The file's ID, from drive_search_files." });
-        match self.op {
-            "search_files" => json!({ "type": "object", "properties": {
-                "query": { "type": "string",
-                    "description": "Words to look for in the files' content (and names)." },
-                "name": { "type": "string",
-                    "description": "Words the file name contains." },
-                "kind": { "type": "string",
-                    "enum": ["any", "document", "spreadsheet", "presentation", "folder", "pdf", "image"],
-                    "description": "Only files of this kind (default any)." },
-                "folderId": { "type": "string",
-                    "description": "Only files directly in this folder (a folder's ID from an earlier search)." },
-                "modifiedAfter": { "type": "string",
-                    "description": "Only files changed after this time, ISO 8601 (e.g. 2026-04-01 or 2026-04-01T09:00:00Z)." },
-                "pageSize": { "type": "integer", "minimum": 1, "maximum": 100,
-                    "description": "How many to return (default 20, at most 100)." },
-                "pageToken": { "type": "string",
-                    "description": "The nextPageToken of a previous call, to get the next page." },
-            } }),
-            "get_file" => json!({ "type": "object", "properties": {
-                "fileId": file_id,
-            }, "required": ["fileId"] }),
-            "read_document" => json!({ "type": "object", "properties": {
-                "fileId": file_id,
-                "format": { "type": "string", "enum": ["markdown", "text"],
-                    "description": "How to render a Google Doc (default markdown)." },
-                "offset": { "type": "integer", "minimum": 0,
-                    "description": "Start this many characters into the document (default 0), to read the next part of a long one." },
-                "maxChars": { "type": "integer", "minimum": 1000, "maximum": MAX_CHARS,
-                    "description": format!("How many characters to return (default {DEFAULT_MAX_CHARS}).") },
-            }, "required": ["fileId"] }),
-            "download_file" => json!({ "type": "object", "properties": {
-                "fileId": file_id,
-                "path": { "type": "string",
-                    "description": "Where to save the file, relative to /workspace. Parent directories are created." },
-                "format": { "type": "string",
-                    "enum": ["docx", "pdf", "markdown", "txt", "html", "xlsx", "csv", "ods", "pptx"],
-                    "description": "For a Google Doc, Sheet or Slides file: what to export it as (default docx, xlsx, pptx). Ignored for other files, which are saved as they are." },
-            }, "required": ["fileId", "path"] }),
-            _ => unreachable!("not a Drive tool: {}", self.op),
-        }
+        schema_of(self.op)
     }
 
     async fn call(&self, ctx: &ToolContext, input: &Value) -> Result<String> {
@@ -162,6 +95,83 @@ impl Tool for DriveTool {
     }
 }
 
+/// What the model is told a tool does, over either backend.
+pub(super) fn description_of(op: &str) -> &'static str {
+    match op {
+        "search_files" => {
+            "Find files in the user's Google Drive (their own and ones shared with them) by \
+             words in the name or the content, by kind (Google Doc, Sheet, Slides, folder, \
+             PDF, ...), folder and modification date, newest first. Returns each file's ID, \
+             which the other drive_ and sheets_ tools take."
+        }
+        "get_file" => {
+            "Details of one Drive file by ID: name, kind, size, owner, who last changed it \
+             and when, its folder and link."
+        }
+        "read_document" => {
+            "Read a file in the user's Google Drive as text: a Google Doc (as Markdown, with \
+             headings, lists and tables), Google Slides (the text of every slide), or a plain \
+             text, Markdown, CSV or JSON file. A Google Sheet gives its first tab as CSV; use \
+             the sheets_ tools for a particular tab or range. For a PDF, Word or Excel file use \
+             drive_download_file and then read_document. Long documents come in parts: the \
+             result says the total length and where to continue with offset."
+        }
+        "download_file" => {
+            "Save a Drive file into the workspace so the sandbox tools can work on it: a \
+             Google Doc as docx, PDF, Markdown or text, a Sheet as xlsx or CSV, Slides as \
+             pptx or PDF, any other file as it is (up to 25 MB). Then use read_document, \
+             run_python, or the other sandbox tools on the saved file."
+        }
+        _ => unreachable!("not a Drive tool: {}", op),
+    }
+}
+
+/// What a tool takes, over either backend.
+pub(super) fn schema_of(op: &str) -> Value {
+    let file_id =
+        json!({ "type": "string", "description": "The file's ID, from drive_search_files." });
+    match op {
+        "search_files" => json!({ "type": "object", "properties": {
+            "query": { "type": "string",
+                "description": "Words to look for in the files' content (and names)." },
+            "name": { "type": "string",
+                "description": "Words the file name contains." },
+            "kind": { "type": "string",
+                "enum": ["any", "document", "spreadsheet", "presentation", "folder", "pdf", "image"],
+                "description": "Only files of this kind (default any)." },
+            "folderId": { "type": "string",
+                "description": "Only files directly in this folder (a folder's ID from an earlier search)." },
+            "modifiedAfter": { "type": "string",
+                "description": "Only files changed after this time, ISO 8601 (e.g. 2026-04-01 or 2026-04-01T09:00:00Z)." },
+            "pageSize": { "type": "integer", "minimum": 1, "maximum": 100,
+                "description": "How many to return (default 20, at most 100)." },
+            "pageToken": { "type": "string",
+                "description": "The nextPageToken of a previous call, to get the next page." },
+        } }),
+        "get_file" => json!({ "type": "object", "properties": {
+            "fileId": file_id,
+        }, "required": ["fileId"] }),
+        "read_document" => json!({ "type": "object", "properties": {
+            "fileId": file_id,
+            "format": { "type": "string", "enum": ["markdown", "text"],
+                "description": "How to render a Google Doc (default markdown)." },
+            "offset": { "type": "integer", "minimum": 0,
+                "description": "Start this many characters into the document (default 0), to read the next part of a long one." },
+            "maxChars": { "type": "integer", "minimum": 1000, "maximum": MAX_CHARS,
+                "description": format!("How many characters to return (default {DEFAULT_MAX_CHARS}).") },
+        }, "required": ["fileId"] }),
+        "download_file" => json!({ "type": "object", "properties": {
+            "fileId": file_id,
+            "path": { "type": "string",
+                "description": "Where to save the file, relative to /workspace. Parent directories are created." },
+            "format": { "type": "string",
+                "enum": ["docx", "pdf", "markdown", "txt", "html", "xlsx", "csv", "ods", "pptx"],
+                "description": "For a Google Doc, Sheet or Slides file: what to export it as (default docx, xlsx, pptx). Ignored for other files, which are saved as they are." },
+        }, "required": ["fileId", "path"] }),
+        _ => unreachable!("not a Drive tool: {}", op),
+    }
+}
+
 impl DriveTool {
     async fn metadata(&self, id: &str, t: Duration) -> Result<Value> {
         self.api
@@ -177,33 +187,9 @@ impl DriveTool {
     }
 
     async fn search_files(&self, input: &Value, t: Duration) -> Result<Value> {
-        let mut terms = vec!["trashed = false".to_string()];
         let full_text = str_arg(input, "query");
-        if let Some(words) = full_text {
-            terms.push(format!("fullText contains '{}'", escape(words)));
-        }
-        if let Some(name) = str_arg(input, "name") {
-            terms.push(format!("name contains '{}'", escape(name)));
-        }
-        match str_arg(input, "kind").unwrap_or("any") {
-            "any" => {}
-            "document" => terms.push(format!("mimeType = '{MIME_DOCUMENT}'")),
-            "spreadsheet" => terms.push(format!("mimeType = '{MIME_SPREADSHEET}'")),
-            "presentation" => terms.push(format!("mimeType = '{MIME_PRESENTATION}'")),
-            "folder" => terms.push(format!("mimeType = '{MIME_FOLDER}'")),
-            "pdf" => terms.push("mimeType = 'application/pdf'".to_string()),
-            "image" => terms.push("mimeType contains 'image/'".to_string()),
-            other => bail!("unknown kind {other:?}"),
-        }
-        if let Some(folder) = str_arg(input, "folderId") {
-            terms.push(format!("'{}' in parents", escape(folder)));
-        }
-        if let Some(after) = str_arg(input, "modifiedAfter") {
-            terms.push(format!(
-                "modifiedTime > '{}'",
-                escape(&normalize_time(after))
-            ));
-        }
+        let mut terms = vec!["trashed = false".to_string()];
+        terms.extend(search_terms(input, "name", |folder| format!("'{folder}' in parents"))?);
         let mut query = vec![
             ("q", terms.join(" and ")),
             ("pageSize", page_size(input, 20, 100).to_string()),
@@ -277,31 +263,11 @@ impl DriveTool {
                 kind_of(m)
             ),
         };
-        let total = text.chars().count();
-        let offset = input["offset"].as_u64().unwrap_or(0) as usize;
-        if offset > 0 && offset >= total {
-            bail!("offset {offset} is past the end of the document ({total} characters)");
-        }
-        let wanted = (input["maxChars"]
-            .as_u64()
-            .unwrap_or(DEFAULT_MAX_CHARS as u64) as usize)
-            .clamp(1000, MAX_CHARS);
-        // The whole result must fit the output cap, with room for the metadata around the text.
-        let fit = max_output.saturating_sub(2000).max(1000);
-        let max_chars = wanted.min(fit);
-        let content: String = text.chars().skip(offset).take(max_chars).collect();
-        let end = offset + content.chars().count();
-        let truncated = end < total;
-        Ok(json!({
-            "file": render_file(&file),
-            "format": format,
-            "content": content,
-            "offset": offset,
-            "totalChars": total,
-            "truncated": truncated,
-            "nextOffset": truncated.then_some(end),
-            "note": note,
-        }))
+        let mut out = part_of(&text, input, max_output)?;
+        out["file"] = render_file(&file);
+        out["format"] = json!(format);
+        out["note"] = json!(note);
+        Ok(out)
     }
 
     /// A Google Doc, Sheet or Slides file rendered as `mime_type`.
@@ -369,6 +335,60 @@ impl DriveTool {
         }
         Ok(msg)
     }
+}
+
+/// The part of a document's `text` that `offset` and `maxChars` ask for, and where the next starts.
+pub(super) fn part_of(text: &str, input: &Value, max_output: usize) -> Result<Value> {
+    let total = text.chars().count();
+    let offset = input["offset"].as_u64().unwrap_or(0) as usize;
+    if offset > 0 && offset >= total {
+        bail!("offset {offset} is past the end of the document ({total} characters)");
+    }
+    let wanted = (input["maxChars"].as_u64().unwrap_or(DEFAULT_MAX_CHARS as u64) as usize).clamp(1000, MAX_CHARS);
+    // The whole result must fit the output cap, with room for the metadata around the text.
+    let fit = max_output.saturating_sub(2000).max(1000);
+    let content: String = text.chars().skip(offset).take(wanted.min(fit)).collect();
+    let end = offset + content.chars().count();
+    let truncated = end < total;
+    Ok(json!({
+        "content": content,
+        "offset": offset,
+        "totalChars": total,
+        "truncated": truncated,
+        "nextOffset": truncated.then_some(end),
+    }))
+}
+
+/// The terms of the Drive query that search_files's `input` asks for. The REST API and Google's
+/// MCP server differ in what they call a file's name and in how they say what folder it is in.
+pub(super) fn search_terms(input: &Value, name_field: &str, in_folder: impl Fn(&str) -> String) -> Result<Vec<String>> {
+    let mut terms = Vec::new();
+    if let Some(words) = str_arg(input, "query") {
+        terms.push(format!("fullText contains '{}'", escape(words)));
+    }
+    if let Some(name) = str_arg(input, "name") {
+        terms.push(format!("{name_field} contains '{}'", escape(name)));
+    }
+    match str_arg(input, "kind").unwrap_or("any") {
+        "any" => {}
+        "document" => terms.push(format!("mimeType = '{MIME_DOCUMENT}'")),
+        "spreadsheet" => terms.push(format!("mimeType = '{MIME_SPREADSHEET}'")),
+        "presentation" => terms.push(format!("mimeType = '{MIME_PRESENTATION}'")),
+        "folder" => terms.push(format!("mimeType = '{MIME_FOLDER}'")),
+        "pdf" => terms.push("mimeType = 'application/pdf'".to_string()),
+        "image" => terms.push("mimeType contains 'image/'".to_string()),
+        other => bail!("unknown kind {other:?}"),
+    }
+    if let Some(folder) = str_arg(input, "folderId") {
+        terms.push(in_folder(&escape(folder)));
+    }
+    if let Some(after) = str_arg(input, "modifiedAfter") {
+        terms.push(format!(
+            "modifiedTime > '{}'",
+            escape(&normalize_time(after))
+        ));
+    }
+    Ok(terms)
 }
 
 /// What a Google Doc, Sheet or Slides file is exported as: the `format` asked for, else the
@@ -450,7 +470,7 @@ fn normalize_time(s: &str) -> String {
 }
 
 /// A file as the model sees it.
-fn render_file(f: &Value) -> Value {
+pub(super) fn render_file(f: &Value) -> Value {
     let mime = f["mimeType"].as_str().unwrap_or_default();
     let person = |p: &Value| match (p["displayName"].as_str(), p["emailAddress"].as_str()) {
         (Some(n), Some(e)) => Some(format!("{n} <{e}>")),

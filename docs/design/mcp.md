@@ -66,7 +66,7 @@ and a run nobody watches doesn't make them unless it holds them.
   another header is another identity at the server.
 - Discovery happens when a run starts, within a budget, not at startup: a slow server delays
   nothing, and the next run sees what a late listing found.
-- Gmail and Calendar keep their own path (`GOOGLE_BACKEND=mcp`), through the same transport.
+- Gmail and Calendar keep their own path (Google's MCP servers, `GOOGLE_BACKEND`), through the same transport.
 - OAuth goes through cedar's own HTTP client, not rmcp's `auth` feature, which would bring a second
   reqwest and TLS stack. The client is one the admin registered: company authorization servers
   (LemonLDAP::NG, Keycloak) seldom open dynamic registration, and a client ID metadata document

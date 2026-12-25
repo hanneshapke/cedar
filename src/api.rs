@@ -878,7 +878,7 @@ async fn list_tools(
     State(state): State<AppState>,
     Extension(owner): Extension<Owner>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    let tools = state.integrations.tools_now(&owner.0).await;
+    let tools = state.integrations.tools_ready(&owner.0).await;
     let mut catalog = tools.catalog(&state.integrations.unavailable_reasons());
     // What the owner switched off (`PUT /v1/tools/{name}/off`): listed, and marked.
     let off = state.store.tools_off(&owner.0).await?;
@@ -923,7 +923,7 @@ async fn put_tool_off(
     ApiJson(body): ApiJson<ToolOffBody>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     if body.off {
-        let tools = state.integrations.tools_now(&owner.0).await;
+        let tools = state.integrations.tools_ready(&owner.0).await;
         if tools.get(&name).is_none() {
             return Err(AppError::NotFound("no such tool"));
         }
@@ -994,10 +994,13 @@ async fn call_tool(
     if !body.input.is_object() && !body.input.is_null() {
         return Err(AppError::BadRequest("input must be an object".into()));
     }
-    let tools = state.integrations.tools_now(&owner.0).await;
+    let tools = state.integrations.tools_ready(&owner.0).await;
     // A tool the owner switched off is as unknown outside a run as in one.
     if state.store.tools_off(&owner.0).await?.contains(&name) {
         return Err(AppError::NotFound("no such tool"));
+    }
+    if tools.undiscovered(&name) {
+        return Err(AppError::BadGateway(format!("Google's MCP server for {name} can't be reached right now")));
     }
     let called = state
         .polls
@@ -1602,7 +1605,7 @@ async fn draft_action(
     // The steps are written for the tools this owner's runs have.
     let tools: Vec<(String, String)> = state
         .integrations
-        .tools_now(&owner.0)
+        .tools_ready(&owner.0)
         .await
         .definitions()
         .iter()
@@ -2987,7 +2990,7 @@ async fn decide_held(
                 )));
             }
             // The owner's tools as they are now: an account disconnected since can't send.
-            let tools = state.integrations.tools_now(&owner.0).await;
+            let tools = state.integrations.tools_ready(&owner.0).await;
             if held.status == "unknown" && !body.force {
                 return Err(AppError::Conflict(crate::mcp::MSG_HELD_UNKNOWN.into()));
             }

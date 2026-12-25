@@ -229,8 +229,9 @@ the access token can add models too (cedar-chat's default, `CHAT_MODELS_ACCESS=u
 keys and the Google account still need the admin token.
 
 **Gmail and Calendar.** No environment variables: under *OAuth client* on the Server page, follow
-the three steps (a Google Cloud project with the Gmail and Calendar APIs, a published consent
-screen, an OAuth client of the kind *Desktop app*), paste the client's ID and secret or the JSON
+the three steps (a Google Cloud project with the Gmail and Calendar APIs and MCP servers, a
+published consent screen, an OAuth client of the kind *Desktop app* marked for an AI-powered
+agent), paste the client's ID and secret or the JSON
 file the console downloads, then *Connect Google*. Google sends the window back to
 `http://127.0.0.1:13000/api/oauth/google/callback`, which a Desktop app client accepts as it is;
 nothing to register. See [Gmail and Calendar](../README.md#gmail-and-calendar).

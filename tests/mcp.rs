@@ -4,7 +4,7 @@
 mod common;
 
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Form, Json, Router};
@@ -48,8 +48,12 @@ async fn token(
 fn tools_list() -> Value {
     json!({ "tools": [
         { "name": "search_threads", "description": "Search the user's mail.",
-          "inputSchema": { "type": "object", "properties": { "query": { "type": "string" } } } },
-        { "name": "get_thread", "description": "Read one thread.", "inputSchema": {} },
+          "inputSchema": { "type": "object", "properties": { "query": { "type": "string" } } },
+          "annotations": { "readOnlyHint": true } },
+        { "name": "get_thread", "description": "Read one thread.", "inputSchema": {},
+          "annotations": { "readOnlyHint": true } },
+        { "name": "unlabel_thread", "description": "Remove a label.", "inputSchema": { "type": "object" },
+          "annotations": { "readOnlyHint": false } },
         { "name": "send_message", "description": "Send an email.", "inputSchema": { "type": "object" } },
     ] })
 }
@@ -119,6 +123,13 @@ async fn mcp(
             }
             let args = &body["params"]["arguments"];
             let result = match body["params"]["name"].as_str().unwrap() {
+                // As Google's servers answer: structured, and the same as text.
+                "search_threads" if args["query"] == "in:inbox" => {
+                    let found = json!({ "threads": [{ "id": "t1", "messageCount": 1, "messages": [
+                        { "id": "m1", "sender": "ana@example.com", "subject": "Lunch", "date": "2026-10-12T09:00:00Z", "labelIds": ["UNREAD"] } ] }] });
+                    json!({ "structuredContent": found, "content": [{ "type": "text", "text": found.to_string() }] })
+                }
+                "unlabel_thread" => json!({ "content": [{ "type": "text", "text": "{}" }] }),
                 "search_threads" => json!({ "content": [
                     { "type": "text", "text": format!("2 threads match {}", args["query"]) } ] }),
                 _ => json!({ "isError": true, "content": [ { "type": "text", "text": "thread not found" } ] }),
@@ -157,7 +168,7 @@ async fn app_with_gmail_at(
     let mut env = vec![
         ("GMAIL", "on"),
         ("CALENDAR", "off"),
-        ("GOOGLE_BACKEND", "mcp"),
+        ("GMAIL_BACKEND", "mcp"),
         ("GMAIL_MCP_URL", mcp_url),
         ("GMAIL_TOOLS", "search_threads,get_thread,not_offered"),
         ("GOOGLE_CLIENT_ID", "client"),
@@ -358,6 +369,69 @@ async fn an_unreachable_server_is_left_out_and_retried_by_the_next_run() {
         methods(&mock).iter().filter(|m| *m == "tools/list").count(),
         1
     );
+}
+
+/// A trigger's check, before any run has asked the server for its tools: the answer is in the
+/// form the REST backend gives.
+#[tokio::test]
+async fn a_search_can_be_called_outside_a_run() {
+    let (base, mock) = start(Mock { down_for: Mutex::new(1), ..Default::default() }).await;
+    let app = app_with_gmail(vec![], &base).await;
+    let call = |tool: &str| {
+        let uri = format!("/v1/tools/{tool}/call");
+        let app = &app;
+        async move { app.json(Method::POST, &uri, Some(KEY_A), Some(json!({ "input": { "query": "in:inbox" } }))).await }
+    };
+    // A server that is down is not a tool that is gone.
+    let (status, body) = call("gmail_search_threads").await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    let (status, body) = call("gmail_search_threads").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["json"]["threads"][0],
+        json!({ "id": "t1", "subject": "Lunch", "from": "ana@example.com", "date": "2026-10-12T09:00:00Z",
+                "messageCount": 1, "unread": true, "labels": ["UNREAD"] }),
+        "{body}"
+    );
+    assert_eq!(*mock.calls.lock().unwrap(), 1);
+    // Only what cedar can poll over REST, too.
+    assert_eq!(call("gmail_get_thread").await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(call("gmail_nope").await.0, StatusCode::NOT_FOUND);
+}
+
+/// `unlabel` is no verb cedar knows: that the tool writes is what its annotations say.
+#[tokio::test]
+async fn a_tool_its_server_marks_as_writing_waits_for_the_user() {
+    let (base, mock) = start(Mock::default()).await;
+    let app = app_with_gmail_at(
+        vec![
+            Step::Reply(tool_use("t1", "gmail_get_thread", json!({}))),
+            Step::Reply(tool_use("t2", "gmail_unlabel_thread", json!({ "threadId": "t1" }))),
+            Step::Reply(text("done")),
+        ],
+        &base,
+        &format!("{base}/mcp"),
+        &[("GMAIL_TOOLS", "*")],
+    )
+    .await;
+    let run = app.create_run_with(KEY_A, json!({ "prompt": "tidy up", "interactive": true })).await;
+    let id = run["id"].as_str().unwrap().to_string();
+    let mut stream = LiveStream::open(&app, KEY_A, &id, None).await;
+    let approval = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while let Some(e) = stream.next_event().await {
+            if e.data["type"] == "approval.required" {
+                return e.data["data"].clone();
+            }
+        }
+        panic!("no approval");
+    })
+    .await
+    .unwrap();
+    assert_eq!((&approval["rule"], &approval["input"]), (&json!("email"), &json!({ "threadId": "t1" })));
+    let uri = format!("/v1/runs/{id}/approvals/{}", approval["id"].as_str().unwrap());
+    app.json(Method::POST, &uri, Some(KEY_A), Some(json!({ "decision": "deny" }))).await;
+    app.wait_status(KEY_A, &id, "completed").await;
+    assert_eq!(*mock.calls.lock().unwrap(), 1, "only the thread was read");
 }
 
 // ---- PR 2: rmcp, both eras, content and failures ------------------------------------------------

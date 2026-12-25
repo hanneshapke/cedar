@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Gmail and Calendar go through Google's MCP servers.** Google wants AI agents to use its MCP servers from February 1, 2027, so they are now the default for these two. **An existing setup needs a change in Google Cloud:** enable `gmailmcp.googleapis.com` and `calendarmcp.googleapis.com`, tick *Use this client for an AI-powered agent* on the OAuth client, and connect Google again. Until then the Gmail and Calendar tools fail and say so; `GOOGLE_BACKEND=api` keeps the REST APIs. Tool names, saved agents, switched-off tools and the chat's mail and calendar triggers work as before.
+- **Drive, Sheets and Tasks can use Google's MCP servers too,** with `GOOGLE_BACKEND=mcp`, or `DRIVE_BACKEND=mcp`, `SHEETS_BACKEND=mcp` and `TASKS_BACKEND=mcp` one at a time (`GMAIL_BACKEND` and `CALENDAR_BACKEND` as well). They keep cedar's tool names. Saving a Drive file to the workspace and Google Slides stay on the REST APIs. The README lists what differs.
+- **Deprecated: `GOOGLE_BACKEND=api`.** It still works, and cedar logs a warning at startup when it, or a service's own `..._BACKEND=api`, is set. A later release will remove it where Google has an MCP server.
+- **Invitations through Google's Calendar MCP server ask first.** With `GOOGLE_BACKEND=mcp`, an event whose guests were given the way that server takes them was created, and its invitations sent, without your OK. It now asks, as do calls that change, delete or answer an event, and sharing a Drive file. Whether a tool of Google's servers needs approval now follows what the server says about it (`readOnlyHint`), not only its name, so removing a label or marking mail as spam asks too.
+- **Mail, calendar and Drive triggers work when nothing matches.** A search without results, such as an empty inbox, was reported as something unexpected.
+
 ## 0.18.1
 
 - **Encryption at rest: four holes closed.** With encryption on, what a workspace held could reach the disk in plain text through Docker's own log each time it was sealed or a file was opened; those containers now keep no log. The database's key could be written to cedar's and cedar-chat's logs, at the default level when opening the database took over a second; statements on an encrypted database are no longer logged. A device enrolled to unlock could also enroll another, change the password and turn encryption off; those now take the password or the recovery key (`400` otherwise). And when turning encryption off failed or was interrupted, a readable `.rekey` copy of the database could stay beside it; it is removed at once, or at the next start. **If you use encryption**, look for `PRAGMA key` in your old logs: if it is there, replace the encryption key (below), and delete those logs.

@@ -30,6 +30,7 @@ mod sheets;
 mod slides;
 pub mod slack;
 mod google;
+mod google_mcp;
 mod image;
 mod map;
 mod mcp;
@@ -64,6 +65,7 @@ pub use document::ReadDocument;
 pub use fetch::{DownloadFile, FetchUrl, WebClient};
 pub use files::{ReadFile, WriteFile};
 pub use flights::SearchFlights;
+pub(crate) use google_mcp::{rest_only as google_rest_only, rest_tools as google_rest_tools};
 pub use image::{GenerateImage, NAME as GENERATE_IMAGE};
 pub use map::ShowMap;
 pub use mcp::{McpServer, McpTool, Origin, ServerOrigin};
@@ -720,6 +722,13 @@ impl ToolSet {
                 tracing::warn!(server = %server.prefix(), error = %format!("{e:#}"), "MCP server unavailable; its tools are left out");
             }
         }
+    }
+
+    /// Whether `name` may be a tool of one of Google's MCP servers that hasn't been reached yet, so
+    /// that its absence says nothing.
+    pub fn undiscovered(&self, name: &str) -> bool {
+        self.get(name).is_none()
+            && self.remote.iter().any(|s| s.prefix() == group_of(name) && s.tools().is_empty())
     }
 
     /// The tools the model can use: the local ones, then those of every discovered MCP server.
@@ -2130,6 +2139,7 @@ mod tests {
     fn effects_default_to_the_name_heuristic() {
         let set = ToolSet::from_config(&cfg(&[
             ("CEDAR_API_KEYS", "a"),
+            ("GOOGLE_BACKEND", "api"),
             ("SLACK_BOT_TOKEN", "xoxb-1"),
             ("GOOGLE_CLIENT_ID", "id"),
             ("GOOGLE_CLIENT_SECRET", "secret"),
