@@ -1,10 +1,11 @@
 //! cedar's own HTTP client as the transport rmcp speaks MCP over. rmcp's own backend would bring a
-//! second reqwest and TLS stack; this one also adds the headers of [`McpAuth`] to each request,
-//! so a Google token can be refreshed without reconnecting, and bounds what a server may send.
+//! second reqwest and TLS stack; this one also adds a connection's credentials to each of its
+//! requests, so a token can be renewed without reconnecting, and bounds what a server may send.
 
 use super::oauth::challenge_params;
-use super::{McpAuth, CONNECT_TIMEOUT, MAX_RESPONSE_BYTES};
+use super::{Prepared, CONNECT_TIMEOUT, MAX_RESPONSE_BYTES};
 use anyhow::Context;
+use arc_swap::ArcSwap;
 use futures_util::{stream::BoxStream, StreamExt};
 use reqwest::header::{HeaderName, HeaderValue, ACCEPT, CONTENT_TYPE, RETRY_AFTER, WWW_AUTHENTICATE};
 use reqwest::StatusCode;
@@ -30,11 +31,34 @@ pub fn mcp_http_client(allow_private: bool) -> anyhow::Result<reqwest::Client> {
     b.build().context("building the MCP HTTP client")
 }
 
-/// A reqwest client and the credentials its requests carry.
+/// A reqwest client and the credentials the requests of one connection carry. They are the
+/// connection's own: the refusal of another request's token leaves them as they are.
 #[derive(Clone)]
 pub struct CedarHttp {
-    pub http: reqwest::Client,
-    pub auth: Arc<dyn McpAuth>,
+    http: reqwest::Client,
+    /// Shared with the copies rmcp makes of this.
+    credentials: Arc<ArcSwap<Prepared>>,
+}
+
+impl CedarHttp {
+    pub fn new(http: reqwest::Client, credentials: Prepared) -> Self {
+        Self { http, credentials: Arc::new(ArcSwap::from_pointee(credentials)) }
+    }
+
+    /// Send `prepared` with the connection's requests from now on, unless what they carry was
+    /// made ready after it. `false`, changing nothing, when one has a token and the other none:
+    /// a listing under way would go on as somebody else, and a server that answers anyone would
+    /// leave tools out of the rest.
+    pub fn carry(&self, prepared: &Prepared) -> bool {
+        let carried = self.credentials.load();
+        if carried.token().is_some() != prepared.token().is_some() {
+            return false;
+        }
+        if carried.at() < prepared.at() {
+            self.credentials.store(Arc::new(prepared.clone()));
+        }
+        true
+    }
 }
 
 /// Why a request of [`CedarHttp`] failed.
@@ -44,10 +68,6 @@ pub enum CedarHttpError {
     Http(reqwest::Error),
     #[error("the server's answer is larger than {} MiB", MAX_RESPONSE_BYTES / (1024 * 1024))]
     TooLarge,
-    /// The credentials could not be had: saved ones that can't be read, are for another address
-    /// of the server, or can't go in a header.
-    #[error("{0}")]
-    Auth(String),
 }
 
 impl CedarHttpError {
@@ -55,7 +75,6 @@ impl CedarHttpError {
     pub fn not_sent(&self) -> bool {
         match self {
             CedarHttpError::Http(e) => e.is_connect() || e.is_builder(),
-            CedarHttpError::Auth(_) => true,
             CedarHttpError::TooLarge => false,
         }
     }
@@ -74,12 +93,7 @@ impl CedarHttp {
         session_id: Option<&str>,
         custom: HashMap<HeaderName, HeaderValue>,
     ) -> HttpResult<reqwest::Response> {
-        let headers = self
-            .auth
-            .headers()
-            .await
-            .map_err(|e| StreamableHttpError::Client(CedarHttpError::Auth(format!("{e:#}"))))?;
-        for (k, v) in headers {
+        for (k, v) in self.credentials.load().headers() {
             rb = rb.header(k, v);
         }
         if let Some(sid) = session_id {
@@ -182,7 +196,7 @@ impl StreamableHttpClient for CedarHttp {
         uri: Arc<str>,
         message: ClientJsonRpcMessage,
         session_id: Option<Arc<str>>,
-        // Unused: the headers come from `McpAuth`.
+        // Unused: the connection's credentials are in `CedarHttp`.
         _auth_header: Option<String>,
         custom_headers: HashMap<HeaderName, HeaderValue>,
     ) -> HttpResult<StreamableHttpPostResponse> {
@@ -334,8 +348,8 @@ impl StreamableHttpClient for CedarHttp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mcp::NoAuth;
-    use axum::http::StatusCode as AxumStatus;
+    use axum::http::{HeaderMap, StatusCode as AxumStatus};
+    use reqwest::header::AUTHORIZATION;
     use serde_json::json;
 
     /// A server that answers every POST with `status` and `body`, and no other header.
@@ -348,11 +362,45 @@ mod tests {
     }
 
     fn client() -> CedarHttp {
-        CedarHttp { http: reqwest::Client::new(), auth: Arc::new(NoAuth) }
+        CedarHttp::new(reqwest::Client::new(), Prepared::new(Vec::new(), None).unwrap())
     }
 
     fn request(method: &str) -> ClientJsonRpcMessage {
         serde_json::from_value(json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": {} })).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_connection_carries_the_last_token_made_ready_and_stays_who_it_is() {
+        // A server that answers with the credentials it was sent.
+        let echo = |headers: HeaderMap| async move {
+            headers.get(AUTHORIZATION).map(|v| v.to_str().unwrap().to_string()).unwrap_or_default()
+        };
+        let app = axum::Router::new().route("/mcp", axum::routing::post(echo));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/mcp", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let sent = async |http: &CedarHttp| {
+            http.request(http.http.post(&url), None, HashMap::new()).await.unwrap().text().await.unwrap()
+        };
+        let ready = |token: Option<&str>| Prepared::new(Vec::new(), token.map(Into::into)).unwrap();
+        let nobody = ready(None);
+        let first = ready(Some("access-1"));
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        let renewed = ready(Some("access-2"));
+
+        let http = CedarHttp::new(reqwest::Client::new(), first.clone());
+        assert_eq!(sent(&http).await, "Bearer access-1");
+        assert!(http.carry(&renewed));
+        assert_eq!(sent(&http).await, "Bearer access-2");
+        // A request made ready before the renewal comes to the connection after it.
+        assert!(http.carry(&first));
+        assert_eq!(sent(&http).await, "Bearer access-2");
+        // A connection opened with a token never goes on without one, nor the other way round.
+        assert!(!http.carry(&ready(None)));
+        assert_eq!(sent(&http).await, "Bearer access-2");
+        let http = CedarHttp::new(reqwest::Client::new(), nobody);
+        assert!(!http.carry(&renewed));
+        assert_eq!(sent(&http).await, "");
     }
 
     #[tokio::test]

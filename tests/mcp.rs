@@ -9,9 +9,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Form, Json, Router};
 use cedar::config::GoogleOAuthConfig;
-use cedar::mcp::{GoogleAuth, GoogleOAuth, McpAuth};
+use cedar::mcp::{GoogleAuth, GoogleOAuth, McpAuth, Prepared};
 use common::*;
-use reqwest::header::{HeaderName, HeaderValue, AUTHORIZATION};
+use reqwest::header::AUTHORIZATION;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -459,12 +459,13 @@ async fn a_google_token_that_lasts_under_a_minute_is_asked_for_once_per_request_
     assert!(calls.iter().all(|c| c["run_id"] == id), "{calls:?}");
 }
 
-/// The `Authorization` header among `headers`.
-fn authorization(headers: &[(HeaderName, HeaderValue)]) -> Option<String> {
-    headers
+/// The `Authorization` header of a request made ready.
+fn authorization(prepared: &Prepared) -> Option<&str> {
+    prepared
+        .headers()
         .iter()
         .find(|(name, _)| *name == AUTHORIZATION)
-        .map(|(_, value)| value.to_str().unwrap().to_string())
+        .map(|(_, value)| value.to_str().unwrap())
 }
 
 #[tokio::test]
@@ -483,13 +484,10 @@ async fn a_google_token_asked_for_since_a_server_refused_another_request_is_the_
     let second = auth.prepare().await.unwrap();
     // The server refuses the first: the token is not sent again, and the next try asks for another.
     assert!(auth.invalidate(&first).await);
-    assert_eq!(authorization(&auth.headers().await.unwrap()), None);
-    auth.prepare().await.unwrap();
+    assert_eq!(authorization(&auth.prepare().await.unwrap()), Some("Bearer tok-2"));
     // The refusal of the second comes after: it was of the token asked for before, not this one.
     assert!(auth.invalidate(&second).await);
-    let sent = authorization(&auth.headers().await.unwrap());
-    assert_eq!(sent.as_deref(), Some("Bearer tok-2"));
-    auth.prepare().await.unwrap();
+    assert_eq!(authorization(&auth.prepare().await.unwrap()), Some("Bearer tok-2"));
     assert_eq!(mock.token_requests.lock().unwrap().len(), 2, "asked for once again, for both");
 }
 

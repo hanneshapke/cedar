@@ -17,7 +17,7 @@ use base64::Engine;
 use chacha20poly1305::aead::rand_core::RngCore;
 use chacha20poly1305::aead::OsRng;
 use futures_util::StreamExt;
-use reqwest::header::{HeaderName, HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_TYPE, WWW_AUTHENTICATE};
+use reqwest::header::{HeaderName, HeaderValue, ACCEPT, CONTENT_TYPE, WWW_AUTHENTICATE};
 use reqwest::{StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -781,35 +781,12 @@ impl OAuthAuth {
             }
         }
     }
-
-    /// The access token as [`McpAuth::prepare`] left it, for the requests rmcp sends from tasks of
-    /// its own: never renewed there, where the renewal would not be recorded. None while the
-    /// server's refusal of it stands.
-    async fn saved_access_token(&self) -> Result<Option<String>> {
-        let _one = self.renewing.lock().await;
-        let Some(tokens) = self.tokens_for_url().await? else { return Ok(None) };
-        if self.renew_first.load(Ordering::SeqCst) {
-            return Ok(None);
-        }
-        Ok(Some(tokens.access_token))
-    }
 }
 
 #[async_trait]
 impl McpAuth for OAuthAuth {
     async fn prepare(&self) -> Result<Prepared> {
-        self.access_token().await.map(Prepared)
-    }
-
-    async fn headers(&self) -> Result<Vec<(HeaderName, HeaderValue)>> {
-        let mut headers = self.extra.clone();
-        if let Some(token) = self.saved_access_token().await? {
-            let mut value = HeaderValue::from_str(&format!("Bearer {token}"))
-                .map_err(|_| anyhow!("the OAuth access token can't be sent in a header"))?;
-            value.set_sensitive(true);
-            headers.push((AUTHORIZATION, value));
-        }
-        Ok(headers)
+        Prepared::new(self.extra.clone(), self.access_token().await?)
     }
 
     async fn invalidate(&self, prepared: &Prepared) -> bool {
@@ -817,7 +794,7 @@ impl McpAuth for OAuthAuth {
         let _one = self.renewing.lock().await;
         let Ok(Some(tokens)) = saved_tokens(&self.secrets, &self.server).await else { return false };
         // Renewed since this request was made ready, for another: the new token goes next.
-        if prepared.0.as_ref() != Some(&tokens.access_token) {
+        if prepared.token() != Some(tokens.access_token.as_str()) {
             return true;
         }
         let renewable = tokens.refresh_token.is_some();

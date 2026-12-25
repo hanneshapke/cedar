@@ -4,7 +4,7 @@
 
 use super::{cut, http_client, AUTH_TIMEOUT};
 use crate::config::GoogleOAuthConfig;
-use anyhow::{bail, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use async_trait::async_trait;
 use reqwest::header::{HeaderName, HeaderValue, AUTHORIZATION};
 use serde::Deserialize;
@@ -21,30 +21,57 @@ pub trait McpAuth: Send + Sync {
     /// Make the credentials ready to send: a token due is renewed here. Called under the scope of
     /// whoever asks the server something, so what it sends is recorded as theirs (see
     /// `cedar_egress`); rmcp sends the requests from tasks of its own.
-    async fn prepare(&self) -> Result<Prepared> {
-        Ok(Prepared::default())
-    }
-    /// The headers to add to every request (`Authorization` included), as [`Self::prepare`] left
-    /// them: nothing is asked for here, in rmcp's tasks, where it would not be recorded.
-    async fn headers(&self) -> Result<Vec<(HeaderName, HeaderValue)>>;
+    async fn prepare(&self) -> Result<Prepared>;
     /// The server refused a request made ready as `prepared`: forget its credential, unless
     /// another request has replaced it since. `true` when asking again can give something
     /// different (a fresh token), so one more try makes sense.
     async fn invalidate(&self, prepared: &Prepared) -> bool;
 }
 
-/// What [`McpAuth::prepare`] made ready for a request: the token it carries, if any, for
-/// [`McpAuth::invalidate`] to tell the one a server refused from one asked for since.
-#[derive(Default)]
-pub struct Prepared(pub(crate) Option<String>);
+/// What [`McpAuth::prepare`] made ready for a request: the headers it carries, and the token among
+/// them, if any, for [`McpAuth::invalidate`] to tell the one a server refused from one asked for
+/// since.
+#[derive(Clone)]
+pub struct Prepared {
+    headers: Vec<(HeaderName, HeaderValue)>,
+    token: Option<String>,
+    at: Instant,
+}
+
+impl Prepared {
+    /// `headers`, and `token`, if any, as `Authorization: Bearer`.
+    pub(super) fn new(mut headers: Vec<(HeaderName, HeaderValue)>, token: Option<String>) -> Result<Self> {
+        if let Some(token) = &token {
+            let mut value = HeaderValue::from_str(&format!("Bearer {token}"))
+                .map_err(|_| anyhow!("the access token can't be sent in a header"))?;
+            value.set_sensitive(true);
+            headers.push((AUTHORIZATION, value));
+        }
+        Ok(Self { headers, token, at: Instant::now() })
+    }
+
+    /// The headers of the request (`Authorization` included).
+    pub fn headers(&self) -> &[(HeaderName, HeaderValue)] {
+        &self.headers
+    }
+
+    pub(super) fn token(&self) -> Option<&str> {
+        self.token.as_deref()
+    }
+
+    /// When it was made ready.
+    pub(super) fn at(&self) -> Instant {
+        self.at
+    }
+}
 
 /// No credentials at all.
 pub struct NoAuth;
 
 #[async_trait]
 impl McpAuth for NoAuth {
-    async fn headers(&self) -> Result<Vec<(HeaderName, HeaderValue)>> {
-        Ok(Vec::new())
+    async fn prepare(&self) -> Result<Prepared> {
+        Prepared::new(Vec::new(), None)
     }
 
     async fn invalidate(&self, _: &Prepared) -> bool {
@@ -73,8 +100,8 @@ impl StaticHeaders {
 
 #[async_trait]
 impl McpAuth for StaticHeaders {
-    async fn headers(&self) -> Result<Vec<(HeaderName, HeaderValue)>> {
-        Ok(self.0.clone())
+    async fn prepare(&self) -> Result<Prepared> {
+        Prepared::new(self.0.clone(), None)
     }
 
     async fn invalidate(&self, _: &Prepared) -> bool {
@@ -88,22 +115,11 @@ pub struct GoogleAuth(pub Arc<GoogleOAuth>);
 #[async_trait]
 impl McpAuth for GoogleAuth {
     async fn prepare(&self) -> Result<Prepared> {
-        self.0.token(AUTH_TIMEOUT).await.map(|token| Prepared(Some(token)))
-    }
-
-    /// The token as [`McpAuth::prepare`] left it: Google is not asked here, in rmcp's tasks, where
-    /// the request would not be recorded. None since a server refused it: the request is refused
-    /// again, and its next try asks first.
-    async fn headers(&self) -> Result<Vec<(HeaderName, HeaderValue)>> {
-        let Some(token) = self.0.cached().await else { return Ok(Vec::new()) };
-        let mut value = HeaderValue::from_str(&format!("Bearer {token}"))
-            .context("the Google access token can't be sent in a header")?;
-        value.set_sensitive(true);
-        Ok(vec![(AUTHORIZATION, value)])
+        Prepared::new(Vec::new(), Some(self.0.token(AUTH_TIMEOUT).await?))
     }
 
     async fn invalidate(&self, prepared: &Prepared) -> bool {
-        if let Some(token) = &prepared.0 {
+        if let Some(token) = prepared.token() {
             self.0.refused(token).await;
         }
         true
@@ -166,11 +182,6 @@ impl GoogleOAuth {
         let expires = Instant::now() + Duration::from_secs(body.expires_in.unwrap_or(3600));
         *cached = Some((body.access_token.clone(), expires));
         Ok(body.access_token)
-    }
-
-    /// The cached token, about to expire or not, without asking Google for one.
-    pub async fn cached(&self) -> Option<String> {
-        self.cached.lock().await.as_ref().map(|(token, _)| token.clone())
     }
 
     /// Forget the cached token, after a server rejected it.
