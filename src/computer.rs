@@ -523,7 +523,7 @@ impl Computers {
 // Docker
 // ---------------------------------------------------------------------------------------------
 
-const LABEL: &str = "cedar.computer";
+pub(crate) const LABEL: &str = "cedar.computer";
 /// The most of a reply that is read; a screenshot is far smaller.
 const MAX_REPLY_BYTES: usize = 32 * 1024 * 1024;
 /// How long the desktop gets to come up after its container started, before the first call.

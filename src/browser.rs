@@ -134,7 +134,7 @@ impl BrowserSession {
 // Docker
 // ---------------------------------------------------------------------------------------------
 
-const LABEL: &str = "cedar.browser";
+pub(crate) const LABEL: &str = "cedar.browser";
 /// The most of a reply that is read; snapshots are far smaller, this only guards against a
 /// runaway page.
 const MAX_REPLY_BYTES: usize = 16 * 1024 * 1024;

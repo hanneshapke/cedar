@@ -1678,6 +1678,7 @@ async function init() {
   // at the briefing, unless a conversation was asked for.
   else if (!state.noModels && !location.hash) cedarSetup.resume();
   cedarSettings.start();
+  cedarMcp.start();
   cedarAgents.start();
   cedarActions.start();
   cedarGuide.start();

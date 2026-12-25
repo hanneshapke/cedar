@@ -2,6 +2,7 @@
 //! second reqwest and TLS stack; this one also adds the headers of [`McpAuth`] to each request,
 //! so a Google token can be refreshed without reconnecting, and bounds what a server may send.
 
+use super::oauth::challenge_params;
 use super::{McpAuth, CONNECT_TIMEOUT, MAX_RESPONSE_BYTES};
 use anyhow::Context;
 use futures_util::{stream::BoxStream, StreamExt};
@@ -9,8 +10,8 @@ use reqwest::header::{HeaderName, HeaderValue, ACCEPT, CONTENT_TYPE, RETRY_AFTER
 use reqwest::StatusCode;
 use rmcp::model::{ClientJsonRpcMessage, ClientRequest, ErrorData, ServerJsonRpcMessage};
 use rmcp::transport::streamable_http_client::{
-    AuthRequiredError, HttpStatusError, SseError, StreamableHttpClient, StreamableHttpError,
-    StreamableHttpPostResponse,
+    AuthRequiredError, HttpStatusError, InsufficientScopeError, SseError, StreamableHttpClient,
+    StreamableHttpError, StreamableHttpPostResponse,
 };
 use sse_stream::{Sse, SseStream};
 use std::{borrow::Cow, collections::HashMap, sync::Arc};
@@ -192,7 +193,8 @@ impl StreamableHttpClient for CedarHttp {
             .json(&message);
         let resp = self.request(rb, session_id.as_deref(), custom_headers).await?;
         let status = resp.status();
-        // 1. Credentials refused, with or without WWW-Authenticate (Google's servers send none).
+        // 1. Credentials refused, with or without WWW-Authenticate (Google's servers send none),
+        // or taken without the scope this request needs (RFC 6750 §3.1).
         if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
             let challenge = resp
                 .headers()
@@ -200,6 +202,11 @@ impl StreamableHttpClient for CedarHttp {
                 .and_then(|h| h.to_str().ok())
                 .unwrap_or_default()
                 .to_owned();
+            let params = challenge_params(&challenge);
+            if params.get("error").is_some_and(|e| e == "insufficient_scope") {
+                let scope = params.get("scope").cloned();
+                return Err(StreamableHttpError::InsufficientScope(InsufficientScopeError::new(challenge, scope)));
+            }
             return Err(StreamableHttpError::AuthRequired(AuthRequiredError::new(challenge)));
         }
         // 2. Notifications and responses are accepted without a body.

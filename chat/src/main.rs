@@ -45,10 +45,11 @@ async fn main() -> Result<()> {
     let store = Store::connect_keyed(&cfg.database_url, key.as_ref()).await?;
     if key.is_some() {
         tracing::info!("the database is encrypted at rest, and unlocked");
+        vault::note_encrypted(&cedar, key.as_ref()).await;
     }
     let db_path = cedar_vault::db::db_path(&cfg.database_url)?;
     let mut state = AppState::new(cfg, store.clone())?;
-    state.vault = std::sync::Arc::new(vault::VaultLink::new(key, db_path));
+    state.vault = std::sync::Arc::new(vault::VaultLink::new(key.map(|k| k.key), db_path));
 
     // Scheduled agents run from this process: due schedules are started in the background.
     let stop = CancellationToken::new();

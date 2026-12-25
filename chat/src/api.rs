@@ -88,6 +88,9 @@ const ATTACHMENT_TYPES: [&str; 17] = [
 ];
 /// Where Google sends the browser back after "Connect Google" (under `CHAT_PUBLIC_URL`).
 pub const GOOGLE_CALLBACK_PATH: &str = "/api/oauth/google/callback";
+/// Where an MCP server's authorization server sends the browser back after an admin signed cedar
+/// in to it (Settings → MCP servers), under `CHAT_PUBLIC_URL` too.
+pub const MCP_CALLBACK_PATH: &str = "/api/oauth/mcp/callback";
 const ADMIN_HEADER: &str = "x-admin-token";
 
 /// Setting Cedar up the first time it is opened (finding or adding a model, then a first task).
@@ -302,12 +305,13 @@ async fn to_page(RawQuery(query): RawQuery) -> Redirect {
 
 /// The home screen is Today. `/` opens it, keeping the query: the desktop app's language
 /// (`?app-locale=`), which Today reads like every page. The outcome of "Connect Google"
-/// (`?integrations=`) and the desktop app's "Settings…" menu item (`?app-settings=`) are for
-/// Settings, on the main page, and go there. The `#/c/<id>` of a
-/// notification's link stays with the browser, and the Today page hands it to the main page.
+/// (`?integrations=`), that of signing in to an MCP server (`?mcp=`) and the desktop app's
+/// "Settings…" menu item (`?app-settings=`) are for Settings, on the main page, and go there. The
+/// `#/c/<id>` of a notification's link stays with the browser, and the Today page hands it to the
+/// main page.
 async fn to_home(RawQuery(query): RawQuery) -> Redirect {
     let query = query.filter(|q| !q.is_empty());
-    let for_settings = query.as_deref().is_some_and(|q| q.split('&').any(|pair| matches!(pair.split('=').next(), Some("integrations" | "app-settings"))));
+    let for_settings = query.as_deref().is_some_and(|q| q.split('&').any(|pair| matches!(pair.split('=').next(), Some("integrations" | "mcp" | "app-settings"))));
     match query {
         Some(q) if for_settings => Redirect::temporary(&format!("/chat/?{q}")),
         Some(q) => Redirect::temporary(&format!("/today/?{q}")),
@@ -359,16 +363,24 @@ pub struct AppState {
     /// Cancelled when the server begins to shut down. Ends the event streams, which would
     /// otherwise hold the graceful shutdown open for as long as a client stays connected.
     pub shutdown: CancellationToken,
-    /// The `state` of each "Connect Google" the desktop app sent to the default browser
-    /// (`?browser=1`). Google's redirect lands in that browser, not in the app, so the callback
-    /// shows a page that says to go back to the app instead of loading the chat there.
-    google_in_browser: Arc<std::sync::Mutex<Vec<String>>>,
+    /// The `state` of each sign-in the desktop app sent to the default browser (`?browser=1`):
+    /// "Connect Google", or "Sign in" on an MCP server. The redirect lands in that browser, not in
+    /// the app, so the callback shows a page that says to go back to the app instead of loading
+    /// the chat there.
+    in_browser: Arc<std::sync::Mutex<Vec<String>>>,
+    /// How each MCP sign-in the desktop app sent to the default browser ended, by its `state`:
+    /// the app's page asks (`GET …/connect?state=`), as it can't tell by itself when Cedar was
+    /// signed in already.
+    mcp_ended: Arc<SignInsEnded>,
     /// The Slack app people talk to Cedar through, when one is set up (`slack`).
     pub slack: Arc<crate::slack::SlackHub>,
 }
 
-/// How many "Connect Google" sign-ins started in the browser are remembered at once.
-const GOOGLE_IN_BROWSER_MAX: usize = 16;
+/// How many sign-ins started in the browser are remembered at once.
+const IN_BROWSER_MAX: usize = 16;
+
+/// Sign-ins the desktop app sent to the default browser that have ended: each `state`, and how.
+type SignInsEnded = std::sync::Mutex<Vec<(String, Result<(), String>)>>;
 
 impl AppState {
     pub fn new(cfg: Config, store: Store) -> anyhow::Result<Self> {
@@ -382,7 +394,7 @@ impl AppState {
         let apns = Arc::new(channels::Apns::new(cfg.apns_url.clone())?);
         let primary = store.user();
         let slack = Arc::new(crate::slack::SlackHub::new(cfg.slack.clone(), cfg.slack_api_url.clone())?);
-        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, vault: Arc::new(crate::vault::VaultLink::off()), send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, egress, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), google_in_browser: Arc::default(), slack })
+        Ok(Self { cfg: Arc::new(cfg), store, cedar, primary, token_digest, admin_digest, vault: Arc::new(crate::vault::VaultLink::off()), send_lock: Arc::default(), firing: Arc::default(), hook_limits: Arc::default(), notices, desktop, http, egress, apns, fcm: Arc::default(), updates: Arc::default(), shutdown: CancellationToken::new(), in_browser: Arc::default(), mcp_ended: Arc::default(), slack })
     }
 }
 
@@ -526,6 +538,7 @@ pub fn router(state: AppState) -> Router {
         .route("/integrations/mcp/probe", post(probe_mcp_server))
         .route("/integrations/mcp/{id}", put(put_mcp_server).delete(delete_mcp_server))
         .route("/integrations/mcp/{id}/refresh", post(refresh_mcp_server))
+        .route("/integrations/mcp/{id}/connect", post(connect_mcp_server).get(mcp_sign_in_ended))
         .route("/integrations/mcp/{id}/tools", get(get_mcp_tools))
         .route("/integrations/mcp/{id}/tools/approve", post(approve_mcp_tools))
         .route("/integrations/mcp/{id}/tools/{remote}", axum::routing::patch(review_mcp_tool))
@@ -553,6 +566,9 @@ pub fn router(state: AppState) -> Router {
         // Public too: Google redirects the browser here, which can't add the token. The single-use
         // `state` cedar issued for an admin's "Connect Google" is what authorizes it.
         .route("/oauth/google/callback", get(google_callback))
+        // The same for signing cedar in to an MCP server: the state, which names the server, is
+        // single-use and was issued for an admin's "Sign in".
+        .route("/oauth/mcp/callback", get(mcp_oauth_callback))
         // Public as well: whoever calls an agent's webhook has the hook's own secret, not the
         // access token (see `hooks`).
         .route("/hooks/{hook_id}", post(hooks::receive).layer(DefaultBodyLimit::max(hooks::MAX_BODY_BYTES)));
@@ -2466,13 +2482,18 @@ pub(crate) fn require_models_access(state: &AppState, headers: &HeaderMap) -> Re
     }
 }
 
-/// Where Google sends the browser back after "Connect Google". Normally under `CHAT_PUBLIC_URL`;
-/// but a browser on this computer that opened the chat at a loopback address (the desktop app's
-/// window, or `http://localhost:…`) is sent back to that address, which an OAuth client of the
-/// *Desktop app* kind accepts without registering it. The page's own address comes from the
-/// `Origin` header (sent with the POST that starts the sign-in) or `Referer` (sent with the GET
-/// that shows it), which a reverse proxy doesn't rewrite the way it may rewrite `Host`.
+/// Where Google sends the browser back after "Connect Google" ([`callback_uri`]). A loopback
+/// address there is one an OAuth client of the *Desktop app* kind accepts without registering it.
 fn redirect_uri(state: &AppState, headers: &HeaderMap) -> String {
+    callback_uri(state, headers, GOOGLE_CALLBACK_PATH)
+}
+
+/// `path` under `CHAT_PUBLIC_URL`; but a browser on this computer that opened the chat at a
+/// loopback address (the desktop app's window, or `http://localhost:…`) is sent back to that
+/// address. The page's own address comes from the `Origin` header (sent with the POST that starts
+/// the sign-in) or `Referer` (sent with the GET that shows it), which a reverse proxy doesn't
+/// rewrite the way it may rewrite `Host`.
+fn callback_uri(state: &AppState, headers: &HeaderMap, path: &str) -> String {
     let loopback = headers
         .get(header::ORIGIN)
         .or_else(|| headers.get(header::REFERER))
@@ -2483,7 +2504,7 @@ fn redirect_uri(state: &AppState, headers: &HeaderMap) -> String {
                 && matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
         })
         .map(|u| u.origin().ascii_serialization());
-    format!("{}{GOOGLE_CALLBACK_PATH}", loopback.as_deref().unwrap_or(&state.cfg.public_url))
+    format!("{}{path}", loopback.as_deref().unwrap_or(&state.cfg.public_url))
 }
 
 async fn get_integrations(Scoped(state): Scoped, headers: HeaderMap) -> Result<Json<Value>, AppError> {
@@ -2674,17 +2695,32 @@ async fn mcp_call(
     segments: &[&str],
     body: Option<&Value>,
 ) -> Result<axum::response::Response, AppError> {
+    let out = mcp_admin_answer(state, headers, method, segments, body).await?;
+    Ok(if out.is_null() { StatusCode::NO_CONTENT.into_response() } else { Json(out).into_response() })
+}
+
+/// What cedar answers an admin's MCP call (`null` for no body).
+async fn mcp_admin_answer(
+    state: &AppState,
+    headers: &HeaderMap,
+    method: reqwest::Method,
+    segments: &[&str],
+    body: Option<&Value>,
+) -> Result<Value, AppError> {
     require_admin(state, headers)?;
     // The URL would drop a `.` or `..` segment, so the call would reach another route of cedar's.
     if let Some(bad) = segments.iter().find(|s| s.is_empty() || **s == "." || **s == "..") {
         return Err(AppError::BadRequest(format!("{bad:?} is not a server or tool name")));
     }
-    let out = state.cedar.mcp_admin(method, segments, body).await?;
-    Ok(if out.is_null() { StatusCode::NO_CONTENT.into_response() } else { Json(out).into_response() })
+    state.cedar.mcp_admin(method, segments, body).await
 }
 
-async fn get_mcp_servers(Scoped(state): Scoped, headers: HeaderMap) -> Result<axum::response::Response, AppError> {
-    mcp_call(&state, &headers, reqwest::Method::GET, &[], None).await
+async fn get_mcp_servers(Scoped(state): Scoped, headers: HeaderMap) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    let mut out = state.cedar.mcp_admin(reqwest::Method::GET, &[], None).await?;
+    // To register with the authorization server of a server cedar signs in to.
+    out["redirect_uri"] = json!(callback_uri(&state, &headers, MCP_CALLBACK_PATH));
+    Ok(Json(out))
 }
 
 async fn probe_mcp_server(
@@ -2710,6 +2746,107 @@ async fn delete_mcp_server(Scoped(state): Scoped, headers: HeaderMap, Path(id): 
 
 async fn refresh_mcp_server(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<axum::response::Response, AppError> {
     mcp_call(&state, &headers, reqwest::Method::POST, &[&id, "refresh"], None).await
+}
+
+/// "Sign in" on a server that asks for OAuth: the link to the authorization server, which sends
+/// the browser back to [`mcp_oauth_callback`]. With `?browser=1` (the desktop app), `browser`
+/// says whether the app opens it in the default browser.
+async fn connect_mcp_server(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Result<Json<Value>, AppError> {
+    let body = json!({ "redirect_uri": callback_uri(&state, &headers, MCP_CALLBACK_PATH) });
+    let mut out = mcp_admin_answer(&state, &headers, reqwest::Method::POST, &[&id, "authorize"], Some(&body)).await?;
+    if params.contains_key("browser") {
+        // Whether the page goes to the default browser, or stays in the app's window.
+        let url = out["url"].as_str().unwrap_or_default().to_string();
+        let browser = remember_browser_sign_in(&state, &params, &url);
+        if browser {
+            // This sign-in starts afresh: what one before it with the same state came to is gone.
+            let s = reqwest::Url::parse(&url).ok().and_then(|u| u.query_pairs().find(|(k, _)| k == "state").map(|(_, v)| v.into_owned()));
+            state.mcp_ended.lock().unwrap_or_else(|e| e.into_inner()).retain(|(k, _)| Some(k) != s.as_ref());
+        }
+        out["browser"] = json!(browser);
+    }
+    Ok(Json(out))
+}
+
+/// `GET /api/integrations/mcp/{id}/connect?state=`: how a sign-in the desktop app sent to the
+/// default browser ended, for the app's page, which can't see it when Cedar was signed in already:
+/// `{done: false}` until the browser comes back, then `{done: true, ok}`, and why it failed.
+async fn mcp_sign_in_ended(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    // A state names its server: another server's is none of this one's.
+    let asked = params.get("state").filter(|s| s.split_once('.').is_some_and(|(server, _)| server == id));
+    let ended = asked.and_then(|s| {
+        let done = state.mcp_ended.lock().unwrap_or_else(|e| e.into_inner());
+        done.iter().find(|(k, _)| k == s).map(|(_, outcome)| outcome.clone())
+    });
+    Ok(Json(match ended {
+        None => json!({ "done": false }),
+        Some(Ok(())) => json!({ "done": true, "ok": true }),
+        Some(Err(message)) => json!({ "done": true, "ok": false, "message": message }),
+    }))
+}
+
+/// The authorization server sends the browser here after "Sign in". Hand the code to cedar for
+/// the server the state names, then go back to Settings → MCP servers, which reports the outcome.
+/// A sign-in the desktop app started in the default browser gets a page of its own instead, as
+/// "Connect Google" does.
+async fn mcp_oauth_callback(State(state): State<AppState>, Query(params): Query<HashMap<String, String>>) -> Response {
+    let in_browser = sent_to_browser(&state, &params);
+    // cedar's states are `<server>.<random>`; anything else never reaches it.
+    let server = params
+        .get("state")
+        .and_then(|s| s.split_once('.'))
+        .map(|(id, _)| id)
+        .filter(|id| !id.is_empty() && id.len() <= 24 && id.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'));
+    let outcome = match (server, params.get("state"), params.get("code"), params.get("error")) {
+        (_, _, _, Some(error)) => Err(format!("the sign-in was not completed ({error})")),
+        (Some(id), Some(s), Some(code), None) => {
+            let mut body = json!({ "state": s, "code": code });
+            if let Some(iss) = params.get("iss") {
+                body["iss"] = json!(iss);
+            }
+            state.cedar.mcp_admin(reqwest::Method::POST, &[id, "callback"], Some(&body)).await.map(|_| ()).map_err(|e| e.to_string())
+        }
+        _ => Err("the sign-in response is incomplete or names no server".to_string()),
+    };
+    if let Err(message) = &outcome {
+        // `?`: the message may carry the `error` the query string came with (security review, CORE-4).
+        tracing::warn!(error = ?message, "signing in to an MCP server failed");
+    }
+    if in_browser {
+        // For the app's page, which asks once its window comes forward (`mcp_sign_in_ended`).
+        if let Some(s) = params.get("state") {
+            let mut ended = state.mcp_ended.lock().unwrap_or_else(|e| e.into_inner());
+            ended.retain(|(k, _)| k != s);
+            if ended.len() >= IN_BROWSER_MAX {
+                let _oldest = ended.remove(0);
+            }
+            ended.push((s.clone(), outcome.clone()));
+        }
+        return mcp_done_page(server, &outcome);
+    }
+    let mut url = reqwest::Url::parse("http://local/").expect("static URL");
+    {
+        let mut q = url.query_pairs_mut();
+        q.append_pair("mcp", if outcome.is_ok() { "connected" } else { "error" });
+        if let Some(id) = server {
+            q.append_pair("server", id);
+        }
+        if let Err(message) = &outcome {
+            q.append_pair("message", message);
+        }
+    }
+    Redirect::to(&format!("/?{}", url.query().unwrap_or_default())).into_response()
 }
 
 async fn get_mcp_tools(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<axum::response::Response, AppError> {
@@ -2829,25 +2966,30 @@ async fn connect_google(Scoped(state): Scoped, headers: HeaderMap, Query(params)
 }
 
 /// Note a sign-in the desktop app sent to the default browser (`?browser=1`), so the callback
-/// shows that browser a page of its own.
-fn remember_browser_sign_in(state: &AppState, params: &HashMap<String, String>, url: &str) {
-    // The desktop app opens Google's page in the default browser: its embedded web view can't
+/// shows that browser a page of its own. Only an https page goes there (desktop/src/window.rs):
+/// true when `url` does.
+fn remember_browser_sign_in(state: &AppState, params: &HashMap<String, String>, url: &str) -> bool {
+    // The desktop app opens the sign-in page in the default browser: its embedded web view can't
     // offer every way to sign in (passkeys and Sign in with Apple, for one).
-    if params.contains_key("browser") {
-        if let Some(s) = google_state(url) {
-            let mut pending = state.google_in_browser.lock().unwrap_or_else(|e| e.into_inner());
-            if pending.len() >= GOOGLE_IN_BROWSER_MAX {
-                pending.remove(0);
-            }
-            pending.push(s);
-        }
+    if !params.contains_key("browser") {
+        return false;
     }
+    let Some(url) = reqwest::Url::parse(url).ok().filter(|u| u.scheme() == "https") else { return false };
+    let Some((_, s)) = url.query_pairs().find(|(k, _)| k == "state") else { return false };
+    let mut pending = state.in_browser.lock().unwrap_or_else(|e| e.into_inner());
+    if pending.len() >= IN_BROWSER_MAX {
+        pending.remove(0);
+    }
+    pending.push(s.into_owned());
+    true
 }
 
-/// The `state` parameter of Google's sign-in URL.
-fn google_state(url: &str) -> Option<String> {
-    let url = reqwest::Url::parse(url).ok()?;
-    url.query_pairs().find(|(k, _)| k == "state").map(|(_, v)| v.into_owned())
+/// Whether the desktop app sent the sign-in this callback ends to the default browser: true once.
+fn sent_to_browser(state: &AppState, params: &HashMap<String, String>) -> bool {
+    params.get("state").is_some_and(|s| {
+        let mut pending = state.in_browser.lock().unwrap_or_else(|e| e.into_inner());
+        pending.iter().position(|p| p == s).map(|i| pending.remove(i)).is_some()
+    })
 }
 
 async fn delete_google(Scoped(state): Scoped, headers: HeaderMap) -> Result<StatusCode, AppError> {
@@ -2861,10 +3003,7 @@ async fn delete_google(Scoped(state): Scoped, headers: HeaderMap) -> Result<Stat
 /// in the default browser gets a page of its own instead: the outcome, and a word to go back to
 /// the app, whose Settings page checks again when its window comes forward.
 async fn google_callback(State(state): State<AppState>, Query(params): Query<HashMap<String, String>>) -> Response {
-    let in_browser = params.get("state").is_some_and(|s| {
-        let mut pending = state.google_in_browser.lock().unwrap_or_else(|e| e.into_inner());
-        pending.iter().position(|p| p == s).map(|i| pending.remove(i)).is_some()
-    });
+    let in_browser = sent_to_browser(&state, &params);
     let outcome = match (params.get("state"), params.get("code"), params.get("error")) {
         (_, _, Some(error)) => Err(format!("Google sign-in was not completed ({error})")),
         (Some(s), Some(code), None) => state.cedar.google_callback(s, code).await.map(|done| done["own"] == true).map_err(|e| e.to_string()),
@@ -2893,6 +3032,22 @@ fn google_done_page(outcome: &Result<bool, String>) -> Response {
         Ok(_) => ("Google account connected".to_string(), "You can close this tab and go back to Cedar.".to_string()),
         Err(message) => ("Google was not connected".to_string(), format!("{}. Close this tab and try again in Cedar.", html_escape(message))),
     };
+    done_page(&title, &detail)
+}
+
+/// What the browser shows after signing in to an MCP server the desktop app started there.
+fn mcp_done_page(server: Option<&str>, outcome: &Result<(), String>) -> Response {
+    let to = server.map(|id| format!(" to {}", html_escape(id))).unwrap_or_default();
+    let (title, detail) = match outcome {
+        Ok(()) => (format!("Cedar is signed in{to}"), "You can close this tab and go back to Cedar.".to_string()),
+        Err(message) => (format!("Cedar is not signed in{to}"), format!("{}. Close this tab and try again in Cedar.", html_escape(message))),
+    };
+    done_page(&title, &detail)
+}
+
+/// A page of its own for the browser a sign-in from the desktop app ended in: `title` and
+/// `detail` are HTML already.
+fn done_page(title: &str, detail: &str) -> Response {
     let html = format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Cedar</title>\

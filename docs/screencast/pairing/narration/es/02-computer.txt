@@ -1,0 +1,1 @@
+En tu computadora, haz clic en Configurar Tailscale automáticamente. Cedar lo instala; tú inicias sesión.

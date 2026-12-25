@@ -1,0 +1,11 @@
+Cedar donde vayas: un agente privado en tu bolsillo. Vincular tu celular toma unos minutos.
+
+En tu computadora, haz clic en Configurar Tailscale automáticamente. Cedar lo instala; tú inicias sesión.
+
+Una sola vez, en la consola de Tailscale, activa Magic DNS y HTTPS Certificates.
+
+Luego activa el uso compartido. Cedar hace el resto: una dirección privada y un código QR.
+
+En tu celular, instala Tailscale con la misma cuenta. En Cedar, escanea el código y toca Guardar.
+
+Eso es todo. Tu agente privado va en tu bolsillo, mientras tu computadora esté encendida.

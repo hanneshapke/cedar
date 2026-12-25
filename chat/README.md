@@ -348,7 +348,7 @@ remove the tool.
 | `CHAT_ACCESS_TOKEN` | unset | If set, the page asks for this token and the API requires it |
 | `CHAT_ADMIN_TOKEN` | unset | If set, Settings offers [the models](#models) and the [integrations](#integrations) (cedar's API keys and Google account) to whoever enters it. Must differ from `CHAT_ACCESS_TOKEN` |
 | `CHAT_MODELS_ACCESS` | `users` | Who may add, change and remove [the models](#models): `users` (everyone the access token lets in) or `admins` (the admin token; set this on a server several people use). API keys and the Google account stay with admins either way |
-| `CHAT_PUBLIC_URL` | `http://<CHAT_BIND_ADDR>` | This server's address as the browser reaches it; "Connect Google" sends Google `<CHAT_PUBLIC_URL>/api/oauth/google/callback`, except for a browser that opened the chat at a loopback address (`127.0.0.1`, `localhost`), which is sent back to that address |
+| `CHAT_PUBLIC_URL` | `http://<CHAT_BIND_ADDR>` | This server's address as the browser reaches it; "Connect Google" sends Google `<CHAT_PUBLIC_URL>/api/oauth/google/callback`, except for a browser that opened the chat at a loopback address (`127.0.0.1`, `localhost`), which is sent back to that address. "Sign in" on an [MCP server](#mcp-servers) gives its authorization server `<CHAT_PUBLIC_URL>/api/oauth/mcp/callback` the same way, which cedar takes only on https or on this computer |
 | `CHAT_ATTENTION_DELAY_SECS` | `20` | How long a response may wait for you (an approval, a plan to agree to) before you are told by your notification method (see [When a response waits for you](#when-a-response-waits-for-you)) |
 | `CHAT_FEEDBACK_ISSUES_URL` | `https://github.com/hanneshapke/cedar/issues/new` | Where *Report it to the project* opens an issue for [a report](#feedback) the person files themselves: an `https` "new issue" address that takes `title` and `body`. `off` removes the link. The server sends nothing there |
 | `CHAT_PRIVATE_TTL_SECS` | `86400` | How long a [private chat](#private-chats) that nobody ended may sit idle before the server deletes it |
@@ -953,7 +953,9 @@ tools), and **Settings → Models** the default model (one of those cedar has
 system prompt reads as a document showing cedar's own default text until you press **Edit**, and
 "Use the default" puts it back; the default text is saved as "unset", so it keeps following cedar's
 `SYSTEM_PROMPT`. The groups come from cedar's `GET /v1/tools`, so a group cedar doesn't offer is shown
-greyed out with the reason (no Brave key, `BROWSER=off`, no Google account). Tools that send or
+greyed out with the reason (no Brave key, `BROWSER=off`, no Google account). An
+[MCP server](#mcp-servers) Cedar isn't signed in to says *Needs signing in* with **Connect**, which
+asks for the admin token if the page doesn't have it, then signs Cedar in. Tools that send or
 change things (sending mail, editing events) ask before they are switched on. The sandbox tools
 (files, shell, Python, documents, charts) are always on.
 
@@ -1033,6 +1035,18 @@ definitions side by side. **Approve** approves the definition shown, and cedar r
 server changed the tool meanwhile; **Approve all waiting** lists the names and warnings first.
 Servers from cedar's `MCP_SERVERS_FILE` show here too, to review their tools, but are changed in
 the file.
+
+A server that asks to sign in (MCP authorization) gets **Sign in with OAuth** in its form: the
+client ID registered for Cedar at its authorization server, that authorization server (its issuer),
+and the client's secret if it has one. The form shows the redirect URI to register there,
+`<CHAT_PUBLIC_URL>/api/oauth/mcp/callback` (or this computer's address, when the page was opened at
+one), and warns when it is plain http on another computer, which cedar refuses. **Sign in** sends
+the browser to the authorization server, which sends it back to Settings on the server's tools,
+waiting for review. The card says whether Cedar is signed in; once it has been, the button reads
+**Sign in again**, whether the sign-in still holds or has ended. In the desktop app, **Sign in**
+opens an https authorization server's page in the default browser, as **Connect Google** does,
+where your session, passkeys and password manager are: the browser's tab says how it went, and once
+the app's window comes forward again, Settings says so too and shows the server's tools.
 
 Without the admin token the page is read-only: each server's name and status, and the tools of
 its that are approved, with their descriptions and whether they read or change things. It comes
@@ -1536,7 +1550,7 @@ all follow the list.
 ## API
 
 All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
-`Authorization: Bearer <token>` (except `/api/config`, and `/api/hooks/{hook_id}`, which takes a [webhook](#webhooks)'s own secret). Errors look like cedar's:
+`Authorization: Bearer <token>` (except `/api/config`; `/api/hooks/{hook_id}`, which takes a [webhook](#webhooks)'s own secret; and the OAuth callbacks `/api/oauth/google/callback` and `/api/oauth/mcp/callback`, where the single-use `state` an admin's sign-in was issued is the check). Errors look like cedar's:
 `{"error": {"code": ..., "message": ...}}`.
 
 | Method and path | Purpose |
@@ -1668,6 +1682,10 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `POST /api/integrations/google/connect` | Admin: `{url}` of Google's consent page |
 | `DELETE /api/integrations/google` | Admin: disconnect the Google account |
 | `GET /api/oauth/google/callback` | Where Google sends the browser back. Needs no token: the single-use `state` cedar issued for the admin's "Connect Google" is the check. Redirects to `/?integrations=connected` or `/?integrations=error&message=…` |
+| `GET /api/integrations/mcp` | Admin: cedar's MCP servers (`GET /v1/admin/mcp`), relayed, with the `redirect_uri` to register at the authorization server of a server that asks to sign in |
+| `POST /api/integrations/mcp/{id}/connect` | Admin: `{url}` of the server's authorization server, to sign Cedar in (cedar's `POST /v1/admin/mcp/{id}/authorize`, with this server's callback as `redirect_uri`). With `?browser=1` (the desktop app), `browser` says whether the app opens it in the default browser: only an https page goes there |
+| `GET /api/integrations/mcp/{id}/connect?state=…` | Admin: how a sign-in the desktop app sent to the default browser ended, `{done: false}` until the browser comes back, then `{done: true, ok}` and, when it failed, `message` |
+| `GET /api/oauth/mcp/callback` | Where an MCP server's authorization server sends the browser back. Needs no token: the single-use `state` cedar issued for the admin's "Sign in", which names the server, is the check. Hands `code`, `state` and `iss` to cedar (`POST /v1/admin/mcp/{id}/callback`), then redirects to `/?mcp=connected&server=…` or `/?mcp=error&server=…&message=…`. A sign-in the desktop app sent to the default browser ends on a page of its own instead, which says to go back to the app |
 
 A `trigger` is `{"kind", ...}`:
 

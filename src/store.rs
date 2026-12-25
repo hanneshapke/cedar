@@ -241,19 +241,28 @@ pub struct Store {
 
 impl Store {
     pub async fn connect(url: &str) -> Result<Self> {
-        Self::connect_keyed(url, None).await
+        Self::connect_keyed(url, None, false).await
     }
 
-    /// Open the database at `url`, encrypted under `key` if one is given. A plain database is
-    /// encrypted in place first, so turning encryption on is: make the key file, then open with
-    /// its key. Without a key an encrypted database is refused rather than misread.
-    pub async fn connect_keyed(url: &str, key: Option<&cedar_vault::DbKey>) -> Result<Self> {
+    /// Open the database at `url`, encrypted under `key` if one is given. With `may_be_plain` (see
+    /// [`cedar_vault::Vault::may_be_plain`]) a plain database is encrypted in place first, so
+    /// turning encryption on is: make the key file, then open with its key. Without, a plain one
+    /// is refused: it is not the one that was encrypted. Without a key an encrypted database is
+    /// refused rather than misread.
+    pub async fn connect_keyed(url: &str, key: Option<&cedar_vault::DbKey>, may_be_plain: bool) -> Result<Self> {
         use cedar_vault::db::{self, DbState};
         let opts = SqliteConnectOptions::from_str(url)
             .with_context(|| format!("invalid DATABASE_URL {url:?}"))?;
         let opts = match (key, db::db_path(url)?) {
             (Some(key), Some(path)) => {
                 if db::db_state(&path)? == DbState::Plain {
+                    anyhow::ensure!(
+                        may_be_plain,
+                        "{0} is not encrypted, but its key file says it was: somebody may have put another database \
+                         in its place. Put the encrypted one back (from a backup, say). If you do want to use this \
+                         one, move the key file {0}.keys away, start cedar and turn encryption on again",
+                        path.display()
+                    );
                     tracing::info!(database = %path.display(), "encrypting the database");
                     db::encrypt_file(&path, key).await?;
                 }
@@ -1458,7 +1467,7 @@ impl Store {
     /// creation time. Exactly one entry is the default afterwards: this one if `is_default` is
     /// set or it is the only entry, else the one that was.
     pub async fn upsert_model(&self, entry: &ModelEntry) -> Result<ModelEntry> {
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let now = now_ms();
         let existing = sqlx::query("SELECT position, created_at FROM models WHERE id = ?")
             .bind(&entry.id)
@@ -1634,6 +1643,44 @@ async fn insert_event(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Saving a model reads before it writes; another write in between must not fail it with
+    /// "database is locked" (SQLITE_BUSY_SNAPSHOT, which `busy_timeout` doesn't wait out).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_model_is_saved_while_something_else_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::connect(&format!("sqlite://{}/cedar.db", dir.path().display())).await.unwrap();
+        let entry = ModelEntry {
+            id: "m".into(),
+            label: "m".into(),
+            model: "m".into(),
+            base_url: "http://localhost:8000/v1".into(),
+            reasoning_levels: vec![],
+            default_reasoning: None,
+            multimodal: false,
+            video: false,
+            max_tokens: 1024,
+            context_window: None,
+            is_default: true,
+            price: None,
+            position: 0,
+            listed_models: None,
+            created_at: Utc::now(),
+            updated_at: Utc::now(),
+        };
+        let writer = {
+            let store = store.clone();
+            tokio::spawn(async move {
+                for i in 0..300 {
+                    store.set_setting("other", Some(&json!(i))).await.unwrap();
+                }
+            })
+        };
+        for _ in 0..100 {
+            store.upsert_model(&entry).await.unwrap();
+        }
+        writer.await.unwrap();
+    }
 
     fn new_run(owner: &str) -> NewRun {
         NewRun {

@@ -482,10 +482,30 @@ const cedarLock = (() => {
             try {
               await call('PUT', '/vault/password', { password: current, new_password: password });
             } catch (e) {
-              if (e.code !== 'wrong_credential') throw e;
+              if (e.code !== 'wrong_credential' && e.status !== 429) throw e;
               await call('PUT', '/vault/password', { recovery_key: current, new_password: password });
             }
             deps.toast(tr('lock.changed'));
+          },
+        )));
+        parts.push(block(tr('lock.rotateTitle'), note(tr('lock.rotateNote')), form(
+          [
+            { label: tr('lock.currentOrKey'), attrs: { autocomplete: 'current-password', required: true } },
+            { label: tr('lock.newPassword'), strength: true, attrs: { autocomplete: 'new-password', required: true, minLength: MIN_PASSWORD } },
+            { label: tr('lock.again'), attrs: { autocomplete: 'new-password', required: true } },
+          ],
+          tr('lock.rotate'),
+          async ([current, password, again]) => {
+            newPassword(password, again);
+            let answer;
+            try {
+              answer = await call('POST', '/vault/rotate', { password: current, new_password: password });
+            } catch (e) {
+              if (e.code !== 'wrong_credential' && e.status !== 429) throw e;
+              answer = await call('POST', '/vault/rotate', { recovery_key: current, new_password: password });
+            }
+            recoveryKey = answer.recovery_key || '';
+            settle((v) => v.enabled && !v.locked);
           },
         )));
         parts.push(block(tr('lock.turnOffTitle'), note(tr('lock.turnOffNote')), form(

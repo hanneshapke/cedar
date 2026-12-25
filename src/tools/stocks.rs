@@ -557,7 +557,7 @@ fn beta(a: &History, b: &History) -> Option<f64> {
     let (ma, mb) = (ra.iter().sum::<f64>() / n, rb.iter().sum::<f64>() / n);
     let cov: f64 = ra.iter().zip(&rb).map(|(x, y)| (x - ma) * (y - mb)).sum();
     let var: f64 = rb.iter().map(|y| (y - mb).powi(2)).sum();
-    (var > 0.0).then(|| cov / var)
+    (var > 0.0).then_some(cov / var)
 }
 
 #[derive(Debug, Default, Clone)]

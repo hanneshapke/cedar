@@ -1,0 +1,1 @@
+Sur votre ordinateur, cliquez sur Configurer Tailscale pour moi. Cedar l’installe ; vous vous connectez.

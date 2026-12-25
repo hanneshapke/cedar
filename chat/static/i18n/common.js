@@ -1,7 +1,7 @@
 'use strict';
 
 // Text every page shares: the language picker, private chats (private.js), the update banner
-// (update.js) and the words used all over (buttons, states).
+// (update.js), the in-page confirm dialog (confirm.js) and the words used all over (buttons, states).
 // Keys are grouped by where they appear; see i18n.js for the format.
 
 cedarI18n.add({
@@ -33,6 +33,8 @@ cedarI18n.add({
     'update.tryAgain': "Try again",
     'update.update': "Update",
     'update.updating': "Updating to Cedar {version}",
+    'confirm.cancel': "Cancel",
+    'confirm.ok': "OK",
     'private.offerText': "Not kept, not remembered, and deleted when you leave it.",
     'private.new': "New private chat",
     'language.title': 'Language',
@@ -78,6 +80,8 @@ cedarI18n.add({
     'update.tryAgain': "Erneut versuchen",
     'update.update': "Aktualisieren",
     'update.updating': "Update auf Cedar {version}",
+    'confirm.cancel': "Abbrechen",
+    'confirm.ok': "OK",
     'private.offerText': "Wird nicht aufbewahrt, nicht gemerkt und gelöscht, sobald du ihn verlässt.",
     'private.new': "Neuer privater Chat",
     'language.title': 'Sprache',
@@ -123,6 +127,8 @@ cedarI18n.add({
     'update.tryAgain': "Reintentar",
     'update.update': "Actualizar",
     'update.updating': "Actualizando a Cedar {version}",
+    'confirm.cancel': "Cancelar",
+    'confirm.ok': "Aceptar",
     'private.offerText': "No se guarda, no se recuerda y se elimina cuando lo dejas.",
     'private.new': "Nuevo chat privado",
     'language.title': 'Idioma',
@@ -168,6 +174,8 @@ cedarI18n.add({
     'update.tryAgain': "Réessayer",
     'update.update': "Mettre à jour",
     'update.updating': "Mise à jour vers Cedar {version}",
+    'confirm.cancel': "Annuler",
+    'confirm.ok': "OK",
     'private.offerText': "Ni conservée, ni mémorisée, et supprimée dès que vous la quittez.",
     'private.new': "Nouvelle conversation privée",
     'language.title': 'Langue',

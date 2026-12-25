@@ -10,7 +10,8 @@ use rmcp::model::{
 };
 use rmcp::service::{ClientInitializeError, ClientLifecycleMode, ClientServiceExt, RunningService};
 use rmcp::transport::streamable_http_client::{
-    StreamableHttpClientTransport, StreamableHttpClientTransportConfig, StreamableHttpError,
+    InsufficientScopeError, StreamableHttpClientTransport, StreamableHttpClientTransportConfig,
+    StreamableHttpError,
 };
 use rmcp::{RoleClient, ServiceError};
 use serde_json::Value;
@@ -125,12 +126,23 @@ pub enum McpError {
     /// No status code: what rmcp reports of a refusal carries none.
     #[error("the MCP server refused cedar's credentials")]
     Unauthorized,
+    /// The server took the credentials but refused this call for a scope they lack (403
+    /// `insufficient_scope`, RFC 6750 §3.1), with the scope it named: a renewed token has the
+    /// same scopes, and the server's other tools may work. A listing refused so is
+    /// [`Self::Unauthorized`]: without its list, nothing of the server can be used.
+    #[error("the MCP server refused this call: cedar's sign-in lacks the scope it needs{}", scope_named(.0))]
+    InsufficientScope(Option<String>),
     /// The server answered with a JSON-RPC error.
     #[error("{message} (code {code})")]
     Rpc { code: i32, message: String },
     /// The request may have reached the server and its outcome is unknown: never retried.
     #[error("{0}")]
     Lost(String),
+}
+
+/// The scope a server said a call needs, cut short, for [`McpError::InsufficientScope`].
+fn scope_named(scope: &Option<String>) -> String {
+    scope.as_deref().map(|s| format!(" ({})", s.chars().take(128).collect::<String>())).unwrap_or_default()
 }
 
 /// How cedar reaches one MCP server.
@@ -466,16 +478,24 @@ fn find<'a, T: std::error::Error + 'static>(
     None
 }
 
-/// A failure to connect. A refusal of the credentials may be tried once more with new ones;
-/// anything else is left to the next request.
-fn classify_connect(e: &ClientInitializeError) -> (McpError, Retry) {
-    if e.is_authorization_required() {
-        return (McpError::Unauthorized, Retry::Auth);
-    }
-    if let Some(StreamableHttpError::Client(c @ CedarHttpError::Http(_))) = find::<StreamableHttpError<CedarHttpError>>(e) {
-        if c.not_sent() {
-            return (McpError::NotSent(format!("could not connect: {c}")), Retry::Fresh);
+/// Whether connecting was refused for a scope the token lacks. rmcp gives the transport's error
+/// as no `source`, so it is looked for as rmcp's `is_authorization_required` does.
+fn short_of_scope(e: &ClientInitializeError) -> bool {
+    match e {
+        ClientInitializeError::TransportError { error, .. } => find::<InsufficientScopeError>(error).is_some(),
+        ClientInitializeError::LegacyFallbackFailed { discover, fallback } => {
+            short_of_scope(discover) || short_of_scope(fallback)
         }
+        _ => false,
+    }
+}
+
+/// A failure to connect. A refusal of the credentials may be tried once more with new ones;
+/// anything else is left to the next request. Without the scope to connect, nothing of the
+/// server can be used: that is a refusal too.
+fn classify_connect(e: &ClientInitializeError) -> (McpError, Retry) {
+    if e.is_authorization_required() || short_of_scope(e) {
+        return (McpError::Unauthorized, Retry::Auth);
     }
     (McpError::NotSent(format!("could not connect: {e}")), Retry::No)
 }
@@ -500,9 +520,12 @@ fn classify(e: &ServiceError, op: Op) -> (McpError, Retry) {
                 return lost(e.to_string());
             };
             match http {
-                StreamableHttpError::AuthRequired(_) | StreamableHttpError::InsufficientScope(_) => {
-                    (McpError::Unauthorized, Retry::Auth)
-                }
+                StreamableHttpError::AuthRequired(_) => (McpError::Unauthorized, Retry::Auth),
+                // Only a call is refused alone: a listing refused leaves nothing of the server.
+                StreamableHttpError::InsufficientScope(short) => match op {
+                    Op::Call => (McpError::InsufficientScope(short.get_required_scope().map(str::to_owned)), Retry::No),
+                    Op::Read => (McpError::Unauthorized, Retry::Auth),
+                },
                 StreamableHttpError::SessionExpired => (
                     McpError::NotSent("the server forgot the session".into()),
                     Retry::Fresh,

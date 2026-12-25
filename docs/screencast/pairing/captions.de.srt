@@ -1,0 +1,63 @@
+1
+00:00:00,150 --> 00:00:01,404
+Cedar für unterwegs:
+
+2
+00:00:01,454 --> 00:00:03,751
+ein privater Agent in deiner Tasche.
+
+3
+00:00:03,801 --> 00:00:07,467
+Dein Smartphone zu verbinden dauert nur
+ein paar Minuten.
+
+4
+00:00:07,770 --> 00:00:11,312
+Klicke auf deinem Computer auf „Tailscale
+für mich einrichten“.
+
+5
+00:00:11,362 --> 00:00:13,650
+Cedar installiert es, du meldest dich an.
+
+6
+00:00:13,950 --> 00:00:16,822
+Einmalig schaltest du in der Admin-Konsole
+
+7
+00:00:16,872 --> 00:00:20,300
+von Tailscale MagicDNS und HTTPS
+Certificates ein.
+
+8
+00:00:20,600 --> 00:00:22,773
+Dann schaltest du das Teilen ein.
+
+9
+00:00:22,823 --> 00:00:24,389
+Den Rest erledigt Cedar:
+
+10
+00:00:24,439 --> 00:00:27,420
+eine private HTTPS-Adresse und einen QR-
+Code.
+
+11
+00:00:27,720 --> 00:00:31,420
+Installiere Tailscale auf dem Smartphone,
+mit demselben Konto.
+
+12
+00:00:31,470 --> 00:00:34,383
+Scanne in Cedar den Code und tippe auf
+Speichern.
+
+13
+00:00:34,680 --> 00:00:35,206
+Das war’s.
+
+14
+00:00:35,256 --> 00:00:39,410
+Dein privater Agent ist in deiner Tasche,
+solange dein Computer wach ist.
+

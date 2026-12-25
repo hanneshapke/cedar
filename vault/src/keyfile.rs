@@ -2,7 +2,9 @@
 //!
 //! Every slot wraps the same 32-byte master key with XChaCha20-Poly1305. A password slot derives
 //! its wrapping key with Argon2id; the recovery key and device keys are 256 random bits already,
-//! so theirs is one HMAC-SHA256. Changing the password rewrites one slot and re-encrypts no data.
+//! so theirs is one HMAC-SHA256. Changing the password rewrites one slot and re-encrypts no data, so
+//! an old copy of the file still opens everything with the old password. [`Vault::rotate`] ends
+//! that: a new master key, with the old keys kept under it until the data has moved.
 //! Everything here is symmetric, so a quantum computer only halves the key strength (Grover).
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -13,6 +15,7 @@ use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use zeroize::{Zeroize, Zeroizing};
@@ -22,6 +25,9 @@ pub const MIN_PASSWORD_CHARS: usize = 8;
 const MAX_PASSWORD_BYTES: usize = 1024;
 const MAX_DEVICES: usize = 32;
 const VERSION: u32 = 1;
+/// While keys from before a rotation are in the file: a Cedar that doesn't know of them would not
+/// find the data's key, and must not open it.
+const VERSION_ROTATING: u32 = 2;
 const PASSWORD_SLOT: &str = "password";
 const RECOVERY_SLOT: &str = "recovery";
 
@@ -41,6 +47,10 @@ impl MasterKey {
     pub fn db_key(&self, purpose: &str) -> DbKey {
         DbKey(Zeroizing::new(hmac(self.0.as_ref(), &[b"cedar-vault:v1:", purpose.as_bytes()])))
     }
+
+    fn mac(&self) -> Hmac<Sha256> {
+        <Hmac<Sha256> as Mac>::new_from_slice(self.0.as_ref()).expect("HMAC takes a key of any length")
+    }
 }
 
 /// A database's key (see [`MasterKey::db_key`]).
@@ -55,6 +65,28 @@ impl DbKey {
 
     pub fn to_hex(&self) -> Zeroizing<String> {
         Zeroizing::new(hex::encode(self.0.as_ref()))
+    }
+
+    /// Names the key without giving it away, to notice that another one is in force.
+    pub fn id(&self) -> String {
+        hex::encode(&hmac(self.0.as_ref(), &[b"cedar-vault:v1:key-id"])[..16])
+    }
+
+    /// What cedar leaves behind when it turns encryption off, for a server that holds this key (the
+    /// chat in front): only who had the key could say it, so "encryption is off" with this is true,
+    /// and without it may come from another cedar, or from something else at its address.
+    pub fn off_proof(&self) -> String {
+        hex::encode(self.off_mac().finalize().into_bytes())
+    }
+
+    pub fn is_off_proof(&self, proof: &str) -> bool {
+        hex::decode(proof).is_ok_and(|proof| self.off_mac().verify_slice(&proof).is_ok())
+    }
+
+    fn off_mac(&self) -> Hmac<Sha256> {
+        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(self.0.as_ref()).expect("HMAC takes a key of any length");
+        mac.update(b"cedar-vault:v1:encryption-is-off");
+        mac
     }
 
     pub fn from_hex(text: &str) -> Result<Self> {
@@ -151,6 +183,20 @@ struct KeyFile {
     version: u32,
     created_at: u64,
     slots: Vec<Slot>,
+    /// The databases that may still be plain, by purpose, each with a MAC under the master key (see
+    /// [`Vault::may_be_plain`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    may_be_plain: BTreeMap<String, String>,
+    /// The keys data was encrypted under before the master key was rotated, by purpose, oldest
+    /// first, each wrapped under the master key. They go once that data has moved to the new key.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    previous: BTreeMap<String, Vec<Wrapped>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Wrapped {
+    nonce: String,
+    wrapped: String,
 }
 
 /// An enrolled device, as listed in Settings.
@@ -178,7 +224,7 @@ impl Vault {
             Err(e) => return Err(e).with_context(|| format!("reading the key file {}", path.display())),
         };
         let file: KeyFile = serde_json::from_str(&text).with_context(|| format!("the key file {} is damaged", path.display()))?;
-        if file.version != VERSION {
+        if ![VERSION, VERSION_ROTATING].contains(&file.version) {
             bail!("the key file {} is version {}, which this Cedar does not know; update Cedar", path.display(), file.version);
         }
         Ok(Some(Self { path: path.to_path_buf(), file, kdf: KdfParams::default() }))
@@ -199,9 +245,13 @@ impl Vault {
             None => OsRng.fill_bytes(recovery_bytes.as_mut()),
         }
         let now = now();
-        let mut vault = Self { path: path.to_path_buf(), file: KeyFile { version: VERSION, created_at: now, slots: Vec::new() }, kdf };
+        let mut vault = Self { path: path.to_path_buf(), file: KeyFile { version: VERSION, created_at: now, slots: Vec::new(), may_be_plain: BTreeMap::new(), previous: BTreeMap::new() }, kdf };
         vault.file.slots.push(password_slot(&master, password, kdf)?);
         vault.file.slots.push(random_key_slot(&master, RECOVERY_SLOT, Kind::Recovery, None, recovery_bytes.as_ref())?);
+        // Encryption is only being turned on: neither database is encrypted yet.
+        for purpose in [crate::CEDAR_DB, crate::CHAT_DB] {
+            vault.file.may_be_plain.insert(purpose.into(), plain_mark(&master, purpose));
+        }
         vault.save()?;
         Ok((vault, master, format_recovery(&recovery_bytes)))
     }
@@ -251,6 +301,77 @@ impl Vault {
         self.save()
     }
 
+    /// Replace the master key, so that nothing from before opens what is encrypted from here on:
+    /// not the password or the recovery key with an old copy of this file, nor an enrolled device
+    /// (they all go; their secrets aren't here to wrap the new key with). `password` opens the new
+    /// one, and may be the old one. Returns it with the new recovery key, to show once.
+    ///
+    /// The data itself is still under the old keys, which are kept under the new one until it has
+    /// moved: see [`Vault::previous_keys`].
+    pub fn rotate(&mut self, master: &MasterKey, password: &str) -> Result<(MasterKey, String)> {
+        check_password(password)?;
+        let next = MasterKey::random();
+        let mut recovery = Zeroizing::new([0u8; 32]);
+        OsRng.fill_bytes(recovery.as_mut());
+        let mut file = KeyFile { version: VERSION, created_at: now(), slots: Vec::new(), may_be_plain: BTreeMap::new(), previous: BTreeMap::new() };
+        file.slots.push(password_slot(&next, password, self.kdf)?);
+        file.slots.push(random_key_slot(&next, RECOVERY_SLOT, Kind::Recovery, None, recovery.as_ref())?);
+        for purpose in [crate::CEDAR_DB, crate::CHAT_DB, crate::WORKSPACES] {
+            // What an earlier rotation has not moved yet needs its key still.
+            let mut keys = self.previous_keys(master, purpose)?;
+            keys.push(master.db_key(purpose));
+            let keys = keys.iter().map(|key| wrap_previous(&next, purpose, key)).collect::<Result<_>>()?;
+            file.previous.insert(purpose.into(), keys);
+            if self.may_be_plain(master, purpose) {
+                file.may_be_plain.insert(purpose.into(), plain_mark(&next, purpose));
+            }
+        }
+        let mut vault = Self { path: self.path.clone(), file, kdf: self.kdf };
+        vault.save()?;
+        *self = vault;
+        Ok((next, format_recovery(&recovery)))
+    }
+
+    /// The keys that data of `purpose` may still be encrypted under since a rotation, oldest first.
+    pub fn previous_keys(&self, master: &MasterKey, purpose: &str) -> Result<Vec<DbKey>> {
+        let keys = self.file.previous.get(purpose).map(Vec::as_slice).unwrap_or_default();
+        keys.iter().map(|w| unwrap_previous(master, purpose, w).ok_or_else(|| anyhow!("the key file is damaged: an earlier key in it does not open"))).collect()
+    }
+
+    /// All data of `purpose` is under the current key. Writes the file only if this changes it.
+    pub fn forget_previous_keys(&mut self, purpose: &str) -> Result<()> {
+        if self.file.previous.remove(purpose).is_none() {
+            return Ok(());
+        }
+        self.save()
+    }
+
+    /// Whether the database of `purpose` may be found plain, and is then to be encrypted: true from
+    /// the moment encryption is turned on until that is done, and while it is being turned off.
+    /// At any other time a plain database is not the one that was encrypted, but one somebody put
+    /// in its place. The mark can't be made without the master key, and a key file from before
+    /// there were marks has none, so what is missing or changed means no.
+    pub fn may_be_plain(&self, master: &MasterKey, purpose: &str) -> bool {
+        let Some(mark) = self.file.may_be_plain.get(purpose).and_then(|m| hex::decode(m).ok()) else { return false };
+        let mut mac = master.mac();
+        mac.update(PLAIN_MARK);
+        mac.update(purpose.as_bytes());
+        mac.verify_slice(&mark).is_ok()
+    }
+
+    /// See [`Vault::may_be_plain`]. Writes the file only if this changes it.
+    pub fn set_may_be_plain(&mut self, master: &MasterKey, purpose: &str, may: bool) -> Result<()> {
+        if may {
+            if self.may_be_plain(master, purpose) {
+                return Ok(());
+            }
+            self.file.may_be_plain.insert(purpose.into(), plain_mark(master, purpose));
+        } else if self.file.may_be_plain.remove(purpose).is_none() {
+            return Ok(());
+        }
+        self.save()
+    }
+
     /// Enroll a device: returns its id and the secret only it keeps (behind Face ID, say).
     pub fn add_device(&mut self, master: &MasterKey, name: &str) -> Result<(String, String)> {
         if self.devices().len() >= MAX_DEVICES {
@@ -296,7 +417,8 @@ impl Vault {
     }
 
     /// Written beside itself and renamed into place, so a crash leaves the old file or the new.
-    fn save(&self) -> Result<()> {
+    fn save(&mut self) -> Result<()> {
+        self.file.version = if self.file.previous.is_empty() { VERSION } else { VERSION_ROTATING };
         let text = serde_json::to_string_pretty(&self.file)?;
         let tmp = self.path.with_extension("keys.tmp");
         write_private(&tmp, text.as_bytes()).with_context(|| format!("writing the key file {}", tmp.display()))?;
@@ -356,6 +478,40 @@ fn password_kek(password: &str, salt: &[u8], kdf: KdfParams) -> Result<Zeroizing
 /// The wrapping key for a secret that is 256 random bits already: no stretching needed.
 fn random_kek(secret: &[u8], salt: &[u8]) -> Zeroizing<[u8; 32]> {
     Zeroizing::new(hmac(secret, &[b"cedar-vault:v1:kek:", salt]))
+}
+
+fn previous_aad(purpose: &str) -> Vec<u8> {
+    format!("cedar-vault:v1:previous:{purpose}").into_bytes()
+}
+
+fn wrap_previous(master: &MasterKey, purpose: &str, key: &DbKey) -> Result<Wrapped> {
+    let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+    let wrapped = XChaCha20Poly1305::new(master.db_key("previous-keys").bytes().into())
+        .encrypt(&nonce, Payload { msg: key.bytes(), aad: &previous_aad(purpose) })
+        .map_err(|_| anyhow!("wrapping an earlier key failed"))?;
+    Ok(Wrapped { nonce: hex::encode(nonce), wrapped: hex::encode(wrapped) })
+}
+
+fn unwrap_previous(master: &MasterKey, purpose: &str, w: &Wrapped) -> Option<DbKey> {
+    let nonce = hex::decode(&w.nonce).ok().filter(|n| n.len() == 24)?;
+    let wrapped = hex::decode(&w.wrapped).ok()?;
+    let plain = Zeroizing::new(
+        XChaCha20Poly1305::new(master.db_key("previous-keys").bytes().into())
+            .decrypt(XNonce::from_slice(&nonce), Payload { msg: &wrapped, aad: &previous_aad(purpose) })
+            .ok()?,
+    );
+    let mut key = Zeroizing::new([0u8; 32]);
+    if plain.len() != key.len() {
+        return None;
+    }
+    key.copy_from_slice(&plain);
+    Some(DbKey(key))
+}
+
+const PLAIN_MARK: &[u8] = b"cedar-vault:v1:may-be-plain:";
+
+fn plain_mark(master: &MasterKey, purpose: &str) -> String {
+    hex::encode(hmac(master.0.as_ref(), &[PLAIN_MARK, purpose.as_bytes()]))
 }
 
 fn aad(id: &str, kind: &Kind) -> Vec<u8> {
@@ -515,5 +671,69 @@ mod tests {
         assert_ne!(*master.db_key("db:cedar").to_hex(), *master.db_key("db:chat").to_hex());
         let key = master.db_key("db:chat");
         assert_eq!(*DbKey::from_hex(&key.to_hex()).unwrap().to_hex(), *key.to_hex());
+    }
+
+    #[test]
+    fn a_database_may_be_plain_only_with_a_mark_made_with_the_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.keys");
+        let (mut vault, master, _) = Vault::create(&path, "correct horse", None, KdfParams::for_tests()).unwrap();
+        assert!(vault.may_be_plain(&master, crate::CEDAR_DB) && vault.may_be_plain(&master, crate::CHAT_DB));
+        vault.set_may_be_plain(&master, crate::CEDAR_DB, false).unwrap();
+        let mut vault = Vault::load(&path).unwrap().unwrap();
+        assert!(!vault.may_be_plain(&master, crate::CEDAR_DB) && vault.may_be_plain(&master, crate::CHAT_DB));
+        // Another database's mark, or another key's, does not do.
+        let chat = vault.file.may_be_plain[crate::CHAT_DB].clone();
+        for forged in [chat, plain_mark(&MasterKey::random(), crate::CEDAR_DB), "00".into(), "no hex".into()] {
+            vault.file.may_be_plain.insert(crate::CEDAR_DB.into(), forged);
+            assert!(!vault.may_be_plain(&master, crate::CEDAR_DB));
+        }
+        vault.set_may_be_plain(&master, crate::CEDAR_DB, true).unwrap();
+        assert!(Vault::load(&path).unwrap().unwrap().may_be_plain(&master, crate::CEDAR_DB));
+    }
+
+    #[test]
+    fn a_rotation_ends_what_opened_it_before_and_keeps_the_old_keys_until_forgotten() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.keys");
+        let (mut vault, first, recovery) = Vault::create(&path, "correct horse", None, KdfParams::for_tests()).unwrap();
+        let (device, secret) = vault.add_device(&first, "Phone").unwrap();
+        vault.set_may_be_plain(&first, crate::CEDAR_DB, false).unwrap();
+        assert!(vault.rotate(&first, "short").is_err());
+
+        let (second, new_recovery) = vault.rotate(&first, "battery staple").unwrap();
+        let mut vault = Vault::load(&path).unwrap().unwrap();
+        vault.set_kdf(KdfParams::for_tests());
+        assert_ne!(first.0, second.0);
+        for old in [Credential::Password("correct horse".into()), Credential::Recovery(recovery), Credential::Device { id: device, secret }] {
+            assert!(matches!(vault.unlock(&old), Err(UnlockError::Wrong)));
+        }
+        assert!(vault.devices().is_empty());
+        for new in [Credential::Password("battery staple".into()), Credential::Recovery(new_recovery)] {
+            assert_eq!(vault.unlock(&new).unwrap().0, second.0);
+        }
+        // Marks are carried over as they were.
+        assert!(!vault.may_be_plain(&second, crate::CEDAR_DB) && vault.may_be_plain(&second, crate::CHAT_DB));
+
+        // Again before anything has moved: both earlier keys are there, and only for the new key.
+        let (third, _) = vault.rotate(&second, "battery staple").unwrap();
+        assert!(vault.previous_keys(&second, crate::CHAT_DB).is_err());
+        for purpose in [crate::CEDAR_DB, crate::CHAT_DB, crate::WORKSPACES] {
+            let ids = |keys: Vec<DbKey>| keys.iter().map(DbKey::id).collect::<Vec<_>>();
+            assert_eq!(ids(vault.previous_keys(&third, purpose).unwrap()), ids(vec![first.db_key(purpose), second.db_key(purpose)]));
+            assert_eq!(Vault::load(&path).unwrap().unwrap().file.version, VERSION_ROTATING);
+            vault.forget_previous_keys(purpose).unwrap();
+            assert!(vault.previous_keys(&third, purpose).unwrap().is_empty());
+        }
+        assert_eq!(Vault::load(&path).unwrap().unwrap().file.version, VERSION);
+    }
+
+    #[test]
+    fn only_the_key_proves_that_encryption_is_off() {
+        let (key, other) = (MasterKey::random().db_key(crate::CHAT_DB), MasterKey::random().db_key(crate::CHAT_DB));
+        assert!(key.is_off_proof(&key.off_proof()));
+        for wrong in [other.off_proof(), String::new(), "00".into(), "no hex".into()] {
+            assert!(!key.is_off_proof(&wrong));
+        }
     }
 }

@@ -53,6 +53,8 @@
     <string name="tailscale_missing">Tailscale no está instalado</string>
     <string name="tailscale_missing_text">Cedar suele llegar a tu computadora a través de Tailscale, una conexión privada entre tus dispositivos. Instala la app de Tailscale en este dispositivo e inicia sesión con la misma cuenta que en tu computadora.</string>
     <string name="get_tailscale">Obtener Tailscale</string>
+    <string name="setup_video">Ver el video de configuración</string>
+    <string name="setup_video_url">https://youtu.be/TjTve6nPZms</string>
     <string name="server_default">Predeterminado de Cedar</string>
     <string name="reasoning">Nivel de razonamiento</string>
     <string name="reasoning_default">Predeterminado</string>
