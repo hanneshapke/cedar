@@ -1,4 +1,4 @@
-//! Google Slides through the REST API: making a presentation from an outline. The model says
+//! Google Slides, through Google's MCP servers or its REST API (deprecated): making a presentation from an outline. The model says
 //! what each slide holds (a layout and its text); cedar chooses every position, size, font and
 //! colour, so a deck comes out consistent and designed rather than as boxes placed by guesswork.
 //! Like the other Google tools these run in the cedar process: the OAuth tokens stay here, and
@@ -13,7 +13,8 @@ mod theme;
 
 use super::google::{required_str, select, str_arg, without_empty, GoogleApi};
 use super::{truncate_output, Tool, ToolContext};
-use crate::config::GoogleApiConfig;
+use super::mcp::GoogleServer;
+use crate::config::{GoogleApiConfig, McpServerConfig};
 use crate::mcp::GoogleOAuth;
 use anyhow::{anyhow, bail, Result};
 use async_trait::async_trait;
@@ -27,7 +28,7 @@ use theme::{Color, Theme};
 use uuid::Uuid;
 
 /// The tools implemented here, in the order they are offered.
-const TOOLS: &[&str] = &["create_presentation", "append_slides", "get_presentation"];
+pub(super) const TOOLS: &[&str] = &["create_presentation", "append_slides", "get_presentation"];
 /// At most this many requests go in one batch update; a slide's requests stay together.
 const MAX_BATCH: usize = 400;
 /// The page every deck is made with: 16:9, 10 by 5.625 inches, in EMU.
@@ -40,24 +41,96 @@ const OUTLINE_CHARS: usize = 300;
 
 /// The Slides tools `cfg` allows, sharing one API client.
 pub fn tools(cfg: &GoogleApiConfig, auth: Arc<GoogleOAuth>) -> Result<Vec<Box<dyn Tool>>> {
-    let api = Arc::new(GoogleApi::new(&cfg.url, auth, "Slides")?);
-    Ok(select(&cfg.prefix, &cfg.tools, TOOLS)
+    let api = Backend::Rest(GoogleApi::new(&cfg.url, auth, "Slides")?);
+    Ok(offered(&cfg.prefix, &cfg.tools, api))
+}
+
+/// The Slides tools `cfg` allows, over Google's MCP servers: Slides' for what is on the slides,
+/// and Drive's (`drive_url`) to make a presentation, which Slides' can't.
+pub fn mcp_tools(cfg: &McpServerConfig, drive_url: &str, auth: Arc<GoogleOAuth>) -> Result<Vec<Box<dyn Tool>>> {
+    let api = Backend::Mcp {
+        slides: GoogleServer::new("slides", "slides", &cfg.url, auth.clone())?,
+        drive: GoogleServer::new("drive", "slides", drive_url, auth)?,
+    };
+    Ok(offered(&cfg.prefix, &cfg.tools, api))
+}
+
+fn offered(prefix: &str, allowed: &[String], api: Backend) -> Vec<Box<dyn Tool>> {
+    let api = Arc::new(api);
+    select(prefix, allowed, TOOLS)
         .into_iter()
         .map(|op| {
             Box::new(SlidesTool {
-                name: format!("{}_{op}", cfg.prefix),
+                name: format!("{prefix}_{op}"),
                 op,
                 api: api.clone(),
             }) as Box<dyn Tool>
         })
-        .collect())
+        .collect()
+}
+
+/// What presentations are read and changed through.
+enum Backend {
+    Rest(GoogleApi),
+    Mcp { slides: GoogleServer, drive: GoogleServer },
+}
+
+impl Backend {
+    /// The presentation, as much of it as the field mask `fields` names.
+    async fn get(&self, id: &str, fields: &str, t: Duration) -> Result<Value> {
+        match self {
+            Backend::Rest(api) => api.get(&[id], &[("fields", fields.to_string())], t).await,
+            Backend::Mcp { slides, .. } => {
+                let args = json!({ "presentationId": id, "fields": [fields] });
+                Ok(slides.call("read_presentation", args, t).await?["content"].take())
+            }
+        }
+    }
+
+    async fn batch_update(&self, id: &str, requests: Vec<Value>, t: Duration) -> Result<Value> {
+        match self {
+            Backend::Rest(api) => api.post(&[&format!("{id}:batchUpdate")], &json!({ "requests": requests }), t).await,
+            Backend::Mcp { slides, .. } => {
+                slides.call("update_presentation", json!({ "presentationId": id, "requests": requests }), t).await
+            }
+        }
+    }
+
+    /// Make a presentation; the answer has its `presentationId`.
+    async fn create(&self, title: &str, t: Duration) -> Result<Value> {
+        match self {
+            Backend::Rest(api) => {
+                let page = json!({
+                    "width": { "magnitude": PAGE_EMU.0, "unit": "EMU" },
+                    "height": { "magnitude": PAGE_EMU.1, "unit": "EMU" },
+                });
+                api.post(&[], &json!({ "title": title, "pageSize": page }), t).await
+            }
+            Backend::Mcp { drive, .. } => {
+                let file = json!({ "title": title, "contentMimeType": super::drive::MIME_PRESENTATION });
+                let made = drive.call("create_file", file, t).await?;
+                Ok(json!({ "presentationId": made["id"], "title": made["title"] }))
+            }
+        }
+    }
+}
+
+/// Whether a presentation's pages are the size slides are laid out for; one that doesn't say is
+/// taken to be, as Slides' own default is that size.
+fn fits(page: &Value) -> bool {
+    let emu = |side: &str| {
+        let points = if page[side]["unit"] == "PT" { 12_700.0 } else { 1.0 };
+        page[side]["magnitude"].as_f64().map(|m| m * points)
+    };
+    let close = |got: Option<f64>, want: u64| got.is_none_or(|g| (g - want as f64).abs() < 10_000.0);
+    close(emu("width"), PAGE_EMU.0) && close(emu("height"), PAGE_EMU.1)
 }
 
 /// One Slides operation; `op` is one of [`TOOLS`].
 pub struct SlidesTool {
     name: String,
     op: &'static str,
-    api: Arc<GoogleApi>,
+    api: Arc<Backend>,
 }
 
 #[async_trait]
@@ -131,7 +204,7 @@ impl Tool for SlidesTool {
             "append_slides" => self.append(input, t).await?,
             "get_presentation" => {
                 let id = presentation_id(input)?;
-                render_outline(&self.api.get(&[id], &[("fields", outline_fields())], t).await?)
+                render_outline(&self.api.get(id, &outline_fields(), t).await?)
             }
             _ => unreachable!("not a Slides tool: {}", self.op),
         };
@@ -243,19 +316,13 @@ fn batches(slides: Vec<Vec<Value>>, tail: Vec<Value>) -> Vec<Vec<Value>> {
 }
 
 impl SlidesTool {
-    async fn batch_update(&self, id: &str, requests: Vec<Value>, t: Duration) -> Result<Value> {
-        self.api
-            .post(&[&format!("{id}:batchUpdate")], &json!({ "requests": requests }), t)
-            .await
-    }
-
     /// Draw the slides, then write their speaker notes. Returns warnings: the layout's own, and
     /// one if the notes couldn't be written (the slides are there by then).
     async fn draw(&self, id: &str, r: Rendered, tail: Vec<Value>, t: Duration) -> Result<Vec<String>> {
         let mut warnings = r.warnings;
         for requests in batches(r.slides, tail) {
-            self.batch_update(id, requests, t).await.map_err(|e| {
-                let mut message = e.to_string();
+            self.api.batch_update(id, requests, t).await.map_err(|e| {
+                let mut message = format!("{e:#}");
                 if message.contains("createImage") || message.contains("image") {
                     message.push_str(
                         " (an image must be a public https link to a PNG, JPEG or GIF under \
@@ -275,7 +342,7 @@ impl SlidesTool {
 
     /// A slide's notes box is made by Slides with the slide, so its ID is looked up first.
     async fn write_notes(&self, id: &str, notes: &[(String, String)], t: Duration) -> Result<()> {
-        let pages = self.api.get(&[id], &[("fields", NOTES_FIELDS.to_string())], t).await?;
+        let pages = self.api.get(id, NOTES_FIELDS, t).await?;
         let boxes: HashMap<&str, &str> = pages["slides"]
             .as_array()
             .map(|slides| {
@@ -298,7 +365,7 @@ impl SlidesTool {
         if requests.len() < notes.len() {
             bail!("Slides gave no notes box for {} of the slides", notes.len() - requests.len());
         }
-        self.batch_update(id, requests, t).await?;
+        self.api.batch_update(id, requests, t).await?;
         Ok(())
     }
 
@@ -310,23 +377,25 @@ impl SlidesTool {
         let rendered = render::render(&deck, &theme, &id_prefix(), None);
         let count = rendered.slides.len();
 
-        let created = self
-            .api
-            .post(
-                &[],
-                &json!({ "title": title, "pageSize": {
-                    "width": { "magnitude": PAGE_EMU.0, "unit": "EMU" },
-                    "height": { "magnitude": PAGE_EMU.1, "unit": "EMU" },
-                } }),
-                t,
-            )
-            .await?;
+        let created = self.api.create(&title, t).await?;
         let id = created["presentationId"]
             .as_str()
             .ok_or_else(|| anyhow!("Slides API: the new presentation has no ID"))?
             .to_string();
+        let unfinished = |e: anyhow::Error| {
+            anyhow!(
+                "{e:#}. An unfinished presentation named {title:?} is left in the user's Drive \
+                 ({}); fix what the error names and make the deck again.",
+                link(&id)
+            )
+        };
         // A new presentation comes with an empty slide of its own, which goes once ours exist.
-        let defaults: Vec<Value> = created["slides"]
+        // Drive says nothing about what is in the file it made.
+        let blank = match created["slides"].is_array() {
+            true => created.clone(),
+            false => self.api.get(&id, "pageSize,slides(objectId)", t).await.map_err(unfinished)?,
+        };
+        let defaults: Vec<Value> = blank["slides"]
             .as_array()
             .map(|slides| {
                 slides
@@ -336,13 +405,10 @@ impl SlidesTool {
                     .collect()
             })
             .unwrap_or_default();
-        let warnings = self.draw(&id, rendered, defaults, t).await.map_err(|e| {
-            anyhow!(
-                "{e}. An unfinished presentation named {title:?} is left in the user's Drive \
-                 ({}); fix what the error names and make the deck again.",
-                link(&id)
-            )
-        })?;
+        let mut warnings = self.draw(&id, rendered, defaults, t).await.map_err(unfinished)?;
+        if !fits(&blank["pageSize"]) {
+            warnings.push("Google made this presentation with another page size than 16:9, so the slides don't fill their pages".into());
+        }
         Ok(json!({
             "presentationId": id,
             "title": created["title"].as_str().unwrap_or(&title),
@@ -457,6 +523,15 @@ mod tests {
         assert!(id("../drive/v3/files").is_err());
         assert!(id("https://docs.google.com/presentation/d//edit").is_err());
         assert!(presentation_id(&json!({})).is_err());
+    }
+
+    #[test]
+    fn a_page_of_another_size_is_noticed() {
+        let page = |w: f64, h: f64, unit: &str| json!({ "width": { "magnitude": w, "unit": unit }, "height": { "magnitude": h, "unit": unit } });
+        assert!(fits(&page(9_144_000.0, 5_143_500.0, "EMU")));
+        assert!(fits(&page(720.0, 405.0, "PT")));
+        assert!(fits(&Value::Null));
+        assert!(!fits(&page(9_144_000.0, 6_858_000.0, "EMU")));
     }
 
     #[test]

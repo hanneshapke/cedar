@@ -31,7 +31,7 @@ const MAX_CHARS: usize = 200_000;
 
 const MIME_DOCUMENT: &str = "application/vnd.google-apps.document";
 const MIME_SPREADSHEET: &str = "application/vnd.google-apps.spreadsheet";
-const MIME_PRESENTATION: &str = "application/vnd.google-apps.presentation";
+pub(super) const MIME_PRESENTATION: &str = "application/vnd.google-apps.presentation";
 const MIME_FOLDER: &str = "application/vnd.google-apps.folder";
 const MIME_SHORTCUT: &str = "application/vnd.google-apps.shortcut";
 

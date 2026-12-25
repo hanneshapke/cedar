@@ -1139,9 +1139,9 @@ Settings come from environment variables. The important ones:
 | `GMAIL_TOOLS` | `search_threads,get_thread,list_labels,list_drafts,get_draft,create_draft` (`*` for every tool cedar has, or with `GMAIL_BACKEND=mcp` or `GOOGLE_BACKEND=mcp` set, every tool Google's server lists, sending and deleting included) |
 | `CALENDAR_TOOLS` | `list_calendars,list_events,get_event,search_events,suggest_time,create_event` |
 | `TASKS` / `TASKS_TOOLS` / `TASKS_API_URL` | `on` / `list_task_lists,list_tasks,create_task` / `https://tasks.googleapis.com/tasks/v1` (see [Google Tasks](#google-tasks)) |
-| `GOOGLE_BACKEND` | empty (`mcp`: Google's MCP servers for Gmail, Calendar, Drive, Sheets and Tasks; `api`, deprecated: its REST APIs. Empty, Gmail and Calendar use `mcp` and the others `api`; see [Gmail and Calendar](#gmail-and-calendar)) |
-| `GMAIL_BACKEND` / `CALENDAR_BACKEND` / `DRIVE_BACKEND` / `SHEETS_BACKEND` / `TASKS_BACKEND` | what `GOOGLE_BACKEND` says (`mcp` or `api`, for one service) |
-| `GMAIL_MCP_URL` / `CALENDAR_MCP_URL` / `DRIVE_MCP_URL` / `SHEETS_MCP_URL` / `TASKS_MCP_URL` | `https://gmailmcp.googleapis.com/mcp/v1`, and the same with `calendarmcp`, `drivemcp`, `sheetsmcp` and `tasksmcp` |
+| `GOOGLE_BACKEND` | `mcp` (Google's MCP servers; `api`, deprecated, for its REST APIs; see [Gmail and Calendar](#gmail-and-calendar)) |
+| `GMAIL_BACKEND` / `CALENDAR_BACKEND` / `DRIVE_BACKEND` / `SHEETS_BACKEND` / `SLIDES_BACKEND` / `TASKS_BACKEND` | what `GOOGLE_BACKEND` says (`mcp` or `api`, for one service) |
+| `GMAIL_MCP_URL` / `CALENDAR_MCP_URL` / `DRIVE_MCP_URL` / `SHEETS_MCP_URL` / `SLIDES_MCP_URL` / `TASKS_MCP_URL` | `https://gmailmcp.googleapis.com/mcp/v1`, and the same with `calendarmcp`, `drivemcp`, `sheetsmcp`, `slidesmcp` and `tasksmcp` |
 | `DOCKER_BIN` | `docker` (the Docker CLI, as a name on `PATH` or an absolute path; the desktop app sets it) |
 | `CEDAR_EXIT_ON_STDIN_EOF` | `off` (set `1` to shut down when stdin reaches end-of-file: a launcher holding a pipe to cedar then takes it down with itself) |
 | `SANDBOX_IMAGE` / `SANDBOX_NETWORK` | `cedar-sandbox:latest` / `none` (set `bridge` to let the agent `pip install` packages on Docker, where the container then reaches all of that network; on OpenShell a network means `SANDBOX_POLICY=packages`, and `none` means `offline`) |
@@ -1512,22 +1512,22 @@ up and an account connected through it; `GMAIL=off` or `CALENDAR=off` removes th
 in the cedar process (the sandbox has no network, and the Google tokens stay out of it) and use
 one of two backends:
 
-- `mcp` (the default for Gmail and Calendar): cedar is the MCP client of
+- `mcp` (the default): cedar is the MCP client of
   [Google's MCP servers](https://developers.google.com/workspace/guides/configure-mcp-servers),
   the way Google wants AI agents to use Workspace from February 1, 2027. The Cloud project needs
   the services' MCP servers enabled, and its OAuth client the *Use this client for an AI-powered
   agent* setting (both in the steps below).
-- `api` (**deprecated**; still the default for Drive, Sheets and Tasks): cedar calls Google's
-  REST APIs itself. cedar logs a warning at startup when it is chosen, and a later release will
-  remove it where Google has an MCP server.
+- `api` (**deprecated**): cedar calls Google's REST APIs itself. cedar logs a warning at startup
+  when it is chosen, and a later release will remove it.
 
 `GOOGLE_BACKEND` chooses for every service, and `GMAIL_BACKEND`, `CALENDAR_BACKEND`,
-`DRIVE_BACKEND`, `SHEETS_BACKEND` and `TASKS_BACKEND` for one. Google Slides always uses the REST
-API, since cedar lays out the slides itself, and so does `drive_download_file`.
+`DRIVE_BACKEND`, `SHEETS_BACKEND`, `SLIDES_BACKEND` and `TASKS_BACKEND` for one. One tool uses the
+REST API with either: `drive_download_file`, since the MCP server puts a file in its answer, and
+cedar takes at most 8 MiB of one.
 
-**Upgrading from a cedar before Gmail and Calendar used MCP:** enable the MCP servers and tick the
-OAuth client's setting (steps 1 and 3), then connect Google again. Until then the Gmail and
-Calendar tools fail with an error that says so; `GOOGLE_BACKEND=api` keeps things as they were.
+**Upgrading from 0.18.1 or earlier:** enable the MCP servers and tick the OAuth client's setting
+(steps 1 and 3), then connect Google again. Until then the Google tools fail with an error that
+says so; `GOOGLE_BACKEND=api` keeps things as they were.
 
 The tools have the same names, inputs and results with either backend (`gmail_search_threads`,
 `calendar_list_events`, ...), so `GMAIL_TOOLS`, `CALENDAR_TOOLS`, agents' tool selections and the
@@ -1540,6 +1540,8 @@ chat's triggers mean the same. What differs with `mcp`:
   includes PDFs and Office files; `sheets_read_range` has no `valueRender` (raw values, formulas).
 - `tasks_list_task_lists` gives different IDs than the REST API, so an ID saved from one backend
   doesn't work with the other.
+- `slides_create_presentation` makes the file through Drive's MCP server, so that one has to be
+  enabled for Slides too, even with `DRIVE=off`.
 
 Both backends act for one Google account, through an OAuth client of your own (Google has no
 client that any cedar could ship: one for Gmail's scopes needs Google's app verification) and a
@@ -1552,10 +1554,10 @@ you; the environment works too, for a server without a chat or one you configure
 1. In a Google Cloud project, enable the Gmail, Google Calendar, Google Drive, Google Sheets,
    Google Slides and Google Tasks APIs (`gcloud services enable gmail.googleapis.com
    calendar-json.googleapis.com drive.googleapis.com sheets.googleapis.com
-   slides.googleapis.com tasks.googleapis.com --project=PROJECT_ID`), and the MCP servers of
-   Gmail and Calendar (`gcloud services enable gmailmcp.googleapis.com
-   calendarmcp.googleapis.com --project=PROJECT_ID`; for `GOOGLE_BACKEND=mcp`,
-   `drivemcp.googleapis.com sheetsmcp.googleapis.com tasksmcp.googleapis.com` as well).
+   slides.googleapis.com tasks.googleapis.com --project=PROJECT_ID`), and their MCP servers
+   (`gcloud services enable gmailmcp.googleapis.com calendarmcp.googleapis.com
+   drivemcp.googleapis.com sheetsmcp.googleapis.com slidesmcp.googleapis.com
+   tasksmcp.googleapis.com --project=PROJECT_ID`).
 2. Set up the consent screen (Google Auth Platform in the console) with the scopes below, and
    publish it (*In production*). While it stays in *Testing*, Google expires the refresh token
    after 7 days and you have to connect again every week; for your own account you can click
@@ -1637,32 +1639,34 @@ With the same account, cedar reads the user's files in Google Drive. The `drive`
 groups are on by default and need nothing beyond the Google client and account above (plus the
 Drive and Sheets APIs enabled in the Cloud project, and the `drive.readonly` scope, which
 "Connect Google" asks for); `DRIVE=off` or `SHEETS=off` removes them, `DRIVE_TOOLS` and
-`SHEETS_TOOLS` choose single ones. They use Google's REST APIs unless
-`DRIVE_BACKEND`, `SHEETS_BACKEND` or `GOOGLE_BACKEND` is `mcp` (see
+`SHEETS_TOOLS` choose single ones. They go through Google's MCP servers
+unless `DRIVE_BACKEND`, `SHEETS_BACKEND` or `GOOGLE_BACKEND` is `api`, which is deprecated (see
 [Gmail and Calendar](#gmail-and-calendar) for what differs).
 
 - `drive_search_files` finds files (the user's own and ones shared with them) by words in the
   content or the name, kind (Google Doc, Sheet, Slides, folder, PDF, image), folder and
   modification date, newest first, and gives their IDs, owners and links.
 - `drive_get_file` is one file's details.
-- `drive_read_document` reads a Google Doc as Markdown (headings, lists and tables kept), Google
+- `drive_read_document` reads a file as Google's MCP server converts it to text, PDFs and Word,
+  Excel and PowerPoint files included, in parts of 40,000 characters (`offset` and `maxChars` page
+  through them). With `DRIVE_BACKEND=api` it reads a Google Doc as Markdown (headings, lists and tables kept), Google
   Slides as the text of every slide, and plain text, Markdown, CSV and JSON files as they are; a
   Google Sheet gives its first tab as CSV and points to the Sheets tools. Long documents come in
   parts of 40,000 characters (`offset` and `maxChars` page through them). PDFs, Word and Excel
-  files aren't read here: the tool says to save them first.
+  files aren't read then: the tool says to save them first.
 - `drive_download_file` saves a file into the workspace (a Google Doc as docx, PDF, Markdown,
   text or HTML; a Sheet as xlsx, CSV, ODS or PDF; Slides as pptx, PDF or text; any other file as
   it is, up to 25 MB), where `read_document`, `run_python` and the other sandbox tools can work
   on it.
 - `sheets_get_spreadsheet` lists a spreadsheet's tabs with their sizes.
 - `sheets_read_range` reads a tab by name in windows of rows (`startRow`, `maxRows`, 100 by
-  default and at most 1000) or an A1 range as given, formatted as the sheet shows the values, or
-  raw, or as formulas.
+  default and at most 1000) or an A1 range as given, with the values as the server gives them
+  (with `SHEETS_BACKEND=api`: formatted as the sheet shows them, or raw, or as formulas).
 
 ### Google Tasks
 
 With the same account, cedar reads the user's to-do lists in Google Tasks and adds to them. The
-`tasks` tool group is on by default and needs the Tasks API enabled in the Cloud project and the
+`tasks` tool group is on by default and needs the Tasks API and its MCP server enabled in the Cloud project and the
 `tasks` scope, which "Connect Google" asks for (Google has no narrower scope that can add a task).
 `TASKS=off` removes the tools, `TASKS_TOOLS` chooses single ones: `list_task_lists,list_tasks`
 for lists the agent only reads.
@@ -1687,7 +1691,7 @@ theme, so a deck comes out consistent however it was asked for. The result is an
 Slides file in the user's Drive, drawn with text boxes, real bulleted lists, shapes and tables on
 16:9 pages, which its owner goes on editing like any other.
 
-The `slides` tool group is on by default and needs the Slides API enabled in the Cloud project
+The `slides` tool group is on by default and needs the Slides API, and the Slides and Drive MCP servers, enabled in the Cloud project
 and the `drive.file` scope, which "Connect Google" asks for. That scope lets cedar create files
 and change the ones it created, and nothing else in the Drive: it can't touch a presentation the
 user made themselves. `SLIDES=off` removes the tools, `SLIDES_TOOLS` chooses single ones.

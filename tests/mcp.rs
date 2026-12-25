@@ -129,6 +129,18 @@ async fn mcp(
                         { "id": "m1", "sender": "ana@example.com", "subject": "Lunch", "date": "2026-10-12T09:00:00Z", "labelIds": ["UNREAD"] } ] }] });
                     json!({ "structuredContent": found, "content": [{ "type": "text", "text": found.to_string() }] })
                 }
+                // Slides' and Drive's servers, for a deck.
+                "create_file" => json!({ "structuredContent": { "id": "deck-1", "title": args["title"], "mimeType": args["contentMimeType"] }, "content": [] }),
+                "read_presentation" if args["fields"][0].as_str().unwrap().contains("notesPage") => {
+                    let made = mock.seen.lock().unwrap().iter()
+                        .flat_map(|(_, b)| b["params"]["arguments"]["requests"].as_array().cloned().unwrap_or_default())
+                        .find_map(|r| r["createSlide"]["objectId"].as_str().map(String::from)).unwrap();
+                    json!({ "structuredContent": { "content": { "slides": [{ "objectId": made, "slideProperties": {
+                        "notesPage": { "notesProperties": { "speakerNotesObjectId": "n1" } } } }] } }, "content": [] })
+                }
+                "read_presentation" => json!({ "structuredContent": { "content": { "slides": [{ "objectId": "p" }],
+                    "pageSize": { "width": { "magnitude": 9144000, "unit": "EMU" }, "height": { "magnitude": 5143500, "unit": "EMU" } } } }, "content": [] }),
+                "update_presentation" => json!({ "structuredContent": { "replies": [] }, "content": [] }),
                 "unlabel_thread" => json!({ "content": [{ "type": "text", "text": "{}" }] }),
                 "search_threads" => json!({ "content": [
                     { "type": "text", "text": format!("2 threads match {}", args["query"]) } ] }),
@@ -397,6 +409,38 @@ async fn a_search_can_be_called_outside_a_run() {
     // Only what cedar can poll over REST, too.
     assert_eq!(call("gmail_get_thread").await.0, StatusCode::BAD_REQUEST);
     assert_eq!(call("gmail_nope").await.0, StatusCode::NOT_FOUND);
+}
+
+/// cedar draws the deck; Drive's server makes the file and Slides' takes the drawing.
+#[tokio::test]
+async fn a_presentation_is_made_through_drives_and_slides_servers() {
+    let (base, mock) = start(Mock::default()).await;
+    let url = format!("{base}/mcp");
+    let app = app_with_gmail_at(
+        vec![
+            Step::Reply(tool_use("t1", "slides_create_presentation",
+                json!({ "title": "Q3", "slides": [{ "title": "Revenue grew 18%", "bullets": ["EMEA led"], "notes": "Say hi" }] }))),
+            Step::Reply(text("done")),
+        ],
+        &base,
+        &url,
+        &[("SLIDES_BACKEND", "mcp"), ("SLIDES_MCP_URL", &url), ("DRIVE_MCP_URL", &url), ("GMAIL", "off")],
+    )
+    .await;
+    run_to_completion(&app).await;
+    let result = tool_result(&app, 1);
+    let out: Value = serde_json::from_str(result["content"].as_str().unwrap()).unwrap_or_else(|_| panic!("{result}"));
+    assert_eq!((&out["presentationId"], &out["title"], &out["slideCount"]), (&json!("deck-1"), &json!("Q3"), &json!(1)));
+    assert!(out["warnings"].is_null(), "{out}");
+
+    let seen = mock.seen.lock().unwrap();
+    let calls: Vec<&Value> = seen.iter().map(|(_, b)| &b["params"]).filter(|p| p["arguments"].is_object()).collect();
+    let names: Vec<&str> = calls.iter().map(|c| c["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["create_file", "read_presentation", "update_presentation", "read_presentation", "update_presentation"]);
+    assert_eq!(calls[0]["arguments"], json!({ "title": "Q3", "contentMimeType": "application/vnd.google-apps.presentation" }));
+    let drawn = calls[2]["arguments"]["requests"].as_array().unwrap();
+    assert_eq!(drawn.last().unwrap(), &json!({ "deleteObject": { "objectId": "p" } }));
+    assert_eq!(calls[4]["arguments"]["requests"], json!([{ "insertText": { "objectId": "n1", "insertionIndex": 0, "text": "Say hi" } }]));
 }
 
 /// `unlabel` is no verb cedar knows: that the tool writes is what its annotations say.

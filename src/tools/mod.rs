@@ -363,6 +363,12 @@ impl AccountTools {
         }
         let mut remote = Vec::new();
         for server in &cfg.mcp_servers {
+            // cedar lays the slides out itself, so its tools aren't the server's.
+            if server.prefix == "slides" {
+                let made = slides::mcp_tools(server, &cfg.google_drive_mcp_url, auth.clone())?;
+                tools.extend(made.into_iter().map(Arc::from));
+                continue;
+            }
             remote.push(Arc::new(McpServer::new(server, auth.clone())?));
         }
         Ok(Self { tools, remote })

@@ -48,6 +48,7 @@ pub const DEFAULT_GMAIL_MCP_URL: &str = "https://gmailmcp.googleapis.com/mcp/v1"
 pub const DEFAULT_CALENDAR_MCP_URL: &str = "https://calendarmcp.googleapis.com/mcp/v1";
 pub const DEFAULT_DRIVE_MCP_URL: &str = "https://drivemcp.googleapis.com/mcp/v1";
 pub const DEFAULT_SHEETS_MCP_URL: &str = "https://sheetsmcp.googleapis.com/mcp/v1";
+pub const DEFAULT_SLIDES_MCP_URL: &str = "https://slidesmcp.googleapis.com/mcp/v1";
 pub const DEFAULT_TASKS_MCP_URL: &str = "https://tasksmcp.googleapis.com/mcp/v1";
 pub const DEFAULT_GMAIL_API_URL: &str = "https://gmail.googleapis.com/gmail/v1/users/me";
 pub const DEFAULT_CALENDAR_API_URL: &str = "https://www.googleapis.com/calendar/v3";
@@ -311,10 +312,10 @@ impl std::fmt::Debug for GoogleClientConfig {
     }
 }
 
-/// How cedar reaches a Google service.
+/// How cedar reaches a Google service. Unset is the MCP server too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum GoogleBackend {
-    /// Google's REST API. Deprecated wherever Google has an MCP server.
+    /// Google's REST API: deprecated.
     Api,
     /// Google's MCP server.
     Mcp,
@@ -325,9 +326,7 @@ struct GoogleService {
     prefix: &'static str,
     /// What its variables start with (`GMAIL`, `GMAIL_TOOLS`, `GMAIL_BACKEND`...).
     flag: &'static str,
-    /// `None`: cedar's tools have no counterpart on Google's MCP server.
-    mcp_url: Option<&'static str>,
-    mcp_by_default: bool,
+    mcp_url: &'static str,
     api_url: &'static str,
     tools: &'static str,
 }
@@ -336,49 +335,42 @@ const GOOGLE_SERVICES: &[GoogleService] = &[
     GoogleService {
         prefix: "gmail",
         flag: "GMAIL",
-        mcp_url: Some(DEFAULT_GMAIL_MCP_URL),
-        mcp_by_default: true,
+        mcp_url: DEFAULT_GMAIL_MCP_URL,
         api_url: DEFAULT_GMAIL_API_URL,
         tools: DEFAULT_GMAIL_TOOLS,
     },
     GoogleService {
         prefix: "calendar",
         flag: "CALENDAR",
-        mcp_url: Some(DEFAULT_CALENDAR_MCP_URL),
-        mcp_by_default: true,
+        mcp_url: DEFAULT_CALENDAR_MCP_URL,
         api_url: DEFAULT_CALENDAR_API_URL,
         tools: DEFAULT_CALENDAR_TOOLS,
     },
     GoogleService {
         prefix: "drive",
         flag: "DRIVE",
-        mcp_url: Some(DEFAULT_DRIVE_MCP_URL),
-        mcp_by_default: false,
+        mcp_url: DEFAULT_DRIVE_MCP_URL,
         api_url: DEFAULT_DRIVE_API_URL,
         tools: DEFAULT_DRIVE_TOOLS,
     },
     GoogleService {
         prefix: "sheets",
         flag: "SHEETS",
-        mcp_url: Some(DEFAULT_SHEETS_MCP_URL),
-        mcp_by_default: false,
+        mcp_url: DEFAULT_SHEETS_MCP_URL,
         api_url: DEFAULT_SHEETS_API_URL,
         tools: DEFAULT_SHEETS_TOOLS,
     },
-    // Google's Slides server only takes low-level edits; cedar designs the deck itself.
     GoogleService {
         prefix: "slides",
         flag: "SLIDES",
-        mcp_url: None,
-        mcp_by_default: false,
+        mcp_url: DEFAULT_SLIDES_MCP_URL,
         api_url: DEFAULT_SLIDES_API_URL,
         tools: DEFAULT_SLIDES_TOOLS,
     },
     GoogleService {
         prefix: "tasks",
         flag: "TASKS",
-        mcp_url: Some(DEFAULT_TASKS_MCP_URL),
-        mcp_by_default: false,
+        mcp_url: DEFAULT_TASKS_MCP_URL,
         api_url: DEFAULT_TASKS_API_URL,
         tools: DEFAULT_TASKS_TOOLS,
     },
@@ -678,13 +670,15 @@ pub struct Config {
     /// Google's token and consent endpoints and the scopes "Connect Google" asks for, for
     /// whichever client is used.
     pub google: GoogleEndpoints,
-    /// The services the environment keeps on Google's REST APIs although Google has an MCP server
-    /// for them (`GOOGLE_BACKEND=api`, `GMAIL_BACKEND=api`...): deprecated, said at startup.
+    /// The services the environment keeps on Google's REST APIs (`GOOGLE_BACKEND=api`,
+    /// `GMAIL_BACKEND=api`...): deprecated, said at startup.
     pub google_api_chosen: Vec<&'static str>,
-    /// Google services through the REST APIs (`GOOGLE_BACKEND=api`, and what has no MCP server), and
-    /// Drive, Sheets and Slides, which only have REST APIs.
+    /// Drive's MCP server, which also makes the file of a new presentation, `DRIVE=off` or not.
+    pub google_drive_mcp_url: String,
+    /// Google services through the deprecated REST APIs, and the Drive tool that saves a file to
+    /// the workspace, which only they can do.
     pub google_apis: Vec<GoogleApiConfig>,
-    /// Google's MCP servers (Gmail and Calendar, unless the environment says otherwise), in the order their
+    /// Google's MCP servers (unless the environment says otherwise), in the order their
     /// tools are offered.
     pub mcp_servers: Vec<McpServerConfig>,
     /// MCP servers an admin adds (`MCP`, on by default): through the API, Settings, or
@@ -846,8 +840,8 @@ impl Config {
             bail!("CEDAR_API_KEYS must contain at least one comma-separated API key");
         }
 
-        // `GOOGLE_BACKEND` for every Google service, `<SERVICE>_BACKEND` for one. Unset, Gmail and
-        // Calendar use Google's MCP servers, and the others the REST APIs for now.
+        // `GOOGLE_BACKEND` for every Google service, `<SERVICE>_BACKEND` for one: Google's
+        // MCP servers, unless the deprecated REST APIs are asked for.
         let backend = |key: &str| -> Result<Option<GoogleBackend>> {
             match get(key).map(|v| v.trim().to_ascii_lowercase()) {
                 None => Ok(None),
@@ -857,6 +851,9 @@ impl Config {
             }
         };
         let google_backend = backend("GOOGLE_BACKEND")?;
+        let mcp_url = |s: &GoogleService| get(&format!("{}_MCP_URL", s.flag)).unwrap_or_else(|| s.mcp_url.into());
+        let drive = GOOGLE_SERVICES.iter().find(|s| s.prefix == "drive").expect("Drive is a Google service");
+        let google_drive_mcp_url = mcp_url(drive);
         let mut google_api_chosen = Vec::new();
         let mut google_apis = Vec::new();
         let mut mcp_servers = Vec::new();
@@ -866,21 +863,7 @@ impl Config {
             if !flag(s.flag, true)? {
                 continue;
             }
-            let chosen = match (backend(&format!("{}_BACKEND", s.flag))?, s.mcp_url) {
-                (Some(GoogleBackend::Mcp), None) => {
-                    bail!("{0}_BACKEND=mcp: cedar's {0} tools only use Google's REST API", s.flag)
-                }
-                (_, None) => None,
-                (own, Some(_)) => own.or(google_backend),
-            };
-            if chosen == Some(GoogleBackend::Api) {
-                google_api_chosen.push(s.prefix);
-            }
-            let use_mcp = s.mcp_url.is_some()
-                && match chosen {
-                    Some(b) => b == GoogleBackend::Mcp,
-                    None => s.mcp_by_default,
-                };
+            let chosen = backend(&format!("{}_BACKEND", s.flag))?.or(google_backend);
             let mut tools = list(&format!("{}_TOOLS", s.flag));
             if tools.is_empty() {
                 tools = s.tools.split(',').map(String::from).collect();
@@ -892,10 +875,11 @@ impl Config {
                     .unwrap_or_else(|| s.api_url.into()),
                 tools,
             };
-            let Some(mcp_url) = s.mcp_url.filter(|_| use_mcp) else {
+            if chosen == Some(GoogleBackend::Api) {
+                google_api_chosen.push(s.prefix);
                 google_apis.push(api(tools));
                 continue;
-            };
+            }
             if chosen.is_none() && tools.iter().any(|t| t == "*") {
                 // `*` was written when it meant the tools cedar has over REST. Only somebody who
                 // asked for the MCP server gets all of its tools, which send and delete too.
@@ -914,7 +898,7 @@ impl Config {
             if !tools.is_empty() {
                 mcp_servers.push(McpServerConfig {
                     prefix: s.prefix.into(),
-                    url: get(&format!("{}_MCP_URL", s.flag)).unwrap_or_else(|| mcp_url.into()),
+                    url: mcp_url(s),
                     tools,
                 });
             }
@@ -1116,6 +1100,7 @@ impl Config {
             google_oauth,
             google,
             google_api_chosen,
+            google_drive_mcp_url,
             google_apis,
             mcp_servers,
             api_keys,
@@ -1720,9 +1705,9 @@ mod tests {
         // environment there is no client here.
         let cfg = Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a")])).unwrap();
         let servers: Vec<&str> = cfg.mcp_servers.iter().map(|s| s.prefix.as_str()).collect();
-        assert_eq!(servers, ["gmail", "calendar"]);
+        assert_eq!(servers, ["gmail", "calendar", "drive", "sheets", "slides", "tasks"]);
         let prefixes: Vec<&str> = cfg.google_apis.iter().map(|a| a.prefix.as_str()).collect();
-        assert_eq!(prefixes, ["drive", "sheets", "slides", "tasks"]);
+        assert_eq!(prefixes, ["drive"], "drive_download_file");
         assert!(cfg.google_oauth.is_none());
         assert_eq!(cfg.google.auth_url, DEFAULT_GOOGLE_AUTH_URL);
         assert!(cfg.google.scopes.iter().any(|s| s == "email"));
@@ -1843,51 +1828,34 @@ mod tests {
             .contains(&"https://www.googleapis.com/auth/gmail.readonly".to_string()));
         assert_eq!(oauth.token_url, DEFAULT_GOOGLE_TOKEN_URL);
         assert!(!format!("{oauth:?}").contains("secret"));
-        // Google's MCP servers for Gmail and Calendar by default, the REST APIs for the rest.
+        // Google's MCP servers by default; saving a Drive file stays with REST.
         let split = |s: &str| s.split(',').map(String::from).collect::<Vec<_>>();
         let api = |prefix: &str, url: &str, tools: &str| GoogleApiConfig { prefix: prefix.into(), url: url.into(), tools: split(tools) };
         let mcp = |prefix: &str, url: &str, tools: &str| McpServerConfig { prefix: prefix.into(), url: url.into(), tools: split(tools) };
         let with = |extra: &[(&'static str, &'static str)]| Config::from_lookup(lookup(&[&google[..], extra].concat()));
-        let slides = api("slides", DEFAULT_SLIDES_API_URL, DEFAULT_SLIDES_TOOLS);
-        assert_eq!(
-            cfg.google_apis,
-            [
-                api("drive", DEFAULT_DRIVE_API_URL, DEFAULT_DRIVE_TOOLS),
-                api("sheets", DEFAULT_SHEETS_API_URL, DEFAULT_SHEETS_TOOLS),
-                slides.clone(),
-                api("tasks", DEFAULT_TASKS_API_URL, DEFAULT_TASKS_TOOLS),
-            ]
-        );
-        let gmail = mcp("gmail", DEFAULT_GMAIL_MCP_URL, DEFAULT_GMAIL_TOOLS);
-        let calendar = mcp("calendar", DEFAULT_CALENDAR_MCP_URL, DEFAULT_CALENDAR_TOOLS);
-        assert_eq!(cfg.mcp_servers, [gmail.clone(), calendar.clone()]);
-        assert!(cfg.google_api_chosen.is_empty());
-
-        // Asked for, every service that has an MCP server; saving a file stays with REST.
-        let cfg = with(&[("GOOGLE_BACKEND", "mcp")]).unwrap();
-        assert_eq!(cfg.google_apis, [api("drive", DEFAULT_DRIVE_API_URL, "download_file"), slides]);
-        assert_eq!(
-            cfg.mcp_servers,
-            [
-                gmail,
-                calendar.clone(),
-                mcp("drive", DEFAULT_DRIVE_MCP_URL, "search_files,get_file,read_document"),
-                mcp("sheets", DEFAULT_SHEETS_MCP_URL, DEFAULT_SHEETS_TOOLS),
-                mcp("tasks", DEFAULT_TASKS_MCP_URL, DEFAULT_TASKS_TOOLS),
-            ]
-        );
+        let servers = [
+            mcp("gmail", DEFAULT_GMAIL_MCP_URL, DEFAULT_GMAIL_TOOLS),
+            mcp("calendar", DEFAULT_CALENDAR_MCP_URL, DEFAULT_CALENDAR_TOOLS),
+            mcp("drive", DEFAULT_DRIVE_MCP_URL, "search_files,get_file,read_document"),
+            mcp("sheets", DEFAULT_SHEETS_MCP_URL, DEFAULT_SHEETS_TOOLS),
+            mcp("slides", DEFAULT_SLIDES_MCP_URL, DEFAULT_SLIDES_TOOLS),
+            mcp("tasks", DEFAULT_TASKS_MCP_URL, DEFAULT_TASKS_TOOLS),
+        ];
+        for cfg in [cfg, with(&[("GOOGLE_BACKEND", "mcp")]).unwrap()] {
+            assert_eq!(cfg.google_apis, [api("drive", DEFAULT_DRIVE_API_URL, "download_file")]);
+            assert_eq!(cfg.mcp_servers, servers);
+            assert!(cfg.google_api_chosen.is_empty());
+        }
 
         // The REST APIs still work, and are known to have been chosen. One service can differ.
         let cfg = with(&[("GOOGLE_BACKEND", "api")]).unwrap();
         assert!(cfg.mcp_servers.is_empty());
         assert_eq!(cfg.google_apis.len(), 6);
-        assert_eq!(cfg.google_api_chosen, ["gmail", "calendar", "drive", "sheets", "tasks"]);
+        assert_eq!(cfg.google_api_chosen, ["gmail", "calendar", "drive", "sheets", "slides", "tasks"]);
         let cfg = with(&[("GMAIL_BACKEND", "api")]).unwrap();
-        assert_eq!((cfg.mcp_servers, cfg.google_api_chosen), (vec![calendar], vec!["gmail"]));
+        assert_eq!((&cfg.mcp_servers[..], cfg.google_api_chosen), (&servers[1..], vec!["gmail"]));
         let cfg = with(&[("GOOGLE_BACKEND", "api"), ("TASKS_BACKEND", "mcp")]).unwrap();
-        assert_eq!(cfg.mcp_servers.len(), 1);
-        assert_eq!(cfg.mcp_servers[0].prefix, "tasks");
-        assert!(with(&[("SLIDES_BACKEND", "mcp")]).unwrap_err().to_string().contains("SLIDES_BACKEND"));
+        assert_eq!(cfg.mcp_servers, servers[5..]);
 
         // `*` from before the MCP servers were the default doesn't start to mean sending mail.
         let cfg = with(&[("GMAIL_TOOLS", "*")]).unwrap();

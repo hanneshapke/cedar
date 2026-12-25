@@ -33,11 +33,7 @@ impl McpServer {
         Ok(Self {
             prefix: cfg.prefix.clone(),
             allowed: cfg.tools.clone(),
-            transport: Arc::new(RmcpTransport::new(
-                cfg.url.as_str(),
-                crate::mcp::google_mcp_client()?,
-                Arc::new(GoogleAuth(auth)),
-            )),
+            transport: google_transport(&cfg.url, auth)?,
             tools: OnceCell::new(),
         })
     }
@@ -338,20 +334,10 @@ impl Tool for McpTool {
             Err(e @ McpError::Lost(_)) => Err(anyhow::Error::new(e).context(MSG_LOST)),
             Err(McpError::NotSent(m)) if self.mcp_origin().is_some() && is_cedar_message(&m) => bail!("{m}"),
             Err(e) => {
-                let hint = match (&self.origin, &e) {
-                    (Origin::Account { prefix, .. }, McpError::Unauthorized) => Some(refused_hint(prefix)),
-                    (Origin::Account { .. }, McpError::InsufficientScope(_)) => Some(
-                        "the connected Google account didn't grant this; tell the user to reconnect it under \
-                         Settings → Server to grant the current scopes"
-                            .to_string(),
-                    ),
-                    _ => None,
-                };
-                let e = anyhow::Error::new(e).context(format!("MCP tools/call {remote}"));
-                Err(match hint {
-                    Some(hint) => e.context(hint),
-                    None => e,
-                })
+                match &self.origin {
+                    Origin::Account { prefix, .. } => Err(google_error(e, prefix, prefix, remote)),
+                    Origin::Server(_) => Err(anyhow::Error::new(e).context(format!("MCP tools/call {remote}"))),
+                }
             }
         }
     }
@@ -359,14 +345,72 @@ impl Tool for McpTool {
 
 /// What to do about one of Google's servers refusing the account's token: nearly always the Cloud
 /// project isn't set up for MCP, as one made for the REST APIs isn't.
-fn refused_hint(prefix: &str) -> String {
+/// `service`: whose server it is; `backend`: the service whose tool called it.
+fn refused_hint(service: &str, backend: &str) -> String {
     format!(
         "Google refused cedar's sign-in to its MCP server. Tell the user to enable \
-         {prefix}mcp.googleapis.com in their Google Cloud project, select \"Use this client for an \
+         {service}mcp.googleapis.com in their Google Cloud project, select \"Use this client for an \
          AI-powered agent\" on its OAuth client, and reconnect Google under Settings → Server; \
          {}_BACKEND=api on the server goes back to Google's REST API for now",
-        prefix.to_ascii_uppercase()
+        backend.to_ascii_uppercase()
     )
+}
+
+/// Why a call to one of Google's servers failed, with what to do about it where cedar knows.
+fn google_error(e: McpError, service: &str, backend: &str, remote: &str) -> anyhow::Error {
+    let hint = match &e {
+        McpError::Unauthorized => Some(refused_hint(service, backend)),
+        McpError::InsufficientScope(_) => Some(
+            "the connected Google account didn't grant this; tell the user to reconnect it under \
+             Settings → Server to grant the current scopes"
+                .to_string(),
+        ),
+        _ => None,
+    };
+    let e = anyhow::Error::new(e).context(format!("MCP tools/call {remote}"));
+    match hint {
+        Some(hint) => e.context(hint),
+        None => e,
+    }
+}
+
+fn google_transport(url: &str, auth: Arc<GoogleOAuth>) -> Result<Arc<dyn McpTransport>> {
+    Ok(Arc::new(RmcpTransport::new(url, crate::mcp::google_mcp_client()?, Arc::new(GoogleAuth(auth)))))
+}
+
+/// One of Google's servers for a tool that cedar runs itself, with several calls to it.
+pub(super) struct GoogleServer {
+    service: &'static str,
+    backend: &'static str,
+    transport: Arc<dyn McpTransport>,
+}
+
+impl GoogleServer {
+    pub fn new(service: &'static str, backend: &'static str, url: &str, auth: Arc<GoogleOAuth>) -> Result<Self> {
+        Ok(Self { service, backend, transport: google_transport(url, auth)? })
+    }
+
+    /// Call the server's tool `remote` and return the JSON object it answers with.
+    pub async fn call(&self, remote: &str, args: Value, timeout: Duration) -> Result<Value> {
+        let Value::Object(args) = args else { bail!("arguments must be an object") };
+        let r = match self.transport.call_tool(remote, &args, timeout).await {
+            Ok(CallOutcome::Complete(r)) => r,
+            Ok(CallOutcome::InputRequired) => bail!(MSG_INPUT_REQUIRED),
+            Err(e) => return Err(google_error(e, self.service, self.backend, remote)),
+        };
+        if r.is_error {
+            let said: Vec<&str> = r
+                .content
+                .iter()
+                .filter_map(|b| match b {
+                    Block::Text(t) => Some(t.as_str()),
+                    _ => None,
+                })
+                .collect();
+            bail!("Google {}: {}", self.service, said.join("\n"));
+        }
+        json_of(&r).ok_or_else(|| anyhow::anyhow!("Google {}: {remote} did not answer with JSON", self.service))
+    }
 }
 
 /// A result as the JSON object it is, structured or as text.

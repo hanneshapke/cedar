@@ -214,7 +214,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     if !cfg.google_api_chosen.is_empty() {
         tracing::warn!(
             services = ?cfg.google_api_chosen,
-            "GOOGLE_BACKEND=api (or <SERVICE>_BACKEND=api) is deprecated and will be removed: Google asks AI agents to \
+            "cedar's tools over Google's REST APIs (GOOGLE_BACKEND=api, <SERVICE>_BACKEND=api) are deprecated and will be removed: Google asks AI agents to \
              use its MCP servers from February 1, 2027. See \"Gmail and Calendar\" in the README for moving to them"
         );
     }

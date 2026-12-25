@@ -8,7 +8,7 @@
 
 use super::calendar::{self, created_note, date_only, parse_time, parse_zone, recurrence, render_event};
 use super::google::{page_size, required_str, str_arg, without_empty};
-use super::{drive, gmail, sheets, tasks};
+use super::{drive, gmail, sheets, slides, tasks};
 use anyhow::{anyhow, bail, Result};
 use chrono::{DateTime, Duration, NaiveDate, SecondsFormat, Utc};
 use chrono_tz::Tz;
@@ -71,6 +71,7 @@ pub fn rest_tools(prefix: &str) -> &'static [&'static str] {
         "calendar" => calendar::TOOLS,
         "drive" => drive::TOOLS,
         "sheets" => sheets::TOOLS,
+        "slides" => slides::TOOLS,
         "tasks" => tasks::TOOLS,
         _ => &[],
     }
