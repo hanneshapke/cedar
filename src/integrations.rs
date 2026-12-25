@@ -1499,11 +1499,8 @@ impl Integrations {
 
     fn google_services(&self) -> Vec<&str> {
         let cfg = &self.cfg;
-        cfg.google_apis
-            .iter()
-            .map(|a| a.prefix.as_str())
-            .chain(cfg.mcp_servers.iter().map(|s| s.prefix.as_str()))
-            .collect()
+        let on = |g: &str| cfg.google_apis.iter().any(|a| a.prefix == g) || cfg.mcp_servers.iter().any(|s| s.prefix == g);
+        crate::tools::GOOGLE_GROUPS.iter().copied().filter(|g| on(g)).collect()
     }
 
     fn writable(&self, in_env: bool) -> Result<&SecretStore, AppError> {

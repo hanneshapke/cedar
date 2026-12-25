@@ -1488,7 +1488,8 @@ async fn approve(
         .and_then(|t| t.personal())
         .and_then(|t| approvals::check_personal(&env.approvals, t));
     let mcp_gate = mcp.and_then(|o| approvals::check_mcp(&env.approvals, o, tainted));
-    let Some(gate) = approvals::check(&env.approvals, name, input, reach).or(personal).or(mcp_gate) else {
+    let writes = tools.get(name).map_or_else(|| crate::tools::writes(name), |t| t.effects().is_write());
+    let Some(gate) = approvals::check_as(&env.approvals, name, writes, input, reach).or(personal).or(mcp_gate) else {
         return Ok(Verdict::Go);
     };
     let rule = gate.rule.as_str();

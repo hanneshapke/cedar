@@ -50,7 +50,7 @@ fn why(name: &str, e: AppError) -> String {
             "cedar can't read web addresses right now (WEB_FETCH is off, or cedar is older than this feature)".to_string()
         }
         AppError::Upstream { status: StatusCode::NOT_FOUND, .. } if name.starts_with("gmail_") || name.starts_with("calendar_") || name.starts_with("drive_") => {
-            format!("cedar doesn't offer {name}: connect Google under Settings → Integrations (and use the built-in Google backend, not GOOGLE_BACKEND=mcp)")
+            format!("cedar doesn't offer {name}: connect Google under Settings → Integrations")
         }
         AppError::Upstream { status: StatusCode::NOT_FOUND, .. } => format!("cedar doesn't offer a tool called {name} right now"),
         other => other.to_string(),

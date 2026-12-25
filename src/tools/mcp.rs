@@ -5,10 +5,11 @@
 //! A server's tools are discovered the first time a run starts after cedar does, not at startup,
 //! so an unreachable server delays nothing and is retried by the next run.
 
+use super::google_mcp::{self, Adapter};
 use super::{truncate_output, Effects, Tool, ToolContext, ToolOutput};
 use crate::config::McpServerConfig;
 use crate::mcp::{
-    acl, Approvals, CallOutcome, GoogleAuth, GoogleOAuth, McpError, McpTransport, RemoteTool,
+    acl, Approvals, Block, CallOutcome, GoogleAuth, GoogleOAuth, McpError, McpTransport, RemoteResult, RemoteTool,
     RmcpTransport, ServerRuntime, MSG_BREAKER_OPEN, MSG_DEFINITION_CHANGED, MSG_INPUT_REQUIRED,
     MSG_LOST, MSG_SERVER_GONE,
 };
@@ -32,11 +33,7 @@ impl McpServer {
         Ok(Self {
             prefix: cfg.prefix.clone(),
             allowed: cfg.tools.clone(),
-            transport: Arc::new(RmcpTransport::new(
-                cfg.url.as_str(),
-                crate::mcp::google_mcp_client()?,
-                Arc::new(GoogleAuth(auth)),
-            )),
+            transport: google_transport(&cfg.url, auth)?,
             tools: OnceCell::new(),
         })
     }
@@ -68,26 +65,42 @@ impl McpServer {
         self.tools.get().map(Vec::as_slice).unwrap_or_default()
     }
 
-    /// The listed tools the configuration allows, in the server's order, as cedar tools.
+    /// The listed tools the configuration allows, in the server's order, as cedar tools: under
+    /// cedar's names and with its inputs where cedar has the same tool over REST (see
+    /// [`google_mcp`]), else as the server describes them. `*` gives each tool once.
     fn select(&self, listed: Vec<RemoteTool>) -> Vec<McpTool> {
         let all = self.allowed.iter().any(|t| t == "*");
-        for name in &self.allowed {
-            if name != "*" && !listed.iter().any(|t| &t.name == name) {
+        let allowed = |name: &str| self.allowed.iter().any(|t| t == name);
+        let adapters: Vec<Adapter> = google_mcp::adapters(&self.prefix).collect();
+        let mut tools = Vec::new();
+        for tool in listed {
+            for adapter in adapters.iter().filter(|a| a.remote == tool.name && (all || allowed(a.op()))) {
+                tools.push(McpTool::for_account(&self.prefix, tool.clone(), Some(*adapter), self.transport.clone()));
+            }
+            // Named like one of cedar's, or, for `*`, answering one: offered already.
+            let offered = adapters.iter().any(|a| a.op() == tool.name || (all && a.remote == tool.name));
+            if !offered && (all || allowed(&tool.name)) {
+                tools.push(McpTool::for_account(&self.prefix, tool, None, self.transport.clone()));
+            }
+        }
+        for name in self.allowed.iter().filter(|n| *n != "*") {
+            if !tools.iter().any(|t| t.name == acl::account_tool_name(&self.prefix, name)) {
                 tracing::warn!(server = %self.prefix, tool = %name, "allowed MCP tool is not offered by the server");
             }
         }
-        listed
-            .into_iter()
-            .filter(|t| all || self.allowed.contains(&t.name))
-            .map(|t| McpTool::for_account(&self.prefix, t, self.transport.clone()))
-            .collect()
+        tools
     }
 }
 
 /// Where an MCP tool comes from, for what differs: its name, group, effects and checks.
 pub enum Origin {
-    /// One of the servers of a Google account (`GOOGLE_BACKEND=mcp`).
-    Account { prefix: String },
+    /// One of Google's servers, acting for an account.
+    Account {
+        prefix: String,
+        effects: Effects,
+        /// For a tool cedar also has over REST: how the server's differs.
+        adapter: Option<Adapter>,
+    },
     /// A server an admin added.
     Server(ServerOrigin),
 }
@@ -118,8 +131,24 @@ pub struct McpTool {
 
 impl McpTool {
     /// A tool of an account's server, offered as `<prefix>_<name>`. A schema cedar can't take is
-    /// replaced by an empty one, as it always was.
-    fn for_account(prefix: &str, tool: RemoteTool, transport: Arc<dyn McpTransport>) -> Self {
+    /// replaced by an empty one, as it always was. With an `adapter` it is cedar's own tool, which
+    /// the server only answers.
+    fn for_account(prefix: &str, tool: RemoteTool, adapter: Option<Adapter>, transport: Arc<dyn McpTransport>) -> Self {
+        // A tool only reads if the server says so and its name doesn't say otherwise.
+        let effects = match acl::effects(None, tool.annotations.as_ref()) {
+            Effects::Read if super::writes(&format!("{prefix}_{}", tool.name)) => Effects::UNKNOWN_WRITE,
+            effects => effects,
+        };
+        if let Some((adapter, (description, schema))) = adapter.and_then(|a| Some((a, a.definition()?))) {
+            return Self {
+                name: acl::account_tool_name(prefix, adapter.op()),
+                remote_name: tool.name,
+                description: description.to_string(),
+                schema,
+                origin: Origin::Account { prefix: prefix.to_string(), effects, adapter: Some(adapter) },
+                transport,
+            };
+        }
         let schema = acl::input_schema(&tool.input_schema).unwrap_or_else(|why| {
             tracing::warn!(server = %prefix, tool = %tool.name, why, "MCP tool schema replaced by an empty one");
             serde_json::json!({ "type": "object", "properties": {} })
@@ -129,7 +158,7 @@ impl McpTool {
             description: acl::description(&tool.description),
             remote_name: tool.name,
             schema,
-            origin: Origin::Account { prefix: prefix.to_string() },
+            origin: Origin::Account { prefix: prefix.to_string(), effects, adapter },
             transport,
         }
     }
@@ -192,9 +221,17 @@ impl McpTool {
         }
     }
 
-    async fn call_remote(&self, ctx: &ToolContext, args: &serde_json::Map<String, Value>) -> Result<CallOutcome, McpError> {
+    fn adapter(&self) -> Option<Adapter> {
+        match &self.origin {
+            Origin::Account { adapter, .. } => *adapter,
+            Origin::Server(_) => None,
+        }
+    }
+
+    /// `remote`: the server's tool to call, which for an account's may depend on the input.
+    async fn call_remote(&self, ctx: &ToolContext, remote: &str, args: &serde_json::Map<String, Value>) -> Result<CallOutcome, McpError> {
         let Origin::Server(o) = &self.origin else {
-            return self.transport.call_tool(&self.remote_name, args, ctx.timeout).await;
+            return self.transport.call_tool(remote, args, ctx.timeout).await;
         };
         let Some(runtime) = o.runtime.upgrade() else {
             return Err(McpError::NotSent(MSG_SERVER_GONE.into()));
@@ -248,14 +285,12 @@ impl Tool for McpTool {
     fn effects(&self) -> Effects {
         match &self.origin {
             Origin::Server(o) => o.effects,
-            Origin::Account { .. } => {
-                if super::writes(&self.name) {
-                    Effects::UNKNOWN_WRITE
-                } else {
-                    Effects::Read
-                }
-            }
+            Origin::Account { effects, .. } => *effects,
         }
+    }
+
+    fn pollable(&self) -> bool {
+        self.adapter().is_some_and(|a| a.pollable()) && !self.effects().is_write()
     }
 
     fn mcp(&self) -> Option<&ServerOrigin> {
@@ -267,9 +302,22 @@ impl Tool for McpTool {
     }
 
     async fn call_output(&self, ctx: &ToolContext, input: &Value) -> Result<ToolOutput> {
-        let args = input.as_object().cloned().unwrap_or_default();
-        match self.call_remote(ctx, &args).await {
-            Ok(CallOutcome::Complete(r)) => {
+        let adapter = self.adapter();
+        let (zone, now) = (ctx.timezone.as_deref(), chrono::Utc::now());
+        let (remote, args) = match adapter {
+            Some(a) => a.request(input, zone, now)?,
+            None => (self.remote_name.as_str(), input.as_object().cloned().unwrap_or_default()),
+        };
+        match self.call_remote(ctx, remote, &args).await {
+            Ok(CallOutcome::Complete(mut r)) => {
+                if let (Some(a), false) = (adapter, r.is_error) {
+                    // An answer that isn't JSON goes to the model as it is.
+                    if let Some(answer) = json_of(&r) {
+                        let out = a.reply(input, &answer, zone, now, ctx.max_output)?;
+                        r.content = vec![Block::Text(out.to_string())];
+                        r.structured = None;
+                    }
+                }
                 let structured = r.structured.clone();
                 // Whole, so a result too long for the model can be put in the sandbox.
                 let mut shaped = acl::shape(r, ctx.reads_images, ctx.max_image_side, usize::MAX);
@@ -285,9 +333,95 @@ impl Tool for McpTool {
             Ok(CallOutcome::InputRequired) => bail!(MSG_INPUT_REQUIRED),
             Err(e @ McpError::Lost(_)) => Err(anyhow::Error::new(e).context(MSG_LOST)),
             Err(McpError::NotSent(m)) if self.mcp_origin().is_some() && is_cedar_message(&m) => bail!("{m}"),
-            Err(e) => Err(anyhow::Error::new(e).context(format!("MCP tools/call {}", self.remote_name))),
+            Err(e) => {
+                match &self.origin {
+                    Origin::Account { prefix, .. } => Err(google_error(e, prefix, prefix, remote)),
+                    Origin::Server(_) => Err(anyhow::Error::new(e).context(format!("MCP tools/call {remote}"))),
+                }
+            }
         }
     }
+}
+
+/// What to do about one of Google's servers refusing the account's token: nearly always the Cloud
+/// project isn't set up for MCP, as one made for the REST APIs isn't.
+/// `service`: whose server it is; `backend`: the service whose tool called it.
+fn refused_hint(service: &str, backend: &str) -> String {
+    format!(
+        "Google refused cedar's sign-in to its MCP server. Tell the user to enable \
+         {service}mcp.googleapis.com in their Google Cloud project, select \"Use this client for an \
+         AI-powered agent\" on its OAuth client, and reconnect Google under Settings → Server; \
+         {}_BACKEND=api on the server goes back to Google's REST API for now",
+        backend.to_ascii_uppercase()
+    )
+}
+
+/// Why a call to one of Google's servers failed, with what to do about it where cedar knows.
+fn google_error(e: McpError, service: &str, backend: &str, remote: &str) -> anyhow::Error {
+    let hint = match &e {
+        McpError::Unauthorized => Some(refused_hint(service, backend)),
+        McpError::InsufficientScope(_) => Some(
+            "the connected Google account didn't grant this; tell the user to reconnect it under \
+             Settings → Server to grant the current scopes"
+                .to_string(),
+        ),
+        _ => None,
+    };
+    let e = anyhow::Error::new(e).context(format!("MCP tools/call {remote}"));
+    match hint {
+        Some(hint) => e.context(hint),
+        None => e,
+    }
+}
+
+fn google_transport(url: &str, auth: Arc<GoogleOAuth>) -> Result<Arc<dyn McpTransport>> {
+    Ok(Arc::new(RmcpTransport::new(url, crate::mcp::google_mcp_client()?, Arc::new(GoogleAuth(auth)))))
+}
+
+/// One of Google's servers for a tool that cedar runs itself, with several calls to it.
+pub(super) struct GoogleServer {
+    service: &'static str,
+    backend: &'static str,
+    transport: Arc<dyn McpTransport>,
+}
+
+impl GoogleServer {
+    pub fn new(service: &'static str, backend: &'static str, url: &str, auth: Arc<GoogleOAuth>) -> Result<Self> {
+        Ok(Self { service, backend, transport: google_transport(url, auth)? })
+    }
+
+    /// Call the server's tool `remote` and return the JSON object it answers with.
+    pub async fn call(&self, remote: &str, args: Value, timeout: Duration) -> Result<Value> {
+        let Value::Object(args) = args else { bail!("arguments must be an object") };
+        let r = match self.transport.call_tool(remote, &args, timeout).await {
+            Ok(CallOutcome::Complete(r)) => r,
+            Ok(CallOutcome::InputRequired) => bail!(MSG_INPUT_REQUIRED),
+            Err(e) => return Err(google_error(e, self.service, self.backend, remote)),
+        };
+        if r.is_error {
+            let said: Vec<&str> = r
+                .content
+                .iter()
+                .filter_map(|b| match b {
+                    Block::Text(t) => Some(t.as_str()),
+                    _ => None,
+                })
+                .collect();
+            bail!("Google {}: {}", self.service, said.join("\n"));
+        }
+        json_of(&r).ok_or_else(|| anyhow::anyhow!("Google {}: {remote} did not answer with JSON", self.service))
+    }
+}
+
+/// A result as the JSON object it is, structured or as text.
+fn json_of(r: &RemoteResult) -> Option<Value> {
+    r.structured
+        .clone()
+        .or_else(|| match r.content.as_slice() {
+            [Block::Text(t)] => serde_json::from_str(t).ok(),
+            _ => None,
+        })
+        .filter(Value::is_object)
 }
 
 /// Whether a refusal is cedar's own (said as is to the model), not the server's.

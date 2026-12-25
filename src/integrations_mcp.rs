@@ -130,6 +130,9 @@ pub struct ProbeServer {
     pub headers: BTreeMap<String, String>,
 }
 
+/// How long a request waits for Google's MCP servers to list their tools.
+const DISCOVERY_WAIT: Duration = Duration::from_secs(5);
+
 fn bad(e: impl std::fmt::Display) -> AppError {
     AppError::BadRequest(e.to_string())
 }
@@ -167,6 +170,15 @@ impl Integrations {
     /// outbox.
     pub async fn tools_now(&self, owner: &str) -> Arc<ToolSet> {
         Arc::new(self.tools_for(owner).await.with_mcp(&self.mcp.snapshot()))
+    }
+
+    /// [`Self::tools_now`] with Google's MCP servers discovered, for what needs their tools outside
+    /// a run (a trigger's check, the outbox, the catalog): after a restart no run may have asked
+    /// for them yet. Waits only until they answered once, and never long.
+    pub async fn tools_ready(&self, owner: &str) -> Arc<ToolSet> {
+        let tools = self.tools_now(owner).await;
+        tools.connect_remote(self.cfg.tool_timeout.min(DISCOVERY_WAIT)).await;
+        tools
     }
 
     /// What an MCP server's tool can't be named.

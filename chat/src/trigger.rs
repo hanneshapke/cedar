@@ -671,8 +671,17 @@ fn condition(extract: Option<&str>, predicate: &Predicate, state: Option<&Value>
     Ok(Outcome { fire, data, state: json!({ "last": kept, "shown": shown, "armed": armed }), shown })
 }
 
+/// The list a Google tool returned under `key`. cedar leaves empty lists out of its results, so an
+/// object without it is one with nothing in it.
+fn listed<'a>(seen: &'a Observation, key: &str) -> Option<&'a [Value]> {
+    match seen.json.as_ref()?.as_object()?.get(key) {
+        None => Some(&[]),
+        Some(v) => v.as_array().map(Vec::as_slice),
+    }
+}
+
 fn mail(state: Option<&Value>, seen: &Observation) -> Result<Outcome, String> {
-    let threads = seen.json.as_ref().and_then(|j| j["threads"].as_array()).ok_or("the mail search returned something unexpected")?;
+    let threads = listed(seen, "threads").ok_or("the mail search returned something unexpected")?;
     // [thread id, message count], most recently seen first.
     let mut known: Vec<(String, u64)> = state
         .and_then(|s| s["seen"].as_array())
@@ -751,7 +760,7 @@ fn rows(set: &str, or_changed: bool, state: Option<&Value>, seen: &Observation) 
 /// Files that are in a Drive folder now and weren't at an earlier check. `seen` is
 /// `drive_search_files`' result, `{files: [{id, name, ...}]}`, newest first.
 fn files(state: Option<&Value>, seen: &Observation) -> Result<Outcome, String> {
-    let listed = seen.json.as_ref().and_then(|j| j["files"].as_array()).ok_or("the folder listing came back as something unexpected")?;
+    let listed = listed(seen, "files").ok_or("the folder listing came back as something unexpected")?;
     let mut known: Vec<String> = state.and_then(|s| s["seen"].as_array()).map(|ids| ids.iter().filter_map(|i| i.as_str().map(String::from)).collect()).unwrap_or_default();
     let mut fresh = Vec::new();
     for file in listed.iter().rev() {
@@ -786,7 +795,7 @@ fn files(state: Option<&Value>, seen: &Observation) -> Result<Outcome, String> {
 }
 
 fn calendar(minutes_before: Option<u32>, new_events: bool, state: Option<&Value>, seen: &Observation, now: DateTime<Utc>) -> Result<Outcome, String> {
-    let events = seen.json.as_ref().and_then(|j| j["events"].as_array()).ok_or("the calendar returned something unexpected")?;
+    let events = listed(seen, "events").ok_or("the calendar returned something unexpected")?;
     let when = |e: &Value, key: &str| e[key].as_str().and_then(|s| DateTime::parse_from_rfc3339(s).ok()).map(|t| t.with_timezone(&Utc));
     let live: Vec<&Value> = events.iter().filter(|e| e["status"] != "cancelled" && e["id"].is_string()).collect();
 
@@ -852,6 +861,19 @@ fn calendar(minutes_before: Option<u32>, new_events: bool, state: Option<&Value>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_google_answer_without_its_list_is_an_empty_one() {
+        let nothing = Observation::of_json(json!({ "now": "Monday" }));
+        let first = mail(None, &nothing).unwrap();
+        assert_eq!((first.fire.is_none(), first.shown.as_str()), (true, "0"));
+        // The first mail to match afterwards is new.
+        let one = Observation::of_json(json!({ "threads": [{ "id": "t1", "messageCount": 1, "from": "a@x.org", "subject": "Hi" }] }));
+        assert!(mail(Some(&first.state), &one).unwrap().fire.is_some());
+        assert!(files(None, &nothing).is_ok() && calendar(Some(10), true, None, &nothing, Utc::now()).is_ok());
+        assert!(mail(None, &Observation::of_json(json!({ "threads": "x" }))).is_err());
+        assert!(mail(None, &Observation::of_json(json!("oops"))).is_err());
+    }
 
     fn at(s: &str) -> DateTime<Utc> {
         DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
