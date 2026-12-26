@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Check that the web chat can be used with a keyboard and a screen reader (ACCESSIBILITY.md): axe
 // over every page in light and dark, and what axe can't see: that an answer is announced, that
-// focus stays in the drawer, and that nothing falls off a page zoomed to 400%.
+// focus stays in the drawer, that nothing falls off a page zoomed to 400%, and that a double-click
+// on the microphone leaves none open.
 //
 //   cd chat/a11y && npm install && npx playwright install chromium
 //   node check.js        with cedar and cedar-chat running (no model or Docker needed)
@@ -53,9 +54,10 @@ const TODAY = {
 };
 const APPROVAL = ['approval.required', { id: 'ap', tool: 'bash', input: { command: 'rm total.csv' }, reason: 'It deletes a file.' }];
 const DONE = ['run.completed', { final_text: 'done', stop_reason: 'end_turn' }];
+const SAID = 'What I said';
 
 /** A page whose conversation is the made-up one, with these events; without a last event the run goes on. */
-async function open(browser, path, { events = [...WORK, DONE], status = 'completed', setup = false, ...options } = {}) {
+async function open(browser, path, { events = [...WORK, DONE], status = 'completed', setup = false, voice = false, ...options } = {}) {
   const context = await browser.newContext({ viewport: WIDE, serviceWorkers: 'block', locale: 'en-US', ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
@@ -70,6 +72,10 @@ async function open(browser, path, { events = [...WORK, DONE], status = 'complet
     const body = events.map(([type, data], i) => `id: ${i + 1}\nevent: ${type}\ndata: ${JSON.stringify({ seq: i + 1, type, data, created_at: now })}\n\n`).join('');
     return r.fulfill({ contentType: 'text/event-stream', body });
   });
+  if (voice) {
+    await page.route('**/api/voice', (r) => r.fulfill({ json: { enabled: true, state: 'ready', max_seconds: 120 } }));
+    await page.route('**/api/voice/transcribe', (r) => r.fulfill({ json: { text: SAID } }));
+  }
   // Without a model every page leads to the setup, which is checked by itself.
   if (!setup) await page.route('**/api/models', (r) => r.fulfill({ json: { models: [MODEL], selection: true } }));
   await page.goto(URL + path);
@@ -162,6 +168,32 @@ async function keyboard(browser) {
   await scan(page, 'the More menu');
 }
 
+/** Nothing shows until the microphone is open, so people click again: that opens no second one. */
+async function microphone(browser) {
+  const page = await open(browser, '/chat/', { voice: true });
+  // It opens only once both clicks are done, however fast this computer is.
+  await page.evaluate(() => {
+    const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    const clicked = new Promise((resolve) => { window.clicked = resolve; });
+    window.microphones = [];
+    navigator.mediaDevices.getUserMedia = async (what) => {
+      const stream = await ask(what);
+      window.microphones.push(stream);
+      await clicked;
+      return stream;
+    };
+  });
+  const button = page.locator('.cedar-voice-btn');
+  await button.dblclick();
+  await page.evaluate(() => window.clicked());
+  await page.locator('.cedar-voice-btn.recording').waitFor();
+  await page.waitForTimeout(700); // something is recorded
+  await button.click();
+  await page.waitForFunction((said) => document.getElementById('input').value === said && !document.querySelector('.cedar-voice-btn.writing'), SAID);
+  const left = await page.evaluate(() => window.microphones.filter((stream) => stream.active).length);
+  check(left === 0, `after a double-click on the microphone and a stop, ${left} microphone(s) still open`);
+}
+
 async function zoomed(browser) {
   for (const path of ['/chat/', `/chat/#/c/${CHAT}`, '/chat/#/agents', '/chat/#/knows', '/chat/#/actions', '/today/']) {
     const page = await open(browser, path, { viewport: ZOOMED });
@@ -174,8 +206,10 @@ async function zoomed(browser) {
 }
 
 (async () => {
-  const browser = await chromium.launch();
+  // With Chromium's fake microphone, which beeps, and without its question whether a page may use it.
+  const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   await Promise.all([pages(browser, 'light'), pages(browser, 'dark'), settings(browser, 'light'), settings(browser, 'dark'), announcements(browser), keyboard(browser), zoomed(browser)]);
+  await microphone(browser); // by itself: it records as time goes by
   await browser.close();
   if (problems.length) {
     console.error(`${problems.length} accessibility problem(s):\n`);
