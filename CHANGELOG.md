@@ -3,6 +3,10 @@
 ## Unreleased
 
 - **Search the web without Brave: SearXNG or Linkup.** `web_search` can search through a SearXNG instance, yours or one you trust, with no API key, or with Linkup, a search API from a French company. Set them up in Settings → Server, next to the Brave Search key, or in the environment (`SEARXNG_URL`, `LINKUP_API_KEY`). With several set up, choose which one is used, from the next message on, there or with **Change engine** next to Web search in Settings → Tools; until you do, cedar takes SearXNG, then Linkup, then Brave Search. A SearXNG instance must answer in JSON (`json` under `search.formats` in its `settings.yml`); when it refuses, when its limiter takes cedar for a bot, or when Linkup refuses the key or the account runs out of credits, the model is told why.
+- **Cedar says when it has answered.** Screen readers are told, in the web chat and the iPhone and Android apps, when Cedar has answered, needs your OK or an answer from you, or could not finish.
+- **The web chat with a keyboard, a screen reader or 400% zoom.** Tab stays in the open conversations drawer, messages are articles named by who wrote them, folds and the column splitter say how they stand, and nothing is pushed off a narrow header any more: on the narrowest screens *New* and *What Cedar knows* are in the conversations drawer. Fields and switches have edges that can be seen (3:1), every field shows a clear focus ring, and messages at the bottom of the page stay longer.
+- **Larger buttons and less motion in the phone apps.** Copy on Android and Send, Stop and Attach on the iPhone are as large as a finger needs; the iPhone app follows Reduce Motion; on Android, TalkBack reads charts and says whether a fold is open.
+- **An accessibility statement.** [ACCESSIBILITY.md](ACCESSIBILITY.md) says what works, what is missing and where to report a problem. CI checks the web chat's pages with axe.
 
 ## 0.18.1
 

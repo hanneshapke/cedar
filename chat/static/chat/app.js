@@ -35,7 +35,7 @@ const els = {
   stage: $('stage'), stageBody: $('stage-body'), stageEmpty: $('stage-empty'),
   hero: $('hero'), slip: document.querySelector('.slip'),
   composer: $('composer'), input: $('input'), send: $('send'), model: $('model'), reasoning: $('reasoning'),
-  toast: $('toast'), tokenDialog: $('token-dialog'), tokenForm: $('token-form'),
+  toast: $('toast'), announcer: $('announcer'), tokenDialog: $('token-dialog'), tokenForm: $('token-form'),
   tokenInput: $('token-input'), tokenMessage: $('token-message'),
 };
 
@@ -104,8 +104,26 @@ function toast(message) {
     void els.toast.offsetWidth; // start the fade-in from the hidden state
   }
   els.toast.classList.add('show');
+  hideToastLater(message);
+}
+
+/** Long enough to read, and for as long as the pointer rests on it. */
+function hideToastLater(message) {
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.toast.classList.remove('show'), 4000);
+  toastTimer = setTimeout(() => {
+    if (els.toast.matches(':hover')) hideToastLater(message); else els.toast.classList.remove('show');
+  }, Math.max(6000, String(message).length * 80));
+}
+
+let announceTimer;
+/** Say something to a screen reader, and only there. A moment later than asked, so that what is
+ *  already over (an approval answered before the page was opened) is replaced before it is said;
+ *  `null` takes back what is still waiting to be said. */
+function announce(message) {
+  clearTimeout(announceTimer);
+  if (message === null) return;
+  els.announcer.textContent = ''; // the same words twice are still news
+  announceTimer = setTimeout(() => { els.announcer.textContent = message; }, 400);
 }
 
 function storage(op, key, value) {
@@ -747,8 +765,12 @@ function figuresCard(figures) {
 // -- the conversation column -------------------------------------------------------------------
 
 function note(cls, who, html, view) {
-  const el = h('div', `note ${cls}`);
+  // The messages themselves are articles, named by who wrote them, so a screen reader can go from
+  // one to the next; what happens between them is not.
+  const message = cls === 'user' || cls === 'cedar';
+  const el = h(message ? 'article' : 'div', `note ${cls}`);
   if (who) el.append(h('div', 'who', who));
+  if (message) el.setAttribute('aria-label', el.textContent);
   const body = h('div', cls === 'cedar' ? 'md' : '', html);
   if (cls === 'cedar') cedarImages.hydrate(body, { onLoad: keepNotesAtEnd });
   if (cls === 'cedar' && view) cedarTrust.sources.cite(body, view.sources);
@@ -790,6 +812,8 @@ function keepNotesAtEnd() {
  *  the step row above it already names the tool. */
 function setWorking(view, text) {
   view.doing = text;
+  // The steps go by unspoken; that Cedar waits for the reader does not.
+  if (view === state.activeTurn && !view.done) announce([tr('v3.waitingOk'), tr('v3.waitingPlan'), tr('guide.waiting')].includes(text) ? text : null);
   if (view.workingEl) view.workingEl.lastChild.textContent = text === tr('v3.thinking') ? tr('v3.thinking') : tr('v3.working');
 }
 
@@ -1059,6 +1083,9 @@ function finishTurn(view, event) {
   if (saveGuide) put(saveGuide);
   closeTurn(view, event, anchor, put);
   if (state.activeTurn === view) {
+    announce(event.type === 'run.failed' ? tr('v3.announce.failed')
+      : event.type === 'run.cancelled' ? tr('v3.stopped')
+      : d.stop_reason === 'ask_user' ? tr('v3.announce.question') : tr('v3.announce.answered'));
     state.activeTurn = null;
     // Watched to the end: not news. Hidden tabs leave it unread, for the inbox and the title.
     markSeen();
@@ -1599,7 +1626,7 @@ document.addEventListener('click', (e) => {
 window.addEventListener('hashchange', route);
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); location.hash = '#/'; }
-  if (e.key === 'Escape' && drawerOpen()) { closeDrawer(); els.chatsBtn.focus(); }
+  if (e.key === 'Escape' && drawerOpen()) closeDrawer();
 });
 narrow.addEventListener('change', narrowChanged);
 

@@ -16,7 +16,7 @@
 .cedar-ag-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 14px 0 6px; }
 .cedar-ag-head h1 { flex: 1; min-width: 0; margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .cedar-ag-intro { margin: 0 0 14px; max-width: 62ch; color: var(--muted); font-size: 14px; }
-.cedar-ag-tabs { display: flex; gap: 2px; margin: 14px 0 18px; border-bottom: 1px solid var(--line); }
+.cedar-ag-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 14px 0 18px; border-bottom: 1px solid var(--line); }
 .cedar-ag-tab { padding: 7px 12px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer; }
 .cedar-ag-tab:hover { color: var(--ink); }
 .cedar-ag-tab[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
@@ -101,13 +101,12 @@
 .cedar-ag-field input:not([type=checkbox]):not([type=radio]), .cedar-ag-field textarea, .cedar-ag-field select {
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid var(--line, #dfe0dc);
+  border: 1px solid var(--field-line, var(--line, #dfe0dc));
   border-radius: 4px;
   background: var(--wash, #f7f6f3);
   color: var(--ink);
   font: inherit;
   font-size: 14px;
-  outline: none;
 }
 /* Same chevron box as the Settings dialog's selects, rather than the platform's own picker. */
 .cedar-ag-field select {
@@ -127,7 +126,7 @@
 .cedar-ag-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; }
 .cedar-ag-help { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: -8px; font-size: 13px; color: var(--muted); }
 .cedar-ag-check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); }
-.cedar-ag-check input[type=number] { width: 84px; padding: 5px 8px; border: 1px solid var(--line, #dfe0dc); border-radius: 4px; background: var(--wash, #f7f6f3); color: var(--ink); font: inherit; }
+.cedar-ag-check input[type=number] { width: 84px; padding: 5px 8px; border: 1px solid var(--field-line, var(--line, #dfe0dc)); border-radius: 4px; background: var(--wash, #f7f6f3); color: var(--ink); font: inherit; }
 .cedar-ag-legend { margin: 6px 0 -4px; color: var(--ink); font-size: 14px; font-weight: 600; }
 .cedar-ag-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
 .cedar-ag-picks-all { display: flex; flex-direction: column; gap: 8px; }

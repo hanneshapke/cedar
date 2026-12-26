@@ -310,12 +310,12 @@ struct OutcomeView: View {
         let text = next.trimmingCharacters(in: .whitespacesAndNewlines)
         return VStack(alignment: .leading, spacing: 10) {
             // The chat composer's look: a surface pill with a round send button inside it.
-            HStack(alignment: .bottom, spacing: 4) {
+            HStack(alignment: .bottom, spacing: 0) {
                 TextField(L10n.string(asking ? "Your answer" : "Keep going from here"), text: $next, axis: .vertical)
                     .lineLimit(1...5)
                     .foregroundStyle(Theme.ink)
-                    .padding(.vertical, 9)
-                    .padding(.leading, 10)
+                    .padding(.vertical, 12) // a single line is as tall as the button's 44pt
+                    .padding(.leading, 14)
                     .disabled(sending)
                 // A response still going takes no new message.
                 let canSend = !text.isEmpty && outcome.state != .working && !sending
@@ -334,12 +334,13 @@ struct OutcomeView: View {
                     .frame(width: 36, height: 36)
                     .background(canSend ? Theme.attentionFill : Theme.raised, in: RoundedRectangle(cornerRadius: Theme.chipRadius))
                     .animation(.snappy(duration: 0.15), value: canSend)
+                    .tapTarget()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(verbatim: L10n.string(asking ? "Answer" : "Send")))
                 .disabled(!canSend)
             }
-            .padding(5)
+            .padding(1) // and 4 more around the button's square, inside its 44pt
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             Button("Open the Whole Conversation") { open(outcome.conversation.id) }
                 .buttonStyle(.borderless)

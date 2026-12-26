@@ -46,6 +46,7 @@
 .settings-nav-name { display: flex; align-items: baseline; gap: 8px; }
 .settings-nav-tag { font: 11px var(--sans); color: var(--muted); letter-spacing: .02em; } .settings-nav-tag:empty { display: none; }
 .settings-nav-tag.on { color: var(--accent); }
+.settings-nav-item[aria-current="page"] .settings-nav-tag { color: inherit; }
 .settings-nav-note { margin: 6px 0 0; padding: 0 10px; font-size: 12px; line-height: 1.45; color: var(--muted); }
 
 .settings-main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
@@ -68,6 +69,7 @@
 .settings-dialog #settings-close { position: absolute; top: 12px; right: 12px; z-index: 2; }
 .settings-page-head { padding-right: 64px; }
 .settings-page-body { min-height: 0; overflow-y: auto; padding: 20px 32px; }
+.settings-page-body:focus-visible { outline-offset: -2px; }
 .settings-page { display: flex; flex-direction: column; gap: 22px; }
 .settings-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 12px 32px; border-top: 1px solid var(--line); background: var(--paper); }
 .settings-foot .primary:disabled { opacity: .4; cursor: default; }
@@ -87,13 +89,12 @@
   width: 100%;
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line, var(--line));
   border-radius: 3px;
   background: var(--sheet);
   color: var(--ink);
   font: inherit;
   font-size: 14px;
-  outline: none;
 }
 /* Selects drop the platform's own look (which ignores padding and comes out shorter than the
    inputs beside them) and draw the same box with a chevron, so every picker matches the fields. */
@@ -216,7 +217,7 @@
   overflow-wrap: anywhere;
 }
 .cedar-set-prompt:empty::before { content: "cedar's default system prompt (cedar could not be asked for its text)"; color: var(--faint); }
-.cedar-set-prompt-edit { display: block; min-height: 220px; resize: none; outline: none; }
+.cedar-set-prompt-edit { display: block; min-height: 220px; resize: none; }
 .cedar-set-prompt-edit:focus { border-color: var(--accent); }
 
 /* -- the Server page ------------------------------------------------------------------------- */
@@ -259,16 +260,16 @@
 .cedar-set-add { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 10px; }
 .cedar-set-add > .copy-btn { align-self: flex-start; }
 .cedar-set-choices { display: flex; flex-direction: column; gap: 8px; }
-.cedar-set-choice { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.cedar-set-choice { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--field-line, var(--line)); border-radius: 4px; background: var(--sheet); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .cedar-set-choice strong { font-size: 14px; font-weight: 600; }
 .cedar-set-choice span { color: var(--muted); font-size: 13px; line-height: 1.4; }
-.cedar-set-choice:hover:not(:disabled), .cedar-set-choice:focus-visible, .cedar-set-choice.open { border-color: var(--accent); outline: none; }
+.cedar-set-choice:hover:not(:disabled), .cedar-set-choice:focus-visible, .cedar-set-choice.open { border-color: var(--accent); }
 .cedar-set-choice:disabled { cursor: default; }
 .cedar-set-choice:disabled strong { opacity: .5; }
 .cedar-set-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 .cedar-set-presets .settings-ghost.chosen { border-color: var(--accent); }
 .cedar-set-server-models { display: flex; gap: 8px; align-items: center; }
-.cedar-set-server-models select { flex: 1 1 auto; min-width: 0; padding: 8px 30px 8px 10px; border: 1px solid var(--line); border-radius: 3px; background-color: var(--sheet); color: var(--ink); font: inherit; font-size: 14px; outline: none; }
+.cedar-set-server-models select { flex: 1 1 auto; min-width: 0; padding: 8px 30px 8px 10px; border: 1px solid var(--field-line, var(--line)); border-radius: 3px; background-color: var(--sheet); color: var(--ink); font: inherit; font-size: 14px; }
 .cedar-set-server-models select:focus { border-color: var(--accent); }
 .cedar-set-server-models select:disabled { opacity: .6; }
 .cedar-set-server-models > button { flex: none; }
@@ -403,7 +404,7 @@
 .cedar-mcp-header-rows { display: flex; flex-direction: column; gap: 6px; }
 .cedar-mcp-header-rows:empty { display: none; }
 .cedar-mcp-header { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 34px; gap: 6px; }
-.cedar-mcp-header input { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--sheet); color: var(--ink); font: inherit; font-size: 14px; outline: none; }
+.cedar-mcp-header input { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--field-line, var(--line)); border-radius: 3px; background: var(--sheet); color: var(--ink); font: inherit; font-size: 14px; }
 .cedar-mcp-header input:focus { border-color: var(--accent); }
 .cedar-mcp-header input:first-child { font-family: var(--mono); font-size: 13px; }
 .cedar-mcp-remove { display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: var(--sheet); color: var(--muted); font-size: 12px; cursor: pointer; }
@@ -426,7 +427,7 @@
 .cedar-mcp-tool .copy-btn:hover { background: var(--ink); color: var(--on-ink); }
 .cedar-mcp-tool .primary { min-height: 30px; padding: 5px 14px; border-radius: 3px; font-size: 13px; cursor: pointer; }
 .cedar-mcp-tool .cedar-set-inline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 0; }
-.cedar-mcp-tool .cedar-set-inline select { width: auto; min-height: 30px; padding: 5px 30px 5px 10px; border: 1px solid var(--line); border-radius: 3px; background-color: var(--sheet); color: var(--ink); font: inherit; font-size: 13px; }
+.cedar-mcp-tool .cedar-set-inline select { width: auto; min-height: 30px; padding: 5px 30px 5px 10px; border: 1px solid var(--field-line, var(--line)); border-radius: 3px; background-color: var(--sheet); color: var(--ink); font: inherit; font-size: 13px; }
 /* The read-only page, for users without the admin token (mcp.js, renderShared): each server a
    card with its approved tools. */
 .cedar-mcp-shared .cedar-set-integration-main { gap: 8px; }
