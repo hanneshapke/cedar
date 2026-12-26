@@ -6,6 +6,7 @@
 - **The web chat with a keyboard, a screen reader or 400% zoom.** Tab stays in the open conversations drawer, messages are articles named by who wrote them, folds and the column splitter say how they stand, and nothing is pushed off a narrow header any more: on the narrowest screens *New* and *What Cedar knows* are in the conversations drawer. Fields and switches have edges that can be seen (3:1), every field shows a clear focus ring, and messages at the bottom of the page stay longer.
 - **Larger buttons and less motion in the phone apps.** Copy on Android and Send, Stop and Attach on the iPhone are as large as a finger needs; the iPhone app follows Reduce Motion; on Android, TalkBack reads charts and says whether a fold is open.
 - **An accessibility statement.** [ACCESSIBILITY.md](ACCESSIBILITY.md) says what works, what is missing and where to report a problem. CI checks the web chat's pages with axe.
+- **A double-click on the microphone no longer leaves it on.** The microphone can take a moment to open, and nothing shows until it has. A second click in that time opened it twice, and the end of the dictation let go of only one: the other stayed open until you left the page. The second click now does nothing.
 
 ## 0.18.1
 

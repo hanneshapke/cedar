@@ -93,6 +93,7 @@ const cedarVoice = (() => {
   let button = null;
   let label = null;
   let phase = 'idle';     // 'idle' | 'recording' | 'writing'
+  let opening = false;    // the microphone was asked for and is not open yet: still 'idle'
   let recorder = null;
   let stream = null;
   let chunks = [];
@@ -598,10 +599,14 @@ const cedarVoice = (() => {
   }
 
   async function start() {
+    // Nothing shows until the microphone is open, so people click again. That would open a second
+    // one, and only one is let go of when the recording ends.
+    if (opening) return;
     // What Cedar is saying would be recorded with the person.
     if (typeof cedarReadAloud !== 'undefined') cedarReadAloud.stop();
     discard = false;
     const heard = hear();
+    opening = true;
     try {
       // The plain microphone, without the browser's processing for calls. On a Mac that
       // processing (echo cancellation and what comes with it) takes about a second to start
@@ -614,6 +619,8 @@ const cedarVoice = (() => {
       const refused = e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
       deps.toast(refused ? tr(window.__CEDAR_DESKTOP_APP__ ? 'voice.micRefusedApp' : 'voice.micRefused') : tr('voice.noMic'));
       return;
+    } finally {
+      opening = false;
     }
     try {
       recorder = new MediaRecorder(stream);
