@@ -2,7 +2,11 @@
 
 ## Unreleased
 
+- **Cedar says when it has answered.** Screen readers are told, in the web chat and the iPhone and Android apps, when Cedar has answered, needs your OK or an answer from you, or could not finish.
+- **The web chat with a keyboard, a screen reader or 400% zoom.** Tab stays in the open conversations drawer, messages are articles named by who wrote them, folds and the column splitter say how they stand, and nothing is pushed off a narrow header any more: on the narrowest screens *New* and *What Cedar knows* are in the conversations drawer. Fields and switches have edges that can be seen (3:1), every field shows a clear focus ring, and messages at the bottom of the page stay longer.
 - **External requests show the tokens asked for to reach an MCP server.** When a request to an MCP server needed a new access token (an OAuth sign-in renewed, or the Google token of the Gmail and Calendar tools), the request for it was sent without being recorded. It is now in **Settings → External requests**, credentials left out as in every record: with the run and the tool that needed it, with the run alone when the run was listing the server's tools as it started, and in the admin's when saving a server renews to check its client secret. A token that lasts less than a minute is now renewed once per request cedar makes, not once more for each message of the connection. A renewal goes on to its end when the call stops waiting for it, so the refresh token it brings is kept. A call that gives up before its turn starts none, and an authorization server that doesn't answer is given 10 seconds instead of 20, so calls don't queue up behind it. A listing of tools under way when the sign-in ends is no longer finished without credentials, which made tools look gone on a server that answers anyone.
+- **Larger buttons and less motion in the phone apps.** Copy on Android and Send, Stop and Attach on the iPhone are as large as a finger needs; the iPhone app follows Reduce Motion; on Android, TalkBack reads charts and says whether a fold is open.
+- **An accessibility statement.** [ACCESSIBILITY.md](ACCESSIBILITY.md) says what works, what is missing and where to report a problem. CI checks the web chat's pages with axe.
 
 ## 0.18.1
 

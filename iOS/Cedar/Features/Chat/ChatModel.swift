@@ -135,6 +135,30 @@ final class ChatModel {
         return last.questions
     }
 
+    /// What there is to say aloud about the last response: whether it goes on, and the words (a key
+    /// of the String Catalog) once it waits for the person or is over.
+    struct SpokenState: Hashable {
+        let turnId: String
+        let isActive: Bool
+        let approvalId: String?
+        let message: String?
+    }
+
+    var spokenState: SpokenState? {
+        guard let last = turns.last else { return nil }
+        let message: String?
+        if last.isActive {
+            message = last.pendingApproval != nil ? "Needs your OK" : last.awaitingPlan != nil ? "Waiting for the plan" : nil
+        } else if last.turn.status == .failed {
+            message = "Cedar couldn't finish this."
+        } else if last.turn.status == .cancelled {
+            message = "Stopped"
+        } else {
+            message = last.turn.needsAnswer ? "Needs your answer" : "Cedar has answered"
+        }
+        return SpokenState(turnId: last.id, isActive: last.isActive, approvalId: last.pendingApproval?.id, message: message)
+    }
+
     // MARK: Loading
 
     /// Loads the conversation when first shown.

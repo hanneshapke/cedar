@@ -43,7 +43,7 @@ struct StocksCardView: View {
                 ForEach(card.stocks) { s in
                     let isSelected = s.symbol == selected
                     Button {
-                        withAnimation(.snappy(duration: 0.2)) { selected = s.symbol }
+                        withAnimation(Animation.snappy(duration: 0.2).unlessReduced) { selected = s.symbol }
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
@@ -279,7 +279,7 @@ struct StocksCardView: View {
                     }
                 }
                 if card.news.count > shown.count {
-                    Button("Show all \(card.news.count) headlines") { withAnimation { allNews = true } }
+                    Button("Show all \(card.news.count) headlines") { withAnimation(Animation.default.unlessReduced) { allNews = true } }
                         .font(.cedar(.caption))
                 }
                 if let note = card.newsNote {

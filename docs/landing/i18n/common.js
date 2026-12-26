@@ -6,6 +6,7 @@ cedarSite.add({
   en: {
     'site.language': 'Language',
     'site.footer.privacy': 'Privacy',
+    'site.footer.accessibility': 'Accessibility',
     'site.nav.does': "What it does",
     'site.nav.private': "Privacy",
     'site.nav.models': "Models",
@@ -18,6 +19,7 @@ cedarSite.add({
   de: {
     'site.language': 'Sprache',
     'site.footer.privacy': 'Datenschutz',
+    'site.footer.accessibility': 'Barrierefreiheit',
     'site.nav.does': "Was es kann",
     'site.nav.private': "Privatsphäre",
     'site.nav.models': "Modelle",
@@ -30,6 +32,7 @@ cedarSite.add({
   fr: {
     'site.language': 'Langue',
     'site.footer.privacy': 'Confidentialité',
+    'site.footer.accessibility': 'Accessibilité',
     'site.nav.does': "Ce qu’il fait",
     'site.nav.private': "Vie privée",
     'site.nav.models': "Modèles",
@@ -42,6 +45,7 @@ cedarSite.add({
   es: {
     'site.language': 'Idioma',
     'site.footer.privacy': 'Privacidad',
+    'site.footer.accessibility': 'Accesibilidad',
     'site.nav.does': "Qué hace",
     'site.nav.private': "Privacidad",
     'site.nav.models': "Modelos",

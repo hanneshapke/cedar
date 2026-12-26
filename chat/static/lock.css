@@ -9,7 +9,7 @@ dialog.cedar-lock h3 { margin: 0 0 6px; font-size: 18px; }
 dialog.cedar-lock p { margin: 0 0 16px; color: var(--muted, #667); font-size: 14px; line-height: 1.5; }
 .cedar-lock-form { display: flex; flex-direction: column; gap: 10px; text-align: left; }
 .cedar-lock-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted, #667); }
-.cedar-lock-field input { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--line, #ccd); border-radius: 4px; background: var(--paper, #fff); color: var(--ink, #111); font: inherit; font-size: 14px; outline: none; }
+.cedar-lock-field input { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid var(--field-line, var(--line, #ccd)); border-radius: 4px; background: var(--paper, #fff); color: var(--ink, #111); font: inherit; font-size: 14px; }
 .cedar-lock-field input:focus { border-color: var(--accent, #4a5cff); }
 dialog.cedar-lock p.cedar-lock-error { margin: 0; padding: 8px 10px; border-radius: 4px; background: var(--error-wash, rgba(200, 60, 40, .1)); color: var(--error, #c4264b); font-size: 13px; text-align: left; }
 .cedar-lock-acts { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }

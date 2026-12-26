@@ -44,9 +44,11 @@
   --primary-bg: #0f1413;
   --primary-ink: #ffffff;
   /* A switch that is off, and its knob. */
-  --switch-off: #dfe0dc;
+  --switch-off: #868c89;
   --switch-knob: #ffffff;
   --slot-line: #a5aba8;
+  /* The edge of what can be typed in or chosen from: 3:1 on every ground, unlike --line. */
+  --field-line: #868c89;
   --shadow-card: 0 1px 2px rgba(15, 20, 19, .06), 0 8px 24px rgba(15, 20, 19, .10);
   --shadow-doc: 0 2px 4px rgba(15, 20, 19, .06), 0 18px 48px rgba(15, 20, 19, .16);
   --sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -87,9 +89,10 @@
     --on-accent: #0f1413;
     --primary-bg: #f7f6f3;
     --primary-ink: #0f1413;
-    --switch-off: #4b5350;
+    --switch-off: #7b8380;
     --switch-knob: #f7f6f3;
     --slot-line: #4b5350;
+    --field-line: #7b8380;
     --shadow-card: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 20px rgba(0, 0, 0, .25);
     --shadow-doc: 0 2px 4px rgba(0, 0, 0, .3), 0 14px 40px rgba(0, 0, 0, .4);
     color-scheme: dark;
@@ -104,6 +107,7 @@
   height: 100vh; height: 100dvh;
 }
 .sheet-handle { display: none; }
+.columns { display: contents; }
 /* A new chat: no results yet, so the conversation column takes the whole width and the composer
    sits in the middle with a short welcome above it. */
 .app.empty { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "talk"; }
@@ -117,7 +121,7 @@
 .app:not(.empty) .brand { display: none; }
 .title-wrap { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 4px; }
 .title { min-width: 0; padding: 4px 8px; border: 0; border-radius: 4px; background: none; color: var(--ink); font-weight: 600; font-size: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.title-input { flex: 1; max-width: 520px; padding: 4px 8px; border: 1px solid var(--accent); border-radius: 3px; background: var(--sheet); font-weight: 600; font-size: 15px; outline: none; }
+.title-input { flex: 1; max-width: 520px; padding: 4px 8px; border: 1px solid var(--accent); border-radius: 3px; background: var(--sheet); font-weight: 600; font-size: 15px; }
 .status { flex-shrink: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .status.idle { display: none; }
 .pill { font-size: 12px; }
@@ -272,7 +276,7 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
 
 .drawer { position: fixed; top: 0; left: 0; bottom: 0; z-index: 21; width: min(320px, 90vw); display: flex; flex-direction: column; padding: 12px 10px 16px; background: var(--paper); border-right: 1px solid var(--line); box-shadow: 0 0 40px rgba(0, 0, 0, .2); animation: slide-in .18s ease-out; }
 .drawer-head { display: flex; align-items: center; gap: 6px; padding: 2px 6px 10px; }
-.drawer-head h3 { flex: 1; margin: 0; font-size: 15px; }
+.drawer-head h2 { flex: 1; margin: 0; font-size: 15px; }
 .drawer-new { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 4px; color: var(--ink); text-decoration: none; font-weight: 500; }
 .drawer-new:hover { background: var(--wash); }
 .drawer-new svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -310,6 +314,7 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
   .top { gap: 8px; padding: 0 12px; }
   .top .lbl, .brand-name { display: none; }
   .divider { margin: 0 4px; }
+  .actions { gap: 0; }
   .top .ghost:not(.icon) { width: 40px; padding: 0; justify-content: center; }
   /* only the status dot stays visible; its text is still read out */
   #status-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -333,10 +338,20 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
   .cost { display: none; }
 }
 
+/* The narrowest phones, and a page zoomed to 400%: the header keeps what is only there. The
+   conversations drawer has New conversation and What Cedar knows as well. */
+@media (max-width: 420px) {
+  .top { gap: 4px; padding: 0 8px; }
+  .top #new-chat, .top .divider, .top #knows-btn { display: none; }
+  .top .ghost.icon, .top .ghost:not(.icon) { width: 36px; }
+  /* Stop says a run goes on, and the line over the message box what it does. */
+  .top .status { display: none; }
+}
+
 /* Whether the conversation is kept encrypted, after its last turn (ledger.js placeEncryption). */
 .enc-note { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; font-size: 12px; color: var(--faint, var(--muted)); }
 .enc-note .enc-icon { display: inline-flex; }
 .enc-note svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .enc-note[data-kind="on"] { color: var(--ok, var(--muted)); }
-.enc-note .enc-turn-on { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.enc-note .enc-turn-on { min-height: 24px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .enc-note .enc-turn-on:hover { color: var(--ink); }

@@ -222,7 +222,6 @@ const cedarSkills = (() => {
       matches = [];
       span = null;
       textarea.removeAttribute('aria-activedescendant');
-      textarea.setAttribute('aria-expanded', 'false');
     }
 
     function draw() {
@@ -238,7 +237,6 @@ const cedarSkills = (() => {
         menu.append(item);
       });
       menu.hidden = !matches.length;
-      textarea.setAttribute('aria-expanded', String(!menu.hidden));
       if (!menu.hidden) {
         textarea.setAttribute('aria-activedescendant', `${menu.id}-${active}`);
         menu.children[active]?.scrollIntoView({ block: 'nearest' });
