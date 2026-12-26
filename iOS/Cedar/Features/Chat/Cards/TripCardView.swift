@@ -119,7 +119,7 @@ struct TripCardView: View {
     private func optionRow(_ o: TripCard.Option) -> some View {
         let isSelected = o.id == selected
         return Button {
-            withAnimation(.snappy(duration: 0.2)) { selected = o.id }
+            withAnimation(Animation.snappy(duration: 0.2).unlessReduced) { selected = o.id }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: TripStyle.icon(o.mode))

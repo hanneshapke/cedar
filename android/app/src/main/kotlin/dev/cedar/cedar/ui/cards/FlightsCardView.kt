@@ -1,5 +1,7 @@
 package dev.cedar.cedar.ui.cards
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import dev.cedar.cedar.ui.CardRadius
 import dev.cedar.cedar.ui.CedarButton
 import dev.cedar.cedar.ui.ChipRadius
@@ -64,6 +66,7 @@ import dev.cedar.cedar.ui.CedarColors
 import dev.cedar.cedar.ui.cabinLabel
 import dev.cedar.cedar.ui.cardFrame
 import dev.cedar.cedar.ui.duration
+import dev.cedar.cedar.ui.foldable
 import dev.cedar.cedar.ui.openUrl
 import dev.cedar.cedar.ui.plural
 import dev.cedar.cedar.ui.priceLevelLabel
@@ -238,7 +241,11 @@ private fun PriceInsight(insights: FlightsCard.Insights, currency: String) {
         Text(listOfNotNull(level, typical).joinToString(" — "), style = MaterialTheme.typography.bodyMedium)
         if (insights.history.size >= 2) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Sparkline(insights.history.map { it.price }, color)
+                val prices = insights.history.map { it.price }
+                Sparkline(
+                    prices, color,
+                    stringResource(R.string.chart_range, stringResource(R.string.flights_price_history), money(prices.first(), currency), money(prices.last(), currency)),
+                )
                 Row {
                     Text(day(insights.history.first().date), style = MaterialTheme.typography.labelSmall, color = CedarColors.secondaryText)
                     Spacer(Modifier.weight(1f))
@@ -253,8 +260,8 @@ private fun PriceInsight(insights: FlightsCard.Insights, currency: String) {
 
 /** A small line of prices, oldest on the left. */
 @Composable
-private fun Sparkline(values: List<Double>, color: Color) {
-    Canvas(Modifier.fillMaxWidth().height(36.dp)) {
+private fun Sparkline(values: List<Double>, color: Color, description: String) {
+    Canvas(Modifier.fillMaxWidth().height(36.dp).semantics { contentDescription = description }) {
         val lo = values.min()
         val hi = values.max()
         val span = if (hi > lo) hi - lo else 1.0
@@ -312,7 +319,7 @@ private fun FlightRow(option: FlightsCard.Option, card: FlightsCard) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(CardRadius))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f))
-            .clickable { expanded = !expanded }.padding(10.dp),
+            .foldable(expanded) { expanded = !expanded }.padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
@@ -362,7 +369,7 @@ private fun FlightRow(option: FlightsCard.Option, card: FlightsCard) {
                     }
                 }
                 Icon(
-                    Icons.Outlined.ExpandMore, stringResource(if (expanded) R.string.collapse else R.string.expand),
+                    Icons.Outlined.ExpandMore, null,
                     Modifier.size(16.dp).rotate(if (expanded) 180f else 0f), tint = CedarColors.secondaryText,
                 )
             }

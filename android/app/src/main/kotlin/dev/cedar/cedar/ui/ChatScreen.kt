@@ -75,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -99,7 +100,35 @@ import dev.cedar.core.SkillCatalog
 import dev.cedar.core.SlashCommands
 import dev.cedar.core.TurnStatus
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/**
+ * Tells TalkBack, wherever its focus is, when the response being watched needs the person or is
+ * over. The steps on the way go unspoken, and so does a response that was over when it was opened.
+ */
+@Composable
+private fun Announcements(chat: ChatModel) {
+    val view = LocalView.current
+    val turn = chat.turns.lastOrNull() ?: return
+    var watched by remember(chat) { mutableStateOf<String?>(null) }
+    val message = when {
+        turn.pendingApproval != null && turn.isActive -> R.string.waiting_approval
+        turn.awaitingPlan != null && turn.isActive -> R.string.waiting_plan
+        turn.isActive -> null
+        turn.turn.status == TurnStatus.FAILED -> R.string.run_failed
+        turn.turn.status == TurnStatus.CANCELLED -> R.string.outcome_stopped
+        turn.turn.needsAnswer -> R.string.needs_your_answer
+        else -> R.string.cedar_answered
+    }?.let { stringResource(it) }
+    LaunchedEffect(turn.id, turn.isActive, turn.pendingApproval?.id, message) {
+        if (turn.isActive) watched = turn.id
+        if (message == null || watched != turn.id) return@LaunchedEffect
+        // An event replayed on opening is followed by the one that settles it.
+        delay(400)
+        view.announceForAccessibility(message)
+    }
+}
 
 /** A conversation: its turns as they stream in, and the composer (iOS/Cedar/Features/Chat/ChatView.swift). */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,6 +162,8 @@ fun ChatScreen(app: AppModel, chat: ChatModel, onBack: (() -> Unit)?) {
     // A finished chat can become an agent; an agent's own run can't.
     // A private chat can't: it isn't kept, and can't be starred or contributed either.
     val canMakeAgent = conversationId != null && agent == null && !chat.isActive && !chat.isPrivate && chat.turns.any { it.turn.status == TurnStatus.COMPLETED }
+
+    Announcements(chat)
 
     // Keep the newest content in view as it arrives.
     val signature = listOf(chat.turns.size, chat.turns.lastOrNull()?.lastSeq ?: 0, if (chat.pendingPrompt == null) 0 else 1, if (openQuestions == null) 0 else 1)

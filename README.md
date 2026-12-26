@@ -2239,6 +2239,7 @@ cargo test --test openshell -- --ignored --test-threads 4   # OpenShell sandbox 
 cargo test --test docker_browser -- --ignored   # browser tests; need Docker and the cedar-browser image
 cargo test --test docker_computer -- --ignored  # computer tests; need Docker and the cedar-computer image
 python3 registry/build_index.py --check  # the community tool registry's rules and index
+node chat/a11y/check.js           # the web chat with a keyboard and a screen reader; see ACCESSIBILITY.md
 ```
 
 The integration tests drive the real router with a scripted LLM, a fake sandbox, a fake browser, and a fake computer (`tests/common/mod.rs`), and the LLM client against a local mock of a chat-completions server.
@@ -2256,6 +2257,11 @@ The integration tests drive the real router with a scripted LLM, a fake sandbox,
 - Tool calls within a turn run one after another.
 - Per-key limiting is only the active-run cap; there is no request rate limit or token budget.
 - Gmail and Calendar act for a single Google account, set in the environment, for every API key. There is no per-user sign-in yet.
+
+## Accessibility
+
+What works with a keyboard, a screen reader or a magnified screen, what is missing, and where to
+report a problem: [ACCESSIBILITY.md](ACCESSIBILITY.md).
 
 ## Privacy
 

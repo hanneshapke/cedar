@@ -4,6 +4,10 @@
 
 - **MCP servers stay off when you switch them off.** In the web chat, a server switched off in Settings → Tools was on again once saved, and switching *MCP servers* off left every server on, though the page said *Saved*. The group's switch and its servers' now follow one another, as they already did in the menu of the *Tools* button by the message box.
 - **Settings can be saved after an MCP server is removed.** When the saved choice of tools named that server on its own, saving anything in Settings → Models failed with *cedar offers no tool or tool group*. What a saved choice already names is now accepted again, as cedar itself accepts it, and the same goes for one conversation's tools and for an agent's.
+- **Cedar says when it has answered.** Screen readers are told, in the web chat and the iPhone and Android apps, when Cedar has answered, needs your OK or an answer from you, or could not finish.
+- **The web chat with a keyboard, a screen reader or 400% zoom.** Tab stays in the open conversations drawer, messages are articles named by who wrote them, folds and the column splitter say how they stand, and nothing is pushed off a narrow header any more: on the narrowest screens *New* and *What Cedar knows* are in the conversations drawer. Fields and switches have edges that can be seen (3:1), every field shows a clear focus ring, and messages at the bottom of the page stay longer.
+- **Larger buttons and less motion in the phone apps.** Copy on Android and Send, Stop and Attach on the iPhone are as large as a finger needs; the iPhone app follows Reduce Motion; on Android, TalkBack reads charts and says whether a fold is open.
+- **An accessibility statement.** [ACCESSIBILITY.md](ACCESSIBILITY.md) says what works, what is missing and where to report a problem. CI checks the web chat's pages with axe.
 
 ## 0.18.1
 

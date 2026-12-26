@@ -58,6 +58,7 @@ import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -213,15 +214,17 @@ private fun StatusFooter(turn: TurnTranscript) {
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(
-                    if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
-                    stringResource(R.string.copy_answer),
-                    Modifier.size(16.dp).clickable {
-                        copyText(context, turn.answer)
-                        copied = true
-                    },
-                    tint = secondary,
-                )
+                IconButton(onClick = {
+                    copyText(context, turn.answer)
+                    copied = true
+                }) {
+                    Icon(
+                        if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                        stringResource(R.string.copy_answer),
+                        Modifier.size(16.dp),
+                        tint = secondary,
+                    )
+                }
                 // What a reply cost is shown when cedar prices it. How many tokens it took is not:
                 // that number means nothing to the person reading the reply.
                 turn.usage.costUSD?.let { cost ->
@@ -257,7 +260,7 @@ private fun Working(text: String) {
 private fun ReasoningView(text: String, durationMs: Int?) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.animateContentSize()) {
-        Row(Modifier.clickable { expanded = !expanded }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.foldable(expanded) { expanded = !expanded }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Psychology, null, Modifier.size(16.dp), tint = CedarColors.secondaryText)
             Spacer(Modifier.width(6.dp))
             val title = if (durationMs != null && durationMs > 0) {
@@ -482,9 +485,9 @@ internal fun HeldCallView(
         val fields = item.fields
         if (fields.isNotEmpty()) {
             Column(Modifier.animateContentSize()) {
-                Row(Modifier.clickable { expanded = !expanded }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.foldable(expanded) { expanded = !expanded }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(if (open) R.string.held_will_send else R.string.held_was), style = small, color = secondary)
-                    Icon(Icons.Outlined.ExpandMore, stringResource(if (expanded) R.string.show_less else R.string.show_more), Modifier.size(16.dp).rotate(if (expanded) 180f else 0f), tint = secondary)
+                    Icon(Icons.Outlined.ExpandMore, null, Modifier.size(16.dp).rotate(if (expanded) 180f else 0f), tint = secondary)
                 }
                 if (expanded) {
                     SelectionContainer {
@@ -567,9 +570,9 @@ internal fun FollowUpView(
             Text(shortDateTime(suggestion.at), style = MaterialTheme.typography.bodyMedium)
         }
         Column(Modifier.animateContentSize()) {
-            Row(Modifier.clickable { expanded = !expanded }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.foldable(expanded) { expanded = !expanded }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.followup_prompt), style = small, color = secondary)
-                Icon(Icons.Outlined.ExpandMore, stringResource(if (expanded) R.string.show_less else R.string.show_more), Modifier.size(16.dp).rotate(if (expanded) 180f else 0f), tint = secondary)
+                Icon(Icons.Outlined.ExpandMore, null, Modifier.size(16.dp).rotate(if (expanded) 180f else 0f), tint = secondary)
             }
             if (expanded) {
                 SelectionContainer { Text(suggestion.prompt, style = small, modifier = Modifier.padding(top = 4.dp)) }
@@ -682,7 +685,7 @@ fun ToolCallView(call: ToolCall, webURL: String?) {
             .animateContentSize(),
     ) {
         Row(
-            Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().foldable(expanded) { expanded = !expanded }.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -838,7 +841,9 @@ fun CodeBox(label: String?, text: String, isError: Boolean = false) {
                 Text(label, style = MaterialTheme.typography.labelMedium, color = if (isError) CedarColors.error else CedarColors.secondaryText)
             }
             Spacer(Modifier.weight(1f))
-            Icon(Icons.Outlined.ContentCopy, stringResource(R.string.copy), Modifier.size(16.dp).clickable { copyText(context, text) }, tint = CedarColors.secondaryText)
+            IconButton(onClick = { copyText(context, text) }) {
+                Icon(Icons.Outlined.ContentCopy, stringResource(R.string.copy), Modifier.size(16.dp), tint = CedarColors.secondaryText)
+            }
         }
         SelectionContainer {
             Text(

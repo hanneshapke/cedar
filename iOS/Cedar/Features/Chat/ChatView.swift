@@ -13,6 +13,8 @@ struct ChatView: View {
     @State private var makingAgent: AgentFormContext?
     /// The agent the form just made: its detail opens once the form is gone.
     @State private var madeAgent: AgentSelection?
+    /// The turn seen going on here, whose end is news.
+    @State private var watchedTurn: String?
 
     private let bottomID = "bottom"
 
@@ -60,12 +62,13 @@ struct ChatView: View {
             .scrollDismissesKeyboard(.interactively)
             .defaultScrollAnchor(.bottom)
             .onChange(of: scrollSignature) {
-                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(bottomID, anchor: .bottom) }
+                withAnimation(Animation.easeOut(duration: 0.2).unlessReduced) { proxy.scrollTo(bottomID, anchor: .bottom) }
             }
         }
         .safeAreaInset(edge: .bottom) {
             Composer(chat: chat, focused: $composerFocused)
         }
+        .task(id: chat.spokenState) { await speak(chat.spokenState) }
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 // A private chat says so for as long as it is open, and can be ended from here.
@@ -229,6 +232,17 @@ struct ChatView: View {
     }
 
     /// Changes whenever new content arrives, to keep the newest content in view.
+    /// Tells VoiceOver, wherever it is, when the response being watched needs the person or is over.
+    /// The steps on the way go unspoken, and so does a response that was over when it was opened.
+    private func speak(_ state: ChatModel.SpokenState?) async {
+        guard let state else { return }
+        if state.isActive { watchedTurn = state.turnId }
+        guard let message = state.message, watchedTurn == state.turnId else { return }
+        // An event replayed on opening is followed by the one that settles it, which cancels this.
+        do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+        AccessibilityNotification.Announcement(L10n.string(message)).post()
+    }
+
     private var scrollSignature: [Int] {
         [chat.turns.count, chat.turns.last?.lastSeq ?? 0, chat.pendingPrompt == nil ? 0 : 1, chat.openQuestions == nil ? 0 : 1]
     }
@@ -414,21 +428,22 @@ private struct Composer: View {
     }
 
     private var row: some View {
-        HStack(alignment: .bottom, spacing: 4) {
+        HStack(alignment: .bottom, spacing: 0) {
             attachMenu
             // The tokens, then a token for each skill named further on in the text.
             ForEach(chat.skillCommands + chat.inlineSkills, id: \.self) { name in
                 SkillToken(name: name) { chat.removeSkillCommand(name) }
-                    .frame(minHeight: 36)
+                    .frame(minHeight: 44)
+                    .padding(.trailing, 4)
             }
             TextField(chat.openQuestions == nil ? "Message Cedar" : "Or answer in your own words", text: $chat.draft, axis: .vertical)
                 .lineLimit(FoldLayout.composerLineLimit(verticalSizeClass: verticalSizeClass))
                 .focused(focused)
                 .foregroundStyle(Theme.ink)
-                // A single line is exactly as tall as the 36pt buttons, so they sit centred on it;
+                // A single line is exactly as tall as the buttons' 44pt, so they sit centred on it;
                 // as the draft grows they stay pinned to the last line.
-                .padding(.vertical, 7)
-                .frame(minHeight: 36)
+                .padding(.vertical, 11)
+                .frame(minHeight: 44)
                 .padding(.horizontal, 2)
             if chat.isActive {
                 Button {
@@ -439,6 +454,7 @@ private struct Composer: View {
                         .foregroundStyle(Theme.canvas)
                         .frame(width: 36, height: 36)
                         .background(Theme.ink, in: RoundedRectangle(cornerRadius: Theme.chipRadius))
+                        .tapTarget()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Stop")
@@ -453,13 +469,14 @@ private struct Composer: View {
                         .frame(width: 36, height: 36)
                         .background(chat.canSend ? Theme.attentionFill : Theme.raised, in: RoundedRectangle(cornerRadius: Theme.chipRadius))
                         .animation(.snappy(duration: 0.15), value: chat.canSend)
+                        .tapTarget()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Send")
                 .disabled(!chat.canSend)
             }
         }
-        .padding(5)
+        .padding(1) // and 4 more around each button's square, inside its 44pt
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
     }
 
@@ -497,6 +514,7 @@ private struct Composer: View {
             }
             .frame(width: 36, height: 36)
             .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.chipRadius))
+            .tapTarget()
         }
         .accessibilityLabel(chat.acceptsImages ? "Attach images or PDFs" : "Attach PDFs")
         .disabled(chat.isActive || chat.isAddingAttachments || chat.attachments.count >= OutgoingAttachment.maxFiles)
