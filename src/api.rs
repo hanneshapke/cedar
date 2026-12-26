@@ -32,6 +32,7 @@ use crate::sandbox::{
 };
 use crate::sse;
 use crate::store::{InsertRefused, Store};
+use crate::tools::EngineId;
 use crate::webhooks::{self, Webhooks};
 use anyhow::Result;
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Path, State};
@@ -353,6 +354,18 @@ pub fn router_with(
             axum::routing::put(put_model).delete(delete_model),
         )
         .route("/admin/models/{id}/stats", get(get_model_stats))
+        .route(
+            "/admin/integrations/web-search",
+            axum::routing::put(put_search_engine),
+        )
+        .route(
+            "/admin/integrations/searxng",
+            axum::routing::put(put_searxng_url).delete(delete_searxng_url),
+        )
+        .route(
+            "/admin/integrations/linkup",
+            axum::routing::put(put_linkup_key).delete(delete_linkup_key),
+        )
         .route(
             "/admin/integrations/brave",
             axum::routing::put(put_brave_key).delete(delete_brave_key),
@@ -2466,6 +2479,69 @@ async fn delete_brave_key(
 ) -> Result<StatusCode, AppError> {
     require_admin(admin)?;
     state.integrations.remove_brave_key().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearchEngineBody {
+    engine: EngineId,
+}
+
+/// Choose the engine `web_search` uses (`{"engine": "searxng"}`, `"linkup"` or `"brave"`).
+async fn put_search_engine(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<SearchEngineBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.set_search_engine(body.engine).await?;
+    Ok(Json(state.integrations.status().await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearxngBody {
+    url: String,
+}
+
+/// Save the address of a SearXNG instance (`{"url"}`) once one search works.
+async fn put_searxng_url(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<SearxngBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.set_searxng_url(&body.url).await?;
+    Ok(Json(state.integrations.status().await?))
+}
+
+async fn delete_searxng_url(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<StatusCode, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_searxng_url().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Save a Linkup key (`{"api_key"}`, the same body as the Brave key's) once one search works.
+async fn put_linkup_key(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<BraveKeyBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.set_linkup_key(&body.api_key).await?;
+    Ok(Json(state.integrations.status().await?))
+}
+
+async fn delete_linkup_key(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<StatusCode, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_linkup_key().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

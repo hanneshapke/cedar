@@ -14,6 +14,7 @@ use std::time::Duration;
 pub const LEGACY_DEFAULT_MODEL: &str = "deepseek-ai/DeepSeek-V4-Flash";
 pub const LEGACY_DEFAULT_LLM_BASE_URL: &str = "http://localhost:8000/v1";
 pub const DEFAULT_BRAVE_BASE_URL: &str = "https://api.search.brave.com/res/v1/web/search";
+pub const DEFAULT_LINKUP_BASE_URL: &str = "https://api.linkup.so/v1/search";
 pub const DEFAULT_WEATHER_BASE_URL: &str = "https://api.open-meteo.com/v1/forecast";
 pub const DEFAULT_WEATHER_GEOCODING_BASE_URL: &str =
     "https://geocoding-api.open-meteo.com/v1/search";
@@ -461,10 +462,19 @@ pub struct GoogleApiConfig {
 
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// Brave Search API key. The `web_search` tool is only offered to the model when this is set.
+    /// Brave Search API key, for `search_products` and as an engine of `web_search`. The model is
+    /// offered `web_search` once one of its three engines is set up, here or by an admin; it uses
+    /// the one an admin chose, else the first of SearXNG, Linkup and Brave.
     pub brave_api_key: Option<String>,
     /// Brave web search endpoint; overridable so tests can point at a mock.
     pub brave_base_url: String,
+    /// The address of a SearXNG instance, such as `http://localhost:8888`: an engine of
+    /// `web_search`.
+    pub searxng_url: Option<String>,
+    /// Linkup API key: an engine of `web_search`.
+    pub linkup_api_key: Option<String>,
+    /// Linkup's search endpoint; overridable so tests can point at a mock.
+    pub linkup_base_url: String,
     /// Offer the `fetch_url` and `download_file` tools (on by default).
     pub web_fetch: bool,
     /// Let those tools reach loopback, private, and link-local addresses. Off by default, since
@@ -929,6 +939,10 @@ impl Config {
             brave_api_key: get("BRAVE_API_KEY").map(|k| k.trim().to_string()),
             brave_base_url: get("BRAVE_API_BASE_URL")
                 .unwrap_or_else(|| DEFAULT_BRAVE_BASE_URL.into()),
+            searxng_url: get("SEARXNG_URL").map(|u| u.trim().to_string()),
+            linkup_api_key: get("LINKUP_API_KEY").map(|k| k.trim().to_string()),
+            linkup_base_url: get("LINKUP_API_BASE_URL")
+                .unwrap_or_else(|| DEFAULT_LINKUP_BASE_URL.into()),
             web_fetch: flag("WEB_FETCH", true)?,
             web_fetch_allow_private: flag("WEB_FETCH_ALLOW_PRIVATE", false)?,
             transcription: flag("TRANSCRIPTION", true)?,
@@ -1209,6 +1223,13 @@ impl Config {
                 .map_err(|e| anyhow!("TOOLS_REGISTRY_URL is not a URL: {e}"))?;
             if !matches!(parsed.scheme(), "https" | "http") {
                 bail!("TOOLS_REGISTRY_URL must be an http(s) URL");
+            }
+        }
+        if let Some(url) = &self.searxng_url {
+            let parsed =
+                reqwest::Url::parse(url).map_err(|e| anyhow!("SEARXNG_URL is not a URL: {e}"))?;
+            if !matches!(parsed.scheme(), "https" | "http") {
+                bail!("SEARXNG_URL must be the http(s) address of a SearXNG instance, such as http://localhost:8888");
             }
         }
         if self.tool_timeout.is_zero() {
@@ -1552,6 +1573,40 @@ mod tests {
         .unwrap();
         assert_eq!(cfg.brave_api_key.as_deref(), Some("BSA-secret"));
         assert_eq!(cfg.brave_base_url, "http://localhost:9999/search");
+    }
+
+    #[test]
+    fn a_searxng_instance_is_an_http_address_from_the_environment() {
+        let cfg = |url: &str| Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a"), ("SEARXNG_URL", url)]));
+        assert_eq!(Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a")])).unwrap().searxng_url, None);
+        assert_eq!(cfg("  ").unwrap().searxng_url, None);
+        assert_eq!(
+            cfg(" http://localhost:8888 ").unwrap().searxng_url.as_deref(),
+            Some("http://localhost:8888")
+        );
+        for wrong in ["localhost:8888", "ftp://search.example", "http//search.example"] {
+            let err = cfg(wrong).unwrap_err();
+            assert!(err.to_string().contains("SEARXNG_URL"), "{wrong}: {err}");
+        }
+    }
+
+    #[test]
+    fn linkup_settings_come_from_the_environment() {
+        let unset = Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a")])).unwrap();
+        assert_eq!(unset.linkup_api_key, None);
+        assert_eq!(unset.linkup_base_url, DEFAULT_LINKUP_BASE_URL);
+
+        let blank = Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a"), ("LINKUP_API_KEY", "  ")]));
+        assert_eq!(blank.unwrap().linkup_api_key, None);
+
+        let cfg = Config::from_lookup(lookup(&[
+            ("CEDAR_API_KEYS", "a"),
+            ("LINKUP_API_KEY", " linkup-secret "),
+            ("LINKUP_API_BASE_URL", "http://localhost:9999/search"),
+        ]))
+        .unwrap();
+        assert_eq!(cfg.linkup_api_key.as_deref(), Some("linkup-secret"));
+        assert_eq!(cfg.linkup_base_url, "http://localhost:9999/search");
     }
 
     #[test]

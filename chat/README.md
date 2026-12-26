@@ -79,7 +79,7 @@ Every interface has all of these, except where noted:
 - [Private chats](#private-chats), which are in no list, are not remembered and are deleted when
   you leave them
 - Replies stream in as the agent works. Text, tool calls (`bash`, `run_python`, the file,
-  document, chart, web, and weather tools, and `web_search` when cedar has a Brave key) with their input and
+  document, chart, web, and weather tools, and `web_search` when cedar has a search engine) with their input and
   output, errors, and token usage are shown as they happen
 - A stop button cancels the running response
 - [Slack](#slack): message the Slack app or mention it in a channel, and the answer comes back in
@@ -220,7 +220,7 @@ Every interface has all of these, except where noted:
   of the registered models with the levels each declares; an optional access token
 - [Tools and settings](#tools-and-settings): the tools, model, turn limit and system prompt every
   conversation gets, a Tools button to change the tools of one conversation, and (for admins)
-  [the models](#models) cedar can use, its Brave Search, Best Buy and SerpApi keys, its Slack token and its Google account
+  [the models](#models) cedar can use, the engine its web search uses, its Best Buy and SerpApi keys, its Slack token and its Google account
 - [Attachments](#attachments): PDFs, CSV and JSON files go with a message to any model, and images to a model registered as
   accepting them, by the paperclip button, by dropping them on the message box, or by pasting an image
 - Starred conversations: the star button in the header stars the open conversation, a chat or a
@@ -953,7 +953,7 @@ tools), and **Settings → Models** the default model (one of those cedar has
 system prompt reads as a document showing cedar's own default text until you press **Edit**, and
 "Use the default" puts it back; the default text is saved as "unset", so it keeps following cedar's
 `SYSTEM_PROMPT`. The groups come from cedar's `GET /v1/tools`, so a group cedar doesn't offer is shown
-greyed out with the reason (no Brave key, `BROWSER=off`, no Google account). An
+greyed out with the reason (no search engine, `BROWSER=off`, no Google account). An
 [MCP server](#mcp-servers) Cedar isn't signed in to says *Needs signing in* with **Connect**, which
 asks for the admin token if the page doesn't have it, then signs Cedar in. Tools that send or
 change things (sending mail, editing events) ask before they are switched on. The sandbox tools
@@ -1468,7 +1468,7 @@ Choosing is for whoever may manage the models (`CHAT_MODELS_ACCESS`). See
 
 Settings → **Server** is where the API keys go. Without `CHAT_ADMIN_TOKEN` it only explains how
 to turn it on and which tool groups lack a key. With it, the page is unlocked with that token for
-the browser session and manages cedar's Brave Search key (which also turns on product search), its Best Buy key, which adds Best Buy's catalog to it, and its SerpApi key, which turns on flight search (a key from serpapi.com, whose free plan includes a limited number of searches a month; it is checked against SerpApi's account page, which uses up no search), its Slack bot token, which turns on the Slack tools (the `xoxb-…` token of a Slack app installed to your workspace; it is checked with Slack, and the row then names the workspace and the app it posts as) (the others are each checked with one search before they are saved, then shown
+the browser session and manages the engines cedar can search the web with (a SearXNG instance's address, a Linkup key and a Brave Search key, which also turns on product search), its Best Buy key, which adds Best Buy's catalog to it, and its SerpApi key, which turns on flight search (a key from serpapi.com, whose free plan includes a limited number of searches a month; it is checked against SerpApi's account page, which uses up no search), its Slack bot token, which turns on the Slack tools (the `xoxb-…` token of a Slack app installed to your workspace; it is checked with Slack, and the row then names the workspace and the app it posts as) (the others are each checked with one search before they are saved, then shown
 as its last four characters), its Google OAuth client (the ID and secret of a client made in your
 own Google Cloud project, or the JSON file the console downloads pasted into the form; the page
 walks through making one) and its Google account ("Connect Google" goes through Google's consent
@@ -1479,6 +1479,12 @@ encrypted, and take effect on the next message without a restart. This needs thi
 `CEDAR_API_KEY` in cedar's `CEDAR_ADMIN_KEYS`, and cedar's `CEDAR_SECRET_KEY` for anything that is
 a secret; see [Models](../README.md#models) and [Integrations](../README.md#integrations). Keys set
 in cedar's environment are shown as "Managed by environment" and can't be changed here.
+
+Under **Web search**, the engine in use says so and any other that is set up, in cedar's
+environment included, has a *Use* button: the next message searches with the one you choose. Until
+you choose, cedar takes SearXNG, then Linkup, then Brave Search. A SearXNG instance has no key: its
+address is shown whole, and can be saved without `CEDAR_SECRET_KEY`. The same engines open from
+Settings → **Tools**, with **Change engine** next to Web search.
 
 Settings → **Models** holds cedar's [models](#models) (each with its **Max tokens per reply**, 16384
 unless set) above your own defaults for new conversations and the system prompt. By default
@@ -1668,6 +1674,9 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `PUT` / `DELETE /api/integrations/models/{id}` | Admin: register or change a model (the body is cedar's `{"base_url", "model", "label"?, "api_key"?, "reasoning_levels"?, "default_reasoning"?, "is_default"?}`, passed through as it is) or remove it |
 | `GET /api/integrations/models/{id}/stats` | Admin: what the model's server reports about itself (cedar's `GET /v1/admin/models/{id}/stats`), relayed: how fast a llama.cpp server writes and how much it has written, for the model's row in Settings |
 | `GET` / `PUT /api/integrations/settings` | Admin: cedar's server-wide settings (`GET` / `PUT /v1/admin/settings`, body `{"max_image_side"?, "sandbox_idle_minutes"?, "sandbox_runtime"?, "run_timeout_secs"?}`), relayed; the Server page's "Max image size" and "Pause when idle", and the Advanced settings page's "Run time limit" and "Run sandboxes with OpenShell" |
+| `PUT /api/integrations/web-search` | Admin: choose the engine cedar's `web_search` uses (`{"engine"}`: `searxng`, `linkup` or `brave`) |
+| `PUT` / `DELETE /api/integrations/searxng` | Admin: save (`{"url"}`) or remove the address of the SearXNG instance cedar can search with |
+| `PUT` / `DELETE /api/integrations/linkup` | Admin: save (`{"api_key"}`) or remove cedar's Linkup key |
 | `PUT` / `DELETE /api/integrations/brave` | Admin: save (`{"api_key"}`) or remove cedar's Brave Search key |
 | `PUT` / `DELETE /api/integrations/bestbuy` | Admin: save (`{"api_key"}`) or remove cedar's Best Buy key |
 | `PUT` / `DELETE /api/integrations/serpapi` | Admin: save (`{"api_key"}`) or remove cedar's SerpApi key, which turns on `search_flights` |

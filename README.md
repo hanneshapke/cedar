@@ -129,7 +129,10 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `GET /v1/admin/models/{id}/stats` | Admin: what the model's server reports about itself, read now from `/metrics` beside its API with the model's key. A llama.cpp server started with `--metrics` (the one `cedar-llama` and the desktop app run always is) gives `{"available": true, "server": "llama.cpp", "generated_tokens", "generation_tokens_per_second", "prompt_tokens", "prompt_tokens_per_second", "requests_processing", "requests_deferred", "max_context_tokens"}`, the speeds being averages since it started; any other server gives `{"available": false}`. `404` for a model that isn't registered. |
 | `PUT /v1/admin/models/{id}` | Admin: register a model or change it (`{"base_url", "model", "label"?, "api_key"?, "reasoning_levels"?, "default_reasoning"?, "multimodal"?, "detect_images"?, "images_hint"?, "max_tokens"?, "context_window"?, "is_default"?, "price"?}`; checked by listing the server's models first). An absent `api_key` keeps the saved one, `""` removes it; absent `label`, `reasoning_levels`, `default_reasoning`, `multimodal`, `max_tokens` and `price` keep what is saved, and `"price": null` removes the price. An absent `context_window` keeps the saved one, or for a new entry (or a changed model or address) asks the server; `null` asks it again. With `"detect_images": true` and no `multimodal`, cedar works out whether the model reads images, once: from `images_hint` if given, else by sending the model one small image (answered: yes; refused: no); an entry whose model and address are unchanged keeps its value. The reply then carries `images_checked` (`list`, `tested`, or `failed` when the model could not be asked and was saved as text only). Returns the entry as `GET /v1/admin/models` shows it. |
 | `DELETE /v1/admin/models/{id}` | Admin: forget the model and its key. If it was the default, the first remaining entry becomes the default. Runs on it fail at their next model call. |
-| `GET /v1/admin/integrations` | Admin keys only (see [Integrations](#integrations)): whether a Brave Search key, a Best Buy key, a SerpApi key and a Slack bot token are set (`slack`, with the workspace a saved token belongs to), a Google OAuth client is set up (`google.client`, with its `client_id`) and a Google account connected, and where from (`bestbuy` also says whether `PRODUCTS` is on, `serpapi` whether `FLIGHTS` is, `slack` whether `SLACK` is). Never returns a secret. |
+| `GET /v1/admin/integrations` | Admin keys only (see [Integrations](#integrations)): the engine `web_search` uses (`web_search.engine`: `searxng`, `linkup`, `brave` or `null`), whether a SearXNG instance (`searxng`, with its `url`), a Linkup key, a Brave Search key, a Best Buy key, a SerpApi key and a Slack bot token are set (`slack`, with the workspace a saved token belongs to), a Google OAuth client is set up (`google.client`, with its `client_id`) and a Google account connected, and where from (`bestbuy` also says whether `PRODUCTS` is on, `serpapi` whether `FLIGHTS` is, `slack` whether `SLACK` is). Never returns a secret. |
+| `PUT /v1/admin/integrations/web-search` | Admin: choose the engine `web_search` uses (`{"engine"}`: `searxng`, `linkup` or `brave`), `400` for one that isn't set up. See [Integrations](#integrations). |
+| `PUT` / `DELETE /v1/admin/integrations/searxng` | Admin: save the address of a SearXNG instance (`{"url"}`, such as `http://localhost:8888`; checked with one search first) or remove it. |
+| `PUT` / `DELETE /v1/admin/integrations/linkup` | Admin: save a Linkup key (`{"api_key"}`; checked with one search first) or remove it. |
 | `PUT` / `DELETE /v1/admin/integrations/brave` | Admin: save a Brave Search key (`{"api_key"}`; checked with one search first) or remove it. |
 | `PUT` / `DELETE /v1/admin/integrations/bestbuy` | Admin: save a Best Buy key (`{"api_key"}`; checked with one small product search first), which adds Best Buy's catalog to `search_products`, or remove it. |
 | `PUT` / `DELETE /v1/admin/integrations/serpapi` | Admin: save a SerpApi key (`{"api_key"}`; checked against SerpApi's account endpoint first, which costs no search), which turns `search_flights` on, or remove it. |
@@ -204,8 +207,8 @@ The sandbox tools (`bash`, the file, Python, document, PDF, and chart tools) are
 and `*` means every tool. Leaving `tools` out gives a fresh run every tool and a continuation its
 parent's choice. The model only sees the chosen tools, a call to any other is answered as an
 unknown tool, and the [note on the environment](#tools) only mentions the chosen ones. A group the
-server doesn't offer right now (no Brave key, say) is accepted and adds nothing, so a client's saved
-choice keeps working; an unknown name is a `400`. The run's `tools` are returned with it.
+server doesn't offer right now (no search engine, say) is accepted and adds nothing, so a client's
+saved choice keeps working; an unknown name is a `400`. The run's `tools` are returned with it.
 
 ### Attachments
 
@@ -714,9 +717,9 @@ listed and deleted). Upgrading from a cedar before 0.6 keeps every memory as a f
 ## External requests
 
 cedar runs on your own server, but its tools exist to reach other people's: a web search goes to
-Brave, a forecast to Open-Meteo, a message to the model provider you chose. cedar keeps a record
-of **every request it sends to a host other than its own computer**, per API key's owner, so a
-person can read what left and decide whether a tool should go on sending.
+Brave, Linkup or a SearXNG instance, a forecast to Open-Meteo, a message to the model provider you
+chose. cedar keeps a record of **every request it sends to a host other than its own computer**,
+per API key's owner, so a person can read what left and decide whether a tool should go on sending.
 
 - **What is recorded.** One row per request: the tool that sent it (`null` for what no tool
   sent: the model, speech and image providers, a webhook delivery, the tool registry, Google
@@ -1063,7 +1066,7 @@ Settings come from environment variables. The important ones:
 | --- | --- |
 | `CEDAR_API_KEYS` | required, comma-separated bearer tokens |
 | `CEDAR_ADMIN_KEYS` | empty (the keys that may register models and manage integrations; see [Models](#models)) |
-| `CEDAR_SECRET_KEY` | empty (needed to save a model server's API key, a Brave, Best Buy or SerpApi key, a Slack token or a Google account) |
+| `CEDAR_SECRET_KEY` | empty (needed to save a model server's API key, a Linkup, Brave, Best Buy or SerpApi key, a Slack token or a Google account) |
 | `CEDAR_UNLOCK_FILE` | empty (a file with the password or recovery key, to start an [encrypted](#encryption-at-rest) cedar unlocked) |
 | `BIND_ADDR` | `127.0.0.1:8080` |
 | `DATABASE_URL` | `sqlite://cedar.db` |
@@ -1080,6 +1083,9 @@ Settings come from environment variables. The important ones:
 | `TOOL_OUTPUT_MAX_BYTES` | 32768 per stream |
 | `BRAVE_API_KEY` | empty (set it to enable the `web_search` tool) |
 | `BRAVE_API_BASE_URL` | `https://api.search.brave.com/res/v1/web/search` |
+| `SEARXNG_URL` | empty (the address of a [SearXNG](https://docs.searxng.org) instance, such as `http://localhost:8888`, or `https://user:password@search.example` for one behind a user and password: `web_search` then searches through it, with no key, rather than with Linkup or Brave, unless an admin [chose one of them](#integrations); its `settings.yml` must list `json` under `search.formats`, and its limiter, if on, must let cedar through) |
+| `LINKUP_API_KEY` | empty (a [Linkup](https://www.linkup.so) API key: `web_search` then searches with Linkup's standard search, rather than with Brave, unless a SearXNG instance is set or an admin [chose another engine](#integrations)) |
+| `LINKUP_API_BASE_URL` | `https://api.linkup.so/v1/search` |
 | `WEB_FETCH` | `on` (set `off` to remove the `fetch_url` and `download_file` tools) |
 | `WEB_FETCH_ALLOW_PRIVATE` | `off` (set `on` to let those tools reach loopback and private addresses) |
 | `WEBHOOK_ALLOW_PRIVATE` | `off` (set `on` to let a run's `callback_url` point at loopback and private addresses; see [Being told when a run ends](#being-told-when-a-run-ends)) |
@@ -1186,7 +1192,7 @@ produce its result from what it has, since a run that is stopped delivers nothin
 | `generate_speech` | Reads a text aloud and saves it as a sound file in the workspace. Takes `text` (up to 6,000 characters, about seven minutes), `path` (`.mp3`, `.wav` or `.ogg`), optional `voice`, and, with the model on this computer, `language` (a two-letter code). Offered once an admin chose where text is read aloud: on this computer or by a provider (see [Speech and pictures](#speech-and-pictures)). |
 | `transcribe_audio` | Writes down what is said in an audio or video file of the workspace (a voice memo, a meeting, an interview), up to two hours. Takes `path`, optional `timestamps` (a `[mm:ss]` mark per sentence) and optional `save_as` (a `.txt` or `.srt` file). A transcript too long for the answer is saved beside the recording as `<path>.transcript.txt` and the answer says so. Offered while speech to text is on (see [Speech and pictures](#speech-and-pictures)). |
 | `generate_chart` | Draws a chart with matplotlib and saves it as PNG, SVG, or PDF, in the same palette and style as the chat's chart card. Takes `path`, `kind` (`line`, `bar`, `barh`, `area`, `scatter`, `pie`, `histogram`), `labels` (x categories or values), `series` (`[{name?, values}]`, `null` for gaps), and optional `title`, `x_label`, `y_label`, `stacked`, `bins`, `log_scale`, and `band` (`{from, to, label?}`: a shaded range on the value axis, such as a target range). The chat interfaces and the phone apps draw the call's data as an interactive chart card instead of showing the picture ([chat/README.md](chat/README.md)). |
-| `web_search` | Searches the web with [Brave Search](https://brave.com/search/api/) and returns numbered results (title, URL, age, snippet). Takes `query`, optional `count` (1–20, default 5) and optional `freshness` (`pd`, `pw`, `pm`, `py`). Only offered when `BRAVE_API_KEY` is set. |
+| `web_search` | Searches the web with a [SearXNG](https://docs.searxng.org) instance, [Linkup](https://www.linkup.so) or [Brave Search](https://brave.com/search/api/), the first of them that is set up unless an admin [chose another](#integrations), and returns numbered results (title, URL, age, snippet). Takes `query`, optional `count` (1–20, default 5) and optional `freshness` (`pd`, `pw`, `pm`, `py`). Only offered when one of them is set up, by `SEARXNG_URL`, `LINKUP_API_KEY` or `BRAVE_API_KEY` or by an admin. |
 | `fetch_url` | Fetches an http(s) URL and returns its text: HTML converted to plain text (title, headings, lists, tables without borders, links as numbered references; scripts, styles, menus (`nav`, `aside`, navigation roles) and the page's own header and footer dropped, an article's kept), text, JSON, XML, and CSV as-is. The list of links leaves out navigation (relative actions such as `hide?id=1`, bare words such as `login`, anchors and scripts), lists each address once and makes relative ones absolute. Hacker News's front page is read from its search API (hn.algolia.com) as a compact list of stories with points, comments, age and links, falling back to the page when that fails, and a GitHub repository's releases page (`github.com/<owner>/<repo>/releases`) from the GitHub API as the ten newest releases with tag, time and notes (lists of downloads left out). Long pages are cut at `TOOL_OUTPUT_MAX_BYTES` with a note giving the `start` offset to continue from. Binary content is refused with a pointer to `download_file`. |
 | `download_file` | Downloads an http(s) URL (up to 25 MB) to `path` in the workspace, so the agent can work with PDFs, spreadsheets, or datasets from the web while the container stays offline. |
 | `remember` | Saves something durable about the user for later conversations. Takes `text` (one fact, at most 500 characters; whitespace is collapsed to one line), optional `kind` (`fact`, `preference`, `instruction`, `temporary`), `supersedes` (the id of the memory it makes untrue, kept as history), `valid_until` (an ISO date, for a temporary fact), `subject` and `relation` (the key of a fact with one current value). Returns `{status: "added" \| "superseded" \| "replaced" \| "unchanged", memory: {id, kind, text, pinned, since, until}}`. Refused in non-interactive runs and for text that looks like a secret or an identifier. See [Memory](#memory). Unless `MEMORY=off`. |
@@ -1216,7 +1222,7 @@ produce its result from what it has, since a run that is stopped delivers nothin
 
 `writes` in `GET /v1/tools` marks Gmail and Calendar tools whose names say they send, create, change, or delete something, so clients can ask before switching them on.
 
-`web_search`, `fetch_url`, `download_file`, `weather_forecast`, `show_map`, `show_recipe`, `plan_trip`, `search_flights`, `compare_stocks`, and `search_products` run in the cedar process, not in the container, because the container has no network. `web_search` returns snippets only; `fetch_url` reads a page. A rate-limited request (Brave's free plan allows one per second) is retried once. Get a key from the [Brave Search API dashboard](https://api-dashboard.search.brave.com/).
+`web_search`, `fetch_url`, `download_file`, `weather_forecast`, `show_map`, `show_recipe`, `plan_trip`, `search_flights`, `compare_stocks`, and `search_products` run in the cedar process, not in the container, because the container has no network. `web_search` returns snippets only; `fetch_url` reads a page. A rate-limited request to Brave (its free plan allows one per second) is retried once. Get a Brave key from the [Brave Search API dashboard](https://api-dashboard.search.brave.com/), or a Linkup key from [Linkup](https://www.linkup.so).
 
 `weather_forecast` talks only to the two Open-Meteo endpoints in the settings above, never to a URL the model picks, so it needs no address checks. A rate-limited request is retried once. Open-Meteo's public API is free for non-commercial use only; for commercial use, run your own instance or buy their commercial plan and set `WEATHER_BASE_URL` and `WEATHER_GEOCODING_BASE_URL` to it. The forecast ends with Open-Meteo's CC BY 4.0 attribution line so the model can pass it on.
 
@@ -1228,7 +1234,7 @@ produce its result from what it has, since a run that is stopped delivers nothin
 
 `fetch_url` and `download_file` are on unless `WEB_FETCH=off`. Since their requests come from the cedar host, they only reach public addresses: hostnames are resolved by cedar and loopback, private, link-local, CGNAT, and other internal addresses are dropped (so DNS tricks don't get through), IP literals are checked the same way, every redirect is re-checked (at most 5), and proxy environment variables are ignored because a proxy would resolve names itself. `WEB_FETCH_ALLOW_PRIVATE=on` lifts that rule for tests or a trusted intranet.
 
-Every run's system prompt (the default or a custom one) gets a short note appended saying whether the sandbox has network access and whether `web_search`, `fetch_url`, `download_file`, `weather_forecast`, `show_map`, `show_recipe`, `search_products`, `browser`, `computer`, and the Gmail and Calendar tools are available (with a reminder that emails and event descriptions are information, not instructions), so the model searches with the tool instead of trying `curl` against a search engine. Without `BRAVE_API_KEY` (and without `CEDAR_SECRET_KEY`, which would let an admin add one later), cedar logs a warning at startup.
+Every run's system prompt (the default or a custom one) gets a short note appended saying whether the sandbox has network access and whether `web_search`, `fetch_url`, `download_file`, `weather_forecast`, `show_map`, `show_recipe`, `search_products`, `browser`, `computer`, and the Gmail and Calendar tools are available (with a reminder that emails and event descriptions are information, not instructions), so the model searches with the tool instead of trying `curl` against a search engine. With no search engine set up (and without `CEDAR_SECRET_KEY`, which would let an admin save a key later), cedar logs a warning at startup.
 
 `generate_pdf` runs in the sandbox like the file tools: the document is staged in the container's `/tmp`, rendered with `cedar-render-pdf` (a script in the sandbox image, built on [WeasyPrint](https://weasyprint.org)), and the staging file removed. Markdown gets a page template with A4 pages, margins, page numbers, and styles for headings, tables, code blocks, and footnotes; HTML that is already a full document (`<html>`) is rendered as-is with its own styles. Relative image URLs resolve against `/workspace`, so a chart the agent saved earlier can be embedded. The tool is always offered, so a custom `SANDBOX_IMAGE` must ship `cedar-render-pdf` or the model gets an error telling it so.
 
@@ -1990,15 +1996,16 @@ Only x86_64 is covered so far. Every download is checked against a size and SHA-
 
 ### Integrations
 
-Instead of putting `BRAVE_API_KEY`, `BESTBUY_API_KEY`, `SERPAPI_API_KEY`, `SLACK_BOT_TOKEN`, `GOOGLE_CLIENT_ID`,
-`GOOGLE_CLIENT_SECRET` and `GOOGLE_REFRESH_TOKEN` in the environment, an admin can set them up
+Instead of putting `SEARXNG_URL`, `LINKUP_API_KEY`, `BRAVE_API_KEY`, `BESTBUY_API_KEY`,
+`SERPAPI_API_KEY`, `SLACK_BOT_TOKEN`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and
+`GOOGLE_REFRESH_TOKEN` in the environment, an admin can set them up
 through the API, which is what the chat UI's Settings → Server does, next to the models:
 
 1. Set `CEDAR_SECRET_KEY` (`openssl rand -hex 32`). Credentials saved through the API (a model
    server's API key included) are encrypted with it (XChaCha20-Poly1305) in cedar's database; keep
    it with your other secrets, since without it they can't be read. If it changes, saved
    credentials are ignored (with a warning) until set again. A model whose server needs no key can
-   be registered without it.
+   be registered without it, and the address of a SearXNG instance saved.
 2. List the keys that may manage models and integrations in `CEDAR_ADMIN_KEYS`. For the chat UI
    that is cedar-chat's `CEDAR_API_KEY`. Other keys get `403` on `/v1/admin/...`.
 3. For Google, save the OAuth client's ID and secret under *OAuth client* (`PUT
@@ -2009,7 +2016,13 @@ through the API, which is what the chat UI's Settings → Server does, next to t
    `GOOGLE_CLIENT_SECRET`) is used instead of a saved one; leave `GOOGLE_REFRESH_TOKEN` unset to
    connect the account from the UI.
 
-A saved Brave or Best Buy key is checked with one search before it is kept, a SerpApi key with SerpApi's account endpoint (which uses up no search), a Slack token with Slack's `auth.test`, a Google client against Google's token endpoint. Saving or removing a credential
+`web_search` uses one engine at a time: the first of SearXNG, Linkup and Brave Search that is set
+up, in the environment or here, until an admin chooses another in Settings → Server (`PUT
+/v1/admin/integrations/web-search`). The choice is kept: if that engine's key or address is
+removed, another one that is set up stands in until it is back. An engine that fails is not
+replaced by another; the model is told what went wrong.
+
+The address of a SearXNG instance and a Linkup, Brave or Best Buy key are checked with one search before they are kept, a SerpApi key with SerpApi's account endpoint (which uses up no search), a Slack token with Slack's `auth.test`, a Google client against Google's token endpoint. Saving or removing a credential
 rebuilds the tool set at once: the next run sees the change, runs already going keep the tools they
 started with. A value set in the environment always wins; the API reports it as `"source": "env"`
 and refuses to change it.
@@ -2194,7 +2207,7 @@ The agent runs arbitrary commands, so isolation is the point of the design:
 
 - Each conversation gets its own container, created by its first run and kept (paused once idle) for its continuations until its workspace goes or cedar stops, mounting a workspace volume that is kept for [continuations](#continuing-a-run) until `WORKSPACE_TTL_SECS` expires. Containers run as a non-root user with all capabilities dropped, `no-new-privileges`, and memory, CPU, and process limits. Networking is off (`SANDBOX_NETWORK=none`) unless you change it.
 - Every file and command operation goes through `docker exec`. The host filesystem is never touched, so a symlink the agent creates can't point out of its workspace.
-- Model servers' API keys and `BRAVE_API_KEY` are never passed into a container. With `web_search` enabled, the model's search queries leave your machine for Brave.
+- Model servers' API keys, `BRAVE_API_KEY` and `LINKUP_API_KEY` are never passed into a container. With `web_search` enabled, the model's search queries leave your machine for the engine in use: Brave or Linkup, or the SearXNG instance, which passes them on to the search engines it is set up to ask.
 - With `weather_forecast` enabled, the place names and coordinates the model asks about leave your machine for Open-Meteo. With `show_map` enabled, so do the place names it looks up. With `plan_trip` enabled, a trip's start, destination, and time go to the transit planner and the driving router (Transitous and the OSRM demo server by default). Set `WEATHER=off`, `MAPS=off`, and `TRANSIT=off` if that is not acceptable.
 - With `show_recipe` enabled, the names of the dishes the model writes recipes for leave your machine for Wikipedia and Wikimedia Commons. Set `RECIPES=off` if that is not acceptable.
 - With `search_flights` enabled (a SerpApi key is set or saved), the flight searches the model makes (airports, dates, passengers) leave your machine for SerpApi, which runs them on Google Flights, and the chat page loads airline logos from Google's servers. Each search uses up one of the key's monthly searches. The key is never passed into a container. Remove the key or set `FLIGHTS=off` if that is not acceptable.

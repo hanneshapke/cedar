@@ -528,6 +528,33 @@ impl CedarClient {
         admin(self.json(self.http.get(self.url("/admin/integrations"))).await)
     }
 
+    /// Choose the engine `web_search` uses (`searxng`, `linkup` or `brave`); cedar answers with the
+    /// integrations status, as it does once an engine is set up.
+    pub async fn set_search_engine(&self, engine: &str) -> Result<Value, AppError> {
+        let req = self.http.put(self.url("/admin/integrations/web-search")).json(&json!({ "engine": engine }));
+        admin(self.json(req).await)
+    }
+
+    pub async fn set_searxng_url(&self, url: &str) -> Result<Value, AppError> {
+        let req = self.http.put(self.url("/admin/integrations/searxng")).json(&json!({ "url": url }));
+        admin(self.json(req).await)
+    }
+
+    pub async fn remove_searxng_url(&self) -> Result<(), AppError> {
+        let req = self.http.delete(self.url("/admin/integrations/searxng")).timeout(REQUEST_TIMEOUT);
+        admin(self.send(req).await.map(drop))
+    }
+
+    pub async fn set_linkup_key(&self, api_key: &str) -> Result<Value, AppError> {
+        let req = self.http.put(self.url("/admin/integrations/linkup")).json(&json!({ "api_key": api_key }));
+        admin(self.json(req).await)
+    }
+
+    pub async fn remove_linkup_key(&self) -> Result<(), AppError> {
+        let req = self.http.delete(self.url("/admin/integrations/linkup")).timeout(REQUEST_TIMEOUT);
+        admin(self.send(req).await.map(drop))
+    }
+
     pub async fn set_brave_key(&self, api_key: &str) -> Result<Value, AppError> {
         let req = self.http.put(self.url("/admin/integrations/brave")).json(&json!({ "api_key": api_key }));
         admin(self.json(req).await)

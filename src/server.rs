@@ -202,7 +202,6 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     let workspace_ttl = cfg.workspace_ttl;
 
     tracing::info!(
-        web_search = cfg.brave_api_key.is_some(),
         web_fetch = cfg.web_fetch,
         browser = cfg.browser.enabled,
         computer = cfg.computer.enabled,
@@ -242,11 +241,6 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
             "WEB_FETCH_ALLOW_PRIVATE is on: fetch_url and download_file can reach this host and its internal network"
         );
     }
-    if cfg.brave_api_key.is_none() && cfg.secret_key.is_none() {
-        tracing::warn!(
-            "BRAVE_API_KEY is not set: web_search is disabled and the model cannot search the web"
-        );
-    }
 
     let Extensions {
         v1_routes,
@@ -261,6 +255,14 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     // Loads the model registry and adds the integrations saved through the admin API (keys) to
     // what the environment configures.
     state.integrations.reload().await?;
+    let engine = state.integrations.tools().load().search_engine();
+    tracing::info!(engine = engine.map_or("none", |e| e.name()), "web_search configured");
+    if engine.is_none() && state.cfg.secret_key.is_none() {
+        tracing::warn!(
+            "none of SEARXNG_URL, LINKUP_API_KEY and BRAVE_API_KEY is set: web_search is disabled \
+             and the model cannot search the web"
+        );
+    }
     if state.cfg.skills {
         // A folder an admin chose (the desktop app's folder picker) wins over SKILLS_DIR.
         match crate::skills::saved_dir(&state.store).await {

@@ -625,7 +625,7 @@ async fn models(State(s): State<Shared>) -> Json<Value> {
 
 async fn tools(State(s): State<Shared>) -> Json<Value> {
     let mut catalog = json!({ "groups": [
-        { "id": "web_search", "label": "Web search", "available": false, "reason": "Needs a Brave Search API key", "tools": [] },
+        { "id": "web_search", "label": "Web search", "available": false, "reason": "Needs a SearXNG instance, or a Linkup or Brave Search API key", "tools": [] },
         { "id": "weather", "label": "Weather", "available": true, "tools": [{ "name": "weather_forecast", "description": "d", "writes": false, "pollable": true }] },
         { "id": "web_fetch", "label": "Read web pages", "available": true, "tools": [{ "name": "fetch_url", "description": "d", "writes": false, "pollable": false }] },
         { "id": "gmail", "label": "Gmail", "available": true, "discovered": false, "tools": [] },
@@ -951,8 +951,8 @@ async fn put_slack(State(s): State<Shared>, Json(body): Json<Value>) -> axum::re
     Json(json!({ "slack": { "configured": true, "source": "ui", "last4": "4321", "team": "Acme", "user": "cedar", "enabled": true } })).into_response()
 }
 
-/// Any call under /v1/admin/mcp: recorded as "METHOD /path" with its body, answered with them.
-async fn mcp_admin(State(s): State<Shared>, method: Method, uri: axum::http::Uri, body: axum::body::Bytes) -> axum::response::Response {
+/// Any admin call routed here: recorded as "METHOD /path" with its body, answered with them.
+async fn any_admin(State(s): State<Shared>, method: Method, uri: axum::http::Uri, body: axum::body::Bytes) -> axum::response::Response {
     let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     let route = format!("{method} {}", uri.path());
     if let Some(refused) = admin(&s, &route, body.clone()).await {
@@ -1273,8 +1273,11 @@ impl Harness {
                 }),
             )
             .route("/v1/admin/integrations", get(integrations))
-            .route("/v1/admin/mcp", axum::routing::any(mcp_admin))
-            .route("/v1/admin/mcp/{*rest}", axum::routing::any(mcp_admin))
+            .route("/v1/admin/mcp", axum::routing::any(any_admin))
+            .route("/v1/admin/mcp/{*rest}", axum::routing::any(any_admin))
+            .route("/v1/admin/integrations/web-search", axum::routing::any(any_admin))
+            .route("/v1/admin/integrations/searxng", axum::routing::any(any_admin))
+            .route("/v1/admin/integrations/linkup", axum::routing::any(any_admin))
             .route(
                 "/v1/admin/integrations/brave",
                 axum::routing::put(put_brave).delete(|State(s): State<Shared>| delete_integration(s, "brave")),
@@ -3087,6 +3090,35 @@ async fn integrations_need_the_admin_token() {
     let (status, err) = admin_call(&h, Method::GET, "/api/integrations", Some("admin"), None).await;
     assert_eq!(status, StatusCode::BAD_GATEWAY);
     assert!(err["error"]["message"].as_str().unwrap().contains("CEDAR_ADMIN_KEYS"));
+}
+
+#[tokio::test]
+async fn an_admin_sets_up_the_engines_of_web_search_and_chooses_one_through_the_chat() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin")]).await;
+    let calls = [
+        (Method::PUT, "searxng", json!({ "url": "http://localhost:8888" })),
+        (Method::PUT, "linkup", json!({ "api_key": "k-1234" })),
+        (Method::PUT, "web-search", json!({ "engine": "linkup" })),
+        (Method::DELETE, "searxng", Value::Null),
+        (Method::DELETE, "linkup", Value::Null),
+    ];
+    for (method, integration, body) in &calls {
+        let uri = format!("/api/integrations/{integration}");
+        let sent = (!body.is_null()).then(|| body.clone());
+        let (status, _) = admin_call(&h, method.clone(), &uri, None, sent.clone()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
+        let (status, answer) = admin_call(&h, method.clone(), &uri, Some("admin"), sent).await;
+        if *method == Method::PUT {
+            assert_eq!(status, StatusCode::OK, "{method} {uri}: {answer}");
+            assert_eq!(answer["body"], *body, "cedar's answer comes back");
+        } else {
+            assert_eq!(status, StatusCode::NO_CONTENT, "{method} {uri}: {answer}");
+        }
+    }
+    // Only what the admin sent reached cedar, as it was.
+    let reached = h.cedar.admin_calls.lock().unwrap().clone();
+    let expected = calls.map(|(method, name, body)| (format!("{method} /v1/admin/integrations/{name}"), body));
+    assert_eq!(reached, expected);
 }
 
 #[tokio::test]

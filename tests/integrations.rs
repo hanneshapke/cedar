@@ -259,7 +259,10 @@ async fn the_catalog_lists_every_group_and_why_some_are_missing() {
 
     let search = group(&catalog, "web_search");
     assert_eq!(search["available"], false);
-    assert_eq!(search["reason"], "Needs a Brave Search API key");
+    assert_eq!(
+        search["reason"],
+        "Needs a SearXNG instance, or a Linkup or Brave Search API key"
+    );
     assert_eq!(
         group(&catalog, "maps")["reason"],
         "Turned off on the server (MAPS=off)"
@@ -297,7 +300,8 @@ async fn the_catalog_lists_every_group_and_why_some_are_missing() {
 async fn start_brave(valid_key: &'static str) -> String {
     async fn search(State(valid): State<&'static str>, headers: HeaderMap) -> impl IntoResponse {
         if headers["x-subscription-token"] == valid {
-            (StatusCode::OK, Json(json!({ "web": { "results": [] } })))
+            let found = json!({ "title": "Found by Brave", "url": "https://c.example" });
+            (StatusCode::OK, Json(json!({ "web": { "results": [found] } })))
         } else {
             (
                 StatusCode::UNAUTHORIZED,
@@ -308,13 +312,10 @@ async fn start_brave(valid_key: &'static str) -> String {
     let app = Router::new()
         .route("/search", get(search))
         .with_state(valid_key);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/search", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    url
+    format!("{}/search", serve(app).await)
 }
 
-fn admin_env(extra: &[(&'static str, &'static str)]) -> Vec<(&'static str, &'static str)> {
+fn admin_env<'a>(extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
     let mut env = vec![
         ("CEDAR_ADMIN_KEYS", KEY_B),
         ("CEDAR_SECRET_KEY", SECRET_KEY),
@@ -341,6 +342,23 @@ async fn admin_routes_need_an_admin_key() {
             "/v1/admin/server-models",
             Some(json!({ "base_url": "http://x" })),
         ),
+        (
+            Method::PUT,
+            "/v1/admin/integrations/web-search",
+            Some(json!({ "engine": "brave" })),
+        ),
+        (
+            Method::PUT,
+            "/v1/admin/integrations/searxng",
+            Some(json!({ "url": "http://x" })),
+        ),
+        (Method::DELETE, "/v1/admin/integrations/searxng", None),
+        (
+            Method::PUT,
+            "/v1/admin/integrations/linkup",
+            Some(json!({ "api_key": "k" })),
+        ),
+        (Method::DELETE, "/v1/admin/integrations/linkup", None),
         (
             Method::PUT,
             "/v1/admin/integrations/brave",
@@ -515,6 +533,287 @@ async fn keys_from_the_environment_or_without_storage_cannot_be_changed() {
         .as_str()
         .unwrap()
         .contains("CEDAR_SECRET_KEY"));
+}
+
+// -- admin: the engines of web_search ---------------------------------------------------------
+
+/// Serves `app` on this computer, and gives its address.
+async fn serve(app: Router) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    url
+}
+
+/// A Linkup mock that accepts one key, and its search endpoint.
+async fn start_linkup(valid_key: &'static str) -> String {
+    async fn search(State(valid): State<&'static str>, headers: HeaderMap) -> impl IntoResponse {
+        if headers["authorization"] == format!("Bearer {valid}") {
+            let found = json!({ "type": "text", "name": "Found by Linkup", "url": "https://a.example", "content": "" });
+            (StatusCode::OK, Json(json!({ "results": [found] })))
+        } else {
+            (StatusCode::UNAUTHORIZED, Json(json!({ "message": "Unauthorized action" })))
+        }
+    }
+    let app = Router::new().route("/v1/search", post(search)).with_state(valid_key);
+    format!("{}/v1/search", serve(app).await)
+}
+
+/// A mock of a SearXNG instance that answers every search with `status`, and its address.
+async fn start_searxng(status: StatusCode) -> String {
+    let found = json!({ "title": "Found by SearXNG", "url": "https://b.example", "content": "" });
+    let answer = (status, Json(json!({ "results": [found] })));
+    serve(Router::new().route("/search", get(answer))).await
+}
+
+/// The steps of `runs` runs that search the web once each.
+fn searches(runs: usize) -> Arc<ScriptedLlm> {
+    let steps = (0..runs).flat_map(|_| {
+        [
+            Step::Reply(tool_use("t1", "web_search", json!({ "query": "cedar" }))),
+            Step::Reply(text("done")),
+        ]
+    });
+    ScriptedLlm::new(steps.collect())
+}
+
+/// What the search of the next of those runs brings back, as the model reads it.
+async fn search(app: &TestApp) -> String {
+    let run = app.create_run(KEY_A, "search").await;
+    app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
+    let requests = app.llm.requests();
+    let messages = requests.last().unwrap()["messages"].as_array().unwrap();
+    messages.last().unwrap()["content"][0]["content"].as_str().unwrap().to_string()
+}
+
+async fn web_search_available(app: &TestApp) -> bool {
+    let (_, catalog) = app.get("/v1/tools", KEY_A).await;
+    group(&catalog, "web_search")["available"].as_bool().unwrap()
+}
+
+/// Saves `body` as an admin, and gives the integrations' status that answers it.
+async fn save(app: &TestApp, integration: &str, body: Value) -> Value {
+    let uri = format!("/v1/admin/integrations/{integration}");
+    let (code, status) = app.json(Method::PUT, &uri, Some(KEY_B), Some(body)).await;
+    assert_eq!(code, StatusCode::OK, "{integration}: {status}");
+    status
+}
+
+#[tokio::test]
+async fn a_linkup_key_saved_by_an_admin_turns_web_search_on_without_a_restart() {
+    let linkup = start_linkup("good-linkup-key-4321").await;
+    let env = admin_env(&[("LINKUP_API_BASE_URL", &linkup)]);
+    let store = Store::connect_memory().await.unwrap();
+    let app = TestApp::build(store.clone(), searches(1), FakeFactory::new(), &env).await;
+    let uri = "/v1/admin/integrations/linkup";
+    let (_, status) = app.get("/v1/admin/integrations", KEY_B).await;
+    assert_eq!(status["linkup"], json!({ "configured": false, "source": null }));
+
+    // A key Linkup rejects is not saved.
+    let (code, body) = app.json(Method::PUT, uri, Some(KEY_B), Some(json!({ "api_key": "wrong" }))).await;
+    assert_eq!(code, StatusCode::BAD_REQUEST, "{body}");
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(message.contains("Linkup rejected the API key"), "{message}");
+    assert!(!web_search_available(&app).await);
+
+    let good = json!({ "api_key": " good-linkup-key-4321 " });
+    let (code, body) = app.json(Method::PUT, uri, Some(KEY_B), Some(good)).await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    assert_eq!(body["linkup"], json!({ "configured": true, "source": "ui", "last4": "4321" }));
+    assert!(!body.to_string().contains("good-linkup-key"));
+    assert!(search(&app).await.contains("Found by Linkup"));
+
+    // A restarted server picks the saved key up again.
+    let restarted = TestApp::build(store, searches(1), FakeFactory::new(), &env).await;
+    assert!(search(&restarted).await.contains("Found by Linkup"));
+
+    let (code, _) = app.json(Method::DELETE, uri, Some(KEY_B), None).await;
+    assert_eq!(code, StatusCode::NO_CONTENT);
+    assert!(!web_search_available(&app).await);
+    let (code, _) = app.json(Method::DELETE, uri, Some(KEY_B), None).await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_searxng_address_saved_by_an_admin_turns_web_search_on_without_a_restart() {
+    let searxng = start_searxng(StatusCode::OK).await;
+    // An address is no secret: it is kept without CEDAR_SECRET_KEY too.
+    let env = [("CEDAR_ADMIN_KEYS", KEY_B)];
+    let store = Store::connect_memory().await.unwrap();
+    let app = TestApp::build(store.clone(), searches(1), FakeFactory::new(), &env).await;
+    let uri = "/v1/admin/integrations/searxng";
+    let (_, status) = app.get("/v1/admin/integrations", KEY_B).await;
+    assert_eq!(status["searxng"], json!({ "configured": false, "source": null }));
+
+    // As copied from a browser, with what a search left behind.
+    let typed = json!({ "url": format!(" {searxng}/?q=tree#results ") });
+    let (code, body) = app.json(Method::PUT, uri, Some(KEY_B), Some(typed)).await;
+    assert_eq!(code, StatusCode::OK, "{body}");
+    assert_eq!(body["searxng"], json!({ "configured": true, "source": "ui", "url": searxng }));
+    assert!(search(&app).await.contains("Found by SearXNG"));
+
+    // A restarted server picks the saved address up again.
+    let restarted = TestApp::build(store, searches(1), FakeFactory::new(), &env).await;
+    assert!(search(&restarted).await.contains("Found by SearXNG"));
+
+    let (code, _) = app.json(Method::DELETE, uri, Some(KEY_B), None).await;
+    assert_eq!(code, StatusCode::NO_CONTENT);
+    assert!(!web_search_available(&app).await);
+    let (code, _) = app.json(Method::DELETE, uri, Some(KEY_B), None).await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_searxng_address_that_cannot_be_searched_is_refused_with_the_reason() {
+    let no_json = start_searxng(StatusCode::FORBIDDEN).await;
+    // Other services, at the address of a mistyped port.
+    let page = serve(Router::new().fallback(|| async { "<!doctype html><title>Notes</title>" })).await;
+    let api = serve(Router::new().fallback(|| async { Json(json!({ "status": "ok" })) })).await;
+    // An instance whose engines all refuse its searches.
+    let blocked = json!({ "results": [], "unresponsive_engines": [["brave", "too many requests"]] });
+    let blocked = serve(Router::new().fallback(|| async { Json(blocked) })).await;
+    let long = format!("http://127.0.0.1:1/{}", "a".repeat(500));
+    let app = TestApp::with_env(vec![], &admin_env(&[])).await;
+    let uri = "/v1/admin/integrations/searxng";
+    for (url, reason) in [
+        ("", "address of a SearXNG instance"),
+        ("localhost:8888", "address of a SearXNG instance"),
+        ("ftp://search.example", "address of a SearXNG instance"),
+        (&long, "address of a SearXNG instance"),
+        // It would be kept as it is, for any admin to read.
+        ("http://me:secret@127.0.0.1:1", "must not carry a user or password"),
+        // Nothing listens there.
+        ("http://127.0.0.1:1", "could not reach SearXNG: "),
+        (&no_json, "search.formats"),
+        (&blocked, "brave (too many requests)"),
+        (&page, "is not SearXNG's"),
+        (&api, "is not SearXNG's"),
+    ] {
+        let (code, body) = app.json(Method::PUT, uri, Some(KEY_B), Some(json!({ "url": url }))).await;
+        assert_eq!(code, StatusCode::BAD_REQUEST, "{url}: {body}");
+        let message = body["error"]["message"].as_str().unwrap();
+        assert!(message.contains(reason), "{url}: {message}");
+    }
+    let (_, status) = app.get("/v1/admin/integrations", KEY_B).await;
+    assert_eq!(status["searxng"]["configured"], false);
+}
+
+#[tokio::test]
+async fn what_the_environment_sets_up_for_web_search_cannot_be_changed_by_an_admin() {
+    let env = admin_env(&[
+        ("SEARXNG_URL", "http://me:secret@searxng.example"),
+        ("LINKUP_API_KEY", "env-key-2222"),
+    ]);
+    let app = TestApp::with_env(vec![], &env).await;
+    let (_, status) = app.get("/v1/admin/integrations", KEY_B).await;
+    let searxng = json!({ "configured": true, "source": "env", "url": "http://searxng.example" });
+    assert_eq!(status["searxng"], searxng);
+    assert_eq!(status["linkup"], json!({ "configured": true, "source": "env", "last4": "2222" }));
+
+    for (uri, body) in [
+        ("/v1/admin/integrations/searxng", json!({ "url": "http://other.example" })),
+        ("/v1/admin/integrations/linkup", json!({ "api_key": "other" })),
+    ] {
+        for (method, body) in [(Method::PUT, Some(body)), (Method::DELETE, None)] {
+            let (code, body) = app.json(method.clone(), uri, Some(KEY_B), body).await;
+            assert_eq!(code, StatusCode::CONFLICT, "{method} {uri}: {body}");
+            let message = body["error"]["message"].as_str().unwrap();
+            assert!(message.contains("environment"), "{method} {uri}: {message}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_admin_chooses_which_of_its_engines_web_search_uses() {
+    let searxng = start_searxng(StatusCode::OK).await;
+    let linkup = start_linkup("good-linkup-key-4321").await;
+    let brave = start_brave("good-brave-key-9876").await;
+    // One engine is set up by the environment: it can be chosen like the others.
+    let env = admin_env(&[
+        ("SEARXNG_URL", &searxng),
+        ("LINKUP_API_BASE_URL", &linkup),
+        ("BRAVE_API_BASE_URL", &brave),
+    ]);
+    let store = Store::connect_memory().await.unwrap();
+    let app = TestApp::build(store, searches(4), FakeFactory::new(), &env).await;
+    save(&app, "brave", json!({ "api_key": "good-brave-key-9876" })).await;
+    let status = save(&app, "linkup", json!({ "api_key": "good-linkup-key-4321" })).await;
+
+    // SearXNG goes first until an admin chooses.
+    assert_eq!(status["web_search"], json!({ "engine": "searxng" }));
+    assert!(search(&app).await.contains("Found by SearXNG"));
+
+    for (engine, found) in [
+        ("linkup", "Found by Linkup"),
+        ("brave", "Found by Brave"),
+        ("searxng", "Found by SearXNG"),
+    ] {
+        let status = save(&app, "web-search", json!({ "engine": engine })).await;
+        assert_eq!(status["web_search"], json!({ "engine": engine }));
+        assert!(search(&app).await.contains(found), "{engine}");
+    }
+}
+
+#[tokio::test]
+async fn without_a_secret_key_an_admin_can_choose_an_engine_but_not_save_a_linkup_key() {
+    let searxng = start_searxng(StatusCode::OK).await;
+    let brave = start_brave("good-brave-key-9876").await;
+    let env = [
+        ("CEDAR_ADMIN_KEYS", KEY_B),
+        ("SEARXNG_URL", searxng.as_str()),
+        ("BRAVE_API_KEY", "good-brave-key-9876"),
+        ("BRAVE_API_BASE_URL", brave.as_str()),
+    ];
+    let store = Store::connect_memory().await.unwrap();
+    let app = TestApp::build(store, searches(1), FakeFactory::new(), &env).await;
+    save(&app, "web-search", json!({ "engine": "brave" })).await;
+    assert!(search(&app).await.contains("Found by Brave"));
+
+    let uri = "/v1/admin/integrations/linkup";
+    let key = json!({ "api_key": "good-linkup-key-4321" });
+    let (code, body) = app.json(Method::PUT, uri, Some(KEY_B), Some(key)).await;
+    assert_eq!(code, StatusCode::CONFLICT, "{body}");
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(message.contains("CEDAR_SECRET_KEY"), "{message}");
+}
+
+#[tokio::test]
+async fn the_chosen_engine_is_kept_and_another_stands_in_while_it_is_not_set_up() {
+    let linkup = start_linkup("good-linkup-key-4321").await;
+    let brave = start_brave("good-brave-key-9876").await;
+    let env = admin_env(&[("LINKUP_API_BASE_URL", &linkup), ("BRAVE_API_BASE_URL", &brave)]);
+    let store = Store::connect_memory().await.unwrap();
+    let app = TestApp::build(store.clone(), searches(1), FakeFactory::new(), &env).await;
+    let (_, status) = app.get("/v1/admin/integrations", KEY_B).await;
+    assert_eq!(status["web_search"], json!({ "engine": null }));
+    save(&app, "linkup", json!({ "api_key": "good-linkup-key-4321" })).await;
+
+    // Only an engine that is set up can be chosen.
+    let uri = "/v1/admin/integrations/web-search";
+    let brave_chosen = json!({ "engine": "brave" });
+    let (code, body) = app.json(Method::PUT, uri, Some(KEY_B), Some(brave_chosen.clone())).await;
+    assert_eq!(code, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["error"]["message"], "Brave Search is not set up");
+
+    let brave_key = json!({ "api_key": "good-brave-key-9876" });
+    let status = save(&app, "brave", brave_key.clone()).await;
+    assert_eq!(status["web_search"], json!({ "engine": "linkup" }));
+    save(&app, "web-search", brave_chosen).await;
+
+    // A restarted server keeps the choice.
+    let restarted = TestApp::build(store, searches(1), FakeFactory::new(), &env).await;
+    assert!(search(&restarted).await.contains("Found by Brave"));
+
+    // Without Brave's key Linkup stands in, until there is a key again.
+    let (code, _) = app
+        .json(Method::DELETE, "/v1/admin/integrations/brave", Some(KEY_B), None)
+        .await;
+    assert_eq!(code, StatusCode::NO_CONTENT);
+    let (_, status) = app.get("/v1/admin/integrations", KEY_B).await;
+    assert_eq!(status["web_search"], json!({ "engine": "linkup" }));
+    assert!(search(&app).await.contains("Found by Linkup"));
+    let status = save(&app, "brave", brave_key).await;
+    assert_eq!(status["web_search"], json!({ "engine": "brave" }));
 }
 
 // -- admin: Best Buy --------------------------------------------------------------------------

@@ -168,8 +168,9 @@ That gives the container outbound access to whatever the Docker bridge network c
 only do it on a machine where that is acceptable, or run the sandboxes in OpenShell, which limits
 them to PyPI and npm (see "OpenShell sandboxes" after step 6). Installed packages live in the run's workspace
 and survive follow-up messages until the workspace expires. Web search is separate: the optional
-`web_search` tool (see `BRAVE_API_KEY` in step 4) runs in the cedar process, so the host needs
-outbound HTTPS to `api.search.brave.com`. So do `fetch_url` and `download_file`, which are on by
+`web_search` tool (see step 4) runs in the cedar process, so the host needs
+outbound HTTPS to the engine it uses: `api.search.brave.com`, `api.linkup.so` or your SearXNG
+instance. So do `fetch_url` and `download_file`, which are on by
 default: the host needs outbound HTTP(S) to the sites the agent reads. They refuse private and
 loopback addresses, so the agent can't use them to reach vLLM or anything else on your network;
 set `WEB_FETCH=off` to remove them. The `weather_forecast` tool is also on by default and needs
@@ -206,6 +207,8 @@ DATABASE_URL=sqlite:///var/lib/cedar/cedar.db
 
 # The model server is registered through the chat UI (step 5), not here.
 # BRAVE_API_KEY=          # enables the web_search tool (key from api-dashboard.search.brave.com)
+# LINKUP_API_KEY=         # the same with Linkup (key from linkup.so)
+# SEARXNG_URL=            # the same with a SearXNG instance, such as http://127.0.0.1:8888
 
 # Tuned for one Spark running a large model (see "Memory" above)
 MAX_CONCURRENT_RUNS=2
@@ -241,7 +244,7 @@ Settings worth knowing on this hardware:
 | --- | --- |
 | `RUN_TIMEOUT_SECS` | A whole run, across all its model turns, must finish within this (default 600). A local model is slower than a hosted one, so give it room. |
 | `MAX_CONCURRENT_RUNS` | How many agents run at once; the rest queue. |
-| `BRAVE_API_KEY` | Optional. Turns on the `web_search` tool. Search queries are sent to Brave; the key never enters a sandbox container. |
+| `BRAVE_API_KEY` | Optional. Turns on the `web_search` tool. Search queries are sent to Brave; the key never enters a sandbox container. To search with a SearXNG instance of your own or with Linkup instead, see [Integrations](README.md#integrations). |
 | `WEB_FETCH` | `on` by default. `off` removes `fetch_url` and `download_file`, for a host that should make no outbound requests on the agent's behalf. |
 | `WEATHER` | `on` by default. `off` removes `weather_forecast`. It uses the public Open-Meteo API, which is free for non-commercial use only; for commercial use set `WEATHER_BASE_URL` and `WEATHER_GEOCODING_BASE_URL` to a self-hosted or commercial Open-Meteo endpoint. Place names and coordinates the agent asks about are sent to that service. |
 | `GMAIL` / `CALENDAR` / `DRIVE` / `SHEETS` / `SLIDES` / `TASKS` | `on` by default: the Gmail, Calendar, Drive (with Docs), Sheets, Slides or Tasks tools for one Google account, offered once a Google OAuth client is set up and the account connected, from the chat's Settings → Server (with `CEDAR_SECRET_KEY`) or with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REFRESH_TOKEN` here (see "Gmail and Calendar" in the README). `off` removes them. `GOOGLE_BACKEND` picks Google's REST APIs (`api`, the default, for any account) or its MCP servers (`mcp`, only for Cloud projects in the Workspace Developer Preview). Mail and calendar contents the agent reads are stored with the run and sent to the model. The default tools can't send, delete, or change anything that was there; they add calendar events and tasks, and the Slides tools make presentations and change only the ones cedar made. |
