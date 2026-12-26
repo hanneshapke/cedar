@@ -688,7 +688,7 @@ struct AskDraft: Hashable, Sendable {
     var when: AskWhen = .now
     /// Off the record: a private chat. Only with `now`.
     var offTheRecord = false
-    /// Photos and PDFs to go with the sentence. Only with `now`: an agent's runs take none.
+    /// Photos, PDFs and Office files to go with the sentence. Only with `now`: an agent's runs take none.
     var attachments: [OutgoingAttachment] = []
     /// Later: the instant it runs.
     var laterAt: Date
@@ -848,7 +848,7 @@ struct AskBody: Encodable, Hashable, Sendable {
     var plan: String?
     var locale: String?
     var timezone: String?
-    /// Photos and PDFs, with an ask that runs now.
+    /// Photos, PDFs and Office files, with an ask that runs now.
     var attachments: [ChatClient.SendMessage.Upload]?
 
     enum CodingKeys: String, CodingKey {

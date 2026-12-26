@@ -512,7 +512,8 @@ struct ChatClient: Sendable {
         var content: String
         var model: String?
         var reasoning: String?
-        /// PDFs for any model; images for one registered as accepting them.
+        /// PDFs and Word, Excel and PowerPoint files for any model; images for one registered as
+        /// accepting them.
         var attachments: [Upload]?
         /// `off`, `on`, `auto` or `tool`; absent leaves it to the server's Settings.
         var plan: String?

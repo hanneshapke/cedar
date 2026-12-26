@@ -50,10 +50,16 @@ iPhone  ──/api (Bearer CHAT_ACCESS_TOKEN)──▶  cedar-chat  ──/v1─
   and daylight, and a row per day with a low-to-high temperature bar that opens to its details,
   read from the same report the model gets
 - Follow-ups continue the conversation; a stop button cancels the running response
-- Attach PDFs (any model) and photos or images (models registered as multimodal) to a
-  message from the plus button: the camera (*Take Photo*, on a device that has one), the photo
-  library or Files. A photo you take, and photos in a type cedar doesn't take such as HEIC, are
-  sent as JPEG; the limits are the server's (10 files, 20 MB each, 32 MB in all)
+- Attach PDFs and Word, Excel and PowerPoint files (`.docx`, `.xlsx`, `.pptx`), for any model,
+  and photos or images (models registered as multimodal) to a message from the plus button: the
+  camera (*Take Photo*, on a device that has one), the photo library or Files. An ask on Today
+  that runs now takes the same files. A photo you take, and photos in a type cedar doesn't take
+  such as HEIC, are sent as JPEG; the limits are the server's (10 files, 20 MB each, 32 MB in
+  all). A file's chip says what it is (PDF, DOCX, XLSX or PPTX). Any other format, an old `.doc`
+  or an `.odt` for one, is refused in the app, which names the formats it takes, and so is an
+  Office file with a password, with what to do about it. When the server refuses a message because
+  of a file (a cedar from before Office files, for one), the app shows its reason and keeps what
+  you wrote and the files, to send again
 - Skills by slash command: a `/` starting a word in the message box lists the server's
   [skills](../chat/README.md#skills) that are on, above it; pick one, or type `/csv-report` and a
   space, and it becomes a token in the accent colour before your text (tap it to remove it). A
