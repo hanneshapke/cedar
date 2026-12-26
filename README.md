@@ -207,6 +207,25 @@ unknown tool, and the [note on the environment](#tools) only mentions the chosen
 server doesn't offer right now (no Brave key, say) is accepted and adds nothing, so a client's saved
 choice keeps working; an unknown name is a `400`. The run's `tools` are returned with it.
 
+### Before-run hook
+
+Set `BEFORE_RUN_HOOK` to an absolute executable path to run an operator-owned
+preflight before each non-private run's first model call, including planning.
+The executable receives the run as JSON on stdin and must return
+`{"additional_context":"..."}` on stdout. The context is included in planning
+and agent prompts. It can perform a consultation or fetch pinned guidance itself,
+so that step does not depend on the model choosing a tool. This does not verify
+that the model follows the returned guidance.
+
+The hook runs on the Cedar host with its process environment and permissions;
+only the operator configures it, and its path is executed directly without a
+shell or arguments. It must consume stdin and exit successfully. Failure,
+invalid output, or exceeding `TOOL_TIMEOUT_SECS` or `TOOL_OUTPUT_MAX_BYTES` fails
+the run before model use. Hook stderr is discarded; execution failures are
+logged without stdout or stderr. Cancellation stops
+the hook process; the executable manages any subprocesses it starts. Hooks also
+run on continuations; private runs skip them.
+
 ### Attachments
 
 A run's prompt can come with PDFs, CSV and JSON files, for any model, with images, for a model
