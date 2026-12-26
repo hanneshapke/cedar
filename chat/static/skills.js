@@ -599,7 +599,7 @@ const cedarSkills = (() => {
   function ask(path) {
     choosing = true;
     refreshPage();
-    location.assign(path);
+    cedarAskApp(path);
   }
 
   function button(label, onClick, className = 'copy-btn') {
@@ -625,7 +625,7 @@ const cedarSkills = (() => {
     const actions = el('div', 'cedar-skill-folder-actions');
     // Open folder: the folder in use, or the suggested one (the app makes it, without choosing it),
     // to put skills in.
-    if (data.dir || suggested) actions.append(button(tr('skills.folder.show'), () => location.assign(SHOW_PATH)));
+    if (data.dir || suggested) actions.append(button(tr('skills.folder.show'), () => cedarAskApp(SHOW_PATH)));
     const choose = button(
       tr(data.dir ? 'skills.folder.change' : 'skills.folder.choose'),
       () => ask(CHOOSE_PATH),
