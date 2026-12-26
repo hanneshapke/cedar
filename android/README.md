@@ -105,10 +105,15 @@ The same as the iOS app:
   and news, product searches, and the weather (current conditions, tiles for humidity, wind and
   daylight, a row per day with a low-to-high temperature bar that opens to its details). Anything
   the app can't draw opens on the web
-- Attach PDFs (any model) and photos (models registered as multimodal) from the plus button: the
-  camera app (*Take Photo*, which asks for the camera permission), the photo picker or a file.
-  Photos in a type cedar doesn't take, such as HEIC, are sent as JPEG; the limits are the server's (10
-  files, 20 MB each, 32 MB in all)
+- Attach PDFs and Word, Excel and PowerPoint files (`.docx`, `.xlsx`, `.pptx`; any model) and photos
+  (models registered as multimodal) from the plus button: the camera app (*Take Photo*, which asks
+  for the camera permission), the photo picker or a file. A document's chip says what it is (PDF,
+  DOCX, XLSX, PPTX); a file whose app gives no type, or only `application/octet-stream`, is known by
+  its extension. Photos in a type cedar doesn't take, such as HEIC, are sent as JPEG; any other format
+  (`.doc`, `.xls`, OpenDocument…) is refused in the app, which names the ones it takes, and so is an
+  Office document with a password, with what to do about it. The limits are the server's (10 files,
+  20 MB each, 32 MB in all), and so is the last word: when it turns a file down, its message is shown
+  and what you wrote is kept
 - Markdown: headings, lists, quotes, tables, code blocks with a copy button
 - Live notices while the app is in front, and push notifications when a response ends while you
   are away, through Google's FCM or through ntfy (UnifiedPush) without Google

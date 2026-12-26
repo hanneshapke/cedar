@@ -411,14 +411,21 @@ fun UserBubble(text: String, attachments: List<AttachmentInfo> = emptyList()) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     attachments.forEach { file ->
                         Row(
-                            Modifier.clip(RoundedCornerShape(ChipRadius)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 8.dp, vertical = 4.dp),
+                            // Its kind and its name are read as one.
+                            Modifier.clip(RoundedCornerShape(ChipRadius)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 8.dp, vertical = 4.dp)
+                                .semantics(mergeDescendants = true) {},
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                if (file.mediaType == OutgoingAttachment.PDF) Icons.Outlined.Description else Icons.Outlined.Image, null, Modifier.size(14.dp),
+                                if (file.isImage) Icons.Outlined.Image else Icons.Outlined.Description, null, Modifier.size(14.dp),
                                 tint = CedarColors.onBubble,
                             )
                             Spacer(Modifier.size(4.dp))
+                            // A document says what it is (DOCX, XLSX, PPTX, PDF) before its name.
+                            file.kind?.let { kind ->
+                                Text(kind, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, color = CedarColors.onBubble)
+                                Spacer(Modifier.size(4.dp))
+                            }
                             Text(file.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, color = CedarColors.onBubble)
                         }
                     }
@@ -544,7 +551,7 @@ private fun Composer(chat: ChatModel) {
                         } else {
                             Icon(
                                 Icons.Filled.Add,
-                                stringResource(if (chat.acceptsImages) R.string.attach_images_or_pdfs else R.string.attach_pdfs),
+                                stringResource(if (chat.acceptsImages) R.string.attach_images_or_documents else R.string.attach_documents),
                             )
                         }
                     }

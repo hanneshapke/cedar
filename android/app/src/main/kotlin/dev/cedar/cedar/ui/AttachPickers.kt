@@ -59,7 +59,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * The ways to pick something to attach: the camera and the photo library (for a model that takes
- * images) and PDFs or images from the files. The chat's composer and the ask sheet share them.
+ * images) and documents (PDF, Word, Excel, PowerPoint) or images from the files. The chat's
+ * composer and the ask sheet share them.
  * [onPicked] gets what was picked, and a `done` to call once it is read (the camera's photo is
  * deleted then); [onError] says what went wrong in the user's language.
  */
@@ -73,7 +74,7 @@ class AttachPickers internal constructor(
     fun choosePhotos() = photos()
     fun chooseFiles(imagesAllowed: Boolean) = files(imagesAllowed)
 
-    /** The menu's items: the camera and photos only for a model that takes images; PDFs for any. */
+    /** The menu's items: the camera and photos only for a model that takes images; documents for any. */
     @Composable
     fun MenuItems(imagesAllowed: Boolean, close: () -> Unit) {
         if (imagesAllowed && hasCamera) {
@@ -97,7 +98,7 @@ class AttachPickers internal constructor(
             )
         }
         DropdownMenuItem(
-            text = { Text(stringResource(if (imagesAllowed) R.string.choose_files else R.string.choose_pdfs)) },
+            text = { Text(stringResource(if (imagesAllowed) R.string.choose_files else R.string.choose_documents)) },
             leadingIcon = { Icon(Icons.Outlined.Folder, null) },
             onClick = {
                 close()
@@ -154,9 +155,7 @@ fun rememberAttachPickers(onPicked: (List<Uri>, done: () -> Unit) -> Unit, onErr
             }
         },
         photos = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        files = { imagesAllowed ->
-            files.launch(if (imagesAllowed) arrayOf(OutgoingAttachment.PDF, "image/*") else arrayOf(OutgoingAttachment.PDF))
-        },
+        files = { imagesAllowed -> files.launch(OutgoingAttachment.pickerTypes(imagesAllowed).toTypedArray()) },
     )
 }
 
@@ -221,7 +220,12 @@ fun AttachmentChip(file: OutgoingAttachment, remove: () -> Unit) {
         Spacer(Modifier.size(6.dp))
         Column(Modifier.widthIn(max = 140.dp)) {
             Text(file.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(context.fileSize(file.data.size.toLong()), style = MaterialTheme.typography.labelSmall, color = CedarColors.secondaryText)
+            // A document says what it is (DOCX, XLSX, PPTX, PDF) before its size; an image shows itself.
+            Text(
+                listOfNotNull(file.kind, context.fileSize(file.data.size.toLong())).joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = CedarColors.secondaryText,
+            )
         }
         IconButton(onClick = remove, modifier = Modifier.size(28.dp)) {
             Icon(Icons.Outlined.Cancel, stringResource(R.string.remove_file, file.name), tint = CedarColors.secondaryText)

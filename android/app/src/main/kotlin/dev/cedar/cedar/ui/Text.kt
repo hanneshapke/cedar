@@ -82,6 +82,7 @@ fun Context.attachmentProblem(problem: OutgoingAttachment.Problem): String = whe
     is OutgoingAttachment.Problem.TooLarge -> getString(R.string.attach_too_large, problem.name, fileSize(problem.limit))
     is OutgoingAttachment.Problem.TooMany -> resources.getQuantityString(R.plurals.attach_too_many, problem.limit, problem.limit)
     is OutgoingAttachment.Problem.TooLargeTogether -> getString(R.string.attach_too_large_total, fileSize(problem.limit))
+    is OutgoingAttachment.Problem.Unreadable -> getString(R.string.attach_unreadable, problem.name)
 }
 
 @StringRes

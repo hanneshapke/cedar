@@ -25,13 +25,16 @@ object Attachments {
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
 
-    /** The attachment, or null when it is neither a PDF nor an image. Runs off the main thread. */
+    /** The attachment, or null when it is neither a document (PDF, Word, Excel, PowerPoint) nor an image. Runs off the main thread. */
     fun read(context: Context, uri: Uri, index: Int, count: Int): OutgoingAttachment? {
         val resolver = context.contentResolver
-        val mime = resolver.getType(uri)?.lowercase()
-            ?: name(context, uri)?.substringAfterLast('.', "")?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.lowercase()) }
+        val displayName = name(context, uri)
+        // The app that holds the file says its type. With none, or only the generic one, the extension does:
+        // for a document by our own table, for anything else (a HEIC photo) by the platform's.
+        val mime = OutgoingAttachment.mediaTypeOf(resolver.getType(uri), displayName)
+            ?: displayName?.substringAfterLast('.', "")?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.lowercase()) }
         val ext = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) } ?: "jpg"
-        val name = name(context, uri) ?: if (count == 1) "photo.$ext" else "photo-${index + 1}.$ext"
+        val name = displayName ?: if (count == 1) "photo.$ext" else "photo-${index + 1}.$ext"
         val data = resolver.openInputStream(uri)?.use { input ->
             // Read no more than the server takes, plus one byte to tell that it's too big.
             val out = ByteArrayOutputStream()
