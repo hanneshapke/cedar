@@ -132,8 +132,6 @@
     <string name="run_now">Run Now</string>
     <string name="pause">Pause</string>
     <string name="resume">Resume</string>
-    <string name="collapse">Collapse</string>
-    <string name="expand">Expand</string>
     <string name="no_runs_yet">No runs yet</string>
     <string name="next_run">Next %1$s</string>
     <string name="paused">Paused</string>
@@ -482,6 +480,11 @@
     <string name="run_failed">Cedar couldn\'t finish this.</string>
     <string name="stopped_reason">Stopped: %1$s</string>
     <string name="copy_answer">Copy answer</string>
+    <string name="cedar_answered">Cedar has answered</string>
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
+    <string name="chart_described">%1$s: %2$s. The data is in the table below.</string>
+    <string name="chart_range">%1$s: from %2$s to %3$s</string>
     <string name="needs_your_answer">Needs your answer</string>
     <string name="cut_short">Cut short</string>
     <string name="thought_for">Thought for %1$d s</string>

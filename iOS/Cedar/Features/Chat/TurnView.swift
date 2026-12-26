@@ -365,7 +365,7 @@ struct ToolCallView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(.snappy(duration: 0.2)) { expanded.toggle() }
+                withAnimation(Animation.snappy(duration: 0.2).unlessReduced) { expanded.toggle() }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: icon)

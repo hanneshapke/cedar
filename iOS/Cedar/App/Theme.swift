@@ -51,8 +51,8 @@ enum Theme {
     /// The mark drawn on a page: ink bars (paper in the dark) and the orange one, always orange.
     static let markInk = dynamic(light: 0x0F1413, dark: 0xF7F6F3)
     static let markDash = dynamic(light: 0xFF7A1A, dark: 0xFF7A1A)
-    /// A switch that is off.
-    static let switchOff = dynamic(light: 0xDFE0DC, dark: 0x4B5350)
+    /// A switch that is off: 3:1 on every ground, and under its white knob.
+    static let switchOff = dynamic(light: 0x868C89, dark: 0x7B8380)
 
     /// Buttons, cards and fields. What sits inside one (chips, tags) is a step tighter.
     static let cardRadius: CGFloat = 4
@@ -132,7 +132,18 @@ enum CedarFace {
     }
 }
 
+extension Animation {
+    /// This animation, or none for whoever turned on Reduce Motion (Settings, Accessibility).
+    @MainActor
+    var unlessReduced: Animation? { UIAccessibility.isReduceMotionEnabled ? nil : self }
+}
+
 extension View {
+    /// Takes a tap in 44pt, what a finger needs, around a button drawn smaller.
+    func tapTarget() -> some View {
+        frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+    }
+
     /// What every screen starts from: the typeface, square buttons, and the switch.
     func cedarStyle() -> some View {
         font(.cedar(.body))
@@ -176,7 +187,7 @@ struct CedarToggleStyle: ToggleStyle {
         }
         .padding(.vertical, -9)
         .opacity(isEnabled ? 1 : 0.4)
-        .animation(.snappy(duration: 0.15), value: configuration.isOn)
+        .animation(Animation.snappy(duration: 0.15).unlessReduced, value: configuration.isOn)
         .accessibilityRepresentation {
             Toggle(isOn: configuration.$isOn) { configuration.label }
                 .toggleStyle(.switch)

@@ -5118,6 +5118,29 @@
         }
       }
     },
+    "Cedar has answered" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar hat geantwortet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar ha respondido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar a répondu"
+          }
+        }
+      }
+    },
     "Cedar is busy right now, so %@ was not started. Try again in a moment." : {
       "extractionState" : "manual",
       "localizations" : {

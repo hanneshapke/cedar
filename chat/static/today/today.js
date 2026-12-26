@@ -508,7 +508,7 @@ function toast(message) {
   box.textContent = message;
   box.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { box.hidden = true; }, 5000);
+  toastTimer = setTimeout(() => { box.hidden = true; }, Math.max(6000, String(message).length * 80));
 }
 
 /** Markdown as DOM: headings, lists, quotes, code, tables and inline marks, every piece of text
