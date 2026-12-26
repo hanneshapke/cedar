@@ -1,4 +1,4 @@
-<!-- translated-from: PRIVACY.md 4f93fc2a34d0 -->
+<!-- translated-from: PRIVACY.md 695cda209dc4 -->
 # Política de privacidad
 
 _Última actualización: 22 de diciembre de 2026_
@@ -8,6 +8,8 @@ _Última actualización: 22 de diciembre de 2026_
 **cedar no recopila ningún dato. Punto.**
 
 Esto se aplica al servidor de cedar y a cada app de cedar: iOS, Android, escritorio y el chat web.
+
+El único lugar donde sí guardamos datos sobre personas no es parte de cedar: el programa para compartir en el sitio web de cedar, al que te unes solo si inicias sesión ahí. Se describe más abajo, en *El programa para compartir en el sitio web*.
 
 ## Qué significa
 
@@ -55,6 +57,17 @@ cedar puede permitirte *donar* una conversación a un corpus compartido que se u
 - **Puedes retirarla.** Tu servidor guarda un recibo de cada contribución, con un token que solo él conoce, y Configuración → Contribuir te permite retirar una. Una contribución retirada se elimina de la entrada del corpus y queda fuera de cada publicación posterior; una publicación ya hecha es una instantánea inmutable y no se puede recuperar de quienes la descargaron.
 - **Licencias.** Licencias lo que escribiste bajo la licencia que elegiste (CC0 o CC BY 4.0). Las respuestas del agente son la salida del modelo que ejecutó tu servidor; el corpus solo publica modelos cuyos términos lo permiten.
 
+## El programa para compartir en el sitio web (opcional)
+
+El sitio web de cedar tiene una página donde puedes darle una estrella a cedar en GitHub o publicar sobre él, recibir por ello crédito de inferencia en Doubleword (un proveedor de modelos) e invitar amigos. Está separada de cedar: el servidor de cedar y las apps nunca se comunican con ella, y nada de tus conversaciones llega a ella. Solo guarda datos de las personas que inician sesión en esa página y de los amigos que nombran, y, para comprobar las estrellas, una copia de la lista pública de GitHub de quién le dio una estrella a cedar (número de cuenta y fecha), que se reemplaza en cada comprobación.
+
+- **Qué guarda sobre ti.** El número y el nombre de tu cuenta de GitHub, la fecha en que se creó, y si era lo bastante antigua y usada para participar (sus repositorios y seguidores se cuentan una vez para eso y las cifras no se guardan). Si le das una publicación: tu nombre en X y el número de la publicación. Si tu estrella y tu publicación siguen ahí. Quién te invitó y a quién invitaste, el crédito que recibiste, y los enlaces para canjearlo, cifrados hasta que se canjean o se retiran.
+- **Amigos que nombras.** Si guardas un lugar para un amigo por su nombre de GitHub, el número y el nombre de su cuenta de GitHub se guardan con los tuyos antes de que se haya unido. Quitarlo de tu lista borra eso.
+- **Qué no guarda.** Ninguna dirección de correo y ninguna contraseña. Ningún acceso a tu cuenta de GitHub: iniciar sesión no le pide ningún permiso a GitHub, y el token que GitHub emite se usa una vez, para leer quién eres, y luego se descarta. Ninguna dirección IP y ningún registro de solicitudes; el límite de solicitudes por dirección se cuenta en memoria, durante un minuto.
+- **En tu navegador.** La página guarda tu sesión y, hasta que inicias sesión, el código de la persona cuyo enlace te trajo, en el almacenamiento de tu navegador para el sitio. Iniciar sesión pone una cookie durante diez minutos. No hay analíticas ni rastreo.
+- **Quién más interviene.** GitHub, para iniciar tu sesión y ver si tu estrella está ahí, lo cual es público. X, a quien se le pregunta por la publicación que diste, como podría preguntar cualquiera. Doubleword, que emite un vale por cada crédito que ganas; allí no se crea ninguna cuenta para ti y no se le envía nada sobre ti. Canjeas un vale con un enlace en tu propia cuenta de Doubleword, bajo la política de privacidad de Doubleword, y no vemos lo que haces con el crédito. El servicio corre en un servidor que el proyecto alquila en Google Cloud. Nada se vende, y nada se comparte más allá de esto.
+- **Cuánto tiempo, y cómo salir.** El registro se conserva mientras dure el programa. Puedes borrarlo cuando quieras en la página para compartir, con *Borrar mis datos*: los enlaces que no canjeaste se retiran, el crédito canjeado se queda en tu cuenta de Doubleword, y todo lo anterior desaparece, incluido tu lugar en la lista de otras personas. Se conservan dos huellas, calculadas con una clave secreta a partir de tu número de cuenta de GitHub y de tu nombre de X, que no contienen ninguno de los dos, y el importe que habías canjeado: impiden que las mismas cuentas vuelvan a ganar y mantienen el presupuesto correcto. Esa cuenta de GitHub no puede volver a unirse. Si ya no puedes iniciar sesión, abre un issue en la dirección que aparece en Contacto, o escribe al mantenedor a través de su perfil de GitHub.
+
 ## Permisos del dispositivo
 
 Las apps piden algunos permisos, que se usan solo en tu dispositivo y solo para lo siguiente:
@@ -66,7 +79,7 @@ Las apps piden algunos permisos, que se usan solo en tu dispositivo y solo para 
 
 ## Menores
 
-Como no recopilamos datos, tampoco recopilamos datos de menores.
+Como no recopilamos datos, tampoco recopilamos datos de menores. El programa para compartir requiere una cuenta de GitHub, que GitHub solo da a personas de 13 años o más.
 
 ## Cambios
 

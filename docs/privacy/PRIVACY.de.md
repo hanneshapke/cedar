@@ -1,4 +1,4 @@
-<!-- translated-from: PRIVACY.md 4f93fc2a34d0 -->
+<!-- translated-from: PRIVACY.md 695cda209dc4 -->
 # Datenschutzerklärung
 
 _Stand: 22. Dezember 2026_
@@ -8,6 +8,8 @@ _Stand: 22. Dezember 2026_
 **cedar sammelt keinerlei Daten. Punkt.**
 
 Das gilt für den cedar-Server und für jede cedar-App: iOS, Android, Desktop und den Web-Chat.
+
+Die eine Stelle, an der wir doch Daten über Personen aufbewahren, gehört nicht zu cedar: das Teilen-Programm auf der Website von cedar, an dem du nur teilnimmst, wenn du dich dort anmeldest. Es ist unten beschrieben, unter *Das Teilen-Programm auf der Website*.
 
 ## Was das bedeutet
 
@@ -55,6 +57,17 @@ Mit cedar kannst du eine Unterhaltung einem gemeinsamen Korpus *schenken*, mit d
 - **Du kannst zurückziehen.** Dein Server bewahrt für jeden Beitrag einen Beleg auf, mit einem Token, das nur er kennt, und unter Einstellungen → Beisteuern kannst du einen Beitrag zurückziehen. Ein zurückgezogener Beitrag wird aus dem Eingang des Korpus gelöscht und in keiner späteren Veröffentlichung mehr enthalten sein; eine bereits veröffentlichte Version ist ein unveränderlicher Stand und kann von denen, die sie heruntergeladen haben, nicht zurückgeholt werden.
 - **Lizenz.** Was du geschrieben hast, lizenzierst du unter der Lizenz, die du gewählt hast (CC0 oder CC BY 4.0). Die Antworten des Agenten sind die Ausgabe des Modells, das dein Server ausgeführt hat; der Korpus veröffentlicht nur Modelle, deren Bedingungen das erlauben.
 
+## Das Teilen-Programm auf der Website (freiwillig)
+
+Auf der Website von cedar gibt es eine Seite, auf der du cedar auf GitHub einen Stern geben oder darüber posten kannst, dafür Inferenz-Guthaben bei Doubleword (einem Modellanbieter) bekommst und Freunde einlädst. Sie ist von cedar selbst getrennt: Der cedar-Server und die Apps nehmen nie Kontakt zu ihr auf, und nichts aus deinen Unterhaltungen gelangt je dorthin. Sie speichert nur Daten über Personen, die sich auf dieser Seite anmelden, und die Freunde, die sie nennen, sowie, um Sterne zu prüfen, eine Kopie der öffentlichen Liste von GitHub, wer cedar einen Stern gegeben hat (Kontonummer und Datum), die bei jeder Prüfung ersetzt wird.
+
+- **Was sie über dich speichert.** Die Nummer und den Namen deines GitHub-Kontos, das Datum, an dem es angelegt wurde, und ob es alt und genutzt genug war, um teilzunehmen (seine Repositorys und Follower werden dafür einmal gezählt, die Zahlen werden nicht aufbewahrt). Wenn du einen Post angibst: deinen Namen auf X und die Nummer des Posts. Ob dein Stern und dein Post noch da sind. Wer dich eingeladen hat und wen du eingeladen hast, das Guthaben, das du bekommen hast, und die Einlöse-Links dafür, verschlüsselt, bis sie eingelöst oder zurückgenommen sind.
+- **Freunde, die du nennst.** Wenn du einem Freund per GitHub-Namen einen Platz freihältst, werden Nummer und Name seines GitHub-Kontos bei deinen gespeichert, bevor er dazugekommen ist. Nimmst du ihn von deiner Liste, wird das gelöscht.
+- **Was sie nicht speichert.** Keine E-Mail-Adresse und kein Passwort. Keinen Zugriff auf dein GitHub-Konto: Die Anmeldung fragt GitHub nach keinen Berechtigungen, und das Token, das GitHub ausstellt, wird einmal benutzt, um zu lesen, wer du bist, und dann verworfen. Keine IP-Adressen und kein Protokoll der Anfragen; die Grenze für Anfragen pro Adresse wird im Arbeitsspeicher gezählt, eine Minute lang.
+- **In deinem Browser.** Die Seite bewahrt deine Sitzung und, bis du dich anmeldest, den Code der Person, deren Link dich hergebracht hat, im Speicher deines Browsers für die Website auf. Die Anmeldung setzt ein Cookie für zehn Minuten. Es gibt keine Analysen und kein Tracking.
+- **Wer sonst beteiligt ist.** GitHub, um dich anzumelden und zu sehen, ob dein Stern da ist, was öffentlich ist. X, das nach dem Post gefragt wird, den du angegeben hast, wie jeder fragen könnte. Doubleword, das für jedes Guthaben, das du verdienst, einen Gutschein ausstellt; dort wird kein Konto für dich angelegt, und nichts über dich wird dorthin gesendet. Du löst einen Gutschein über einen Link in deinem eigenen Doubleword-Konto ein, unter Doublewords Datenschutzerklärung, und was du mit dem Guthaben machst, sehen wir nicht. Der Dienst selbst läuft auf einem Server, den das Projekt bei Google Cloud mietet. Nichts wird verkauft, und nichts wird darüber hinaus weitergegeben.
+- **Wie lange, und wie du aussteigst.** Der Eintrag bleibt, solange das Programm läuft. Du kannst ihn jederzeit auf der Teilen-Seite mit *Meine Daten löschen* löschen: Links, die du nicht eingelöst hast, werden zurückgenommen, eingelöstes Guthaben bleibt in deinem Doubleword-Konto, und alles oben Genannte wird gelöscht, auch dein Platz auf der Liste anderer. Aufbewahrt werden zwei Fingerabdrücke, mit einem geheimen Schlüssel aus deiner GitHub-Kontonummer und aus deinem X-Namen gebildet, die keins von beiden enthalten, und der Betrag, den du eingelöst hattest: Sie verhindern, dass dieselben Konten noch einmal etwas verdienen, und halten das Budget richtig. Dieses GitHub-Konto kann nicht wieder teilnehmen. Wenn du dich nicht mehr anmelden kannst, eröffne ein Issue unter der Adresse bei Kontakt oder wende dich über das GitHub-Profil an den Maintainer.
+
 ## Geräteberechtigungen
 
 Die Apps fragen nach einigen Berechtigungen, die nur auf deinem Gerät und nur für Folgendes verwendet werden:
@@ -67,7 +80,7 @@ Die Apps fragen nach einigen Berechtigungen, die nur auf deinem Gerät und nur f
 
 ## Kinder
 
-Da wir keine Daten sammeln, sammeln wir auch keine Daten von Kindern.
+Da wir keine Daten sammeln, sammeln wir auch keine Daten von Kindern. Das Teilen-Programm setzt ein GitHub-Konto voraus, das GitHub nur Personen ab 13 Jahren gibt.
 
 ## Änderungen
 

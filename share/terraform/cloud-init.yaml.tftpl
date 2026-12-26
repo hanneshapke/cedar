@@ -1,0 +1,118 @@
+#cloud-config
+# Container-Optimized OS runs this at every boot (its /etc does not outlive one). It writes the
+# two scripts, the Caddyfile and the three units, and starts them.
+
+write_files:
+  - path: /etc/share/setup.sh
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      # The data disk (the SQLite file and Caddy's certificates) and the open ports.
+      set -euo pipefail
+      dev=/dev/disk/by-id/google-share-data
+      mnt=/mnt/disks/share-data
+      blkid "$dev" >/dev/null 2>&1 || mkfs.ext4 -m 0 -F "$dev"
+      mkdir -p "$mnt"
+      mountpoint -q "$mnt" || mount -o discard,defaults "$dev" "$mnt"
+      mkdir -p "$mnt/db" "$mnt/caddy"
+      # The service runs as nobody (share/Dockerfile).
+      chown 65534:65534 "$mnt/db"
+      chmod 700 "$mnt/db"
+      # The host's own firewall lets in only SSH until told otherwise.
+      for port in 80 443; do
+        iptables -w -C INPUT -p tcp --dport "$port" -j ACCEPT 2>/dev/null || iptables -w -A INPUT -p tcp --dport "$port" -j ACCEPT
+      done
+      docker network inspect share >/dev/null 2>&1 || docker network create share
+
+  - path: /etc/share/start.sh
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      # Start cedar-share: the image and the settings named in this machine's metadata, the
+      # secrets from Secret Manager. Nothing secret is written to a disk (/run is memory).
+      set -euo pipefail
+      md() { curl -sf -H 'Metadata-Flavor: Google' "http://metadata.google.internal/computeMetadata/v1/$1"; }
+      field() { tr -d '\n ' | sed -E "s/.*\"$1\":\"([^\"]+)\".*/\1/"; }
+      project=$(md project/project-id)
+      token=$(md instance/service-accounts/default/token | field access_token)
+      secret() {
+        curl -sf -H "Authorization: Bearer $token" "https://secretmanager.googleapis.com/v1/projects/$project/secrets/$1/versions/latest:access" | field data | base64 -d
+      }
+      image=$(md instance/attributes/share-image)
+      install -d -m 700 /run/share
+      umask 077
+      {
+        md instance/attributes/share-env
+        echo
+        echo "SHARE_SECRET=$(secret share-secret)"
+        echo "SHARE_GITHUB_CLIENT_SECRET=$(secret share-github-client-secret)"
+        echo "SHARE_DOUBLEWORD_KEY=$(secret share-doubleword-key)"
+      } > /run/share/env
+      docker-credential-gcr configure-docker --registries="$${image%%/*}" >/dev/null
+      docker pull "$image"
+      docker rm -f cedar-share >/dev/null 2>&1 || true
+      exec docker run --rm --name cedar-share --network share --env-file /run/share/env \
+        -v /mnt/disks/share-data/db:/data --log-driver=journald "$image"
+
+  - path: /etc/share/Caddyfile
+    permissions: "0644"
+    content: |
+      ${indent(6, caddyfile)}
+
+  - path: /etc/systemd/system/share-setup.service
+    content: |
+      [Unit]
+      Description=cedar-share: the data disk, the ports and the network
+      After=docker.service network-online.target
+      Wants=docker.service network-online.target
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/bin/bash /etc/share/setup.sh
+
+  - path: /etc/systemd/system/cedar-share.service
+    content: |
+      [Unit]
+      Description=cedar-share
+      After=share-setup.service
+      Requires=share-setup.service
+
+      [Service]
+      # Docker's registry credentials go here, in memory.
+      Environment=HOME=/run/share-home
+      ExecStartPre=/bin/mkdir -p /run/share-home
+      ExecStart=/bin/bash /etc/share/start.sh
+      ExecStop=/usr/bin/docker stop cedar-share
+      Restart=always
+      RestartSec=15
+
+      [Install]
+      WantedBy=multi-user.target
+
+  - path: /etc/systemd/system/share-caddy.service
+    content: |
+      [Unit]
+      Description=Caddy in front of cedar-share
+      After=share-setup.service
+      Requires=share-setup.service
+
+      [Service]
+      Environment=HOME=/run/share-home
+      ExecStartPre=/bin/mkdir -p /run/share-home
+      ExecStartPre=-/usr/bin/docker rm -f share-caddy
+      ExecStart=/usr/bin/docker run --rm --name share-caddy --network share -p 80:80 -p 443:443 \
+        -e SHARE_DOMAIN=${domain} \
+        -v /etc/share/Caddyfile:/etc/caddy/Caddyfile:ro -v /mnt/disks/share-data/caddy:/data \
+        --log-driver=journald ${caddy_image}
+      ExecStop=/usr/bin/docker stop share-caddy
+      Restart=always
+      RestartSec=15
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  - systemctl daemon-reload
+  - systemctl start share-setup.service
+  - systemctl start cedar-share.service share-caddy.service

@@ -88,7 +88,7 @@ opt-level = 3
 opt-level = 3
 
 [workspace]
-members = [".", "chat", "vault", "pairing", "egress", "llama", "voice", "image", "contrib-schema", "contrib"]
+members = [".", "chat", "vault", "pairing", "egress", "llama", "voice", "image", "contrib-schema", "contrib", "share"]
 # The desktop app (a Tauri crate) is built on its own: it needs system libraries the servers don't.
 exclude = ["desktop"]
 

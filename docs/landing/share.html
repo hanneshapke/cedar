@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Share Cedar, get millions of tokens</title>
+<script src="./i18n.js"></script>
+<script src="./i18n/common.js"></script>
+<script src="./i18n/share.js"></script>
+<script src="./share-config.js"></script>
+<meta name="description" id="meta-description" content="Star Cedar on GitHub or post about it and get up to 8 million tokens of inference at Doubleword. Bring five friends for up to 50 million tokens.">
+<meta property="og:title" content="Share Cedar, get up to 8 million tokens">
+<meta property="og:description" content="Star Cedar on GitHub or post about it and get up to 8 million tokens of inference at Doubleword. Bring five friends for up to 50 million tokens.">
+<meta property="og:image" content="https://hanneshapke.github.io/cedar/assets/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="docs/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Sharp:opsz,wght,FILL,GRAD@24,500,1,200&display=block">
+<link rel="stylesheet" href="./site.css">
+<style>
+/* The share page, on site.css: white, ink and the logo's orange. Green and red only say how a
+   star, a post or a friend stands. */
+:root{--ok:#1d6b4c;--ok-wash:#e5f1eb;--bad:#a8261b;--bad-wash:#fbe9e6;--wait-wash:#ffe8d6;--faint:var(--mid)}
+[hidden]{display:none!important}
+.wrap{max-width:1180px;margin-inline:auto;padding-inline:var(--pad)}
+.mono{font-family:var(--mono)}
+
+.hero{padding-block:clamp(40px,6vw,104px) 8px;display:flex;flex-direction:column;align-items:flex-start;gap:24px}
+.eyebrow{font:14px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--mid)}
+.hero h1{max-width:11.5em;-webkit-hyphens:manual;hyphens:manual;overflow-wrap:break-word}
+.hero h1 em{font-style:normal;box-shadow:inset 0 -.16em var(--hot)}
+.hero>p:not(.proof){margin:0;max-width:36em;font-size:clamp(18px,1.45vw,23px);line-height:1.42;letter-spacing:-.01em}
+.proof{margin:0;font-size:15px;color:var(--mid)}.proof strong{color:var(--ink);font-weight:600}
+
+/* Buttons: site.css's .b, in three weights */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 20px;border:0;border-radius:var(--r);background:var(--ink);color:#fff;font:500 17px/1.15 "Instrument Sans",sans-serif;text-decoration:none;cursor:pointer;white-space:nowrap;transition:background .2s,color .2s}
+.btn:hover{background:var(--hot);color:var(--ink)}
+.btn:disabled{opacity:.45;cursor:default;background:var(--ink);color:#fff}
+.btn.accent{background:var(--hot);color:var(--ink)}.btn.accent:hover{background:var(--ink);color:#fff}
+.btn.quiet{background:var(--soft);color:var(--ink)}.btn.quiet:hover{background:var(--ink);color:#fff}
+.btn.small{min-height:40px;padding:0 16px;font-size:16px}
+.linklike{background:none;border:0;padding:0;font:inherit;color:var(--ink);cursor:pointer;text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:1px}
+.linklike:hover{text-decoration-color:var(--hot);text-decoration-thickness:2px}
+
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:8px;margin-top:clamp(40px,5vw,80px)}
+.step{background:var(--soft);border-radius:var(--r);padding:clamp(20px,2.2vw,32px);display:flex;flex-direction:column;gap:12px}
+.step .n{font:14px/1 var(--mono);color:var(--mid)}.step .n::before{content:"0"}
+.step h3{font-size:24px;letter-spacing:-.025em}
+.step p{margin:0;font-size:16px;color:var(--mid)}
+
+.dash{display:flex;flex-direction:column;gap:8px;margin-top:clamp(40px,5vw,80px)}
+.panel{border:1px solid var(--line);border-radius:var(--r);padding:clamp(20px,2.6vw,40px);display:flex;flex-direction:column;gap:20px}
+.panel h2{font-size:var(--sub);line-height:1.06;letter-spacing:-.035em}
+.panel>p{margin:0;max-width:44em;color:var(--mid)}
+
+/* What you have earned: ink, like the privacy policy's opening line */
+.wallet{background:var(--ink);border-color:var(--ink);color:#fff;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:clamp(24px,3vw,48px);align-items:start}
+.label{display:block;font:14px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:#a3aaa7}
+.wallet .sum{font-size:var(--display);font-weight:500;line-height:1;letter-spacing:-.045em;margin:16px 0 4px;font-variant-numeric:tabular-nums}
+.wallet .unit{font-size:var(--sub);font-weight:500;letter-spacing:-.03em;line-height:1.1;margin-bottom:16px}
+.wallet .sub{font-size:16px;color:#d4d8d6}.wallet .sub+.sub{margin-top:4px;color:#a3aaa7}
+.meter{display:flex;gap:4px;margin-top:24px}
+.meter i{flex:1;height:8px;border-radius:2px;background:#2b3230}
+.meter i.paid{background:var(--hot)}.meter i.pending{background:repeating-linear-gradient(-45deg,var(--hot) 0 4px,#2b3230 4px 8px)}
+.keybox{border-radius:var(--r);background:#1c2221;padding:clamp(18px,2vw,28px);display:flex;flex-direction:column;gap:16px}
+.keybox a{color:var(--hot)}.keybox strong{font-weight:600;color:#fff}
+.keybox .btn{background:var(--hot);color:var(--ink)}.keybox .btn:hover{background:#fff}
+.vouchers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.vouchers li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:14px 0;border-top:1px solid #2f3735}
+.vouchers li:first-child{border-top:0;padding-top:0}
+.vouchers .amt{font-weight:500;font-size:19px;margin-right:auto}
+.vouchers .when{flex-basis:100%;font-size:14px;color:#a3aaa7}
+.vouchers li.done .amt{color:#a3aaa7}.vouchers li.done .when{flex-basis:auto}
+
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px}
+.way{background:var(--soft);border-radius:var(--r);padding:clamp(18px,2vw,28px);display:flex;flex-direction:column;gap:14px}
+.way h3{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.way p{margin:0;font-size:16px;color:var(--mid)}
+.way .btn.quiet{background:var(--paper)}.way .btn.quiet:hover{background:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.badge{display:inline-flex;align-items:center;padding:4px 8px;border-radius:3px;background:var(--paper);color:var(--mid);font:13px/1.2 var(--mono);letter-spacing:0}
+.badge:empty{display:none}
+.badge.ok{background:var(--ok-wash);color:var(--ok)}
+.badge.wait{background:var(--wait-wash);color:var(--ink)}
+.badge.bad{background:var(--bad-wash);color:var(--bad)}
+input[type=text],input[type=url]{flex:1;width:100%;min-height:52px;border:1px solid var(--line);border-radius:var(--r);padding:0 16px;font:400 17px "Instrument Sans",sans-serif;color:var(--ink);background:var(--paper)}
+input::placeholder{color:#8b918f}
+input:focus-visible{outline:2px solid var(--hot);outline-offset:0;border-color:var(--ink)}
+.field{display:flex;gap:8px;flex-wrap:wrap}.field input{flex:1 1 220px}
+.msg{margin:0;font-size:15px;line-height:1.45}
+.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}.keybox .msg.bad{color:#ffb4a9}
+.notice{border-radius:var(--r);padding:16px 20px;font-size:16px;line-height:1.5;background:var(--wait-wash);color:var(--ink);border-left:4px solid var(--hot)}
+.notice.bad{background:var(--bad-wash);border-left-color:var(--bad)}
+.notice.info{background:var(--soft);border-left-color:var(--ink)}
+.notice strong{font-weight:600}
+.linkbox{display:flex;gap:8px;align-items:center;background:var(--soft);border-radius:var(--r);padding:6px 6px 6px 16px}
+.linkbox .mono{flex:1;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.friends{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.friends li{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
+.friends li.empty{color:var(--mid)}
+.friends .slot{width:28px;height:28px;border-radius:3px;background:var(--soft);display:grid;place-items:center;font:13px/1 var(--mono);color:var(--mid);flex:none}
+.friends li.paid .slot{background:var(--hot);color:var(--ink)}
+.friends .who{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.friends .state{margin-left:auto;display:flex;gap:10px;align-items:center;flex:none}
+.acct{display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:16px 0;font-size:15px;color:var(--mid)}
+.acct .actions{display:flex;gap:20px;flex-wrap:wrap}
+
+.rules{margin-block:clamp(56px,7vw,120px) clamp(90px,11vw,190px);display:grid;gap:20px}
+.rules h2{font-size:var(--sub);line-height:1.06;letter-spacing:-.035em}
+.rules ul{margin:0;padding-left:1.2em;max-width:46em}
+.rules li{margin:10px 0}.rules li::marker{color:var(--mid)}
+.rules strong{font-weight:600}
+@keyframes popin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.dash>*{animation:popin .3s ease both}
+@media(max-width:560px){.btn{white-space:normal;text-align:center}.friends .state .badge{font-size:12px}}
+</style>
+</head>
+<body>
+<header class="site"><div class="g">
+<a class="logo" href="./" aria-label="Cedar"><img src="docs/assets/cedar-lockup.svg" width="518" height="103" alt=""></a>
+<nav><a href="./#private" data-i18n="site.nav.private">Privacy</a><a href="./#does" data-i18n="site.nav.does">What it does</a><a href="./#model" data-i18n="site.nav.models">Models</a><a href="./#compare" data-i18n="site.nav.compare">Compare</a>
+<a class="b" href="https://github.com/hanneshapke/cedar/releases/latest" data-i18n="site.nav.download">Download</a>
+<details class="menu"><summary data-i18n-attr="aria-label:site.nav.menu" aria-label="Menu"><span class="i open" aria-hidden="true">menu</span><span class="i shut" aria-hidden="true">close</span></summary><div><a href="./#private" data-i18n="site.nav.private">Privacy</a><a href="./#does" data-i18n="site.nav.does">What it does</a><a href="./#model" data-i18n="site.nav.models">Models</a><a href="./#compare" data-i18n="site.nav.compare">Compare</a></div></details>
+</nav>
+</div></header>
+
+<div class="wrap">
+<main>
+  <section class="hero">
+    <span class="eyebrow" data-i18n="share.eyebrow">Share Cedar</span>
+    <h1 data-offer-html="share.title">Star Cedar. Get up to <em>8 million tokens</em>.</h1>
+    <p data-offer="share.lead">Star Cedar on GitHub or post about it, and you get Doubleword credit good for up to 8 million tokens on Gemma 4 31B: enough to run Cedar on a hosted model for a good while. Bring five friends and it grows to as much as 50 million tokens.</p>
+    <div class="row" id="signed-out" hidden>
+      <button class="btn" id="signin" type="button"><svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.33.66.07-.52.28-.87.5-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg><span data-i18n="share.signin">Sign in with GitHub</span></button>
+      <span class="proof" data-i18n="share.signinNote">Asks for no permissions. It only tells us who you are.</span>
+    </div>
+    <p class="proof" id="proof" hidden></p>
+    <div class="notice info" id="soon" hidden data-i18n="share.soon">The program has not started yet. Check back soon.</div>
+    <div class="notice" id="closed" hidden data-i18n="share.closed">Every token of this round has been given out. You can still star and share Cedar, and we will say here when there is more.</div>
+    <div class="notice bad" id="page-error" hidden role="alert"></div>
+    <div class="notice info" id="page-info" hidden role="status"></div>
+  </section>
+
+  <section class="steps" id="how" aria-label="How it works">
+    <div class="step"><span class="n">1</span><h3 data-i18n="share.how.1.title">Star or post</h3><p data-offer="share.how.1.body">Star Cedar on GitHub, or post about it on X with your link. Either one is worth up to 8 million tokens, once.</p></div>
+    <div class="step"><span class="n">2</span><h3 data-i18n="share.how.2.title">Claim your tokens</h3><p data-offer="share.how.2.body">A link puts the tokens into your own Doubleword account. Make a key there, paste it into Cedar’s setup, pick Gemma 4 31B and start asking.</p></div>
+    <div class="step"><span class="n">3</span><h3 data-i18n="share.how.3.title">Bring five friends</h3><p data-offer="share.how.3.body">Each friend who stars or posts gets their own tokens, and together they earn you up to 41 million tokens more. Up to 50 million tokens in all.</p></div>
+  </section>
+
+  <section class="dash" id="dash" hidden aria-live="polite">
+    <div class="notice bad" id="revoked" hidden data-i18n="share.revoked">Your star or post was taken down and stayed down, so your unclaimed links were cancelled and you can’t earn any more. Tokens you already claimed stay yours. This cannot be undone.</div>
+    <div class="notice" id="ineligible" hidden></div>
+    <div class="notice" id="missing" hidden role="alert"></div>
+
+    <div class="panel wallet">
+      <div>
+        <span class="label" data-i18n="share.wallet.label">You have earned</span>
+        <div class="sum" id="sum">0</div>
+        <div class="unit" id="sum-unit"></div>
+        <div class="sub" id="sum-sub"></div>
+        <div class="meter" id="meter" aria-hidden="true"></div>
+      </div>
+      <div class="keybox">
+        <span class="label" data-i18n="share.claim.label">Your tokens at Doubleword</span>
+        <span class="sub" id="claim-none" data-i18n="share.claim.none">Star Cedar or post about it and your claim link appears here.</span>
+        <ul class="vouchers" id="vouchers" hidden></ul>
+        <span class="sub" id="claim-hint" hidden data-offer-html="share.claim.hint">Claiming puts the tokens into your own Doubleword account; sign up there if you have none. Then make an API key there, and in Cedar’s setup choose <strong>Doubleword</strong>, paste the key and pick <strong>Gemma 4 31B</strong>. <a href="install.html?model=hosted&amp;provider=doubleword#model-title">The install guide shows where.</a></span>
+      </div>
+    </div>
+
+    <div class="panel" id="earn">
+      <h2 data-i18n="share.earn.title">1. Earn your tokens</h2>
+      <p data-i18n="share.earn.body">Do either one. Doing both protects you if one of them ever goes missing.</p>
+      <div class="two">
+        <div class="way">
+          <h3><span data-i18n="share.star.title">Star on GitHub</span><span class="badge" id="star-badge"></span></h3>
+          <p data-i18n="share.star.body">Open the repository, press Star, then come back and press the check.</p>
+          <div class="row">
+            <a class="btn accent" id="star-open" target="_blank" rel="noopener" href="https://github.com/hanneshapke/cedar"><span aria-hidden="true">★</span><span data-i18n="share.star.open">Star Cedar</span></a>
+            <button class="btn quiet" id="star-check" type="button" data-i18n="share.star.check">I've starred it</button>
+          </div>
+          <p class="msg" id="star-msg" hidden></p>
+        </div>
+        <div class="way">
+          <h3><span data-i18n="share.post.title">Post on X</span><span class="badge" id="post-badge"></span></h3>
+          <p data-i18n="share.post.body">Post with your link in it (it is how we know the post is yours), then paste the post's address here.</p>
+          <div class="row"><a class="btn accent" id="post-open" target="_blank" rel="noopener" href="#" data-i18n="share.post.open">Write the post</a></div>
+          <form class="field" id="post-form">
+            <input type="url" id="post-url" required placeholder="https://x.com/you/status/…" data-i18n-attr="aria-label:share.post.label" aria-label="Address of your post">
+            <button class="btn quiet" type="submit" data-i18n="share.post.check">Check my post</button>
+          </form>
+          <p class="msg" id="post-msg" hidden></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="invite">
+      <h2 data-i18n="share.invite.title">2. Bring five friends</h2>
+      <p id="invite-body"></p>
+      <p class="msg ok" id="invite-progress" hidden></p>
+      <div class="linkbox"><span class="mono" id="link"></span><button class="btn small" id="link-copy" type="button" data-i18n="share.copy">Copy</button></div>
+      <div class="row">
+        <a class="btn quiet" id="invite-x" target="_blank" rel="noopener" href="#" data-i18n="share.invite.x">Post it on X</a>
+        <button class="btn quiet" id="invite-native" type="button" hidden data-i18n="share.invite.native">Share…</button>
+      </div>
+      <ul class="friends" id="friends"></ul>
+      <form class="field" id="friend-form">
+        <input type="text" id="friend-login" required maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="octocat" data-i18n-attr="aria-label:share.invite.label" aria-label="A friend's GitHub name">
+        <button class="btn quiet" type="submit" data-i18n="share.invite.add">Save a place</button>
+      </form>
+      <p class="msg" id="friend-msg" hidden></p>
+      <p class="msg" data-i18n="share.invite.note" style="color:var(--mid)">Saving a place by GitHub name keeps one of your five for that friend. It counts when they star or post after you saved it, or when they join through your link.</p>
+    </div>
+
+    <div class="acct"><span id="whoami"></span><span class="actions"><button class="linklike" id="signout" type="button" data-i18n="share.signout">Sign out</button><button class="linklike" id="delete-open" type="button" aria-controls="delete-panel" aria-expanded="false" data-i18n="share.delete.open">Delete my data</button></span></div>
+    <div class="notice bad" id="delete-panel" hidden>
+      <p style="margin:0 0 14px" data-i18n="share.delete.text">This deletes everything the program keeps about you. Claim links you haven’t used stop working; tokens you already claimed stay in your Doubleword account. Your GitHub account and X name can’t take part again.</p>
+      <div class="row"><button class="btn small" id="delete-confirm" type="button" style="background:var(--bad)" data-i18n="share.delete.confirm">Delete everything</button><button class="btn small quiet" id="delete-cancel" type="button" data-i18n="share.delete.cancel">Keep it</button></div>
+      <p class="msg bad" id="delete-msg" hidden style="margin-top:12px"></p>
+    </div>
+  </section>
+
+  <section class="rules">
+    <h2 data-i18n="share.rules.title">The rules, all of them</h2>
+    <ul>
+      <li data-offer-html="share.rules.once">One reward per person: a star or a post earns up to <strong>8 million tokens, once</strong>, and each friend counts for one person only.</li>
+      <li id="rule-age"></li>
+      <li id="rule-hold"></li>
+      <li id="rule-stay"></li>
+      <li id="rule-expire"></li>
+      <li id="rule-tokens"></li>
+      <li data-i18n-html="share.rules.budget">The credit is for inference at Doubleword only, has no cash value, and the program ends when its budget is spent.</li>
+      <li data-i18n-html="share.rules.data">We store your GitHub name and account number, your X name and the post you gave us, who invited whom, and your claim links. No email, no addresses, and nothing from Cedar itself. You can delete it all here at any time. <a href="privacy.html">The privacy policy says exactly what.</a></li>
+    </ul>
+  </section>
+</main>
+</div>
+
+<footer class="foot"><div class="g">
+<img src="docs/assets/cedar-lockup-on-dark.svg" width="518" height="103" alt="">
+<p data-i18n-html="site.footer.license">Apache 2.0, by <a href="https://github.com/hanneshapke">@hanneshapke</a> and contributors</p>
+<nav><a href="https://github.com/hanneshapke/cedar">GitHub</a><a href="install.html" data-i18n="share.footer.install">Install guide</a><a href="share.html" aria-current="page" data-i18n="site.footer.share">Share &amp; earn</a><a href="privacy.html" data-i18n="site.footer.privacy">Privacy</a><a href="https://github.com/hanneshapke/cedar/blob/main/README.md" data-i18n="site.footer.developers">Developers</a><span data-lang-switch></span></nav>
+</div></footer>
+
+<script>
+(() => {
+  const API = String(window.CEDAR_SHARE_API || '').replace(/\/+$/, '');
+  const SESSION = 'cedar-share-session';
+  const REF = 'cedar-share-ref';
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode: this visit only */ } },
+  };
+  const money = (cents) => new Intl.NumberFormat(cedarSite.locale, { style: 'currency', currency: 'USD', minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
+  const when = (unix) => new Intl.DateTimeFormat(cedarSite.locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(unix * 1000));
+  /** A length of time in hours as "3 days" or "12 hours", in the visitor's language. */
+  const span = (hours) => (hours % 24 === 0 && hours >= 48
+    ? new Intl.NumberFormat(cedarSite.locale, { style: 'unit', unit: 'day', unitDisplay: 'long' }).format(hours / 24)
+    : new Intl.NumberFormat(cedarSite.locale, { style: 'unit', unit: 'hour', unitDisplay: 'long' }).format(hours));
+
+  // What the page says before the service answers; the service's own numbers replace these.
+  let campaign = { reward_cents: 100, max_friends: 5, friend_milestones: [3, 5], friend_hold_hours: 72, grace_hours: 24, claim_days: 30, min_account_age_days: 30, model: 'Gemma 4 31B', cents_per_million: 12, open: true, joined: 0 };
+  // The page counts in tokens: what the credit buys as input on the program's model.
+  const millions = (cents) => { const m = cents / campaign.cents_per_million; return m < 3 ? Math.floor(m * 10) / 10 : Math.floor(m); };
+  const tokens = (cents) => tr('share.tokens', { count: millions(cents) });
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /** Fill the sentences that name the offer ({own}, {all}, {friends}, {model}). */
+  function offer() {
+    const r = campaign.reward_cents;
+    const p = { own: tokens(r), all: tokens(r * (campaign.max_friends + 1)), friends: tokens(r * campaign.max_friends), model: campaign.model };
+    for (const node of document.querySelectorAll('[data-offer]')) node.textContent = tr(node.dataset.offer, p);
+    for (const node of document.querySelectorAll('[data-offer-html]')) node.innerHTML = tr(node.dataset.offerHtml, { ...p, model: esc(p.model) });
+    $('meta-description').content = tr('share.meta', p);
+  }
+  let session = store.get(SESSION);
+  let me = null;
+
+  // Whose link brought the visitor: remembered until they sign in.
+  const params = new URLSearchParams(location.search);
+  if (/^[a-z0-9]{10}$/.test(params.get('r') || '')) store.set(REF, params.get('r'));
+
+  // Back from GitHub: the session (or what went wrong) is in the fragment, which never leaves the browser.
+  const hash = new URLSearchParams(location.hash.slice(1));
+  let arrivalError = '';
+  if (hash.has('session') || hash.has('error')) {
+    if (/^[0-9a-f]{64}$/.test(hash.get('session') || '')) {
+      session = hash.get('session');
+      store.set(SESSION, session);
+      store.set(REF, null);
+    } else {
+      arrivalError = hash.get('error') || 'signin_failed';
+    }
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+
+  class Refused extends Error {
+    constructor(code) { super(code); this.code = code; }
+  }
+  async function call(method, path, body) {
+    let resp;
+    try {
+      resp = await fetch(API + path, {
+        method,
+        headers: { ...(session ? { Authorization: 'Bearer ' + session } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      throw new Refused('unavailable');
+    }
+    if (resp.status === 204) return null;
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Refused(data.code || 'unavailable');
+    return data;
+  }
+  /** The sentence for a refusal's code. */
+  const sentence = (code) => {
+    const text = tr('share.err.' + code);
+    return text === 'share.err.' + code ? tr('share.err.unavailable') : text;
+  };
+  function say(node, text, kind) {
+    node.hidden = !text;
+    node.textContent = text || '';
+    node.className = 'msg' + (kind ? ' ' + kind : '');
+  }
+  function badge(node, state) {
+    const kinds = { ok: 'ok', missing: 'bad', gone: 'bad', none: '' };
+    node.className = 'badge ' + (kinds[state] ?? '');
+    node.textContent = tr('share.state.' + (state in kinds ? state : 'none'));
+  }
+  /** Do `work` with the button disabled, and say what was refused in `msg`. */
+  async function act(button, msg, work) {
+    button.disabled = true;
+    say(msg, '');
+    try {
+      await work();
+    } catch (e) {
+      if (e.code === 'signed_out') return signedOut();
+      say(msg, sentence(e.code), 'bad');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function rules() {
+    offer();
+    $('rule-age').textContent = tr('share.rules.age', { days: campaign.min_account_age_days });
+    $('rule-hold').textContent = tr('share.rules.hold', { hold: span(campaign.friend_hold_hours) });
+    $('rule-expire').textContent = tr('share.rules.expire', { days: campaign.claim_days });
+    $('rule-tokens').textContent = tr('share.rules.tokens', { model: campaign.model, price: money(campaign.cents_per_million) });
+    $('rule-stay').textContent = tr('share.rules.stay', { grace: span(campaign.grace_hours) });
+    const proof = $('proof');
+    proof.hidden = !(campaign.joined >= 10);
+    if (!proof.hidden) proof.textContent = tr('share.proof', { count: campaign.joined });
+    $('closed').hidden = campaign.open;
+  }
+
+  function signedOut() {
+    session = null;
+    me = null;
+    store.set(SESSION, null);
+    $('dash').hidden = true;
+    $('how').hidden = false;
+    $('signed-out').hidden = !API;
+    deletePanel(false);
+  }
+  function deletePanel(open) {
+    $('delete-panel').hidden = !open;
+    $('delete-open').setAttribute('aria-expanded', String(open));
+    say($('delete-msg'), '');
+  }
+
+  function tweetUrl(link) {
+    return 'https://x.com/intent/post?text=' + encodeURIComponent(tr('share.tweet')) + '&url=' + encodeURIComponent(link);
+  }
+
+  function render() {
+    $('signed-out').hidden = true;
+    $('how').hidden = true;
+    $('dash').hidden = false;
+    const revoked = me.status === 'revoked';
+    $('revoked').hidden = !revoked;
+    $('earn').hidden = revoked;
+    $('invite').hidden = revoked;
+
+    const ineligible = $('ineligible');
+    ineligible.hidden = me.eligible || revoked;
+    ineligible.textContent = tr('share.ineligible', { days: campaign.min_account_age_days });
+    const missing = $('missing');
+    missing.hidden = !me.revoke_at || revoked;
+    if (!missing.hidden) missing.textContent = tr('share.missing', { when: when(me.revoke_at) });
+
+    // The wallet: the tokens earned so far, and a segment per reward there is to earn.
+    const reward = campaign.reward_cents;
+    $('sum').textContent = millions(revoked ? 0 : me.paid_cents).toLocaleString(cedarSite.locale);
+    $('sum-unit').textContent = tr('share.wallet.unit', { model: campaign.model });
+    $('sum-sub').textContent = revoked ? '' : tr('share.wallet.max', { all: tokens(reward * (campaign.max_friends + 1)) });
+    const meter = $('meter');
+    meter.textContent = '';
+    const total = campaign.max_friends + 1;
+    const paid = Math.round(me.paid_cents / campaign.reward_cents);
+    const pending = Math.round(me.pending_cents / campaign.reward_cents);
+    for (let i = 0; i < total; i++) {
+      const seg = document.createElement('i');
+      if (!revoked) seg.className = i < paid ? 'paid' : i < paid + pending ? 'pending' : '';
+      meter.append(seg);
+    }
+    // The vouchers: a claim link for each open one, and what became of the others.
+    const vouchers = me.vouchers || [];
+    const claims = $('vouchers');
+    claims.textContent = '';
+    for (const v of vouchers) {
+      const li = document.createElement('li');
+      const amount = document.createElement('span');
+      amount.className = 'amt';
+      amount.textContent = tokens(v.cents);
+      const note = document.createElement('span');
+      note.className = 'when';
+      li.append(amount);
+      if (v.state === 'open' && v.link) {
+        const go = document.createElement('a');
+        go.className = 'btn small';
+        go.href = v.link;
+        go.target = '_blank';
+        go.rel = 'noopener noreferrer';
+        go.textContent = tr('share.claim.go');
+        note.textContent = tr('share.claim.by', { when: when(v.expires_at) });
+        li.append(go);
+      } else {
+        li.className = 'done';
+        note.textContent = tr('share.claim.' + (v.state in { claimed: 1, expired: 1, cancelled: 1 } ? v.state : 'coming'));
+      }
+      li.append(note);
+      claims.append(li);
+    }
+    claims.hidden = !vouchers.length;
+    $('claim-hint').hidden = !vouchers.some((v) => v.state === 'open' || v.state === 'claimed');
+    $('claim-none').hidden = vouchers.length > 0 || revoked;
+    $('claim-none').textContent = me.qualified ? tr('share.claim.coming') : tr('share.claim.none');
+
+    badge($('star-badge'), me.star);
+    badge($('post-badge'), me.post);
+    $('star-check').hidden = me.star === 'ok';
+    $('post-form').hidden = me.post === 'ok' || me.post === 'missing';
+    $('post-open').href = tweetUrl(me.link);
+
+    // Friends: the named ones, then the places still free.
+    const steps = campaign.friend_milestones;
+    const hold = span(campaign.friend_hold_hours);
+    $('invite-body').textContent = steps.length === 2
+      ? tr('share.invite.body', { own: tokens(reward), first: steps[0], firstTokens: tokens(reward * steps[0]), last: steps[1], lastTokens: tokens(reward * (steps[1] - steps[0])), hold })
+      : tr('share.invite.bodyPlain', { own: tokens(reward), friends: tokens(reward * campaign.max_friends), hold });
+    // How far the next step is: friends who count (or will, once their hold is over) against it.
+    const next = steps.find((m) => m > me.friends_paid);
+    const progress = $('invite-progress');
+    progress.hidden = !me.qualified;
+    if (next === undefined) progress.textContent = tr('share.invite.done');
+    else {
+      const need = next - me.friends_counted;
+      const prize = tokens(reward * (next - me.friends_paid));
+      progress.textContent = need > 0 ? tr('share.invite.need', { count: need, tokens: prize }) : tr('share.invite.landing', { tokens: prize });
+    }
+    $('link').textContent = me.link.replace(/^https?:\/\//, '');
+    $('invite-x').href = tweetUrl(me.link);
+    $('invite-native').hidden = !navigator.share;
+    const list = $('friends');
+    list.textContent = '';
+    me.friends.forEach((f, i) => {
+      const li = document.createElement('li');
+      li.className = f.state;
+      const slot = Object.assign(document.createElement('span'), { className: 'slot', textContent: f.state === 'paid' ? '✓' : String(i + 1) });
+      const who = Object.assign(document.createElement('a'), { className: 'who', textContent: '@' + f.login, href: 'https://github.com/' + encodeURIComponent(f.login), target: '_blank', rel: 'noopener' });
+      const state = Object.assign(document.createElement('span'), { className: 'state' });
+      const kinds = { paid: 'ok', counted: 'ok', pending: 'wait', cancelled: 'bad', uncounted: '', joined: 'wait', invited: '' };
+      const label = f.state === 'pending' && f.available_at ? tr('share.friend.pendingUntil', { when: when(f.available_at) }) : tr('share.friend.' + (f.state in kinds ? f.state : 'invited'));
+      state.append(Object.assign(document.createElement('span'), { className: 'badge ' + (kinds[f.state] || ''), textContent: label }));
+      if (['invited', 'joined', 'uncounted'].includes(f.state)) {
+        const remove = Object.assign(document.createElement('button'), { className: 'linklike', type: 'button', textContent: tr('share.friend.remove') });
+        remove.setAttribute('aria-label', tr('share.friend.removeLabel', { name: f.login }));
+        remove.addEventListener('click', () => act(remove, $('friend-msg'), async () => { me = await call('DELETE', '/v1/me/friends/' + encodeURIComponent(f.login)); render(); }));
+        state.append(remove);
+      }
+      li.append(slot, who, state);
+      list.append(li);
+    });
+    for (let i = me.friends.length; i < campaign.max_friends; i++) {
+      const li = Object.assign(document.createElement('li'), { className: 'empty' });
+      li.append(Object.assign(document.createElement('span'), { className: 'slot', textContent: String(i + 1) }), tr('share.friend.free'));
+      list.append(li);
+    }
+    $('friend-form').hidden = me.friends.length >= campaign.max_friends;
+    $('whoami').textContent = tr('share.whoami', { name: '@' + me.login });
+  }
+
+  async function copy(button, text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      const old = button.textContent;
+      button.textContent = tr('share.copied');
+      setTimeout(() => { button.textContent = old; }, 1600);
+    } catch { /* no clipboard: the text is on the page to select */ }
+  }
+
+  $('signin').addEventListener('click', () => {
+    const r = store.get(REF);
+    location.href = API + '/v1/auth/github' + (r ? '?r=' + encodeURIComponent(r) : '');
+  });
+  $('signout').addEventListener('click', async () => {
+    await call('POST', '/v1/signout').catch(() => {});
+    signedOut();
+  });
+  $('delete-open').addEventListener('click', () => {
+    deletePanel($('delete-panel').hidden);
+    if (!$('delete-panel').hidden) $('delete-cancel').focus();
+  });
+  $('delete-cancel').addEventListener('click', () => { deletePanel(false); $('delete-open').focus(); });
+  $('delete-confirm').addEventListener('click', (e) => act(e.currentTarget, $('delete-msg'), async () => {
+    await call('DELETE', '/v1/me');
+    store.set(REF, null);
+    signedOut();
+    $('page-error').hidden = true;
+    $('page-info').hidden = false;
+    $('page-info').textContent = tr('share.delete.done');
+    $('page-info').scrollIntoView({ block: 'center' });
+  }));
+  $('star-check').addEventListener('click', (e) => act(e.currentTarget, $('star-msg'), async () => {
+    me = await call('POST', '/v1/me/star');
+    render();
+    if (!me.star_found) say($('star-msg'), tr('share.star.notYet'), 'bad');
+  }));
+  $('post-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    act(e.submitter || e.target.querySelector('button'), $('post-msg'), async () => {
+      me = await call('POST', '/v1/me/post', { url: $('post-url').value.trim() });
+      $('post-url').value = '';
+      render();
+    });
+  });
+  $('friend-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    act(e.submitter || e.target.querySelector('button'), $('friend-msg'), async () => {
+      me = await call('POST', '/v1/me/friends', { login: $('friend-login').value.trim() });
+      $('friend-login').value = '';
+      render();
+    });
+  });
+  $('link-copy').addEventListener('click', (e) => copy(e.currentTarget, me.link));
+  $('invite-native').addEventListener('click', () => navigator.share({ text: tr('share.tweet'), url: me.link }).catch(() => {}));
+
+  async function start() {
+    rules();
+    if (!API) {
+      $('soon').hidden = false;
+      return;
+    }
+    if (arrivalError) {
+      $('page-error').hidden = false;
+      $('page-error').textContent = sentence(arrivalError);
+    }
+    call('GET', '/v1/campaign').then((c) => { campaign = { ...campaign, ...c }; rules(); if (me) render(); }).catch(() => {});
+    if (!session) return signedOut();
+    try {
+      me = await call('GET', '/v1/me');
+      render();
+    } catch (e) {
+      signedOut();
+      if (e.code !== 'signed_out') {
+        $('page-error').hidden = false;
+        $('page-error').textContent = sentence(e.code);
+      }
+    }
+  }
+  // After a trip to GitHub or X in another tab, the page is current again when it is looked at.
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible' || !session || !me) return;
+    try { me = await call('GET', '/v1/me'); render(); } catch { /* the next action says why */ }
+  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+</script>
+</body>
+</html>

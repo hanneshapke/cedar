@@ -5,6 +5,7 @@
 cedarSite.add({
   en: {
     'site.language': 'Language',
+    'site.footer.share': 'Share & earn',
     'site.footer.privacy': 'Privacy',
     'site.nav.does': "What it does",
     'site.nav.private': "Privacy",
@@ -17,6 +18,7 @@ cedarSite.add({
   },
   de: {
     'site.language': 'Sprache',
+    'site.footer.share': 'Teilen & verdienen',
     'site.footer.privacy': 'Datenschutz',
     'site.nav.does': "Was es kann",
     'site.nav.private': "Privatsphäre",
@@ -29,6 +31,7 @@ cedarSite.add({
   },
   fr: {
     'site.language': 'Langue',
+    'site.footer.share': 'Partager et gagner',
     'site.footer.privacy': 'Confidentialité',
     'site.nav.does': "Ce qu’il fait",
     'site.nav.private': "Vie privée",
@@ -41,6 +44,7 @@ cedarSite.add({
   },
   es: {
     'site.language': 'Idioma',
+    'site.footer.share': 'Comparte y gana',
     'site.footer.privacy': 'Privacidad',
     'site.nav.does': "Qué hace",
     'site.nav.private': "Privacidad",

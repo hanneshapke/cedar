@@ -2,6 +2,9 @@
 // for terms and tone.
 cedarSite.add({
   en: {
+    "index.share.title": "Star Cedar, get up to 8 million tokens",
+    "index.share.body": "Star Cedar on GitHub or post about it and get Doubleword credit for up to 8 million tokens. Bring five friends and it grows to as much as 50 million.",
+    "index.share.cta": "Get my tokens →",
     "index.dl.cedar": "Download Cedar",
     "index.dl.for": "Download for {os}",
     "index.hero.title": "Your private assistant. Runs at home, opens only for you.",
@@ -238,6 +241,9 @@ cedarSite.add({
     "index.meta": "A free, open source assistant that runs on your own computer and encrypts what it keeps behind your password. It works in a sealed box and asks before anything risky.",
   },
   de: {
+    "index.share.title": "Ein Stern für Cedar, bis zu 8 Millionen Tokens für dich",
+    "index.share.body": "Gib Cedar auf GitHub einen Stern oder poste darüber und bekomme Guthaben bei Doubleword für bis zu 8 Millionen Tokens. Bring fünf Freunde mit, und es werden bis zu 50 Millionen.",
+    "index.share.cta": "Hol dir deine Tokens →",
     "index.dl.cedar": "Cedar herunterladen",
     "index.dl.for": "Download für {os}",
     "index.hero.title": "Dein privater Assistent. Läuft zu Hause, öffnet sich nur für dich.",
@@ -474,6 +480,9 @@ cedarSite.add({
     "index.meta": "Ein kostenloser Open-Source-Assistent, der auf deinem eigenen Computer läuft und mit deinem Passwort verschlüsselt, was er aufbewahrt. Er arbeitet in einer abgeschotteten Box und fragt, bevor es riskant wird.",
   },
   fr: {
+    "index.share.title": "Une étoile pour Cedar, jusqu’à 8 millions de tokens pour vous",
+    "index.share.body": "Donnez une étoile à Cedar sur GitHub ou parlez-en et recevez du crédit Doubleword pour jusqu’à 8 millions de tokens. Amenez cinq amis et cela monte jusqu’à 50 millions.",
+    "index.share.cta": "Recevoir mes tokens →",
     "index.dl.cedar": "Télécharger Cedar",
     "index.dl.for": "Télécharger pour {os}",
     "index.hero.title": "Votre assistant privé. Il vit chez vous et ne s’ouvre que pour vous.",
@@ -710,6 +719,9 @@ cedarSite.add({
     "index.meta": "Un assistant gratuit et open source qui tourne sur votre propre ordinateur et chiffre ce qu’il conserve avec votre mot de passe. Il travaille dans une boîte scellée et demande avant toute action risquée.",
   },
   es: {
+    "index.share.title": "Una estrella para Cedar, hasta 8 millones de tokens para ti",
+    "index.share.body": "Dale una estrella a Cedar en GitHub o publica sobre él y recibe crédito de Doubleword para hasta 8 millones de tokens. Trae cinco amigos y sube hasta 50 millones.",
+    "index.share.cta": "Quiero mis tokens →",
     "index.dl.cedar": "Descargar Cedar",
     "index.dl.for": "Descargar para {os}",
     "index.hero.title": "Tu asistente privado. Vive en tu casa y solo se abre para ti.",
