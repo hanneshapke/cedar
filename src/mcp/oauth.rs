@@ -8,7 +8,8 @@
 //! issuer, and its secret when it has one): cedar signs in only with that authorization server,
 //! which the MCP server must name. The browser comes back to a redirect URI the caller gives.
 
-use super::{cut, McpAuth, AUTH_TIMEOUT};
+use super::auth::to_the_end;
+use super::{cut, McpAuth, Prepared, AUTH_TIMEOUT};
 use crate::secrets::{self, SecretStore};
 use crate::store::now_ms;
 use anyhow::{anyhow, Result};
@@ -17,14 +18,14 @@ use base64::Engine;
 use chacha20poly1305::aead::rand_core::RngCore;
 use chacha20poly1305::aead::OsRng;
 use futures_util::StreamExt;
-use reqwest::header::{HeaderName, HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_TYPE, WWW_AUTHENTICATE};
+use reqwest::header::{HeaderName, HeaderValue, ACCEPT, CONTENT_TYPE, WWW_AUTHENTICATE};
 use reqwest::{StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// Renew the access token this long before it expires.
 const EXPIRY_MARGIN_MS: i64 = 60_000;
@@ -665,8 +666,10 @@ pub struct OAuthAuth {
     /// The server's lock ([`crate::mcp::McpRegistry::oauth_lock`]): one renewal at a time,
     /// whichever `OAuthAuth` of the server makes it.
     renewing: Arc<tokio::sync::Mutex<()>>,
-    /// Renew before the next request, and don't send the current token meanwhile: the server
-    /// refused it, or the client given with [`Self::as_client`] is to be tried.
+    /// The access token the server refused last: renewed before the next request, and not sent
+    /// meanwhile.
+    refused: Mutex<Option<String>>,
+    /// The same whatever the token: the client given with [`Self::as_client`] is to be tried.
     renew_first: AtomicBool,
     /// The client to renew as, when it is not the saved one (yet): see [`Self::as_client`].
     client: Option<OAuthClient>,
@@ -690,6 +693,7 @@ impl OAuthAuth {
             http,
             extra,
             renewing,
+            refused: Mutex::new(None),
             renew_first: AtomicBool::new(false),
             client: None,
             client_refused: AtomicBool::new(false),
@@ -711,20 +715,57 @@ impl OAuthAuth {
         self.client_refused.load(Ordering::SeqCst)
     }
 
-    /// The access token to send: renewed first when it is due and can be.
-    async fn access_token(&self) -> Result<Option<String>> {
-        let _one = self.renewing.lock().await;
+    /// The tokens saved for the server, if they are for this transport's URL.
+    async fn tokens_for_url(&self) -> Result<Option<Tokens>> {
         let Some(tokens) = saved_tokens(&self.secrets, &self.server).await? else { return Ok(None) };
         // A transport left from before the server moved, with a call under way, gets none of the
         // tokens of a sign-in at its new address.
         if !Url::parse(&self.url).is_ok_and(|url| covers(&tokens.resource, &url)) {
             return Err(anyhow!("the OAuth sign-in is for another address of this server"));
         }
+        Ok(Some(tokens))
+    }
+
+    /// The access token to send, renewed first when it is due and can be: what
+    /// [`McpAuth::prepare`] makes ready. A request that gives up while it waits for its turn has
+    /// nothing renewed.
+    async fn access_token(self: Arc<Self>) -> Result<Option<String>> {
+        let turn = tokio::time::timeout(AUTH_TIMEOUT, self.renewing.clone().lock_owned()).await;
+        let Some(tokens) = self.tokens_for_url().await? else { return Ok(None) };
         let expired = tokens.expires_at.is_some_and(|at| at - EXPIRY_MARGIN_MS <= now_ms());
-        let renew_first = self.renew_first.swap(false, Ordering::SeqCst);
-        if !(expired || renew_first) || tokens.refresh_token.is_none() {
+        if !(expired || self.withheld(&tokens)) || tokens.refresh_token.is_none() {
             return Ok(Some(tokens.access_token));
         }
+        let Ok(turn) = turn else {
+            return self.not_renewed(tokens, "another request's renewal of it takes too long");
+        };
+        to_the_end(async move {
+            let _turn = turn;
+            self.renewed(tokens).await
+        })
+        .await
+    }
+
+    /// Whether the access token of `tokens` is not sent, even before it expires: the server
+    /// refused it, or the client given with [`Self::as_client`] is to be tried first.
+    fn withheld(&self, tokens: &Tokens) -> bool {
+        self.renew_first.load(Ordering::SeqCst)
+            || self.refused.lock().unwrap().as_deref() == Some(tokens.access_token.as_str())
+    }
+
+    /// The access token to send in place of that of `tokens`, which can't be renewed for now.
+    /// Renewed a minute early: until it expires, it is sent meanwhile, and a later request renews
+    /// it. Not one the server has refused already, nor in place of a new client's answer.
+    fn not_renewed(&self, tokens: Tokens, why: &str) -> Result<Option<String>> {
+        if self.withheld(&tokens) || tokens.expires_at.is_none_or(|at| at <= now_ms()) {
+            return Err(anyhow!("renewing the OAuth token: {why}"));
+        }
+        tracing::warn!(server = %self.server, error = ?why, "renewing an MCP server's OAuth token; the current one is used meanwhile");
+        Ok(Some(tokens.access_token))
+    }
+
+    /// The access token of `tokens`, renewed.
+    async fn renewed(&self, tokens: Tokens) -> Result<Option<String>> {
         let client = match &self.client {
             Some(client) => Some(client.clone()),
             None => saved_client(&self.secrets, &self.server).await?,
@@ -739,6 +780,9 @@ impl OAuthAuth {
         match renew(&self.http, &tokens, client.secret.as_deref()).await {
             Ok(fresh) => {
                 save_tokens(&self.secrets, &self.server, &fresh).await?;
+                self.renew_first.store(false, Ordering::SeqCst);
+                // The new token may be the same one, which the server is asked about again.
+                *self.refused.lock().unwrap() = None;
                 tracing::info!(server = %self.server, "MCP server's OAuth token renewed");
                 Ok(Some(fresh.access_token))
             }
@@ -756,42 +800,28 @@ impl OAuthAuth {
                 self.secrets.delete(&secrets::mcp_oauth_tokens(&self.server)).await?;
                 Ok(None)
             }
-            // Renewed a minute early: until it expires, the token is sent meanwhile, and a later
-            // request renews it. Not one the server has refused already, nor in place of a new
-            // client's answer.
-            Err(TokenError::Unreachable(why)) if !renew_first && tokens.expires_at.is_some_and(|at| at > now_ms()) => {
-                tracing::warn!(server = %self.server, error = ?why, "renewing an MCP server's OAuth token; the current one is used meanwhile");
-                Ok(Some(tokens.access_token))
-            }
-            Err(TokenError::Unreachable(why)) => {
-                // Not renewed: the token the server refused stays refused, and the next request
-                // tries renewing again rather than send it.
-                if renew_first {
-                    self.renew_first.store(true, Ordering::SeqCst);
-                }
-                Err(anyhow!("renewing the OAuth token: {why}"))
-            }
+            Err(TokenError::Unreachable(why)) => self.not_renewed(tokens, &why),
         }
     }
 }
 
 #[async_trait]
 impl McpAuth for OAuthAuth {
-    async fn headers(&self) -> Result<Vec<(HeaderName, HeaderValue)>> {
-        let mut headers = self.extra.clone();
-        if let Some(token) = self.access_token().await? {
-            let mut value = HeaderValue::from_str(&format!("Bearer {token}"))
-                .map_err(|_| anyhow!("the OAuth access token can't be sent in a header"))?;
-            value.set_sensitive(true);
-            headers.push((AUTHORIZATION, value));
-        }
-        Ok(headers)
+    async fn prepare(self: Arc<Self>) -> Result<Prepared> {
+        let token = self.clone().access_token().await?;
+        Prepared::new(self.extra.clone(), token)
     }
 
-    async fn invalidate(&self) -> bool {
-        let renewable = matches!(saved_tokens(&self.secrets, &self.server).await, Ok(Some(t)) if t.refresh_token.is_some());
+    async fn invalidate(&self, prepared: &Prepared) -> bool {
+        // Read without the lock: a renewal under way replaces the token refused with another.
+        let Ok(Some(tokens)) = saved_tokens(&self.secrets, &self.server).await else { return false };
+        // Renewed since this request was made ready, for another: the new token goes next.
+        if prepared.token() != Some(tokens.access_token.as_str()) {
+            return true;
+        }
+        let renewable = tokens.refresh_token.is_some();
         if renewable {
-            self.renew_first.store(true, Ordering::SeqCst);
+            *self.refused.lock().unwrap() = Some(tokens.access_token);
         }
         renewable
     }

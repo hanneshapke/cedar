@@ -583,8 +583,10 @@ impl McpRegistry {
     }
 
     /// List every enabled server whose listing is stale, waiting at most `budget`; the listings
-    /// that take longer go on in the background and serve the next run.
+    /// that take longer go on in the background and serve the next run. A token renewed for a
+    /// listing is recorded as the caller's (see `cedar_egress`), the run that asks for its tools.
     pub async fn refresh_all(&self, store: Store, budget: Duration, taken: Arc<HashSet<String>>) {
+        let scope = cedar_egress::current();
         let handles: Vec<_> = self
             .servers
             .load()
@@ -594,11 +596,11 @@ impl McpRegistry {
             .map(|rt| {
                 let store = store.clone();
                 let taken = taken.clone();
-                tokio::spawn(async move {
+                tokio::spawn(cedar_egress::scope_opt(scope.clone(), async move {
                     if let Err(e) = rt.refresh(&store, false, &taken).await {
                         tracing::debug!(server = %rt.id, error = %e, "MCP listing failed");
                     }
-                })
+                }))
             })
             .collect();
         let _ = tokio::time::timeout(budget, futures_util::future::join_all(handles)).await;

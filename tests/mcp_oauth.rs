@@ -11,8 +11,12 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
+use cedar::mcp::oauth::OAuthAuth;
+use cedar::mcp::{McpAuth, McpError, McpTransport, Prepared, RmcpTransport};
+use cedar::secrets::SecretStore;
 use common::*;
 use futures_util::StreamExt;
+use reqwest::header::AUTHORIZATION;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData, ListToolsResult,
     PaginatedRequestParams, ProtocolVersion, ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
@@ -39,11 +43,42 @@ struct Remote {
     calls: Arc<Mutex<Vec<String>>>,
     /// When set, listing the tools fails with this message.
     fail_list: Arc<Mutex<Option<String>>>,
+    /// When set, the tools come on two pages, the second (the tool that writes) only for who is
+    /// signed in.
+    paged: bool,
+    /// While set, a first page waits for [`Remote::answer_first_page`].
+    first_page_held: Arc<Mutex<Option<Arc<HeldPage>>>>,
+}
+
+/// A page of a listing the server was asked for, and has yet to answer.
+struct HeldPage {
+    asked: tokio::sync::Semaphore,
+    answered: tokio::sync::Semaphore,
 }
 
 impl Remote {
     fn calls(&self) -> Vec<String> {
         self.calls.lock().unwrap().clone()
+    }
+
+    /// The first page of the next listing waits for [`Self::answer_first_page`].
+    fn hold_first_page(&self) {
+        let page = HeldPage { asked: tokio::sync::Semaphore::new(0), answered: tokio::sync::Semaphore::new(0) };
+        *self.first_page_held.lock().unwrap() = Some(Arc::new(page));
+    }
+
+    /// Once a listing waits for its first page.
+    async fn first_page_asked(&self) {
+        let page = self.first_page_held.lock().unwrap().clone().expect("no page is held");
+        let asked = tokio::time::timeout(Duration::from_secs(10), page.asked.acquire()).await;
+        asked.expect("no listing asked for its first page").unwrap().forget();
+    }
+
+    /// Answer the first page that waits, and those to come.
+    fn answer_first_page(&self) {
+        if let Some(page) = self.first_page_held.lock().unwrap().take() {
+            page.answered.close();
+        }
     }
 }
 
@@ -60,18 +95,33 @@ impl ServerHandler for Remote {
         Cow::Borrowed(&[ProtocolVersion::V_2026_07_28])
     }
 
-    fn list_tools(
+    async fn list_tools(
         &self,
-        _: Option<PaginatedRequestParams>,
-        _: RequestContext<RoleServer>,
-    ) -> impl Future<Output = Result<ListToolsResult, ErrorData>> + MaybeSendFuture + '_ {
+        page: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, ErrorData> {
         if let Some(message) = self.fail_list.lock().unwrap().clone() {
-            return std::future::ready(Err(ErrorData::internal_error(message, None)));
+            return Err(ErrorData::internal_error(message, None));
         }
-        std::future::ready(Ok(ListToolsResult::with_all_items(vec![
-            Tool::new("search", "Search issues.", schema()).annotate(ToolAnnotations::new().read_only(true)),
-            Tool::new("create", "Create an issue.", schema()),
-        ])))
+        let search = Tool::new("search", "Search issues.", schema()).annotate(ToolAnnotations::new().read_only(true));
+        let create = Tool::new("create", "Create an issue.", schema());
+        if !self.paged {
+            return Ok(ListToolsResult::with_all_items(vec![search, create]));
+        }
+        if page.is_some_and(|p| p.cursor.is_some()) {
+            let request = context.extensions.get::<axum::http::request::Parts>().unwrap();
+            let signed_in = request.headers.contains_key(header::AUTHORIZATION);
+            return Ok(ListToolsResult::with_all_items(if signed_in { vec![create] } else { vec![] }));
+        }
+        let held = self.first_page_held.lock().unwrap().clone();
+        if let Some(held) = held {
+            held.asked.add_permits(1);
+            // Closed by `answer_first_page`: the wait ends.
+            let _ = held.answered.acquire().await;
+        }
+        let mut first = ListToolsResult::with_all_items(vec![search]);
+        first.next_cursor = Some("2".into());
+        Ok(first)
     }
 
     fn call_tool(
@@ -141,6 +191,9 @@ struct Grants {
     secret: Option<String>,
     /// While set, token requests wait for [`Authority::release`] before they are answered.
     held: Option<Arc<tokio::sync::Semaphore>>,
+    /// With [`Self::held`], a token request is done at once (its refresh token used up), and only
+    /// its answer waits.
+    held_after: bool,
     /// Each bearer token a protected server was sent, with that server's URL.
     presented: Vec<(String, String)>,
     /// While set, requests to the protected server at this URL wait for
@@ -153,6 +206,10 @@ struct Grants {
     /// What the protected servers refuse whatever the token, each `tools/call <tool>` or `*` for
     /// every request, with 403 and this challenge, if any.
     refused: Vec<(String, Option<&'static str>)>,
+    /// The protected servers answer a request without a token too, as one of someone unknown.
+    open: bool,
+    /// How many requests without a token they answered so.
+    answered_unknown: usize,
 }
 
 fn s256(verifier: &str) -> String {
@@ -247,9 +304,19 @@ impl Authority {
         self.state.lock().unwrap().held = Some(Arc::new(tokio::sync::Semaphore::new(0)));
     }
 
+    /// [`Self::hold`], but each token request is done before it waits: its refresh token is used
+    /// up whether or not its answer is read, as with a server slow to answer.
+    fn hold_answers(&self) {
+        let mut s = self.state.lock().unwrap();
+        s.held = Some(Arc::new(tokio::sync::Semaphore::new(0)));
+        s.held_after = true;
+    }
+
     /// Answer the token requests waiting, and those to come.
     fn release(&self) {
-        if let Some(held) = self.state.lock().unwrap().held.take() {
+        let mut s = self.state.lock().unwrap();
+        s.held_after = false;
+        if let Some(held) = s.held.take() {
             held.close();
         }
     }
@@ -299,6 +366,17 @@ impl Authority {
         self.state.lock().unwrap().refused.push((what.into(), None));
     }
 
+    /// From now on the protected servers answer a request without a token too, as one of someone
+    /// unknown. One with a token they don't honour is still refused.
+    fn open_to_anyone(&self) {
+        self.state.lock().unwrap().open = true;
+    }
+
+    /// How many requests without a token the protected servers answered.
+    fn answered_unknown(&self) -> usize {
+        self.state.lock().unwrap().answered_unknown
+    }
+
     /// The bearer tokens the protected server at `url` was sent.
     fn presented_to(&self, url: &str) -> Vec<String> {
         self.state.lock().unwrap().presented.iter().filter(|(at, _)| at == url).map(|(_, t)| t.clone()).collect()
@@ -333,7 +411,7 @@ fn secret_sent(request: &HashMap<String, String>) -> Option<&str> {
     request.get("basic_secret").or(request.get("client_secret")).map(String::as_str)
 }
 
-async fn token(State(authority): State<Authority>, headers: header::HeaderMap, Form(form): Form<HashMap<String, String>>) -> Response {
+async fn answer_token(State(authority): State<Authority>, headers: header::HeaderMap, Form(form): Form<HashMap<String, String>>) -> Response {
     let basic = basic_credentials(&headers);
     let held = {
         let mut s = authority.state.lock().unwrap();
@@ -344,7 +422,7 @@ async fn token(State(authority): State<Authority>, headers: header::HeaderMap, F
             sent.insert("basic_secret".into(), secret.clone());
         }
         s.requests.push(sent);
-        s.held.clone()
+        s.held.clone().filter(|_| !s.held_after)
     };
     if let Some(held) = held {
         // Closed by `release`: the wait ends.
@@ -415,6 +493,21 @@ async fn token(State(authority): State<Authority>, headers: header::HeaderMap, F
     Json(answer).into_response()
 }
 
+/// [`answer_token`], whose answer waits for [`Authority::release`] after
+/// [`Authority::hold_answers`].
+async fn token(State(authority): State<Authority>, headers: header::HeaderMap, form: Form<HashMap<String, String>>) -> Response {
+    let answer = answer_token(State(authority.clone()), headers, form).await;
+    let held = {
+        let s = authority.state.lock().unwrap();
+        s.held.clone().filter(|_| s.held_after)
+    };
+    if let Some(held) = held {
+        // Closed by `release`: the answer goes.
+        let _ = held.acquire().await;
+    }
+    answer
+}
+
 /// The server in front of `remote`: every request needs a token `authority` honours, and one
 /// without is told where to sign in (RFC 9728), with the scope it needs.
 async fn protected(remote: Remote, authority: &Authority) -> String {
@@ -482,6 +575,15 @@ async fn signed_in(
     let token = token.as_deref();
     if let Some(token) = token {
         authority.state.lock().unwrap().presented.push((url, token.to_string()));
+    } else {
+        let open = {
+            let mut s = authority.state.lock().unwrap();
+            s.answered_unknown += usize::from(s.open);
+            s.open
+        };
+        if open {
+            return next.run(request).await;
+        }
     }
     if token.is_some_and(|t| authority.honours(t)) {
         let refused = authority.state.lock().unwrap().refused.clone();
@@ -1491,6 +1593,11 @@ fn nested_blob(inner: &str, depth: usize) -> String {
 
 /// [`app_with`] that records requests to this computer too, where every server of a test is.
 async fn recording_app() -> TestApp {
+    recording_app_with(vec![]).await
+}
+
+/// [`recording_app`] whose model follows `script`.
+async fn recording_app_with(script: Vec<Step>) -> TestApp {
     let secret_key = "ab".repeat(32);
     let env = [
         ("CEDAR_ADMIN_KEYS", KEY_B),
@@ -1498,25 +1605,30 @@ async fn recording_app() -> TestApp {
         ("MCP_ALLOW_PRIVATE", "on"),
         ("EGRESS_LOG", "all"),
     ];
-    TestApp::with_env(vec![], &env).await
+    TestApp::with_env(script, &env).await
 }
 
 /// What the admin's External requests show of signing in to MCP servers, once there are `want`
 /// (they are written behind the request).
 async fn sign_ins_recorded(app: &TestApp, want: usize) -> Vec<Value> {
+    recorded(app, KEY_B, "MCP sign-in", want).await
+}
+
+/// What the External requests of `key`'s owner show of requests to `api`, once there are `want`
+/// (they are written behind the request).
+async fn recorded(app: &TestApp, key: &str, api: &str, want: usize) -> Vec<Value> {
     let mut last = Value::Null;
     for _ in 0..500 {
-        let (status, body) = app.get("/v1/egress", KEY_B).await;
+        let (status, body) = app.get("/v1/egress", key).await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        let calls: Vec<Value> =
-            body["calls"].as_array().unwrap().iter().filter(|c| c["api"] == "MCP sign-in").cloned().collect();
+        let calls: Vec<Value> = body["calls"].as_array().unwrap().iter().filter(|c| c["api"] == api).cloned().collect();
         if calls.len() >= want {
             return calls;
         }
         last = body;
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    panic!("never {want} requests of a sign-in: {last}");
+    panic!("never {want} requests to {api}: {last}");
 }
 
 #[tokio::test]
@@ -1551,6 +1663,390 @@ async fn what_a_sign_in_sends_is_recorded_without_its_secrets() {
     for secret in [form["code"].as_str(), form["code_verifier"].as_str(), "the-client-secret", "access-1", "refresh-1"] {
         assert!(!traded.to_string().contains(secret), "{secret} is in the record: {traded}");
     }
+}
+
+#[tokio::test]
+async fn a_token_renewed_for_a_tool_call_is_recorded_with_the_run_and_the_tool() {
+    let post = Options { refresh: true, auth_methods: Some(&["client_secret_post"]), ..Options::default() };
+    let authority = Authority::start(post).await;
+    authority.require_secret("the-client-secret");
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = recording_app_with(vec![
+        Step::Reply(tool_use("t1", "trk__search", json!({ "title": "a" }))),
+        Step::Reply(text("done")),
+    ])
+    .await;
+    let client = json!({ "client_id": "cedar-test", "issuer": authority.base, "client_secret": "the-client-secret" });
+    signed_in_server_as(&app, &authority, &url, client).await;
+
+    // The access token is no good any more: the call renews it.
+    authority.revoke_access();
+    let run = app.create_run_with(KEY_A, json!({ "prompt": "search" })).await;
+    let id = run["id"].as_str().unwrap();
+    app.wait_status(KEY_A, id, "completed").await;
+    assert_eq!(remote.calls(), ["search"], "called with a renewed token");
+
+    let calls = recorded(&app, KEY_A, "MCP sign-in", 1).await;
+    let [renewal] = calls.as_slice() else { panic!("one renewal, not {calls:?}") };
+    assert_eq!((renewal["method"].as_str(), renewal["status"].as_u64()), (Some("POST"), Some(200)), "{renewal}");
+    assert_eq!(renewal["url"], format!("{}/token", authority.base));
+    assert_eq!((renewal["run_id"].as_str(), renewal["tool"].as_str()), (Some(id), Some("trk__search")), "{renewal}");
+    assert!(renewal["request"].as_str().unwrap().contains("grant_type=refresh_token"), "{renewal}");
+    for secret in ["the-client-secret", "access-1", "refresh-1", "access-2", "refresh-2"] {
+        assert!(!renewal.to_string().contains(secret), "{secret} is in the record: {renewal}");
+    }
+}
+
+#[tokio::test]
+async fn a_token_that_lasts_under_a_minute_is_renewed_once_for_a_call_and_that_renewal_recorded() {
+    // Its tokens last less than the minute before expiry when cedar renews them: each request
+    // renews first.
+    let authority = Authority::start(Options { refresh: true, expires_in: Some(30), ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = recording_app_with(vec![Step::Reply(tool_use("t1", "trk__search", json!({}))), Step::Reply(text("done"))]).await;
+    signed_in_server(&app, &authority, &url).await;
+    let renewals = || authority.requests().iter().filter(|r| r["grant_type"] == "refresh_token").count();
+    let before = renewals();
+
+    let run = app.create_run_with(KEY_A, json!({ "prompt": "search" })).await;
+    let id = run["id"].as_str().unwrap();
+    app.wait_status(KEY_A, id, "completed").await;
+    assert_eq!(remote.calls(), ["search"]);
+    assert_eq!(renewals() - before, 1, "one renewal for the call");
+    let calls = recorded(&app, KEY_A, "MCP sign-in", 1).await;
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!(calls[0]["run_id"], id);
+}
+
+#[tokio::test]
+async fn the_renewal_that_checks_a_new_client_secret_is_recorded_as_the_admins() {
+    let post = Options { refresh: true, auth_methods: Some(&["client_secret_post"]), ..Options::default() };
+    let authority = Authority::start(post).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = recording_app().await;
+    authority.require_secret("old-secret");
+    let client = json!({ "client_id": "cedar-test", "issuer": authority.base, "client_secret": "old-secret" });
+    signed_in_server_as(&app, &authority, &url, client).await;
+    let before = sign_ins_recorded(&app, 4).await.len();
+
+    // The admin changes the secret at the authorization server, then in cedar: saving the server
+    // renews with it, to check it.
+    authority.require_secret("new-secret");
+    let client = json!({ "client_id": "cedar-test", "issuer": authority.base, "client_secret": "new-secret" });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(json!({ "label": "Tracker", "url": url, "oauth": client }))).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+
+    let calls = sign_ins_recorded(&app, before + 1).await;
+    let renewals: Vec<&Value> =
+        calls.iter().filter(|c| c["request"].as_str().is_some_and(|r| r.contains("grant_type=refresh_token"))).collect();
+    let [renewal] = renewals.as_slice() else { panic!("one renewal, not {calls:?}") };
+    assert_eq!((renewal["method"].as_str(), renewal["status"].as_u64()), (Some("POST"), Some(200)), "{renewal}");
+    assert_eq!(renewal["url"], format!("{}/token", authority.base));
+    assert!(renewal["run_id"].is_null() && renewal["tool"].is_null(), "no run's: {renewal}");
+    for secret in ["old-secret", "new-secret", "refresh-1", "access-2", "refresh-2"] {
+        assert!(!renewal.to_string().contains(secret), "{secret} is in the record: {renewal}");
+    }
+}
+
+#[tokio::test]
+async fn a_renewal_the_runs_of_two_people_need_at_once_is_recorded_only_as_the_one_that_made_it() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    // Each run's model calls the tool once, then answers.
+    let app = recording_app_with(vec![
+        Step::Reply(tool_use("t1", "trk__search", json!({ "title": "a" }))),
+        Step::Reply(tool_use("t2", "trk__search", json!({ "title": "b" }))),
+        Step::Reply(text("done")),
+        Step::Reply(text("done")),
+    ])
+    .await;
+    signed_in_server(&app, &authority, &url).await;
+    // Both calls reach the server with the token it is about to stop taking.
+    authority.hold_calls_presenting(&url, "access-1");
+    let a = app.create_run_with(KEY_A, json!({ "prompt": "search" })).await;
+    let b = app.create_run_with(KEY_B, json!({ "prompt": "search" })).await;
+    authority.calls_held(2).await;
+    authority.revoke_access();
+    authority.release_calls();
+    let (a, b) = (a["id"].as_str().unwrap(), b["id"].as_str().unwrap());
+    app.wait_status(KEY_A, a, "completed").await;
+    app.wait_status(KEY_B, b, "completed").await;
+    assert_eq!(remote.calls(), ["search", "search"]);
+    let renewals = authority.requests().iter().filter(|r| r["grant_type"] == "refresh_token").count();
+    assert_eq!(renewals, 1, "one renewal for both");
+
+    // In the records of the one whose run renewed, and only there.
+    let renewed = |calls: Vec<Value>| -> Vec<Value> {
+        calls.into_iter().filter(|c| c["request"].as_str().is_some_and(|r| r.contains("grant_type=refresh_token"))).collect()
+    };
+    let (mut of_a, mut of_b) = (Vec::new(), Vec::new());
+    for _ in 0..500 {
+        of_a = renewed(recorded(&app, KEY_A, "MCP sign-in", 0).await);
+        of_b = renewed(recorded(&app, KEY_B, "MCP sign-in", 0).await);
+        if !of_a.is_empty() || !of_b.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(of_a.len() + of_b.len(), 1, "A's: {of_a:?}, B's: {of_b:?}");
+    for (record, run) in of_a.iter().map(|r| (r, a)).chain(of_b.iter().map(|r| (r, b))) {
+        assert_eq!((record["run_id"].as_str(), record["tool"].as_str()), (Some(run), Some("trk__search")), "{record}");
+    }
+}
+
+#[tokio::test]
+async fn a_token_renewed_to_list_the_tools_again_for_a_run_is_recorded_with_the_run() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = recording_app_with(vec![Step::Reply(tool_use("t1", "trk__search", json!({}))), Step::Reply(text("done"))]).await;
+    signed_in_server(&app, &authority, &url).await;
+    // Saved again under another label, the server is set up anew, without a listing: the next
+    // run lists its tools before it starts.
+    let client = json!({ "client_id": "cedar-test", "issuer": authority.base });
+    let (status, server) = admin(&app, Method::PUT, "/trk", Some(json!({ "label": "Issues", "url": url, "oauth": client }))).await;
+    assert_eq!(status, StatusCode::OK, "{server}");
+    // The access token is no good any more: listing the tools renews it.
+    authority.revoke_access();
+    let renewals = || authority.requests().iter().filter(|r| r["grant_type"] == "refresh_token").count();
+    let before = renewals();
+
+    let run = app.create_run_with(KEY_A, json!({ "prompt": "search" })).await;
+    let id = run["id"].as_str().unwrap();
+    app.wait_status(KEY_A, id, "completed").await;
+    assert_eq!(remote.calls(), ["search"]);
+    assert_eq!(renewals() - before, 1, "renewed once, to list the tools");
+    let calls = recorded(&app, KEY_A, "MCP sign-in", 1).await;
+    let [renewal] = calls.as_slice() else { panic!("one renewal, not {calls:?}") };
+    assert_eq!((renewal["method"].as_str(), renewal["status"].as_u64()), (Some("POST"), Some(200)), "{renewal}");
+    assert_eq!(renewal["url"], format!("{}/token", authority.base));
+    assert_eq!(renewal["run_id"], id, "{renewal}");
+    assert!(renewal["tool"].is_null(), "the run's tools were being listed, no tool called: {renewal}");
+}
+
+/// The credentials of `trk` at `url`, whose tokens `app` saved (`CEDAR_SECRET_KEY` of
+/// [`app_with`]), with `renewing` as the lock of its renewals.
+fn auth_of(app: &TestApp, url: &str, renewing: Arc<tokio::sync::Mutex<()>>) -> Arc<OAuthAuth> {
+    let secrets = SecretStore::new(app.state.store.clone(), &[0xab; 32]);
+    Arc::new(OAuthAuth::new("trk", url, secrets, reqwest::Client::new(), Vec::new(), renewing))
+}
+
+/// The `Authorization` header of a request made ready.
+fn authorization(prepared: &Prepared) -> Option<&str> {
+    prepared.headers().iter().find(|(name, _)| *name == AUTHORIZATION).map(|(_, value)| value.to_str().unwrap())
+}
+
+#[tokio::test]
+async fn a_token_renewed_since_the_server_refused_another_request_is_the_one_sent() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    let auth = auth_of(&app, &url, Arc::default());
+    let renewals = || authority.requests().iter().filter(|r| r["grant_type"] == "refresh_token").count();
+    // Two requests are made ready with the token the server is about to stop taking.
+    let first = auth.clone().prepare().await.unwrap();
+    let second = auth.clone().prepare().await.unwrap();
+    authority.revoke_access();
+    // The server refuses the first: the token is not sent again, and the next try renews it.
+    assert!(auth.invalidate(&first).await);
+    assert_eq!(authorization(&auth.clone().prepare().await.unwrap()), Some("Bearer access-2"));
+    // The refusal of the second comes after: it was of the token renewed since, not of this one.
+    assert!(auth.invalidate(&second).await);
+    assert_eq!(authorization(&auth.clone().prepare().await.unwrap()), Some("Bearer access-2"));
+    assert_eq!(renewals(), 1, "renewed once, for both");
+}
+
+#[tokio::test]
+async fn a_refusal_is_heard_while_a_renewal_hangs() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    let auth = auth_of(&app, &url, Arc::default());
+    let renewals = || authority.requests().iter().filter(|r| r["grant_type"] == "refresh_token").count();
+    let first = auth.clone().prepare().await.unwrap();
+    let second = auth.clone().prepare().await.unwrap();
+    // The server stops taking the token. The first request has it renewed, and the authorization
+    // server doesn't answer.
+    authority.revoke_access();
+    authority.hold();
+    assert!(auth.invalidate(&first).await);
+    let renewed = tokio::spawn({
+        let auth = auth.clone();
+        async move { auth.prepare().await.unwrap() }
+    });
+    authority.renewals(1).await;
+    // The refusal of the second doesn't wait for that renewal, nor ask for another.
+    let heard = tokio::time::timeout(Duration::from_secs(5), auth.invalidate(&second)).await;
+    assert_eq!(heard, Ok(true), "the refusal waited for the renewal under way");
+    authority.release();
+    assert_eq!(authorization(&renewed.await.unwrap()), Some("Bearer access-2"));
+    assert_eq!(authorization(&auth.prepare().await.unwrap()), Some("Bearer access-2"));
+    assert_eq!(renewals(), 1, "renewed once, for both");
+}
+
+#[tokio::test]
+async fn calls_that_gave_up_on_a_renewal_leave_none_to_come() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    let auth = auth_of(&app, &url, Arc::default());
+    let transport = RmcpTransport::new(url.as_str(), reqwest::Client::new(), auth.clone());
+    let renewals = || authority.requests().iter().filter(|r| r["grant_type"] == "refresh_token").count();
+    // The server stops taking the token, and the authorization server doesn't answer: three calls
+    // give up, one after the other.
+    authority.revoke_access();
+    authority.hold();
+    for _ in 0..3 {
+        let called = transport.call_tool("search", &serde_json::Map::new(), Duration::from_millis(200)).await;
+        assert!(matches!(called, Err(McpError::NotSent(_))), "{called:?}");
+    }
+    // The renewal the first asked for ends, put off. The next request takes its turn right after:
+    // the calls that gave up have none waiting.
+    authority.set_down(true);
+    authority.release();
+    assert!(auth.prepare().await.is_err());
+    assert_eq!(renewals(), 2, "the one under way, and this one");
+}
+
+#[tokio::test]
+async fn a_token_that_still_holds_is_sent_when_another_renewal_takes_too_long() {
+    // Its tokens last less than the minute before expiry when cedar renews them.
+    let authority = Authority::start(Options { refresh: true, expires_in: Some(50), ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    let token = authority.presented_to(&url).last().cloned().unwrap();
+    // Another request is renewing it, and doesn't come to its end.
+    let turn = Arc::new(tokio::sync::Mutex::new(()));
+    let _taken = turn.clone().lock_owned().await;
+    let auth = auth_of(&app, &url, turn);
+    let ready = tokio::time::timeout(Duration::from_secs(15), auth.prepare()).await;
+    let ready = ready.expect("waited more than 10 seconds for the other renewal").unwrap();
+    assert_eq!(authorization(&ready), Some(format!("Bearer {token}").as_str()));
+}
+
+/// The review status of each tool of `trk`, by name.
+async fn tool_statuses(app: &TestApp) -> Vec<(String, String)> {
+    let (status, tools) = admin(app, Method::GET, "/trk/tools", None).await;
+    assert_eq!(status, StatusCode::OK, "{tools}");
+    let word = |v: &Value| v.as_str().unwrap().to_string();
+    tools["tools"].as_array().unwrap().iter().map(|t| (word(&t["remote_name"]), word(&t["status"]))).collect()
+}
+
+/// A listing has its first page when the server stops taking cedar's token, which the call of a
+/// run finds out first; `ends` says what becomes of the token's renewal. The server answers who is
+/// not signed in too, with fewer tools: it must not be asked for the next page as nobody.
+async fn a_listing_goes_on_as_who_it_began(ends: impl FnOnce(&Authority)) {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote { paged: true, ..Remote::default() };
+    let url = protected(remote.clone(), &authority).await;
+    let calls = Arc::new(tokio::sync::Semaphore::new(0));
+    let app = app_with(vec![
+        Step::Gate(calls.clone(), tool_use("t1", "trk__search", json!({}))),
+        Step::Reply(text("not now")),
+    ])
+    .await;
+    signed_in_server(&app, &authority, &url).await;
+    let approved = [("search", "approved"), ("create", "approved")].map(|(name, status)| (name.to_string(), status.to_string()));
+    assert_eq!(tool_statuses(&app).await, approved);
+
+    authority.open_to_anyone();
+    // Started before the listing: a run that starts during one waits for it.
+    let run = app.create_run_with(KEY_A, json!({ "prompt": "search" })).await;
+    for _ in 0..500 {
+        if app.llm.call_count() == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    remote.hold_first_page();
+    let listed = admin(&app, Method::POST, "/trk/refresh", None);
+    let refused = async {
+        remote.first_page_asked().await;
+        ends(&authority);
+        calls.add_permits(1);
+        app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
+        remote.answer_first_page();
+    };
+    let ((status, listed), ()) = tokio::join!(listed, refused);
+    assert_eq!(authority.answered_unknown(), 0, "asked without the token the listing began with: {status} {listed}");
+    assert_eq!(tool_statuses(&app).await, approved, "{status} {listed}");
+}
+
+#[tokio::test]
+async fn a_listing_under_way_when_the_token_is_refused_is_not_ended_as_nobody_while_its_renewal_is_put_off() {
+    a_listing_goes_on_as_who_it_began(|authority| {
+        authority.revoke_access();
+        authority.set_down(true);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_listing_under_way_when_the_sign_in_ends_is_not_ended_as_nobody() {
+    a_listing_goes_on_as_who_it_began(|authority| authority.revoke_all()).await;
+}
+
+/// [`app_with`], whose tool calls have a second each.
+async fn app_with_calls_of_a_second(script: Vec<Step>) -> TestApp {
+    let secret_key = "ab".repeat(32);
+    let env = [
+        ("CEDAR_ADMIN_KEYS", KEY_B),
+        ("CEDAR_SECRET_KEY", secret_key.as_str()),
+        ("MCP_ALLOW_PRIVATE", "on"),
+        ("TOOL_TIMEOUT_SECS", "1"),
+    ];
+    TestApp::with_env(script, &env).await
+}
+
+#[tokio::test]
+async fn renewing_the_token_takes_from_the_time_a_call_has() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with_calls_of_a_second(vec![Step::Reply(tool_use("t1", "trk__search", json!({}))), Step::Reply(text("not now"))]).await;
+    signed_in_server(&app, &authority, &url).await;
+    // The server stops taking the token, and the authorization server doesn't answer: the call
+    // gives up after its second, long before the request for a token would.
+    authority.revoke_access();
+    authority.hold();
+    run(&app, "search").await;
+    authority.release();
+    assert!(remote.calls().is_empty());
+    let result = app.llm.requests().last().unwrap()["messages"].to_string();
+    assert!(result.contains("in time"), "{result}");
+}
+
+#[tokio::test]
+async fn a_renewal_a_call_gave_up_waiting_for_still_keeps_its_tokens() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let remote = Remote::default();
+    let url = protected(remote.clone(), &authority).await;
+    let app = app_with_calls_of_a_second(vec![
+        Step::Reply(tool_use("t1", "trk__search", json!({}))),
+        Step::Reply(text("not now")),
+        Step::Reply(tool_use("t2", "trk__search", json!({}))),
+        Step::Reply(text("done")),
+    ])
+    .await;
+    signed_in_server(&app, &authority, &url).await;
+    // The server stops taking the token. The authorization server renews it, using up the refresh
+    // token, but answers only after the call has given up.
+    authority.revoke_access();
+    authority.hold_answers();
+    run(&app, "search").await;
+    assert!(remote.calls().is_empty());
+    authority.release();
+    // The renewal went on to its end: cedar has the tokens it brought, and the next call goes
+    // through.
+    run(&app, "search again").await;
+    assert_eq!(remote.calls(), ["search"]);
 }
 
 #[tokio::test]

@@ -130,7 +130,7 @@ impl GoogleApi {
             let mut req = self
                 .http
                 .request(method.clone(), url.clone())
-                .bearer_auth(token)
+                .bearer_auth(&token)
                 .query(query)
                 .timeout(timeout);
             if let Some(body) = body {
@@ -167,7 +167,7 @@ impl GoogleApi {
             })?;
             if status == StatusCode::UNAUTHORIZED && !retried {
                 retried = true;
-                self.auth.invalidate().await;
+                self.auth.refused(&token);
                 continue;
             }
             if !status.is_success() {
