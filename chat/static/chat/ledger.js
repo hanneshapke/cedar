@@ -108,19 +108,28 @@
 
   // -- steps, folded -------------------------------------------------------------------------------
 
+  /** Say on a fold whether its steps are showing: open, or while the run goes on. */
+  function labelWork(work) {
+    const open = work.classList.contains('open') || work.classList.contains('live');
+    const sum = work.querySelector('.work-sum');
+    sum.lastChild.textContent = tr(open ? 'v3.hide' : 'v3.show');
+    sum.setAttribute('aria-expanded', String(open));
+  }
+
   /** A step row for a tool call, in the conversation, that jumps to its card. */
   function addStep(view, tool) {
     if (!view.stepsEl) {
       const work = h('div', 'work live');
       const sum = h('button', 'work-sum');
       sum.type = 'button';
-      sum.append(h('span', 'work-text'), t('span', 'work-toggle', tr('v3.hide')));
+      sum.append(h('span', 'work-text'), t('span', 'work-toggle', ''));
       sum.addEventListener('click', () => {
         work.classList.toggle('open');
-        sum.lastChild.textContent = work.classList.contains('open') || work.classList.contains('live') ? tr('v3.hide') : tr('v3.show');
+        labelWork(work);
       });
       const steps = h('div', 'steps');
       work.append(sum, steps);
+      labelWork(work);
       work.cedarTools = [];
       view.stepsEl = steps;
       view.workEl = work;
@@ -165,7 +174,7 @@
       work.classList.remove('live');
       const failed = work.cedarTools.some((tool) => tool.is_error);
       work.classList.toggle('open', failed);
-      work.querySelector('.work-toggle').textContent = failed ? tr('v3.hide') : tr('v3.show');
+      labelWork(work);
       updateWork(work);
     }
   }
@@ -376,11 +385,21 @@
     const w = Math.round(Math.min(talkMax(), Math.max(TALK_MIN, px)));
     document.documentElement.style.setProperty('--talk-w', `${w}px`);
     if (save) storage('set', SPLIT_KEY, String(w));
+    sayTalkWidth(w);
+  }
+
+  /** Where the splitter stands, for a screen reader. */
+  function sayTalkWidth(w) {
+    const at = w ?? (parseInt(getComputedStyle(document.documentElement).getPropertyValue('--talk-w'), 10) || TALK_MIN);
+    els.splitter.setAttribute('aria-valuemin', String(TALK_MIN));
+    els.splitter.setAttribute('aria-valuemax', String(talkMax()));
+    els.splitter.setAttribute('aria-valuenow', String(Math.min(at, talkMax())));
+    els.splitter.setAttribute('aria-valuetext', `${Math.min(at, talkMax())} px`);
   }
 
   function bindSplitter() {
     const saved = Number(storage('get', SPLIT_KEY));
-    if (saved) setTalkWidth(saved, false);
+    if (saved) setTalkWidth(saved, false); else sayTalkWidth();
     let startX = 0;
     let startW = 0;
     els.splitter.addEventListener('pointerdown', (e) => {
@@ -403,16 +422,17 @@
     };
     els.splitter.addEventListener('pointerup', end);
     els.splitter.addEventListener('pointercancel', end);
-    els.splitter.addEventListener('dblclick', () => { document.documentElement.style.removeProperty('--talk-w'); storage('del', SPLIT_KEY); });
+    els.splitter.addEventListener('dblclick', () => { document.documentElement.style.removeProperty('--talk-w'); storage('del', SPLIT_KEY); sayTalkWidth(); });
     els.splitter.addEventListener('keydown', (e) => {
-      const step = e.key === 'ArrowLeft' ? -24 : e.key === 'ArrowRight' ? 24 : 0;
-      if (!step) return;
+      const width = els.talk.getBoundingClientRect().width;
+      const to = { ArrowLeft: width - 24, ArrowRight: width + 24, Home: TALK_MIN, End: talkMax() }[e.key];
+      if (to === undefined) return;
       e.preventDefault();
-      setTalkWidth(els.talk.getBoundingClientRect().width + step, true);
+      setTalkWidth(to, true);
     });
     window.addEventListener('resize', () => {
       const w = parseInt(document.documentElement.style.getPropertyValue('--talk-w'), 10);
-      if (w && w > talkMax()) setTalkWidth(w, false);
+      if (w && w > talkMax()) setTalkWidth(w, false); else sayTalkWidth();
     });
   }
 
@@ -422,6 +442,7 @@
 
   function openDrawer() {
     els.drawer.hidden = false;
+    els.app.inert = true; // the page behind it is out of reach, for Tab and for a screen reader
     els.backdrop.hidden = false;
     els.chatsBtn.setAttribute('aria-expanded', 'true');
     renderRecents();
@@ -430,7 +451,10 @@
 
   function closeDrawer() {
     if (els.drawer.hidden) return;
+    const within = els.drawer.contains(document.activeElement);
     els.drawer.hidden = true;
+    els.app.inert = false;
+    if (within) els.chatsBtn.focus();
     els.backdrop.hidden = true;
     els.chatsBtn.setAttribute('aria-expanded', 'false');
   }

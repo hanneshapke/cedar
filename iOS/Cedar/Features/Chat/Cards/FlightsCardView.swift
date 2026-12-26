@@ -93,7 +93,7 @@ struct FlightsCardView: View {
 
     private func row(_ o: FlightsCard.Option, priceHint: Bool) -> some View {
         FlightRow(option: o, currency: card.currency, priceHint: priceHint, expanded: expanded.contains(o.id)) {
-            withAnimation(.snappy(duration: 0.2)) {
+            withAnimation(Animation.snappy(duration: 0.2).unlessReduced) {
                 if expanded.contains(o.id) { expanded.remove(o.id) } else { expanded.insert(o.id) }
             }
         }

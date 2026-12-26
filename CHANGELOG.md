@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Cedar says when it has answered.** Screen readers are told, in the web chat and the iPhone and Android apps, when Cedar has answered, needs your OK or an answer from you, or could not finish.
+- **The web chat with a keyboard, a screen reader or 400% zoom.** Tab stays in the open conversations drawer, messages are articles named by who wrote them, folds and the column splitter say how they stand, and nothing is pushed off a narrow header any more: on the narrowest screens *New* and *What Cedar knows* are in the conversations drawer. Fields and switches have edges that can be seen (3:1), every field shows a clear focus ring, and messages at the bottom of the page stay longer.
+- **Larger buttons and less motion in the phone apps.** Copy on Android and Send, Stop and Attach on the iPhone are as large as a finger needs; the iPhone app follows Reduce Motion; on Android, TalkBack reads charts and says whether a fold is open.
+- **An accessibility statement.** [ACCESSIBILITY.md](ACCESSIBILITY.md) says what works, what is missing and where to report a problem. CI checks the web chat's pages with axe.
+
 ## 0.18.1
 
 - **Encryption at rest: four holes closed.** With encryption on, what a workspace held could reach the disk in plain text through Docker's own log each time it was sealed or a file was opened; those containers now keep no log. The database's key could be written to cedar's and cedar-chat's logs, at the default level when opening the database took over a second; statements on an encrypted database are no longer logged. A device enrolled to unlock could also enroll another, change the password and turn encryption off; those now take the password or the recovery key (`400` otherwise). And when turning encryption off failed or was interrupted, a readable `.rekey` copy of the database could stay beside it; it is removed at once, or at the next start. **If you use encryption**, look for `PRAGMA key` in your old logs: if it is there, replace the encryption key (below), and delete those logs.

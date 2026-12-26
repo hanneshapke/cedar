@@ -97,6 +97,36 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --workspace --locked
 
+  # The web chat with a keyboard and a screen reader (ACCESSIBILITY.md): axe and chat/a11y/check.js
+  # over the pages as cedar-chat serves them. No model is registered and no run is started.
+  accessibility:
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cargo build --locked -p cedar -p cedar-chat
+      - run: npm ci && npx playwright install --with-deps chromium
+        working-directory: chat/a11y
+      - name: Check the pages
+        env:
+          CEDAR_API_KEYS: ci
+          CEDAR_ADMIN_KEYS: ci
+          CEDAR_API_KEY: ci
+          CHAT_UPDATE_CHECK: "off"
+        run: |
+          target/debug/cedar > cedar.log 2>&1 &
+          target/debug/cedar-chat > cedar-chat.log 2>&1 &
+          curl -sSf --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8080/healthz
+          curl -sSf --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:3000/api/config
+          node chat/a11y/check.js || { cat cedar.log cedar-chat.log; exit 1; }
+
   # The servers and the desktop app on Windows (desktop/README.md). Steps run in PowerShell, so
   # the Perl that builds cedar-chat's static OpenSSL is Strawberry Perl, not Git's.
   windows:

@@ -129,8 +129,6 @@
     <string name="run_now">Exécuter maintenant</string>
     <string name="pause">Mettre en pause</string>
     <string name="resume">Reprendre</string>
-    <string name="collapse">Réduire</string>
-    <string name="expand">Développer</string>
     <string name="no_runs_yet">Aucune exécution pour l\'instant</string>
     <string name="next_run">Prochaine exécution %1$s</string>
     <string name="paused">En pause</string>
@@ -483,6 +481,11 @@
     <string name="run_failed">Cedar n’a pas pu terminer.</string>
     <string name="stopped_reason">Arrêtée : %1$s</string>
     <string name="copy_answer">Copier la réponse</string>
+    <string name="cedar_answered">Cedar a répondu</string>
+    <string name="state_expanded">Développé</string>
+    <string name="state_collapsed">Réduit</string>
+    <string name="chart_described">%1$s : %2$s. Les données figurent dans le tableau ci-dessous.</string>
+    <string name="chart_range">%1$s : de %2$s à %3$s</string>
     <string name="needs_your_answer">Attend votre réponse</string>
     <string name="cut_short">Tronquée</string>
     <string name="thought_for">Réflexion de %1$d s</string>

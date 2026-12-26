@@ -62,7 +62,7 @@
           <a class="cedar-ag-badge" id="agent-badge" href="#/agents" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3.17 15.85Q1.67 15.85 .63 14.81Q-.42 13.76 -.42 12.27Q-.42 10.77 .64 9.74Q1.69 8.7 3.17 8.7V4.45H8.45Q8.45 2.97 9.48 1.93Q10.52 .9 12 .9Q13.48 .9 14.52 1.94Q15.55 2.97 15.55 4.45H20.83V8.7Q22.31 8.7 23.36 9.74Q24.42 10.77 24.42 12.26Q24.42 13.75 23.37 14.8Q22.32 15.85 20.83 15.85V22.1H3.17ZM9.01 13.49Q9.76 13.49 10.29 12.95Q10.82 12.42 10.82 11.67Q10.82 10.91 10.29 10.38Q9.76 9.84 9.01 9.84Q8.25 9.84 7.72 10.38Q7.18 10.91 7.18 11.67Q7.18 12.42 7.72 12.95Q8.25 13.49 9.01 13.49ZM14.99 13.49Q15.75 13.49 16.28 12.95Q16.82 12.42 16.82 11.67Q16.82 10.91 16.28 10.38Q15.75 9.84 14.99 9.84Q14.24 9.84 13.71 10.38Q13.18 10.91 13.18 11.67Q13.18 12.42 13.71 12.95Q14.24 13.49 14.99 13.49ZM7.75 17.6H16.25V14.95H7.75Z"/></svg><span class="lbl" data-i18n="agents.badge">Agent run</span></a>
         </div>
         <!-- Run status: one muted line once something has happened; the token count shows in expert mode, and in More › Run details. -->
-        <span class="status pill idle" id="status" role="status" aria-live="polite"><span class="dot"></span><span id="status-text"></span><span class="cost dbg" id="cost"></span></span>
+        <span class="status pill idle" id="status"><span class="dot"></span><span id="status-text"></span><span class="cost dbg" id="cost"></span></span>
         <button class="ghost" id="stop" type="button" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M8.16 8.16H15.92V15.84H8.16ZM5.33 18.67V5.33H18.67V18.67ZM8.16 15.84H15.84V8.16H8.16Z"/></svg><span class="lbl" data-i18n="v3.stop">Stop</span>
         </button>
@@ -109,6 +109,8 @@
         </div>
       </header>
 
+      <!-- One main landmark for both columns; display: contents, so the grid still lays them out. -->
+      <main class="columns">
       <section class="talk" id="talk" aria-label="Conversation" data-i18n-attr="aria-label:v3.tab.conversation">
         <!-- On a phone the results are the page and the conversation is a sheet under them:
              this is its handle, which says what Cedar last said and opens or closes it. -->
@@ -142,31 +144,32 @@
             </div>
           </form>
         </footer>
-        <aside class="home-recents" id="home-recents-wrap" aria-label="Recent conversations" data-i18n-attr="aria-label:v3.recentConversations">
+        <section class="home-recents" id="home-recents-wrap" aria-label="Recent conversations" data-i18n-attr="aria-label:v3.recentConversations">
           <div class="home-recents-head"><span class="label" data-i18n="v3.recent">Recent</span><button class="linkish" id="all-chats" type="button" data-i18n="v3.allConversations">All conversations</button></div>
           <div id="home-recents"></div>
           <a class="cedar-ag-nav" href="/today/"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M5.79 17.26H12.21V14.71H5.79ZM11.79 9.25H18.21V6.7H11.79ZM8.79 13.26H15.21V10.7H8.79ZM2.12 21.88V2.12H21.88V21.88Z"/></svg><span class="cedar-ag-nav-name" data-i18n="v3.nav.today">Today</span></a>
           <a class="cedar-ag-nav" href="#/agents" data-agents-nav><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3.17 15.85Q1.67 15.85 .63 14.81Q-.42 13.76 -.42 12.27Q-.42 10.77 .64 9.74Q1.69 8.7 3.17 8.7V4.45H8.45Q8.45 2.97 9.48 1.93Q10.52 .9 12 .9Q13.48 .9 14.52 1.94Q15.55 2.97 15.55 4.45H20.83V8.7Q22.31 8.7 23.36 9.74Q24.42 10.77 24.42 12.26Q24.42 13.75 23.37 14.8Q22.32 15.85 20.83 15.85V22.1H3.17ZM9.01 13.49Q9.76 13.49 10.29 12.95Q10.82 12.42 10.82 11.67Q10.82 10.91 10.29 10.38Q9.76 9.84 9.01 9.84Q8.25 9.84 7.72 10.38Q7.18 10.91 7.18 11.67Q7.18 12.42 7.72 12.95Q8.25 13.49 9.01 13.49ZM14.99 13.49Q15.75 13.49 16.28 12.95Q16.82 12.42 16.82 11.67Q16.82 10.91 16.28 10.38Q15.75 9.84 14.99 9.84Q14.24 9.84 13.71 10.38Q13.18 10.91 13.18 11.67Q13.18 12.42 13.71 12.95Q14.24 13.49 14.99 13.49ZM7.75 17.6H16.25V14.95H7.75Z"/></svg><span class="cedar-ag-nav-name" data-i18n="agents.title">Agents</span><span class="cedar-ag-dot" hidden></span><span class="cedar-ag-count"></span></a>
           <a class="cedar-ag-nav" href="#/actions" data-actions-nav><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M11.84 18.55Q9.15 18.49 7.3 16.59Q5.45 14.68 5.45 12Q5.45 9.26 7.35 7.35Q9.26 5.45 12 5.45Q14.68 5.45 16.58 7.3Q18.48 9.15 18.55 11.84L15.67 10.99Q15.32 9.78 14.33 8.98Q13.33 8.19 12 8.19Q10.42 8.19 9.3 9.3Q8.19 10.42 8.19 12Q8.19 13.31 8.97 14.31Q9.75 15.32 10.98 15.67ZM13.06 22.59Q12.79 22.62 12.53 22.63Q12.27 22.64 12 22.64Q9.8 22.64 7.86 21.81Q5.92 20.97 4.48 19.52Q3.03 18.08 2.19 16.14Q1.36 14.2 1.36 11.99Q1.36 9.79 2.19 7.85Q3.03 5.92 4.48 4.48Q5.92 3.03 7.86 2.19Q9.8 1.36 12.01 1.36Q14.22 1.36 16.15 2.19Q18.08 3.03 19.53 4.47Q20.97 5.92 21.81 7.85Q22.64 9.78 22.64 12Q22.64 12.27 22.63 12.54Q22.62 12.8 22.59 13.07L19.91 12.27V12Q19.91 8.7 17.6 6.4Q15.3 4.09 12 4.09Q8.7 4.09 6.4 6.4Q4.09 8.7 4.09 12Q4.09 15.3 6.4 17.6Q8.7 19.91 12 19.91Q12.06 19.91 12.12 19.91Q12.17 19.91 12.24 19.91ZM20.61 22.69 16.3 18.36 15.04 22.15 12 12 22.15 15.04 18.36 16.3 22.69 20.61Z"/></svg><span class="cedar-ag-nav-name" data-i18n="actions.title">Actions</span><span class="cedar-ag-count"></span></a>
           <a class="cedar-ag-nav" href="#/knows" data-knows-nav><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M9.8 20.65H14.2Q14.24 21.64 13.6 22.3Q12.96 22.96 12 22.96Q11.04 22.96 10.4 22.3Q9.76 21.64 9.8 20.65ZM7.61 19.99V17.34H16.39V19.99ZM7.98 16.68Q6.01 15.55 4.83 13.6Q3.65 11.64 3.65 9.33Q3.65 5.86 6.1 3.43Q8.54 .99 12 .99Q15.46 .99 17.9 3.43Q20.35 5.86 20.35 9.33Q20.35 11.64 19.17 13.6Q17.99 15.55 16.02 16.68Z"/></svg><span class="cedar-ag-nav-name" data-i18n="v3.nav.memory">What Cedar knows</span></a>
-        </aside>
+        </section>
       </section>
 
       <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the conversation column" title="Drag to resize · double-click to reset" data-i18n-attr="aria-label:v3.splitter.label; title:v3.splitter.title" tabindex="0"></div>
 
-      <main class="stage" id="stage" aria-label="Results" data-i18n-attr="aria-label:v3.tab.results">
+      <section class="stage" id="stage" aria-label="Results" data-i18n-attr="aria-label:v3.tab.results">
         <div class="stage-empty" id="stage-empty">
           <div class="slot" data-i18n="v3.stage.slot">results land here</div>
           <p data-i18n="v3.stage.text">The report, maps, charts and files Cedar produces appear on this side as it works, with the sources it used beside them.</p>
         </div>
         <div class="stage-body" id="stage-body"></div>
+      </section>
       </main>
     </div>
 
     <div class="backdrop" id="backdrop" hidden></div>
-    <aside class="drawer" id="drawer" aria-label="Conversations" data-i18n-attr="aria-label:v3.conversations" hidden>
+    <div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Conversations" data-i18n-attr="aria-label:v3.conversations" hidden>
       <div class="drawer-head">
-        <h3 data-i18n="v3.conversations">Conversations</h3>
+        <h2 data-i18n="v3.conversations">Conversations</h2>
         <button class="ghost icon" id="drawer-close" type="button" aria-label="Close" title="Close" data-i18n-attr="aria-label:v3.close; title:v3.close">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M6.31 19.7 4.34 17.69 10.01 12 4.34 6.27 6.31 4.25 12.02 9.98 17.69 4.25 19.66 6.27 13.99 12 19.66 17.69 17.69 19.7 12.02 13.98Z"/></svg>
         </button>
@@ -186,9 +189,12 @@
       <a class="cedar-ag-nav" id="agents-nav" href="#/agents" data-agents-nav data-search-hides><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3.17 15.85Q1.67 15.85 .63 14.81Q-.42 13.76 -.42 12.27Q-.42 10.77 .64 9.74Q1.69 8.7 3.17 8.7V4.45H8.45Q8.45 2.97 9.48 1.93Q10.52 .9 12 .9Q13.48 .9 14.52 1.94Q15.55 2.97 15.55 4.45H20.83V8.7Q22.31 8.7 23.36 9.74Q24.42 10.77 24.42 12.26Q24.42 13.75 23.37 14.8Q22.32 15.85 20.83 15.85V22.1H3.17ZM9.01 13.49Q9.76 13.49 10.29 12.95Q10.82 12.42 10.82 11.67Q10.82 10.91 10.29 10.38Q9.76 9.84 9.01 9.84Q8.25 9.84 7.72 10.38Q7.18 10.91 7.18 11.67Q7.18 12.42 7.72 12.95Q8.25 13.49 9.01 13.49ZM14.99 13.49Q15.75 13.49 16.28 12.95Q16.82 12.42 16.82 11.67Q16.82 10.91 16.28 10.38Q15.75 9.84 14.99 9.84Q14.24 9.84 13.71 10.38Q13.18 10.91 13.18 11.67Q13.18 12.42 13.71 12.95Q14.24 13.49 14.99 13.49ZM7.75 17.6H16.25V14.95H7.75Z"/></svg><span class="cedar-ag-nav-name" data-i18n="agents.title">Agents</span><span class="cedar-ag-dot" hidden></span><span class="cedar-ag-count"></span></a>
       <a class="cedar-ag-nav" id="actions-nav" href="#/actions" data-actions-nav data-search-hides><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M11.84 18.55Q9.15 18.49 7.3 16.59Q5.45 14.68 5.45 12Q5.45 9.26 7.35 7.35Q9.26 5.45 12 5.45Q14.68 5.45 16.58 7.3Q18.48 9.15 18.55 11.84L15.67 10.99Q15.32 9.78 14.33 8.98Q13.33 8.19 12 8.19Q10.42 8.19 9.3 9.3Q8.19 10.42 8.19 12Q8.19 13.31 8.97 14.31Q9.75 15.32 10.98 15.67ZM13.06 22.59Q12.79 22.62 12.53 22.63Q12.27 22.64 12 22.64Q9.8 22.64 7.86 21.81Q5.92 20.97 4.48 19.52Q3.03 18.08 2.19 16.14Q1.36 14.2 1.36 11.99Q1.36 9.79 2.19 7.85Q3.03 5.92 4.48 4.48Q5.92 3.03 7.86 2.19Q9.8 1.36 12.01 1.36Q14.22 1.36 16.15 2.19Q18.08 3.03 19.53 4.47Q20.97 5.92 21.81 7.85Q22.64 9.78 22.64 12Q22.64 12.27 22.63 12.54Q22.62 12.8 22.59 13.07L19.91 12.27V12Q19.91 8.7 17.6 6.4Q15.3 4.09 12 4.09Q8.7 4.09 6.4 6.4Q4.09 8.7 4.09 12Q4.09 15.3 6.4 17.6Q8.7 19.91 12 19.91Q12.06 19.91 12.12 19.91Q12.17 19.91 12.24 19.91ZM20.61 22.69 16.3 18.36 15.04 22.15 12 12 22.15 15.04 18.36 16.3 22.69 20.61Z"/></svg><span class="cedar-ag-nav-name" data-i18n="actions.title">Actions</span><span class="cedar-ag-count"></span></a>
       <a class="cedar-ag-nav" href="#/knows" data-knows-nav><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M9.8 20.65H14.2Q14.24 21.64 13.6 22.3Q12.96 22.96 12 22.96Q11.04 22.96 10.4 22.3Q9.76 21.64 9.8 20.65ZM7.61 19.99V17.34H16.39V19.99ZM7.98 16.68Q6.01 15.55 4.83 13.6Q3.65 11.64 3.65 9.33Q3.65 5.86 6.1 3.43Q8.54 .99 12 .99Q15.46 .99 17.9 3.43Q20.35 5.86 20.35 9.33Q20.35 11.64 19.17 13.6Q17.99 15.55 16.02 16.68Z"/></svg><span class="cedar-ag-nav-name" data-i18n="v3.nav.memory">What Cedar knows</span></a>
-    </aside>
+    </div>
 
 
+  <!-- What a screen reader is told as a response goes on (announce() in app.js): that it is being
+       worked on, waits for the reader, or is there. Never hidden, or it would not be read out. -->
+  <div class="sr" id="announcer" role="status" aria-live="polite"></div>
   <div class="toast" id="toast" role="status" aria-live="polite" popover="manual"></div>
 
   <dialog id="token-dialog">
@@ -228,7 +234,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M6.31 19.7 4.34 17.69 10.01 12 4.34 6.27 6.31 4.25 12.02 9.98 17.69 4.25 19.66 6.27 13.99 12 19.66 17.69 17.69 19.7 12.02 13.98Z"/></svg>
         </button>
       </div>
-      <div class="settings-page-body" id="settings-body">
+      <div class="settings-page-body" id="settings-body" role="region" aria-labelledby="settings-page-title" tabindex="0">
         <section class="settings-page" data-page="tools" id="prefs-tools-section" aria-live="polite" hidden></section>
         <section class="settings-page" data-page="model" id="prefs-model-section" aria-live="polite" hidden></section>
         <section class="settings-page" data-page="notify" id="notify-section" aria-live="polite" hidden></section>
