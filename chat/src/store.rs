@@ -1010,10 +1010,11 @@ impl Store {
     }
 
     /// Most recently active first. Conversations a schedule created are left out; they are
-    /// listed under their schedule. Private ones are in no list.
+    /// listed under their schedule. Private ones are in no list. One without a title is still
+    /// empty (its first message names it), as when that message was refused, and isn't listed.
     pub async fn list_conversations(&self, limit: u32) -> Result<Vec<Conversation>> {
         let rows = sqlx::query(&format!(
-            "{CONVERSATION_SELECT} WHERE c.user_id = ? AND c.schedule_id IS NULL AND c.private = 0 ORDER BY c.updated_at DESC, c.id DESC LIMIT ?"
+            "{CONVERSATION_SELECT} WHERE c.user_id = ? AND c.schedule_id IS NULL AND c.private = 0 AND c.title IS NOT NULL ORDER BY c.updated_at DESC, c.id DESC LIMIT ?"
         ))
         .bind(self.user.to_string())
         .bind(limit as i64)

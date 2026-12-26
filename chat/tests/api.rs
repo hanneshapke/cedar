@@ -1539,6 +1539,27 @@ async fn follow_up_messages_continue_the_previous_run() {
 }
 
 #[tokio::test]
+async fn a_conversation_is_listed_once_a_message_is_accepted_in_it() {
+    let h = Harness::new(&[]).await;
+    // The clients create the conversation, then send the first message in it.
+    let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
+    let msgs = format!("/api/conversations/{}/messages", conv["id"].as_str().unwrap());
+    *h.cedar.refuse_runs.lock().unwrap() = Some((StatusCode::SERVICE_UNAVAILABLE, "down"));
+    let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "What is 2+2?" }))).await;
+    assert!(!status.is_success());
+    let (_, list) = h.json(Method::GET, "/api/conversations", None).await;
+    assert_eq!(list["conversations"], json!([]), "a refused message leaves an empty conversation in the list");
+
+    // They keep it, and the next try goes in it.
+    *h.cedar.refuse_runs.lock().unwrap() = None;
+    let (status, turn) = h.json(Method::POST, &msgs, Some(json!({ "content": "What is 2+2?" }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    let (_, list) = h.json(Method::GET, "/api/conversations", None).await;
+    let listed: Vec<_> = list["conversations"].as_array().unwrap().iter().map(|c| &c["id"]).collect();
+    assert_eq!(listed, [&conv["id"]]);
+}
+
+#[tokio::test]
 async fn history_is_resent_as_text_when_the_previous_run_is_gone() {
     let h = Harness::new(&[]).await;
     let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
