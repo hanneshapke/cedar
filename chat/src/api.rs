@@ -82,8 +82,11 @@ const MAX_ATTACHMENT_NAME_CHARS: usize = 200;
 pub const WAITING: [&str; 2] = ["pending", "unknown"];
 /// What a message may come with. cedar decides about the recordings among them: it takes one
 /// only while the agent can write it down (speech to text is turned on), and says so otherwise.
-const ATTACHMENT_TYPES: [&str; 17] = [
+const ATTACHMENT_TYPES: [&str; 20] = [
     "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/csv", "application/json",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/ogg", "audio/webm", "audio/flac", "audio/opus",
 ];
 /// Where Google sends the browser back after "Connect Google" (under `CHAT_PUBLIC_URL`).
@@ -1566,7 +1569,8 @@ struct MessageBody {
     model: Option<String>,
     /// One of the model's reasoning levels. Absent: the model's default.
     reasoning: Option<String>,
-    /// PDFs for any model; images for one registered as accepting them.
+    /// PDFs, Office documents, CSV and JSON files for any model; images for one registered as
+    /// accepting them; recordings when cedar can write them down.
     attachments: Option<Vec<Attachment>>,
     /// Whether the run plans: `off`, `on`, `auto` or `tool`. Absent: the plan setting from Settings.
     plan: Option<String>,
@@ -1635,7 +1639,7 @@ fn clean_attachments(attachments: Vec<Attachment>) -> Result<(Vec<Attachment>, V
             return Err(which("name is malformed"));
         }
         if !ATTACHMENT_TYPES.contains(&a.media_type.as_str()) {
-            return Err(which("only images (PNG, JPEG, GIF, WebP), PDF, CSV and JSON files and audio recordings can be attached"));
+            return Err(which("only images (PNG, JPEG, GIF, WebP), PDF, CSV and JSON files, Word (.docx), Excel (.xlsx) and PowerPoint (.pptx) documents and audio recordings can be attached"));
         }
         let data = a.data.as_bytes();
         if data.is_empty() {

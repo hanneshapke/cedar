@@ -1253,7 +1253,7 @@ async function loadModels() {
   updateChrome();
 }
 
-/** The paperclip takes PDFs for any model, and images while the chosen one (or the default) does. */
+/** The paperclip takes documents for any model, and images while the chosen one (or the default) does. */
 function syncAttach() {
   cedarAttach.setImages(cedarModels.multimodal(els.model.value));
 }

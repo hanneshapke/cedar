@@ -1,13 +1,13 @@
 'use strict';
 
-// Attaching images, PDFs and recordings to a message, shared by every UI. PDFs go with any
-// model (cedar saves them in the run's workspace for the agent to read); images only while the
-// model the picker has chosen is registered as accepting them (see models.js; the app calls
-// setImages as the picker changes, which also shows the button); recordings (a voice memo, a
-// meeting) only while the agent can write them down, which takes voice input to be turned on
-// (voice.js calls setAudio with what GET /api/voice says). Three ways in:
-// a paperclip button by the model picker, dropping files on the message box, and pasting an
-// image. Files are read in the browser as base64 and go with the message as
+// Attaching images, documents and recordings to a message, shared by every UI. PDFs and Word,
+// Excel and PowerPoint documents go with any model (cedar saves them in the run's workspace for
+// the agent to read); images only while the model the picker has chosen is registered as
+// accepting them (see models.js; the app calls setImages as the picker changes, which also shows
+// the button); recordings (a voice memo, a meeting) only while the agent can write them down,
+// which takes voice input to be turned on (voice.js calls setAudio with what GET /api/voice
+// says). Three ways in: a paperclip button by the model picker, dropping files on the message
+// box, and pasting them. Files are read in the browser as base64 and go with the message as
 // `attachments: [{name, media_type, data}]`; the limits here mirror the server's.
 //
 // Each app hands over its elements through cedarAttach.init():
@@ -20,17 +20,24 @@
 //   toast(message)   a short notice
 
 const cedarAttach = (() => {
-  const TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'text/csv', 'application/json'];
-  const ACCEPT = TYPES.join(',');
+  // The Office documents cedar reads. A browser may not know their type where no Office is installed.
+  const OFFICE = {
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  };
+  const PDF = 'application/pdf';
+  const IMAGES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+  // What any model takes: documents and tables are saved in the workspace, never shown as images.
+  const FILES = [PDF, 'text/csv', 'application/json', ...Object.values(OFFICE)];
+  const TYPES = [...IMAGES, ...FILES];
+  const FILES_ACCEPT = [...FILES, ...Object.keys(OFFICE).map((e) => `.${e}`)].join(',');
+  const ACCEPT = `${IMAGES.join(',')},${FILES_ACCEPT}`;
   const MAX_FILES = 10;
   const MAX_BYTES = 20 * 1024 * 1024;
   const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
   const CLIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M19.12 15.98Q19.12 18.89 17.03 20.89Q14.94 22.88 12.01 22.88Q9.09 22.88 7.02 20.89Q4.94 18.89 4.94 15.98V6.17Q4.94 4.04 6.47 2.58Q7.99 1.12 10.13 1.12Q12.29 1.12 13.8 2.58Q15.31 4.04 15.31 6.17V15.54Q15.31 16.88 14.34 17.82Q13.37 18.75 12.02 18.75Q10.65 18.75 9.7 17.82Q8.75 16.88 8.75 15.54V6.22H11.5V15.54Q11.5 15.75 11.66 15.88Q11.81 16.01 12.02 16.01Q12.23 16.01 12.4 15.88Q12.56 15.75 12.56 15.54V6.18Q12.56 5.19 11.85 4.52Q11.14 3.85 10.15 3.85Q9.16 3.85 8.43 4.52Q7.69 5.19 7.69 6.17V15.98Q7.69 17.74 8.97 18.94Q10.24 20.15 12.03 20.15Q13.8 20.15 15.08 18.94Q16.35 17.74 16.35 15.98V5.32H19.12Z"/></svg>';
 
-  const PDF = 'application/pdf';
-  // What any model takes: PDFs and tables are saved in the workspace, never shown as images.
-  const FILES = [PDF, 'text/csv', 'application/json'];
-  const FILES_ACCEPT = FILES.join(',');
   // Recordings, by the type cedar takes them as; a browser names some of them differently.
   const AUDIO = ['audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/webm', 'audio/flac', 'audio/opus'];
   const AUDIO_ALIASES = { 'audio/mp3': 'audio/mpeg', 'audio/m4a': 'audio/mp4', 'audio/wave': 'audio/wav', 'audio/vnd.wave': 'audio/wav', 'audio/x-flac': 'audio/flac', 'audio/x-aac': 'audio/aac' };
@@ -66,12 +73,13 @@ const cedarAttach = (() => {
     if (/\.pdf$/i.test(file.name)) return 'application/pdf';
     if (/\.csv$/i.test(file.name)) return 'text/csv';
     if (/\.json$/i.test(file.name)) return 'application/json';
+    const ext = /\.([a-z0-9]+)$/i.exec(file.name)?.[1].toLowerCase();
+    if (Object.hasOwn(OFFICE, ext)) return OFFICE[ext];
     // "audio/ogg; codecs=opus" is audio/ogg.
     const type = String(file.type || '').split(';')[0].trim().toLowerCase();
     if (AUDIO.includes(type)) return type;
     if (AUDIO_ALIASES[type]) return AUDIO_ALIASES[type];
-    const ext = /\.([a-z0-9]+)$/i.exec(file.name);
-    if (ext && AUDIO_EXTENSIONS[ext[1].toLowerCase()] && (!type || type.startsWith('audio/') || type === 'video/webm' || type === 'video/ogg')) return AUDIO_EXTENSIONS[ext[1].toLowerCase()];
+    if (AUDIO_EXTENSIONS[ext] && (!type || type.startsWith('audio/') || type === 'video/webm' || type === 'video/ogg')) return AUDIO_EXTENSIONS[ext];
     return null;
   }
 
@@ -104,6 +112,9 @@ const cedarAttach = (() => {
         deps.toast(e.message);
         continue;
       }
+      // An Office document is a ZIP archive ("PK"). One with a password isn't, nor is a .doc under a
+      // new name: cedar refuses both, better said now than once the message is written.
+      if (Object.values(OFFICE).includes(media_type) && !data.startsWith('UEsDB')) { deps.toast(tr('attach.unreadable', { name: file.name })); continue; }
       if (!enabled || (!FILES.includes(media_type) && !AUDIO.includes(media_type) && !images)) return; // the model changed while reading
       const url = media_type.startsWith('image/') ? URL.createObjectURL(file) : null;
       files.push({ name: file.name, media_type, size: file.size, data, url });
@@ -126,7 +137,7 @@ const cedarAttach = (() => {
       img.alt = '';
       c.append(img);
     } else {
-      const kind = { 'application/pdf': 'PDF', 'text/csv': 'CSV', 'application/json': 'JSON' }[info.media_type] || (String(info.media_type).startsWith('audio/') ? 'AUDIO' : 'IMG');
+      const kind = { [PDF]: 'PDF', 'text/csv': 'CSV', 'application/json': 'JSON', [OFFICE.docx]: 'DOCX', [OFFICE.xlsx]: 'XLSX', [OFFICE.pptx]: 'PPTX' }[info.media_type] || (String(info.media_type).startsWith('audio/') ? 'AUDIO' : 'IMG');
       c.append(el('span', 'cedar-attach-kind', kind));
     }
     c.append(el('span', 'cedar-attach-name', info.name), el('span', 'cedar-attach-size', fmtSize(info.size)));
@@ -179,7 +190,7 @@ const cedarAttach = (() => {
 
   function syncButton() {
     if (!button) return;
-    const what = images ? tr('attach.imagesOrPdfs') : tr('attach.pdfs');
+    const what = images ? tr('attach.imagesOrDocuments') : tr('attach.documents');
     button.hidden = !enabled;
     button.title = what;
     button.setAttribute('aria-label', what);

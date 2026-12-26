@@ -162,6 +162,20 @@ async function keyboard(browser) {
   await scan(page, 'the More menu');
 }
 
+/** Files to send: the chip of a document with its button, and a refusal, announced as every notice is. */
+async function attachments(browser, colorScheme) {
+  const page = await open(browser, `/chat/#/c/${CHAT}`, { colorScheme });
+  const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  await page.locator('form input[type=file][multiple]').setInputFiles([
+    { name: 'contract.docx', mimeType: docx, buffer: Buffer.from('PK\x03\x04') },
+    { name: 'locked.docx', mimeType: docx, buffer: Buffer.from('not a ZIP archive') },
+  ]);
+  await page.getByRole('button', { name: 'Remove contract.docx' }).waitFor();
+  const refused = page.getByRole('status').filter({ hasText: "Cedar can't read locked.docx" });
+  check(await refused.waitFor().then(() => true, () => false), 'a document that is refused is not announced');
+  await scan(page, `${colorScheme} files to send`);
+}
+
 async function zoomed(browser) {
   for (const path of ['/chat/', `/chat/#/c/${CHAT}`, '/chat/#/agents', '/chat/#/knows', '/chat/#/actions', '/today/']) {
     const page = await open(browser, path, { viewport: ZOOMED });
@@ -175,7 +189,7 @@ async function zoomed(browser) {
 
 (async () => {
   const browser = await chromium.launch();
-  await Promise.all([pages(browser, 'light'), pages(browser, 'dark'), settings(browser, 'light'), settings(browser, 'dark'), announcements(browser), keyboard(browser), zoomed(browser)]);
+  await Promise.all([pages(browser, 'light'), pages(browser, 'dark'), settings(browser, 'light'), settings(browser, 'dark'), attachments(browser, 'light'), attachments(browser, 'dark'), announcements(browser), keyboard(browser), zoomed(browser)]);
   await browser.close();
   if (problems.length) {
     console.error(`${problems.length} accessibility problem(s):\n`);

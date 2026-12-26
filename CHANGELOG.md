@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Word, Excel and PowerPoint documents go with a message.** Attach a `.docx`, `.xlsx` or `.pptx` as you would a PDF, in the web chat, the Mac and Windows app and the iPhone and Android apps, whatever the model: Cedar saves it for the agent, which reads its text, tables and slides. A document that needs a password, or an older `.doc`, `.xls` or `.ppt` under a new name, is refused with what to do about it.
 - **Cedar says when it has answered.** Screen readers are told, in the web chat and the iPhone and Android apps, when Cedar has answered, needs your OK or an answer from you, or could not finish.
 - **The web chat with a keyboard, a screen reader or 400% zoom.** Tab stays in the open conversations drawer, messages are articles named by who wrote them, folds and the column splitter say how they stand, and nothing is pushed off a narrow header any more: on the narrowest screens *New* and *What Cedar knows* are in the conversations drawer. Fields and switches have edges that can be seen (3:1), every field shows a clear focus ring, and messages at the bottom of the page stay longer.
 - **Larger buttons and less motion in the phone apps.** Copy on Android and Send, Stop and Attach on the iPhone are as large as a finger needs; the iPhone app follows Reduce Motion; on Android, TalkBack reads charts and says whether a fold is open.

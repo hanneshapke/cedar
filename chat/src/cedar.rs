@@ -957,7 +957,7 @@ pub struct RunOptions<'a> {
     pub max_turns: Option<u32>,
     pub tools: Option<&'a [String]>,
     pub parent: Option<Uuid>,
-    /// Images (for a multimodal model) and PDFs (for any) to send with the prompt.
+    /// Files to send with the prompt: images only for a multimodal model, the others for any.
     pub attachments: Option<&'a [Attachment]>,
     /// Whether the run plans: `off`, `on`, `auto` or `tool`. `None` leaves it to cedar.
     pub plan: Option<&'a str>,
