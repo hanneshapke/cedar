@@ -209,9 +209,10 @@ choice keeps working; an unknown name is a `400`. The run's `tools` are returned
 
 ### Attachments
 
-A run's prompt can come with PDFs, CSV and JSON files, for any model, with images, for a model
-registered as `multimodal` (see [Models](#models)); an image for any other model is refused with `400`,
-and with audio recordings, while [speech to text](#speech-and-pictures) is on:
+A run's prompt can come with PDFs, Word, Excel and PowerPoint documents, CSV and JSON files, for any
+model, with images, for a model registered as `multimodal` (see [Models](#models)); an image for any
+other model is refused with `400`, and with audio recordings, while
+[speech to text](#speech-and-pictures) is on:
 
 ```json
 {"prompt": "what does the invoice say?",
@@ -219,10 +220,16 @@ and with audio recordings, while [speech to text](#speech-and-pictures) is on:
 ```
 
 `media_type` is one of `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `application/pdf`,
-`text/csv` or `application/json`, or for a recording `audio/mpeg`, `audio/mp4`, `audio/x-m4a`,
-`audio/aac`, `audio/wav`, `audio/x-wav`, `audio/ogg`, `audio/opus`, `audio/webm` or `audio/flac`; `data` is the file's bytes in standard base64 (no `data:` prefix). At most 10
-files per run, 20 MiB each and 32 MiB together (decoded); the request body itself may be up to
-48 MiB. Anything else is a `400` that names the file.
+`text/csv` or `application/json`; for an Office document
+`application/vnd.openxmlformats-officedocument.wordprocessingml.document` (`.docx`),
+`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` (`.xlsx`) or
+`application/vnd.openxmlformats-officedocument.presentationml.presentation` (`.pptx`); or for a
+recording `audio/mpeg`, `audio/mp4`, `audio/x-m4a`, `audio/aac`, `audio/wav`, `audio/x-wav`,
+`audio/ogg`, `audio/opus`, `audio/webm` or `audio/flac`. `data` is the file's bytes in standard
+base64 (no `data:` prefix). At most 10 files per run, 20 MiB each and 32 MiB together (decoded);
+the request body itself may be up to 48 MiB. Anything else is a `400` that names the file, and so
+is an Office document the agent couldn't open: one that needs a password, or an older `.doc`,
+`.xls` or `.ppt` under a new name.
 
 A high-resolution photo would fill the model's prompt, so an image whose longer side is over the
 server-wide `max_image_side` (1568 pixels unless an admin sets it with `PUT /v1/admin/settings`,
@@ -234,8 +241,8 @@ kept as sent.
 
 When the run starts, every file is saved in the workspace under `attachments/` (its name made
 safe for a path, with `-2`, `-3`, ... added to repeated names), so the agent can work on it with
-its tools: `read_document` for a PDF's text, `run_python`, and so on. What the model sees goes in
-the run's opening user message, before the prompt's text:
+its tools: `read_document` for the text of a PDF or an Office document, `run_python`, and so on.
+What the model sees goes in the run's opening user message, before the prompt's text:
 
 - an image, as an `image` content block
   (`{"type": "image", "source": {"type": "base64", "media_type", "data"}, "title": name}`);
@@ -245,8 +252,9 @@ the run's opening user message, before the prompt's text:
   sandbox (`cedar-render-pages`, `sandbox/render_pages.py`, on pypdfium2), not in cedar;
 - a text block listing the saved files: where each one is, its page count, and which pages the
   model was shown, pointing it to `read_document` for the rest. A PDF that can't be rendered (a
-  damaged or encrypted file, say) is listed with the reason, and the run goes on. A CSV or JSON
-  file is listed with what became of it in [records](#records): by default its rows are imported
+  damaged or encrypted file, say) is listed with the reason, and the run goes on. An Office
+  document is listed with its kind and a pointer to `read_document`; its pages are not shown. A CSV
+  or JSON file is listed with what became of it in [records](#records): by default its rows are imported
   into a set named after the file before the model sees anything, and the line says the set, the
   counts and the key, or why it could not be imported; `"import_attachments": false` on the run
   (or `RECORDS_IMPORT_ATTACHMENTS=off` as the server's default) leaves it in the workspace only,
@@ -1854,7 +1862,7 @@ setting for the model server: a fresh cedar has no model, says so at startup and
 - the `model` name the server registered, and a `label` for the pickers;
 - `multimodal`: whether the model takes images with a prompt (see [Attachments](#attachments));
   it is also shown the first pages of attached PDFs. A run with images on a model without it is
-  refused with `400`; PDFs are fine for any model. Off unless set;
+  refused with `400`; PDFs and Office documents are fine for any model. Off unless set;
 - `video`: whether the model takes a video with a prompt, as a `video_url` content part. A screen
   recording is sent whole to such a model when it is turned into an [action](#actions); nothing
   can find this out by asking the server, so it is off unless set;

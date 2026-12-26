@@ -56,8 +56,8 @@ const MAX_MEMORY_IMPORT_BYTES: usize = 32 << 20;
 const MAX_PROMPT_BYTES: usize = 100_000;
 const MAX_SYSTEM_BYTES: usize = 20_000;
 pub(crate) const MAX_MODEL_LEN: usize = 100;
-/// Attachments (images and PDFs sent with a prompt): how many, how big each and all together
-/// (decoded), and the body limit that leaves room for their base64 on `POST /v1/runs` only.
+/// Attachments (files sent with a prompt): how many, how big each and all together (decoded),
+/// and the body limit that leaves room for their base64 on `POST /v1/runs` only.
 pub const MAX_ATTACHMENTS: usize = 10;
 pub const MAX_ATTACHMENT_BYTES: usize = 20 << 20;
 pub const MAX_ATTACHMENTS_TOTAL_BYTES: usize = 32 << 20;
@@ -583,8 +583,9 @@ fn takes_audio(state: &AppState) -> bool {
     state.cfg.transcription && state.integrations.media().speech.enabled()
 }
 
-/// Check the files sent with a prompt: count, name, media type, that `data` is real base64, and
-/// the decoded sizes. The base64 is kept as sent; decoding here only validates it.
+/// Check the files sent with a prompt: count, name, media type, that `data` is real base64, the
+/// decoded sizes, and that an Office document is one cedar reads. The base64 is kept as sent;
+/// decoding here only validates it.
 fn validate_attachments(attachments: &[Attachment], audio: bool) -> Result<(), AppError> {
     if attachments.len() > MAX_ATTACHMENTS {
         return Err(AppError::BadRequest(format!(
@@ -632,6 +633,14 @@ fn validate_attachments(attachments: &[Attachment], audio: bool) -> Result<(), A
             .map_err(|_| which("data is not valid base64"))?;
         if decoded.len() > MAX_ATTACHMENT_BYTES {
             return Err(too_big);
+        }
+        // An Office document is a ZIP archive. One with a password isn't, nor is an older format
+        // under a new name, and the agent could read neither.
+        if a.office_kind().is_some() && !decoded.starts_with(b"PK\x03\x04") {
+            return Err(which(
+                "cedar can't read this document: remove its password if it has one, or save it \
+                 again as .docx, .xlsx or .pptx",
+            ));
         }
         total += decoded.len();
         if total > MAX_ATTACHMENTS_TOTAL_BYTES {
@@ -724,20 +733,21 @@ async fn create_run(
     }
     // A guide run stays on the model that reads its screenshots.
     let model_auto = model_auto && !on_screen;
-    // PDFs are fine for any model: they are saved in the workspace for the agent to read.
+    // PDFs and Office documents are fine for any model: they are saved in the workspace for the
+    // agent to read.
     if has_images && !model.multimodal && model_auto {
         return Err(AppError::BadRequest(
             "no registered model accepts images (an admin registers one as accepting them under \
-             Settings, or with \"multimodal\": true on PUT /v1/admin/models/{id}); PDFs can be \
-             attached for any model"
+             Settings, or with \"multimodal\": true on PUT /v1/admin/models/{id}); PDFs and \
+             Office documents can be attached for any model"
                 .into(),
         ));
     }
     if has_images && !model.multimodal {
         return Err(AppError::BadRequest(format!(
             "model {:?} does not accept images (an admin registers it as accepting them under \
-             Settings, or with \"multimodal\": true on PUT /v1/admin/models/{{id}}); PDFs can be \
-             attached for any model",
+             Settings, or with \"multimodal\": true on PUT /v1/admin/models/{{id}}); PDFs and \
+             Office documents can be attached for any model",
             model.id
         )));
     }

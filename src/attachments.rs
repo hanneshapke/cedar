@@ -1,10 +1,10 @@
 //! Files sent with a prompt, made ready for the model when the run starts.
 //!
 //! Every attachment is copied into the workspace under `attachments/`, so the agent can work on
-//! it with its tools (`read_document` for a PDF's text, `run_python`, ...). A model that takes
-//! images also sees each image, and the first pages of each PDF rendered as images (by
-//! `cedar-render-pages` in the sandbox, `sandbox/render_pages.py`). PDFs are not sent as files:
-//! OpenAI-compatible servers such as vLLM take images in a prompt but not PDFs.
+//! it with its tools (`read_document` for the text of a PDF or an Office document, `run_python`,
+//! ...). A model that takes images also sees each image, and the first pages of each PDF rendered
+//! as images (by `cedar-render-pages` in the sandbox, `sandbox/render_pages.py`). PDFs are not
+//! sent as files: OpenAI-compatible servers such as vLLM take images in a prompt but not PDFs.
 //!
 //! A text note listing the saved files goes with the blocks, so the model knows where they are
 //! and how much of each PDF it was shown.
@@ -72,6 +72,8 @@ pub async fn prepare(
             }
         } else if a.is_audio() {
             "audio recording; transcribe_audio writes down what is said in it".to_string()
+        } else if let Some(kind) = a.office_kind() {
+            format!("{kind}; read it with read_document")
         } else if !images || budget == 0 {
             "PDF; read its text with read_document".to_string()
         } else {

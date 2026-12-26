@@ -290,8 +290,9 @@ impl Price {
     }
 }
 
-/// The media types a run's prompt may come with: images and PDFs.
-pub const ALLOWED_ATTACHMENT_TYPES: [&str; 7] = [
+/// The media types a run's prompt may come with: PDFs, CSV and JSON files, and Word, Excel and
+/// PowerPoint documents for any model; images for one that takes them.
+pub const ALLOWED_ATTACHMENT_TYPES: [&str; 10] = [
     "image/png",
     "image/jpeg",
     "image/gif",
@@ -299,7 +300,15 @@ pub const ALLOWED_ATTACHMENT_TYPES: [&str; 7] = [
     "application/pdf",
     "text/csv",
     "application/json",
+    DOCX,
+    XLSX,
+    PPTX,
 ];
+
+/// The media types of the Office documents cedar reads: `.docx`, `.xlsx` and `.pptx`.
+const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
 /// Recordings a prompt may come with while the agent can write them down (speech to text is
 /// turned on, see [`crate::media::speech`]): what phones' voice memos, browsers' recorders and
@@ -348,6 +357,16 @@ impl Attachment {
     /// A recording, for `transcribe_audio` (see [`AUDIO_ATTACHMENT_TYPES`]).
     pub fn is_audio(&self) -> bool {
         self.media_type.starts_with("audio/")
+    }
+
+    /// What kind of Office document this is, in words for the model; `None` for any other file.
+    pub fn office_kind(&self) -> Option<&'static str> {
+        match self.media_type.as_str() {
+            DOCX => Some("Word document"),
+            XLSX => Some("Excel workbook"),
+            PPTX => Some("PowerPoint presentation"),
+            _ => None,
+        }
     }
 
     /// The content block the attachment becomes in the conversation: `image` for images,
@@ -512,7 +531,7 @@ pub struct CreateRunRequest {
     /// rather than leaving it to the model to read them. Absent: the parent's for a
     /// continuation, else none.
     pub skills: Option<Vec<String>>,
-    /// Images and PDFs to show the model with the prompt (see [`Attachment`]).
+    /// Files to send with the prompt: images, PDFs, Office documents and more (see [`Attachment`]).
     pub attachments: Option<Vec<Attachment>>,
     /// An http(s) URL that is POSTed a notification when the run ends (see
     /// [`crate::webhooks`]). Absent: the parent's for a continuation, else none.

@@ -786,6 +786,51 @@ async fn a_pdf_that_cannot_be_rendered_is_still_saved_and_listed() {
     assert!(sandbox_file(&app, 0, "attachments/broken.pdf").is_some());
 }
 
+/// The start of a file that is a ZIP archive, as every Office document is; cedar looks no further.
+const ZIP: &[u8] = b"PK\x03\x04 and the rest of it";
+
+/// An attachment of the Office type that ends in `subtype`.
+fn office(name: &str, subtype: &str, bytes: &[u8]) -> Value {
+    json!({
+        "name": name,
+        "media_type": format!("application/vnd.openxmlformats-officedocument.{subtype}"),
+        "data": BASE64.encode(bytes),
+    })
+}
+
+#[tokio::test]
+async fn office_documents_are_saved_for_the_agent_to_read() {
+    let app = TestApp::new(vec![Step::Reply(text("ok"))]).await;
+    let documents = [
+        office("contract.docx", "wordprocessingml.document", ZIP),
+        office("budget.xlsx", "spreadsheetml.sheet", ZIP),
+        office("talk.pptx", "presentationml.presentation", ZIP),
+    ];
+    // A client is told that it can send them.
+    let (_, defaults) = app.get("/v1/defaults", KEY_A).await;
+    let taken = defaults["attachments"]["media_types"].as_array().unwrap();
+    assert!(documents.iter().all(|d| taken.contains(&d["media_type"])), "{taken:?}");
+
+    let run = app
+        .create_run_with(KEY_A, json!({ "prompt": "compare", "attachments": documents }))
+        .await;
+    app.wait_status(KEY_A, &id_of(&run), "completed").await;
+
+    // The model takes images, but it is shown no page of them.
+    let expected = json!([
+        note_block(&[
+            "- attachments/contract.docx: Word document; read it with read_document",
+            "- attachments/budget.xlsx: Excel workbook; read it with read_document",
+            "- attachments/talk.pptx: PowerPoint presentation; read it with read_document",
+        ]),
+        { "type": "text", "text": "compare" },
+    ]);
+    assert_eq!(app.llm.requests()[0]["messages"][0]["content"], expected);
+    for name in ["contract.docx", "budget.xlsx", "talk.pptx"] {
+        assert_eq!(sandbox_file(&app, 0, &format!("attachments/{name}")).unwrap(), ZIP, "{name}");
+    }
+}
+
 #[tokio::test]
 async fn attachment_requests_are_validated() {
     let app = TestApp::new(vec![]).await;
@@ -812,6 +857,29 @@ async fn attachment_requests_are_validated() {
         (
             json!([{ "media_type": "image/png", "data": "aGk=" }]),
             "name",
+        ),
+        // A document with a password and a .doc renamed to .docx both start like this.
+        (
+            json!([office("old.docx", "wordprocessingml.document", b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")]),
+            "remove its password if it has one, or save it again as .docx, .xlsx or .pptx",
+        ),
+        // Older formats, documents with macros, templates and OpenDocument, by the type a browser
+        // gives them: the refusal lists the types cedar takes, the current ones among them.
+        (
+            json!([with("a.doc", "application/msword", "0M8R4KGxGuE=")]),
+            "spreadsheetml.sheet",
+        ),
+        (
+            json!([with("a.xlsm", "application/vnd.ms-excel.sheet.macroEnabled.12", "UEsDBA==")]),
+            "spreadsheetml.sheet",
+        ),
+        (
+            json!([office("a.potx", "presentationml.template", ZIP)]),
+            "spreadsheetml.sheet",
+        ),
+        (
+            json!([with("a.odt", "application/vnd.oasis.opendocument.text", "UEsDBA==")]),
+            "spreadsheetml.sheet",
         ),
     ] {
         let (status, resp) = app
@@ -1974,8 +2042,13 @@ async fn a_run_asks_for_a_reasoning_level_and_a_continuation_keeps_it() {
 }
 
 #[tokio::test]
-async fn a_model_registered_without_multimodal_refuses_images_but_takes_pdfs() {
-    let app = TestApp::new(vec![Step::Reply(text("ok")), Step::Reply(text("ok"))]).await;
+async fn a_model_registered_without_multimodal_refuses_images_but_takes_documents() {
+    let app = TestApp::new(vec![
+        Step::Reply(text("ok")),
+        Step::Reply(text("ok")),
+        Step::Reply(text("ok")),
+    ])
+    .await;
     app.register("plain", "plain-model", &[]).await;
     let png = json!({ "name": "dot.png", "media_type": "image/png", "data": "iVBORw0KGgo=" });
     let (status, body) = app
@@ -2008,6 +2081,21 @@ async fn a_model_registered_without_multimodal_refuses_images_but_takes_pdfs() {
     ]);
     assert_eq!(app.llm.requests()[0]["messages"][0]["content"], expected);
     assert!(sandbox_file(&app, 0, "attachments/scan.pdf").is_some());
+    // So is an Office document.
+    let run = app
+        .create_run_with(
+            KEY_A,
+            json!({ "prompt": "read", "model": "plain", "attachments": [
+                office("contract.docx", "wordprocessingml.document", ZIP),
+            ] }),
+        )
+        .await;
+    app.wait_status(KEY_A, &id_of(&run), "completed").await;
+    let expected = json!([
+        note_block(&["- attachments/contract.docx: Word document; read it with read_document"]),
+        { "type": "text", "text": "read" },
+    ]);
+    assert_eq!(app.llm.requests()[1]["messages"][0]["content"], expected);
     // The test model takes images; an empty list is fine for any model.
     let run = app
         .create_run_with(KEY_A, json!({ "prompt": "look", "attachments": [png] }))
