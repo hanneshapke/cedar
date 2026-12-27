@@ -2093,6 +2093,39 @@ make_xlsx("long.xlsx", rows)
     );
 }
 
+#[tokio::test]
+#[ignore = "needs Docker and the cedar-sandbox image"]
+async fn a_sheet_that_is_not_shown_to_its_end_says_so_where_it_stops() {
+    let sb = Sandboxed::new().await;
+    let ctx = sb.ctx();
+    // The cells with a style and no value, which end each row, count in what is read and are not
+    // written: the reader stops with room to spare for what it writes.
+    let printed = python(
+        &ctx,
+        &[
+            XLSX_HELPERS,
+            r#"
+import subprocess
+
+def row(i):
+    styled = "".join(f'<c r="{letter}{i}"/>' for letter in "BCDEFGHIJ")
+    return f'<row r="{i}">' + text(f"A{i}", "x" * 1000) + styled + '</row>'
+
+make_xlsx("long.xlsx", "".join(row(i) for i in range(1, 3001)))
+shown = subprocess.run(["cedar-read-document", "--", "long.xlsx"], capture_output=True, text=True).stdout
+print(shown.count("\n| xxx") < 2999, shown.splitlines()[-1])
+"#,
+        ]
+        .concat(),
+    )
+    .await;
+
+    assert_eq!(
+        printed,
+        "True [output stopped here; select a smaller part]\n"
+    );
+}
+
 /// What the snippets about a chart sheet start with, after `CHART_HELPERS`: `chart_sheet_workbook(path,
 /// chart)` writes a workbook of three sheets, `Data`, the chart sheet `Chart1` and `After`, whose chart
 /// is the XML `chart`. openpyxl writes the chart sheet, but its chart without the numbers, which are in
@@ -2580,4 +2613,111 @@ deck.save("quarters.pptx")
          | 2026 > Q1 | 3 |\n\
          | 2026 > Q2 | 4 |\n"
     );
+}
+
+// -- reading on where a result was cut ----------------------------------------------------------
+
+/// Where the text of a result that was cut ends, and the numbers that its last line gives: how many
+/// bytes of the text were shown so far, how long the text is, and where to read on from.
+fn cut_marker(result: &str) -> Option<(usize, usize, usize, usize)> {
+    let end = result.rfind("[cut here: ")?;
+    let numbers: Vec<usize> = result[end..]
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|digits| !digits.is_empty())
+        .map(|digits| digits.parse().unwrap())
+        .collect();
+    Some((end, numbers[0], numbers[1], numbers[2]))
+}
+
+#[tokio::test]
+#[ignore = "needs Docker and the cedar-sandbox image"]
+async fn a_word_document_longer_than_one_result_is_read_to_the_end_by_reading_on_where_it_was_cut()
+{
+    let sb = Sandboxed::new().await;
+    let ctx = sb.ctx();
+    // 1,300 paragraphs of some 80 bytes, which are about three times what a result holds, and a note
+    // that is written after them all, so that only the last piece of the text has it.
+    python(
+        &ctx,
+        &[
+            WORD_HELPERS,
+            r#"
+paragraphs = "".join(pxml(f"Paragraph {i:04} of the document, long enough to look like a real one: é à ç.") for i in range(1300))
+body = paragraphs + '<w:p><w:r><w:t>The end</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r></w:p>'
+note = ('<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>'
+        '<w:footnote w:id="1">' + pxml("A note that only the last piece has") + '</w:footnote>')
+make_docx("long.docx", body, {"footnotes": note})
+"#,
+        ]
+        .concat(),
+    )
+    .await;
+
+    // The whole text, with room for all of it, and then a piece at a time as the model reads it.
+    let mut room = sb.ctx();
+    room.max_output = 10_000_000;
+    let whole = read(&room, "long.docx").await.unwrap();
+    let mut pieces = Vec::new();
+    let mut from = 0;
+    loop {
+        let input = if from == 0 {
+            json!({ "path": "long.docx" })
+        } else {
+            json!({ "path": "long.docx", "from": from })
+        };
+        let got = read_with(&ctx, input).await.unwrap();
+        let Some((end, shown, total, resume)) = cut_marker(&got) else {
+            pieces.push(got);
+            break;
+        };
+        // What it says is shown so far is what came before it, and what it is to be read from.
+        assert_eq!(
+            (shown, total, resume),
+            (from + end, whole.len(), from + end)
+        );
+        pieces.push(got[..end].to_string());
+        from = resume;
+    }
+
+    assert!(pieces.len() >= 3, "{}", pieces.len());
+    assert!(pieces.iter().all(|piece| piece.len() <= 32_768));
+    assert_eq!(pieces.concat(), whole);
+    assert!(!pieces[0].contains("only the last piece has"));
+    assert!(pieces
+        .last()
+        .unwrap()
+        .contains("[^1]: A note that only the last piece has"));
+}
+
+#[tokio::test]
+#[ignore = "needs Docker and the cedar-sandbox image"]
+async fn a_from_past_the_end_says_how_long_the_text_is_and_one_inside_a_character_starts_at_the_next(
+) {
+    let sb = Sandboxed::new().await;
+    let ctx = sb.ctx();
+    // The same for every format: the text is what the command writes, whatever it read.
+    python(
+        &ctx,
+        r#"open("t.csv", "w", encoding="utf-8").write("name,city\nZoé,Paris\nÉlodie,Lyon\n")"#,
+    )
+    .await;
+
+    let whole = read(&ctx, "t.csv").await.unwrap();
+    let at = whole.find('é').unwrap();
+    // The second byte of the character is not where a text can start: it starts after the character.
+    assert_eq!(
+        read_with(&ctx, json!({ "path": "t.csv", "from": at + 1 }))
+            .await
+            .unwrap(),
+        whole[at + 2..]
+    );
+    let length = whole.len();
+    for from in [length, length + 10] {
+        assert_eq!(
+            read_with(&ctx, json!({ "path": "t.csv", "from": from }))
+                .await
+                .unwrap_err(),
+            format!("from {from} is at or past the end of the text, which is {length} bytes long")
+        );
+    }
 }

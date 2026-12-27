@@ -6,7 +6,8 @@
 //! `cedar_office` package that opens Office documents with limits and reads Word text, formulas and
 //! charts).
 
-use super::{shell_quote, stderr_text, truncate_with_total, Tool, ToolContext};
+use super::{shell_quote, stderr_text, Tool, ToolContext};
+use crate::sandbox::ExecOutput;
 use anyhow::{anyhow, bail, Result};
 use async_trait::async_trait;
 use serde_json::{json, Value};
@@ -28,7 +29,9 @@ impl Tool for ReadDocument {
          A Word document comes with its headers, footers, notes and text boxes, and with its \
          tracked changes and comments marked where they are, each with its author. Use `pages` to \
          read part of a long PDF or deck, `sheet` and `rows` for a large spreadsheet or CSV, and \
-         `formulas` to see the formulas of a spreadsheet. For plain text files, use read_file."
+         `formulas` to see the formulas of a spreadsheet. A result that is too long is cut at the \
+         end of a line and ends with `[cut here: …]`, which gives the `from` to read on with: call \
+         again with the same arguments and that `from`. For plain text files, use read_file."
     }
 
     fn schema(&self) -> Value {
@@ -42,7 +45,9 @@ impl Tool for ReadDocument {
                     "rows": { "type": "string",
                               "description": "Spreadsheet or CSV data rows to read, 1-based, like pages. The header row is always shown. Default all." },
                     "formulas": { "type": "boolean",
-                                  "description": "Excel only: show the formula of each cell next to its value, as 30 [=SUM(B2:B3)]. A formula that has no value yet is always shown, as [=B4*2, no value]. Default false." }
+                                  "description": "Excel only: show the formula of each cell next to its value, as 30 [=SUM(B2:B3)]. A formula that has no value yet is always shown, as [=B4*2, no value]. Default false." },
+                    "from": { "type": "integer",
+                              "description": "Where to read on when the last result was cut: the number it gave." }
                 },
                 "required": ["path"] })
     }
@@ -57,7 +62,8 @@ impl Tool for ReadDocument {
         match out.exit_code {
             Some(0) => {}
             Some(124) => bail!(
-                "reading {} timed out after {}s; read fewer pages or rows",
+                "reading {} timed out after {}s; read fewer pages or rows (from does not shorten it: \
+                 the document is read from its start each time)",
                 req.path,
                 ctx.timeout.as_secs()
             ),
@@ -67,14 +73,7 @@ impl Tool for ReadDocument {
             Some(_) => bail!("{stderr}"),
             None => bail!("reading {} was terminated by a signal", req.path),
         }
-        let mut text = truncate_with_total(
-            &String::from_utf8_lossy(&out.stdout),
-            out.stdout_total,
-            ctx.max_output,
-        );
-        if out.stdout_total > ctx.max_output {
-            text.push_str("\n[the document is longer than the output limit; use pages, sheet, or rows to read the rest]");
-        }
+        let mut text = shown(&out, req.from, ctx.max_output);
         if !stderr.is_empty() {
             text.push_str("\n[warnings]\n");
             text.push_str(&stderr);
@@ -90,6 +89,71 @@ struct Request<'a> {
     sheet: Option<String>,
     rows: Option<String>,
     formulas: bool,
+    /// How many bytes of the text come before what is wanted: where the last result was cut.
+    from: usize,
+}
+
+/// The text that the command wrote, as the model is given it: all of it if it fits in `max` bytes. If
+/// it does not, the lines that fit, then a note that says how far the text was shown and what `from`
+/// reads on with. The numbers count from the start of the whole text, of which the command left out
+/// the first `from` bytes.
+fn shown(out: &ExecOutput, from: usize, max: usize) -> String {
+    let fits = &out.stdout[..out.stdout.len().min(max)];
+    if out.stdout_total <= fits.len() {
+        return String::from_utf8_lossy(fits).into_owned();
+    }
+    let kept = cut_at(fits);
+    let (total, resume) = (from + out.stdout_total, from + kept);
+    let mut text = String::from_utf8_lossy(&fits[..kept]).into_owned();
+    if !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(&format!(
+        "[cut here: {resume} of {total} bytes shown so far; to read on, call read_document again \
+         with the same arguments and from: {resume}]"
+    ));
+    text
+}
+
+/// How many bytes of `fits`, the start of what the command wrote, to keep when the rest could not be
+/// given: up to the end of the last line in it, so that what is read on from there starts a line; if
+/// it has no end of line, up to the end of the last whole character. Never none of it, so that
+/// reading on always goes forward.
+fn cut_at(fits: &[u8]) -> usize {
+    let kept = match fits.iter().rposition(|&byte| byte == b'\n') {
+        Some(end) => end + 1,
+        None => std::str::from_utf8(fits).map_or_else(|e| e.valid_up_to(), |text| text.len()),
+    };
+    if kept == 0 {
+        fits.len()
+    } else {
+        kept
+    }
+}
+
+/// What `from` must be.
+const FROM: &str = "from must be the number of bytes that a cut result gave, such as 4096";
+
+/// Where to read on: the number that the last result that was cut gave, as a number or as a string of
+/// digits, which a model writes as often. Nothing, or an empty string, is the start. Anything else is
+/// an error that says what it must be, and not a `from` that is ignored, which would read the first
+/// piece again.
+fn from_param(input: &Value) -> Result<usize> {
+    match &input["from"] {
+        Value::Null => Ok(0),
+        Value::Number(n) => n
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .ok_or_else(|| anyhow!(FROM)),
+        Value::String(text) => match text.trim() {
+            "" => Ok(0),
+            digits if digits.bytes().all(|byte| byte.is_ascii_digit()) => {
+                digits.parse().map_err(|_| anyhow!(FROM))
+            }
+            _ => bail!(FROM),
+        },
+        _ => bail!(FROM),
+    }
 }
 
 /// What a range of pages or rows must be.
@@ -136,6 +200,7 @@ fn parse_input(input: &Value) -> Result<Request<'_>> {
         sheet,
         rows,
         formulas,
+        from: from_param(input)?,
     })
 }
 
@@ -166,10 +231,12 @@ fn check_range(spec: &str) -> Result<()> {
 
 fn read_command(req: &Request<'_>) -> String {
     let mut cmd = READER.to_string();
+    let from = (req.from > 0).then(|| req.from.to_string());
     for (flag, value) in [
         ("--pages", &req.pages),
         ("--sheet", &req.sheet),
         ("--rows", &req.rows),
+        ("--from", &from),
     ] {
         if let Some(v) = value {
             cmd.push_str(&format!(" {flag} {}", shell_quote(v)));
@@ -197,7 +264,8 @@ mod tests {
                 pages: None,
                 sheet: Some("Q3".to_string()),
                 rows: None,
-                formulas: false
+                formulas: false,
+                from: 0
             }
         );
     }
@@ -230,6 +298,7 @@ mod tests {
             sheet: Some("Q3 $(x)".to_string()),
             rows: Some("1-10".to_string()),
             formulas: true,
+            from: 0,
         };
         assert_eq!(
             read_command(&req),
@@ -241,10 +310,110 @@ mod tests {
             sheet: None,
             rows: None,
             formulas: false,
+            from: 0,
         };
         assert_eq!(
             read_command(&req),
             "cedar-read-document --pages '2' -- 'a.pdf'"
         );
+    }
+
+    #[test]
+    fn from_is_the_number_of_bytes_that_a_cut_result_gave() {
+        let from = |v: Value| parse_input(&json!({ "path": "a.docx", "from": v })).map(|r| r.from);
+        assert_eq!(from(json!(4096)).unwrap(), 4096);
+        assert_eq!(from(json!(" 120 ")).unwrap(), 120);
+        assert_eq!(from(json!("")).unwrap(), 0);
+        assert_eq!(from(json!(0)).unwrap(), 0);
+        assert_eq!(parse_input(&json!({ "path": "a.docx" })).unwrap().from, 0);
+        for bad in [
+            json!(-1),
+            json!(1.5),
+            json!("x"),
+            json!("-3"),
+            json!("+3"),
+            json!(true),
+            json!([4096]),
+        ] {
+            assert_eq!(
+                from(bad.clone()).unwrap_err().to_string(),
+                "from must be the number of bytes that a cut result gave, such as 4096",
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_command_says_where_to_read_on() {
+        let req = Request {
+            path: "a.docx",
+            pages: None,
+            sheet: None,
+            rows: Some("1-10".to_string()),
+            formulas: false,
+            from: 4096,
+        };
+        assert_eq!(
+            read_command(&req),
+            "cedar-read-document --rows '1-10' --from '4096' -- 'a.docx'"
+        );
+    }
+
+    #[test]
+    fn a_cut_falls_at_the_end_of_the_last_whole_line_or_else_of_a_character() {
+        // Of "ab\ncd\ne", the last line that ended is "cd".
+        assert_eq!(cut_at(b"ab\ncd\ne"), 6);
+        assert_eq!(cut_at(b"ab\ncd\n"), 6);
+        // No line ends: the last whole character does. "é" is two bytes, and the second "é" is cut.
+        assert_eq!(cut_at(b"abcdef"), 6);
+        assert_eq!(cut_at(&"éé".as_bytes()[..3]), 2);
+        // A line that ends after a character that is whole.
+        assert_eq!(cut_at(&"é\né".as_bytes()[..4]), 3);
+        // Where not even one character is whole, it is not none of it, or reading on would not go forward.
+        assert_eq!(cut_at(&"é".as_bytes()[..1]), 1);
+    }
+
+    fn wrote(text: &str, total: usize) -> ExecOutput {
+        ExecOutput {
+            stdout: text.as_bytes().to_vec(),
+            stdout_total: total,
+            exit_code: Some(0),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn what_fits_is_given_as_it_is() {
+        assert_eq!(shown(&wrote("ab\ncd\n", 6), 0, 6), "ab\ncd\n");
+        // The numbers are not those of what the command wrote, but of the text, which it left the
+        // start of out; that makes no difference to a text that fits.
+        assert_eq!(shown(&wrote("cd\n", 3), 3, 6), "cd\n");
+    }
+
+    #[test]
+    fn what_does_not_fit_ends_at_a_line_and_says_where_to_read_on() {
+        let note = |at: usize, of: usize| {
+            format!(
+                "[cut here: {at} of {of} bytes shown so far; to read on, call read_document again \
+                 with the same arguments and from: {at}]"
+            )
+        };
+        // Seven bytes were kept of eleven; the line that was cut is read again.
+        assert_eq!(
+            shown(&wrote("ab\ncd\ne", 11), 0, 7),
+            format!("ab\ncd\n{}", note(6, 11))
+        );
+        // The numbers count from the start of the text, which the command left `from` bytes of out.
+        assert_eq!(
+            shown(&wrote("ab\ncd\ne", 11), 100, 7),
+            format!("ab\ncd\n{}", note(106, 111))
+        );
+        // No line ends: the cut falls inside the line, and the note is on a line of its own.
+        assert_eq!(
+            shown(&wrote("abcdefg", 11), 0, 7),
+            format!("abcdefg\n{}", note(7, 11))
+        );
+        // A character is never cut.
+        assert_eq!(shown(&wrote("éé", 5), 0, 3), format!("é\n{}", note(2, 5)));
     }
 }

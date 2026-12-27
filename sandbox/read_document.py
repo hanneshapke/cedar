@@ -2,7 +2,7 @@
 """Extract the text of a document. cedar's `read_document` tool runs this inside the sandbox; it is
 installed in the image as `cedar-read-document`.
 
-    cedar-read-document [--pages RANGE] [--sheet NAME] [--rows RANGE] [--formulas] -- PATH
+    cedar-read-document [--pages RANGE] [--sheet NAME] [--rows RANGE] [--formulas] [--from N] -- PATH
 
 Supported: PDF (pypdf), Word .docx (cedar_office), Excel .xlsx/.xlsm (openpyxl, and cedar_office for
 the formulas and the charts of chart sheets), PowerPoint .pptx (python-pptx, and cedar_office for the
@@ -15,8 +15,9 @@ slides; --sheet and --rows select spreadsheet data (the header row is always pri
 shows the formula of each cell of a workbook next to its value.
 
 The text goes to stdout, starting with a one-line summary of the document. Output stops after
-MAX_OUTPUT characters, since cedar cuts it much shorter anyway. Warnings go to stderr; a failure
-prints its reason to stderr and exits 1.
+MAX_OUTPUT characters, since cedar cuts it much shorter anyway. --from N writes the same text less its
+first N bytes: cedar cuts a long text where its output limit is, tells the byte it stopped at, and
+reads on from there. Warnings go to stderr; a failure prints its reason to stderr and exits 1.
 """
 
 import argparse
@@ -45,18 +46,47 @@ MAX_OUTPUT = 2_000_000
 
 
 class Output:
-    """Collects text and stops the program once there is more than cedar could show."""
+    """Writes the text of the document, and stops the program once there is more than cedar could
+    show. The first `start` bytes of the text are left out: this reads on where an earlier call was cut,
+    and what it writes is the rest of the text that call would have written. A `start` that falls
+    inside a character leaves out the whole of it."""
 
-    def __init__(self):
-        self.size = 0
+    def __init__(self, start=0):
+        self.start = start
+        self.skip = start  # the bytes of the text that are still to leave out
+        self.size = 0  # the characters of the text, which the limit is on
+        self.total = 0  # the bytes of the text so far, those that were left out too
 
     def write(self, text=""):
-        sys.stdout.write(text + "\n")
+        self.put(text + "\n")
         self.size += len(text) + 1
         if self.size > MAX_OUTPUT:
-            sys.stdout.write("\n[output stopped here; select a smaller part]\n")
-            sys.stdout.flush()
-            sys.exit(0)
+            self.stop()
+
+    def stop(self):
+        """Ends the program where the text is cut, and says so."""
+        self.put("\n[output stopped here; select a smaller part]\n")
+        self.end()
+        sys.exit(0)
+
+    def put(self, text):
+        data = text.encode("utf-8", errors="replace")
+        self.total += len(data)
+        if self.skip:
+            if self.skip >= len(data):
+                self.skip -= len(data)
+                return
+            data, self.skip = data[self.skip :], 0
+            while data and data[0] & 0xC0 == 0x80:  # the rest of a character that was cut
+                data = data[1:]
+        sys.stdout.buffer.write(data)
+
+    def end(self):
+        """The text is all written, here or where it stops. A `start` that is not before its end is a
+        mistake, and the error says how long the text is."""
+        if self.start and self.start >= self.total:
+            fail(f"from {self.start} is at or past the end of the text, which is {self.total} bytes long")
+        sys.stdout.flush()
 
 
 def fail(message):
@@ -545,7 +575,7 @@ def sheet_rows(rows, args, out, label, formulas=None):
     # Without an open-ended span, reading can stop after the last selected row; and it stops when what
     # was picked is more than can be written, for a sheet is read as a stream and not kept whole.
     last = last_of(spans)
-    picked, count, complete = [with_formulas(header, 1, formulas)], 0, True
+    picked, count, complete, full = [with_formulas(header, 1, formulas)], 0, True, False
     room = MAX_OUTPUT
     for i, row in enumerate(rows, start=1):
         if last is not None and i > last:
@@ -556,7 +586,7 @@ def sheet_rows(rows, args, out, label, formulas=None):
             picked.append(with_formulas(row, i + 1, formulas))
             room -= sum(len(text_of(v)) + 3 for v in row)
             if room < 0:
-                complete = False
+                complete, full = False, True
                 break
     # Trailing empty columns (openpyxl reports formatted-but-empty cells) only add noise.
     width = max(
@@ -572,6 +602,9 @@ def sheet_rows(rows, args, out, label, formulas=None):
     out.write()
     if width:
         table(picked, out)
+    if full:
+        # What was read counts the empty cells at the end of a row, so the limit may not be met yet.
+        out.stop()
     out.write()
 
 
@@ -849,8 +882,12 @@ def main():
     parser.add_argument("--sheet")
     parser.add_argument("--rows")
     parser.add_argument("--formulas", action="store_true")
+    parser.add_argument("--from", dest="start", type=int, default=0)
     parser.add_argument("path")
     args = parser.parse_args()
+
+    if args.start < 0:
+        fail(f"invalid --from {args.start}; it is a number of bytes, 0 or more")
 
     for name in ("pages", "rows"):
         value = getattr(args, name)
@@ -876,7 +913,7 @@ def main():
                 doc.verify()
     except OfficeError as e:
         fail(str(e))
-    out = Output()
+    out = Output(args.start)
     try:
         READERS[kind](args.path, args, out)
     except ImportError as e:  # pragma: no cover - depends on the image
@@ -887,6 +924,7 @@ def main():
         fail(str(e))
     except Exception as e:  # noqa: BLE001 - whatever the parser raises is the reason to report
         fail(f"cannot read {args.path} as {kind}: {e}")
+    out.end()
 
 
 if __name__ == "__main__":

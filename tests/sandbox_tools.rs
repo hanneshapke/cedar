@@ -21,13 +21,18 @@ fn tool_result(app: &TestApp, request: usize) -> Value {
 }
 
 async fn run_calls(calls: Vec<(&str, Value)>) -> TestApp {
+    run_calls_with(&[], calls).await
+}
+
+/// The same with settings of the server, such as `TOOL_OUTPUT_MAX_BYTES`.
+async fn run_calls_with(env: &[(&str, &str)], calls: Vec<(&str, Value)>) -> TestApp {
     let mut script: Vec<Step> = calls
         .into_iter()
         .enumerate()
         .map(|(i, (name, input))| Step::Reply(tool_use(&format!("t{i}"), name, input)))
         .collect();
     script.push(Step::Reply(text("done")));
-    let app = TestApp::new(script).await;
+    let app = TestApp::with_env(script, env).await;
     let created = app.create_run(KEY_A, "work").await;
     let id = created["id"].as_str().unwrap().to_string();
     app.wait_status(KEY_A, &id, "completed").await;
@@ -217,6 +222,75 @@ async fn read_document_takes_a_page_a_row_or_a_sheet_given_as_a_number_and_says_
         assert_eq!(bad["is_error"], true, "{call}");
         assert_eq!(bad["content"], message, "{call}");
     }
+}
+
+#[tokio::test]
+async fn read_document_says_where_it_was_cut_and_reads_on_from_there() {
+    // Twenty lines of 11 bytes (the é takes two), and room for 70 bytes of them: six lines.
+    let text: String = (1..=20).map(|i| format!("line {i:02} é\n")).collect();
+    assert_eq!(text.len(), 220);
+    let app = run_calls_with(
+        &[("TOOL_OUTPUT_MAX_BYTES", "70")],
+        vec![
+            ("write_file", json!({ "path": "doc.txt", "content": text })),
+            ("read_document", json!({ "path": "doc.txt" })),
+            ("read_document", json!({ "path": "doc.txt", "from": 66 })),
+            ("read_document", json!({ "path": "doc.txt", "from": "132" })),
+            ("read_document", json!({ "path": "doc.txt", "from": 198 })),
+            ("read_document", json!({ "path": "doc.txt", "from": 220 })),
+            ("read_document", json!({ "path": "doc.txt", "from": -1 })),
+        ],
+    )
+    .await;
+
+    let commands = app.factory.sandbox(0).commands.lock().unwrap().clone();
+    assert_eq!(
+        commands,
+        [
+            "cedar-read-document -- 'doc.txt'",
+            "cedar-read-document --from '66' -- 'doc.txt'",
+            "cedar-read-document --from '132' -- 'doc.txt'",
+            "cedar-read-document --from '198' -- 'doc.txt'",
+            "cedar-read-document --from '220' -- 'doc.txt'",
+        ]
+    );
+    // A result that is cut stops at the end of a line, and says how far the text was shown, and
+    // the number to read on from.
+    let cut = |shown: usize| {
+        format!(
+            "[cut here: {shown} of 220 bytes shown so far; to read on, call read_document again \
+             with the same arguments and from: {shown}]"
+        )
+    };
+    let content = |call: usize| {
+        tool_result(&app, call)["content"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let (first, second, third, last) = (content(2), content(3), content(4), content(5));
+    let pieces = [
+        first.strip_suffix(&cut(66)).expect(&first),
+        second.strip_suffix(&cut(132)).expect(&second),
+        third.strip_suffix(&cut(198)).expect(&third),
+        last.as_str(),
+    ];
+    assert_eq!(pieces.concat(), text);
+    assert_eq!(pieces.map(str::len), [66, 66, 66, 22]);
+
+    // Past the end of the text, or not a number of bytes at all: an error that says what to do.
+    let past = tool_result(&app, 6);
+    assert_eq!(past["is_error"], true);
+    assert_eq!(
+        past["content"],
+        "from 220 is at or past the end of the text, which is 220 bytes long"
+    );
+    let bad = tool_result(&app, 7);
+    assert_eq!(bad["is_error"], true);
+    assert_eq!(
+        bad["content"],
+        "from must be the number of bytes that a cut result gave, such as 4096"
+    );
 }
 
 #[tokio::test]

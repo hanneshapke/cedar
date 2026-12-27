@@ -134,7 +134,8 @@ pub type Files = Arc<Mutex<HashMap<String, Vec<u8>>>>;
 /// `fail` (exit 1 with stderr),
 /// `big` (output larger than the cap), the changed-files listing that follows `bash` and
 /// `run_python` (it prints `changed`, one path per line), and `cedar-render-pages` (every PDF has
-/// [`FAKE_PDF_PAGES`] pages, page N renders as `jpeg N`; a path containing `broken` fails).
+/// [`FAKE_PDF_PAGES`] pages, page N renders as `jpeg N`; a path containing `broken` fails), and
+/// `cedar-read-document` (the text of the workspace file at its path, less the first `--from` bytes).
 /// Anything else echoes `ran: <command>`.
 #[derive(Default)]
 pub struct FakeSandbox {
@@ -206,6 +207,42 @@ impl FakeSandbox {
         assert!(wav.starts_with(b"RIFF"));
         files.insert(path.strip_prefix("./").unwrap_or(path).to_string(), [codec.as_bytes(), &wav].concat());
         ExecOutput { exit_code: Some(0), ..Default::default() }
+    }
+
+    /// `cedar-read-document [--from 'N'] -- 'PATH'`: what the real command does with the text of a
+    /// document and nothing of its formats. It prints the text of the workspace file, less its first N
+    /// bytes, or says that N is not before the end of it.
+    fn read_document(&self, command: &str, max_output: usize) -> ExecOutput {
+        let quoted = |after: &str| {
+            command
+                .split(after)
+                .nth(1)
+                .map(|rest| rest[..rest.find('\'').unwrap()].to_string())
+        };
+        let path = quoted(" -- '").unwrap();
+        let from: usize = quoted(" --from '").map_or(0, |n| n.parse().unwrap());
+        let failure = |message: String| ExecOutput {
+            stderr_total: message.len(),
+            stderr: message.into_bytes(),
+            exit_code: Some(1),
+            ..Default::default()
+        };
+        let Some(text) = self.files.lock().unwrap().get(&path).cloned() else {
+            return failure(format!("{path}: no such file"));
+        };
+        if from > 0 && from >= text.len() {
+            return failure(format!(
+                "from {from} is at or past the end of the text, which is {} bytes long",
+                text.len()
+            ));
+        }
+        let rest = &text[from..];
+        ExecOutput {
+            stdout: rest[..rest.len().min(max_output)].to_vec(),
+            stdout_total: rest.len(),
+            exit_code: Some(0),
+            ..Default::default()
+        }
     }
 
     /// `cedar-render-pages --pages N --max-side PX --out 'DIR' -- 'PATH'`, as cedar sends it.
@@ -314,6 +351,9 @@ impl Sandbox for FakeSandbox {
                 ..Default::default()
             }),
             render if render.starts_with("cedar-render-pages ") => Ok(self.render_pages(render)),
+            read if read.starts_with("cedar-read-document ") => {
+                Ok(self.read_document(read, max_output))
+            }
             encode if encode.contains(" -c:a lib") => Ok(self.encode_sound(encode)),
             decode if decode.contains(" ffmpeg -nostdin ") => Ok(self.ffmpeg(decode)),
             listing if listing.contains(" -newer ") => {
