@@ -337,7 +337,7 @@ final class ChatModel {
         attachments = []
         skillCommands = []
         if !(await send(text: SlashCommands.content(commands: commands, text: text), attachments: files, skills: skills)) {
-            draft = text
+            draft = MessageDraft.putBack(text, before: SlashCommands.content(commands: skillCommands, text: draft))
             attachments = files
             skillCommands = commands
         }
