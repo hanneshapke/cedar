@@ -248,6 +248,7 @@ const CURSOR = () => {
   await setup('.cedar-setup-check').waitFor();
   await click(setup('.cedar-setup-actions .cedar-setup-link'));   // Skip the first task
   await page.locator('#input').waitFor();
+  await click('#more-btn');   // Settings is in the More menu
   await click('#settings-btn');
   await click(page.locator('.settings-nav-item[data-page="security"]'));
   await click('.settings-page[data-page="security"] button.primary');   // Lock now
@@ -297,7 +298,7 @@ const CURSOR = () => {
   await sleep(1500);
   await page.locator('article.card.doc').first().waitFor({ timeout: 60000 });
   await page.locator('.status.live').waitFor({ state: 'detached', timeout: 60000 }).catch(() => {});
-  await page.locator('#agent-btn').waitFor({ timeout: 60000 }).catch(() => {});
+  await page.locator('#agent-btn:not([hidden])').waitFor({ state: 'attached', timeout: 60000 }).catch(() => {});
   await sleep(1200);
   // open the Python step: what ran, and what it printed
   await click(page.locator('.work-sum').first());
@@ -350,6 +351,7 @@ const CURSOR = () => {
   await click('#send');
   await page.getByText(C.noted.split('.')[0] + '.').first().waitFor({ timeout: 60000 });
   await sleep(1500);
+  await click('#more-btn');
   await click('#knows-btn');                                 // What Cedar knows
   await sleep(1200);
   const kept = page.locator('.cedar-knows-page .cedar-set-integration-side:visible:has(button:nth-child(3))').first().locator('button');   // Pin, Archive, Remove
@@ -360,6 +362,7 @@ const CURSOR = () => {
   // 12. What goes out: a switch each, and the list of requests
   await scene('outside');
   await click('.cedar-ag-back:visible');
+  await click('#more-btn');   // Settings is in the More menu
   await click('#settings-btn');
   await click(nav('tools'));
   await sleep(700);
@@ -378,7 +381,9 @@ const CURSOR = () => {
   // 13. An agent from the conversation
   await scene('agent');
   await sleep(500);
-  if (!await visible('#agent-btn')) await click('.home-conv');   // "Back to chat" may have led to the start page
+  // "Back to chat" may have led to the start page, where the More menu offers no agent
+  if (await page.locator('#agent-btn').evaluate(b => b.hidden).catch(() => true)) await click('.home-conv');
+  await click('#more-btn');
   await click('#agent-btn');
   const name = page.locator('.cedar-ag-form input[type=text]').first();
   await name.waitFor();

@@ -66,22 +66,13 @@
         <button class="ghost" id="stop" type="button" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M8.16 8.16H15.92V15.84H8.16ZM5.33 18.67V5.33H18.67V18.67ZM8.16 15.84H15.84V8.16H8.16Z"/></svg><span class="lbl" data-i18n="v3.stop">Stop</span>
         </button>
-        <!-- Actions: borderless icons, then New, the only labelled button (hidden on the start page, where it would lead nowhere). -->
+        <!-- Actions: Files and Notifications by name, the More menu for the rest (making an agent, what Cedar knows, Settings), then New (hidden on the start page, where it would lead nowhere). -->
         <div class="actions">
-          <button class="ghost icon" id="files-btn" type="button" hidden aria-label="Workspace files" title="Workspace files" data-i18n-attr="aria-label:v3.workspaceFiles; title:v3.workspaceFiles">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M1.12 20.88V3.12H9.36L12 5.76H22.88V20.88Z"/></svg>
+          <button class="ghost text" id="files-btn" type="button" hidden aria-label="Workspace files" title="Workspace files" data-i18n-attr="aria-label:v3.workspaceFiles; title:v3.workspaceFiles">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M1.12 20.88V3.12H9.36L12 5.76H22.88V20.88Z"/></svg><span class="lbl" data-i18n="v3.top.files">Files</span>
           </button>
-          <button class="ghost icon" id="agent-btn" type="button" hidden aria-label="Make an agent from this chat" title="Make an agent: run this conversation's task on its own, on a schedule or when something happens" data-i18n-attr="aria-label:agents.make.label; title:agents.make.title">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3.17 15.85Q1.67 15.85 .63 14.81Q-.42 13.76 -.42 12.27Q-.42 10.77 .64 9.74Q1.69 8.7 3.17 8.7V4.45H8.45Q8.45 2.97 9.48 1.93Q10.52 .9 12 .9Q13.48 .9 14.52 1.94Q15.55 2.97 15.55 4.45H20.83V8.7Q22.31 8.7 23.36 9.74Q24.42 10.77 24.42 12.26Q24.42 13.75 23.37 14.8Q22.32 15.85 20.83 15.85V22.1H3.17ZM9.01 13.49Q9.76 13.49 10.29 12.95Q10.82 12.42 10.82 11.67Q10.82 10.91 10.29 10.38Q9.76 9.84 9.01 9.84Q8.25 9.84 7.72 10.38Q7.18 10.91 7.18 11.67Q7.18 12.42 7.72 12.95Q8.25 13.49 9.01 13.49ZM14.99 13.49Q15.75 13.49 16.28 12.95Q16.82 12.42 16.82 11.67Q16.82 10.91 16.28 10.38Q15.75 9.84 14.99 9.84Q14.24 9.84 13.71 10.38Q13.18 10.91 13.18 11.67Q13.18 12.42 13.71 12.95Q14.24 13.49 14.99 13.49ZM7.75 17.6H16.25V14.95H7.75Z"/></svg>
-          </button>
-          <button class="ghost icon" id="inbox-btn" type="button" aria-label="Notifications" title="Notifications" data-i18n-attr="aria-label:v3.finishedResponses; title:v3.finishedResponses">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3.12 19.88V17.05H5.04V10.22Q5.04 7.9 6.43 6.04Q7.82 4.18 10.07 3.55V1.14H13.93V3.55Q16.18 4.18 17.58 6.02Q18.98 7.86 18.98 10.22V17.05H20.91V19.88ZM12.01 23.21Q11.04 23.21 10.36 22.52Q9.68 21.84 9.68 20.88H14.33Q14.33 21.85 13.65 22.53Q12.96 23.21 12.01 23.21Z"/></svg>
-          </button>
-          <a class="ghost icon" id="knows-btn" href="#/knows" aria-label="What Cedar knows" title="What Cedar knows" data-i18n-attr="aria-label:v3.nav.memory; title:v3.nav.memory">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M9.8 20.65H14.2Q14.24 21.64 13.6 22.3Q12.96 22.96 12 22.96Q11.04 22.96 10.4 22.3Q9.76 21.64 9.8 20.65ZM7.61 19.99V17.34H16.39V19.99ZM7.98 16.68Q6.01 15.55 4.83 13.6Q3.65 11.64 3.65 9.33Q3.65 5.86 6.1 3.43Q8.54 .99 12 .99Q15.46 .99 17.9 3.43Q20.35 5.86 20.35 9.33Q20.35 11.64 19.17 13.6Q17.99 15.55 16.02 16.68Z"/></svg>
-          </a>
-          <button class="ghost icon" id="settings-btn" type="button" aria-label="Settings" title="Settings" data-i18n-attr="aria-label:v3.settings; title:v3.settings">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M10.86 21.63V14.85H13.6V16.87H21.54V19.61H13.6V21.63ZM2.43 19.61V16.87H9.39V19.61ZM6.65 15.39V13.37H2.43V10.63H6.65V8.61H9.39V15.39ZM10.86 13.37V10.63H21.54V13.37ZM14.59 9.15V2.37H17.33V4.39H21.54V7.13H17.33V9.15ZM2.43 7.13V4.39H13.11V7.13Z"/></svg>
+          <button class="ghost text" id="inbox-btn" type="button" aria-label="Notifications" title="Notifications" data-i18n-attr="aria-label:v3.finishedResponses; title:v3.finishedResponses">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3.12 19.88V17.05H5.04V10.22Q5.04 7.9 6.43 6.04Q7.82 4.18 10.07 3.55V1.14H13.93V3.55Q16.18 4.18 17.58 6.02Q18.98 7.86 18.98 10.22V17.05H20.91V19.88ZM12.01 23.21Q11.04 23.21 10.36 22.52Q9.68 21.84 9.68 20.88H14.33Q14.33 21.85 13.65 22.53Q12.96 23.21 12.01 23.21Z"/></svg><span class="lbl" data-i18n="notify.inboxTitle">Notifications</span>
           </button>
           <div class="more" data-more>
             <button class="ghost icon" id="more-btn" type="button" aria-label="More" title="More" data-i18n-attr="aria-label:v3.more; title:v3.more" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu" data-more-toggle>
@@ -90,6 +81,15 @@
             <div class="more-menu" id="more-menu" role="menu" aria-label="More" data-i18n-attr="aria-label:v3.more" hidden>
               <button class="menu-item" id="rename-item" type="button" role="menuitem" hidden>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M4.94 19.05H6.35L15.32 10.11L13.89 8.71L4.94 17.69ZM2.12 21.88V16.48L17.3 1.29L22.72 6.68L7.53 21.88ZM17.32 8.11 18.74 6.69 17.31 5.28 15.89 6.68ZM4.74 19.26V17.88L13.89 8.71L15.32 10.11L6.15 19.26Z"/></svg><span data-i18n="v3.rename">Rename</span>
+              </button>
+              <button class="menu-item" id="agent-btn" type="button" role="menuitem" hidden title="Make an agent: run this conversation's task on its own, on a schedule or when something happens" data-i18n-attr="title:agents.make.title">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3.17 15.85Q1.67 15.85 .63 14.81Q-.42 13.76 -.42 12.27Q-.42 10.77 .64 9.74Q1.69 8.7 3.17 8.7V4.45H8.45Q8.45 2.97 9.48 1.93Q10.52 .9 12 .9Q13.48 .9 14.52 1.94Q15.55 2.97 15.55 4.45H20.83V8.7Q22.31 8.7 23.36 9.74Q24.42 10.77 24.42 12.26Q24.42 13.75 23.37 14.8Q22.32 15.85 20.83 15.85V22.1H3.17ZM9.01 13.49Q9.76 13.49 10.29 12.95Q10.82 12.42 10.82 11.67Q10.82 10.91 10.29 10.38Q9.76 9.84 9.01 9.84Q8.25 9.84 7.72 10.38Q7.18 10.91 7.18 11.67Q7.18 12.42 7.72 12.95Q8.25 13.49 9.01 13.49ZM14.99 13.49Q15.75 13.49 16.28 12.95Q16.82 12.42 16.82 11.67Q16.82 10.91 16.28 10.38Q15.75 9.84 14.99 9.84Q14.24 9.84 13.71 10.38Q13.18 10.91 13.18 11.67Q13.18 12.42 13.71 12.95Q14.24 13.49 14.99 13.49ZM7.75 17.6H16.25V14.95H7.75Z"/></svg><span data-i18n="agents.make.label">Make an agent from this chat</span>
+              </button>
+              <a class="menu-item" id="knows-btn" href="#/knows" role="menuitem">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M9.8 20.65H14.2Q14.24 21.64 13.6 22.3Q12.96 22.96 12 22.96Q11.04 22.96 10.4 22.3Q9.76 21.64 9.8 20.65ZM7.61 19.99V17.34H16.39V19.99ZM7.98 16.68Q6.01 15.55 4.83 13.6Q3.65 11.64 3.65 9.33Q3.65 5.86 6.1 3.43Q8.54 .99 12 .99Q15.46 .99 17.9 3.43Q20.35 5.86 20.35 9.33Q20.35 11.64 19.17 13.6Q17.99 15.55 16.02 16.68Z"/></svg><span data-i18n="v3.nav.memory">What Cedar knows</span>
+              </a>
+              <button class="menu-item" id="settings-btn" type="button" role="menuitem">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M10.86 21.63V14.85H13.6V16.87H21.54V19.61H13.6V21.63ZM2.43 19.61V16.87H9.39V19.61ZM6.65 15.39V13.37H2.43V10.63H6.65V8.61H9.39V15.39ZM10.86 13.37V10.63H21.54V13.37ZM14.59 9.15V2.37H17.33V4.39H21.54V7.13H17.33V9.15ZM2.43 7.13V4.39H13.11V7.13Z"/></svg><span data-i18n="v3.settings">Settings</span>
               </button>
               <div class="menu-details" id="run-details" hidden>
                 <span class="menu-label" data-i18n="v3.runDetails">Run details</span>
@@ -157,12 +157,33 @@
       <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the conversation column" title="Drag to resize · double-click to reset" data-i18n-attr="aria-label:v3.splitter.label; title:v3.splitter.title" tabindex="0"></div>
 
       <section class="stage" id="stage" aria-label="Results" data-i18n-attr="aria-label:v3.tab.results">
-        <div class="stage-empty" id="stage-empty">
-          <div class="slot" data-i18n="v3.stage.slot">results land here</div>
-          <p data-i18n="v3.stage.text">The report, maps, charts and files Cedar produces appear on this side as it works, with the sources it used beside them.</p>
+        <!-- Over the results, and staying there as they scroll: fold the conversation away, show one
+             kind of result, open the sources; under it, while Cedar works, how far along it is. -->
+        <div class="stage-top" id="stage-top">
+          <div class="stage-bar">
+            <button class="ghost icon" id="fold-btn" type="button" aria-pressed="false" aria-label="Hide the conversation" title="Hide the conversation" data-i18n-attr="aria-label:v3.fold.hide; title:v3.fold.hide">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM10 5v14M16 9.5 13.5 12 16 14.5"/></svg><span class="fold-dot" id="fold-dot" hidden></span>
+            </button>
+            <div class="stage-tabs" id="stage-tabs" role="group" aria-label="Show" data-i18n-attr="aria-label:v3.show"></div>
+            <span class="grow"></span>
+            <button class="ghost text" id="sources-btn" type="button" aria-expanded="false" aria-controls="sources-panel" hidden><span data-i18n="v3.sources">Sources</span><span class="count" id="sources-count"></span></button>
+          </div>
+          <div class="stage-progress" id="stage-progress" hidden>
+            <span class="spinner" aria-hidden="true"></span><span class="progress-text" id="progress-text"></span>
+            <span class="progress-bar" id="progress-bar" role="progressbar" aria-labelledby="progress-text"><span></span></span>
+          </div>
+          <div class="stage-alert" id="stage-alert" hidden></div>
         </div>
         <div class="stage-body" id="stage-body"></div>
       </section>
+      <!-- What the conversation read, opened by the Sources button or by a [n] in the text. -->
+      <aside class="side" id="sources-panel" aria-labelledby="sources-title" hidden>
+        <div class="side-head">
+          <h2 id="sources-title" data-i18n="v3.sources">Sources</h2>
+          <button class="ghost icon" id="sources-close" type="button" aria-label="Close" title="Close" data-i18n-attr="aria-label:v3.close; title:v3.close"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M6.31 19.7 4.34 17.69 10.01 12 4.34 6.27 6.31 4.25 12.02 9.98 17.69 4.25 19.66 6.27 13.99 12 19.66 17.69 17.69 19.7 12.02 13.98Z"/></svg></button>
+        </div>
+        <div class="side-body" id="sources-body"></div>
+      </aside>
       </main>
     </div>
 
