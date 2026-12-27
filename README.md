@@ -373,7 +373,8 @@ up, reading, summarizing, writing), and yes when the plan makes a choice the use
 differently, when the request can be read in more than one way, or when a step sends, buys,
 deletes or otherwise changes something outside the conversation. A plan that needs no OK is
 shown and followed without waiting, in an interactive run too. A model that doesn't say is taken
-to want the OK, and `PLAN_CONFIRM=always` asks about every plan. This is about the plan only:
+to want the OK. `"plan_confirm": "always"` on a run asks about every plan (`auto` is the
+behaviour above; the default comes from `PLAN_CONFIRM`). This is about the plan only:
 risky calls wait for approval either way.
 
 **Plans the model proposes.** With `"plan": "tool"`, no plan is made up front. Instead the run
@@ -1084,7 +1085,7 @@ Settings come from environment variables. The important ones:
 | `RUN_TIMEOUT_SECS` / `TOOL_TIMEOUT_SECS` | 600 / 60 (an admin can replace the run time limit with `run_timeout_secs` in `PUT /v1/admin/settings`, or Settings → Advanced settings → *Run time limit*) |
 | `PLAN` | `off` (`on` or `auto` to have runs that don't say plan first, `tool` to let the model propose a plan when it judges a request needs one; see [Plans and approvals](#plans-and-approvals)) |
 | `TOOL_APPROVALS` | `on` (which calls wait for approval in interactive runs: `off`, or a list of `email`, `slack`, `downloads`, `installs`, `deletes`, `network`, `community`, `computer`, `mcp`, `taint`) |
-| `PLAN_CONFIRM` | `auto`: an interactive run waits for the user's OK only on a plan the model says leaves them something to decide (`always` to wait on every plan) |
+| `PLAN_CONFIRM` | `auto`: an interactive run that doesn't say (`plan_confirm`) waits for the user's OK only on a plan the model says leaves them something to decide (`always` to wait on every plan) |
 | `APPROVAL_TIMEOUT_SECS` | 300 (how long an interactive run waits for its plan to be agreed or a call to be approved) |
 | `ALWAYS_ALLOW_AFTER` | 3 (how often the same thing must be plainly allowed before an approval offers "always allow"; 0 offers it from the first time) |
 | `TOOL_OUTPUT_MAX_BYTES` | 32768 per stream |

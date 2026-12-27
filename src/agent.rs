@@ -13,7 +13,7 @@ use crate::llm::{LlmClient, LlmResponse, LlmRouter, MessageRequest};
 use crate::actions::{Actions, ActionsContext, Desktop, Hands};
 use crate::memory::{self, Memories, MemoryContext};
 use crate::records::{self, Records, RecordsContext};
-use crate::models::{event, PlanMode, Run, Usage, DEFAULT_MAX_TOKENS};
+use crate::models::{event, PlanConfirm, PlanMode, Run, Usage, DEFAULT_MAX_TOKENS};
 use crate::plan;
 use crate::routing;
 use crate::policy::Endpoint;
@@ -48,9 +48,6 @@ pub struct AgentEnv {
     pub approvals: Rules,
     /// How long a run waits for an answer to its plan or an approval.
     pub approval_timeout: Duration,
-    /// Wait for the user's OK on every plan of an interactive run, whatever the model says
-    /// about needing it (`PLAN_CONFIRM=always`).
-    pub plan_confirm_always: bool,
     /// After how many plain "allow" answers for the same thing an approval offers "always
     /// allow"; 0 offers it from the first time.
     pub always_allow_after: u32,
@@ -1236,8 +1233,8 @@ async fn make_plan(
 }
 
 /// Show the plan as a `plan` event and, in an interactive run, wait for the user to agree to it,
-/// unless the model said there is nothing in it for them to decide and `PLAN_CONFIRM` leaves
-/// that to the model. Returns the steps to follow and who settled them (`user` or `timeout`;
+/// unless the model said there is nothing in it for them to decide and the run leaves that to
+/// the model (`plan_confirm`). Returns the steps to follow and who settled them (`user` or `timeout`;
 /// `None` when nobody was asked). `origin` marks a plan the model proposed with [`plan::TOOL`].
 async fn settle_plan(
     env: &AgentEnv,
@@ -1255,7 +1252,7 @@ async fn settle_plan(
         }
         data
     };
-    if !run.interactive || !(proposal.confirm || env.plan_confirm_always) {
+    if !run.interactive || !(proposal.confirm || run.plan_confirm == PlanConfirm::Always) {
         events.emit(event::PLAN, shown(false)).await?;
         return Ok((steps, None));
     }

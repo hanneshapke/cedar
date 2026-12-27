@@ -2762,12 +2762,14 @@ async fn runs_get_the_default_settings_and_a_conversations_own_tools() {
         .json(
             Method::PUT,
             "/api/settings",
-            Some(json!({ "tools": ["weather", "web_search", "weather"], "model": "model-b", "system": "  be brief  ", "max_turns": 7, "plan": " Off " })),
+            Some(json!({ "tools": ["weather", "web_search", "weather"], "model": "model-b", "system": "  be brief  ", "max_turns": 7, "plan": " Off ", "plan_confirm": " Always " })),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{prefs}");
-    assert_eq!(prefs, json!({ "tools": ["weather", "web_search"], "model": "model-b", "system": "be brief", "max_turns": 7, "plan": "off", "locale": null, "timezone": null }));
+    assert_eq!(prefs, json!({ "tools": ["weather", "web_search"], "model": "model-b", "system": "be brief", "max_turns": 7, "plan": "off", "plan_confirm": "always", "locale": null, "timezone": null }));
     let (status, _) = h.json(Method::PUT, "/api/settings", Some(json!({ "plan": "sometimes" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = h.json(Method::PUT, "/api/settings", Some(json!({ "plan_confirm": "never" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (_, got) = h.json(Method::GET, "/api/settings", None).await;
     assert_eq!(got["tools"], prefs["tools"]);

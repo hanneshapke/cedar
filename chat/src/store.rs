@@ -581,6 +581,10 @@ pub struct Preferences {
     /// Whether a message's run plans: `off`, `on`, `auto` or `tool`. `None` is `auto`.
     #[serde(default)]
     pub plan: Option<String>,
+    /// Which plans a message's run waits on for the user's OK: `auto` (those that leave them
+    /// something to decide) or `always`. `None` leaves it to cedar (`PLAN_CONFIRM`).
+    #[serde(default)]
+    pub plan_confirm: Option<String>,
     /// The user's language and region (a BCP 47 tag such as `de-CH`), for runs that don't name
     /// one (scheduled runs) and for notifications. `None` leaves it to cedar (`DEFAULT_LOCALE`).
     #[serde(default)]
@@ -2765,6 +2769,7 @@ mod tests {
             system: Some("be brief".into()),
             max_turns: Some(5),
             plan: Some("off".into()),
+            plan_confirm: Some("always".into()),
             locale: Some("de-CH".into()),
         };
         store.set_preferences(&prefs).await.unwrap();

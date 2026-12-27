@@ -285,6 +285,25 @@ async fn plan_confirm_always_asks_about_every_plan() {
 }
 
 #[tokio::test]
+async fn a_run_can_ask_about_every_plan_itself() {
+    let app = TestApp::new(vec![
+        Step::Reply(text(r#"{"steps": ["Search", "Write"], "confirm": false}"#)),
+        Step::Reply(text("Done.")),
+    ])
+    .await;
+    let body = json!({ "prompt": "research this", "plan": "on", "interactive": true, "plan_confirm": "always" });
+    let run = app.create_run_with(KEY_A, body).await;
+    assert_eq!(run["plan_confirm"], "always");
+    let id = id_of(&run);
+    let plan = wait_for(&app, &id, "plan").await;
+    assert_eq!(plan.data["data"]["awaiting"], true);
+    let steps = json!({ "steps": ["Search", "Write"] });
+    let (status, _) = post(&app, &format!("/v1/runs/{id}/plan"), steps).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    app.wait_status(KEY_A, &id, "completed").await;
+}
+
+#[tokio::test]
 async fn an_unanswered_plan_times_out_into_the_proposed_one() {
     let app = TestApp::with_env(
         vec![
