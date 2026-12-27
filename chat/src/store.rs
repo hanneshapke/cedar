@@ -850,7 +850,11 @@ impl Store {
 
     /// Close every connection, for a server that is about to restart itself.
     pub async fn close(&self) {
-        self.pool.close().await;
+        // Longer than a statement waits for another one's lock (see `busy_timeout`).
+        let open = cedar_vault::db::close(&self.pool, Duration::from_secs(10)).await;
+        if open > 0 {
+            tracing::warn!(connections = open, "the database is still in use at the restart");
+        }
     }
 
     pub async fn connect_memory() -> Result<Self> {
