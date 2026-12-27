@@ -1050,7 +1050,7 @@ function start() {
   // An error about what was asked goes once the ask is being changed.
   $('ask-input').addEventListener('input', () => { $('ask-error').hidden = true; $('ask-box-error').hidden = true; });
   $('ask-input').addEventListener('keydown', (e) => {
-    if (cedarPrompt.sends(e)) { e.preventDefault(); $('ask').requestSubmit(); }
+    if (cedarPrompt.sends(e)) { e.preventDefault(); $('ask').requestSubmit(); } else cedarPrompt.edit(e);
   });
   $('private-offer').addEventListener('click', () => {
     document.querySelector('input[name=when][value=now]').checked = true;

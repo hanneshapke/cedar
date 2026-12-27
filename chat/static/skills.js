@@ -124,7 +124,7 @@ const cedarSkills = (() => {
   function place(textarea, layer) {
     const cs = getComputedStyle(textarea);
     for (const prop of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'wordSpacing',
-      'textTransform', 'textIndent', 'tabSize', 'paddingTop', 'paddingLeft', 'paddingBottom',
+      'textTransform', 'textIndent', 'tabSize', 'paddingTop', 'paddingBottom',
       'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'direction']) {
       layer.style[prop] = cs[prop];
     }
@@ -133,8 +133,11 @@ const cedarSkills = (() => {
     const bar = textarea.offsetWidth - textarea.clientWidth - borders;
     layer.style.paddingRight = `${parseFloat(cs.paddingRight) + Math.max(0, bar)}px`;
     layer.style.top = `${textarea.offsetTop}px`;
-    layer.style.left = `${textarea.offsetLeft}px`;
-    layer.style.width = `${textarea.offsetWidth}px`;
+    // Room to the left of the text for a quote's bar, outside a box that has none itself.
+    const room = Math.max(0, 8 - parseFloat(cs.paddingLeft));
+    layer.style.paddingLeft = `${parseFloat(cs.paddingLeft) + room}px`;
+    layer.style.left = `${textarea.offsetLeft - room}px`;
+    layer.style.width = `${textarea.offsetWidth + room}px`;
     layer.style.height = `${textarea.offsetHeight}px`;
   }
 
@@ -189,6 +192,7 @@ const cedarSkills = (() => {
     boxes.add(textarea);
     repaintOnSet(textarea);
     textarea.addEventListener('input', () => paint(textarea));
+    textarea.addEventListener('keydown', cedarPrompt.edit);
     paint(textarea);
   }
 

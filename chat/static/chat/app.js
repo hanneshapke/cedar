@@ -1586,7 +1586,7 @@ els.input.addEventListener('keydown', (e) => {
   // Tab takes the example task being shown into the message box, in full.
   const example = e.key === 'Tab' && !e.shiftKey && !els.input.value && typewriter.prompt();
   if (example) { e.preventDefault(); els.input.value = example; autosize(); updateChrome(); return; }
-  if (cedarPrompt.sends(e)) { e.preventDefault(); sendMessage(); }
+  if (cedarPrompt.sends(e)) { e.preventDefault(); sendMessage(); } else cedarPrompt.edit(e);
 });
 els.stop.addEventListener('click', stopActive);
 els.newChat.addEventListener('click', () => { location.hash = '#/'; if (!state.current) els.input.focus(); });

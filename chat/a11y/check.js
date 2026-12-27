@@ -180,6 +180,8 @@ async function formatting(browser) {
     await page.keyboard.press('Shift+Enter');
     await page.keyboard.type('> quoted');
     await page.keyboard.press('Shift+Enter');
+    check((await box.inputValue()).endsWith('> quoted\n> '), `${path}: a new line does not go on with the quote`);
+    await page.keyboard.press('Shift+Enter');
     await page.keyboard.type('```js');
     await page.keyboard.press('Enter');
     await page.keyboard.type('a();');
@@ -187,6 +189,12 @@ async function formatting(browser) {
     check(sent === 0 && await box.inputValue() === 'Fix `this`\n> quoted\n```js\na();\n', `${path}: Enter in a code block is no new line`);
     const marks = () => page.locator('.cedar-skill-layer').evaluate((l) => ['code', 'quote', 'block'].map((k) => l.querySelector(`.cedar-prompt-${k}`)?.textContent.replace('\u200b', '')));
     check(JSON.stringify(await marks()) === JSON.stringify(['`this`', '> quoted\n', '```js\na();\n']), `${path}: code and quotes are not marked: ${JSON.stringify(await marks())}`);
+    const seen = await page.locator('.cedar-skill-layer').evaluate((l) => {
+      const c = l.cloneNode(true);
+      c.querySelectorAll('.cedar-prompt-mark').forEach((m) => m.remove());
+      return c.textContent.replace('\u200b', '');
+    });
+    check(seen === 'Fix this\nquoted\njs\na();\n', `${path}: the characters that make code and quotes are still seen: ${JSON.stringify(seen)}`);
     for (const more of ['', '```', '\nand then\n\n']) {
       await box.evaluate((e, m) => { e.value += m; e.dispatchEvent(new Event('input', { bubbles: true })); }, more);
       const [own, layer] = await page.evaluate((i) => {
@@ -208,6 +216,14 @@ async function formatting(browser) {
     await box.press('Control+Enter');
     await page.waitForTimeout(300);
     check(sent === 2, `${path}: Ctrl+Enter in a code block does not send`);
+    await box.fill('> one');
+    await box.press('Home');
+    await box.press('ArrowRight');
+    await box.press('ArrowRight');
+    await box.press('Backspace');
+    check(await box.inputValue() === 'one', `${path}: Backspace does not take a line out of the quote`);
+    await box.press('Control+z');
+    check(await box.inputValue() === '> one', `${path}: undo does not bring the quote back`);
     await box.fill('>= 3 and 2 > 1');
     check(!await box.evaluate((e) => e.classList.contains('cedar-skill-colored')), `${path}: a comparison is taken for a quote`);
     await page.context().close();
