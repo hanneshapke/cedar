@@ -1023,6 +1023,17 @@ the skills above it, and the commands are coloured in the box (on the iPhone, as
 text that a tap removes: those the message starts with move into their token, one further on stays
 in the text and gets a token too).
 
+### Code and quotes in a message
+
+The message box, the ask box of **Today** and an agent's prompt take code blocks (between lines of
+three backticks), `` `inline code` `` and quoted lines (starting with `>`), and tint them as you
+type. In a code block Enter starts a new line; after the closing backticks it sends again, and
+Ctrl+Enter or ⌘+Enter sends from anywhere. The sent message shows code blocks with their language
+and *Copy*, inline code, and quotes set off by a line. The rest of Markdown stays as typed in your
+own messages, and so does a line such as `>50%` or `>= 3`. The model gets the text exactly as
+typed. The Mac and Windows apps show these same pages; the iPhone and Android apps show the
+characters as typed.
+
 ### MCP servers
 
 **Settings → MCP servers** (with the admin token, like Settings → Server) adds the MCP servers

@@ -1447,7 +1447,7 @@ function autosize() {
   els.input.style.height = 'auto';
   els.input.style.height = `${Math.min(els.input.scrollHeight, window.innerHeight * 0.4)}px`;
   // The box's text changed without an input event (sent, an example, a first task): colour its
-  // skill commands again.
+  // skill commands, code and quotes again.
   if (typeof cedarSkills !== 'undefined') cedarSkills.paint(els.input);
 }
 
@@ -1586,7 +1586,7 @@ els.input.addEventListener('keydown', (e) => {
   // Tab takes the example task being shown into the message box, in full.
   const example = e.key === 'Tab' && !e.shiftKey && !els.input.value && typewriter.prompt();
   if (example) { e.preventDefault(); els.input.value = example; autosize(); updateChrome(); return; }
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
+  if (cedarPrompt.sends(e)) { e.preventDefault(); sendMessage(); }
 });
 els.stop.addEventListener('click', stopActive);
 els.newChat.addEventListener('click', () => { location.hash = '#/'; if (!state.current) els.input.focus(); });

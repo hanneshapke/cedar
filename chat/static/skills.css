@@ -53,6 +53,13 @@ form:has(> .cedar-skill-menu) { position: relative; }
 .cedar-skill-left summary { cursor: pointer; }
 .cedar-skill-left ul { margin: 6px 0 0; padding-left: 18px; }
 
+/* Code and quotes in a message box (prompt-format.js): a tint and a colour only. Another font, or
+   any padding, would move the text away from the box's own, and the caret with it. */
+.cedar-prompt-block, .cedar-prompt-quote { display: block; }
+.cedar-prompt-block, .cedar-prompt-code { background: color-mix(in srgb, var(--ink) 9%, transparent); border-radius: 3px; }
+.cedar-prompt-code { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.cedar-prompt-quote { color: var(--muted); }
+
 /* The skill commands a message starts with, in the accent colour: the layer draws the text and
    the box's own goes transparent over it (see paint() in skills.js). The commands keep the text's
    weight, so the layer's lines break where the box's do. */

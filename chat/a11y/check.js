@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Check that the web chat can be used with a keyboard and a screen reader (ACCESSIBILITY.md): axe
 // over every page in light and dark, and what axe can't see: that an answer is announced, that
-// focus stays in the drawer, and that nothing falls off a page zoomed to 400%.
+// focus stays in the drawer, that code and quotes show in what is written, and that nothing falls
+// off a page zoomed to 400%.
 //
 //   cd chat/a11y && npm install && npx playwright install chromium
 //   node check.js        with cedar and cedar-chat running (no model or Docker needed)
@@ -29,6 +30,7 @@ function check(ok, what) {
 
 const now = new Date().toISOString();
 const conversation = { id: CHAT, title: 'Monthly spending', model: null, reasoning: null, unread: false, needs_answer: false, private: false, created_at: now, updated_at: now };
+const FORMATTED = 'Why is `a < b` false?\n\n> it was <b>true</b>\n> before\n\n```js\nif (a < b) {\n  run();\n}\n```\n>50% of *runs* fail';
 const turn = (status) => ({ id: TURN, conversation_id: CHAT, seq: 1, run_id: TURN, prompt: 'How much did I spend?', status, final_text: null, error: null, stop_reason: null, finished_at: null, seen: true, attachments: [], rating: null, created_at: now });
 const MODEL = { id: 'm', label: 'A model', model: 'a-model', reasoning_levels: ['none', 'high'], default_reasoning: null, is_default: true, multimodal: true };
 const WORK = [
@@ -55,13 +57,13 @@ const APPROVAL = ['approval.required', { id: 'ap', tool: 'bash', input: { comman
 const DONE = ['run.completed', { final_text: 'done', stop_reason: 'end_turn' }];
 
 /** A page whose conversation is the made-up one, with these events; without a last event the run goes on. */
-async function open(browser, path, { events = [...WORK, DONE], status = 'completed', setup = false, ...options } = {}) {
+async function open(browser, path, { events = [...WORK, DONE], status = 'completed', prompt, setup = false, ...options } = {}) {
   const context = await browser.newContext({ viewport: WIDE, serviceWorkers: 'block', locale: 'en-US', ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => problems.push(`${path}: ${e.message}`));
   await page.route('**/api/conversations', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { conversations: [conversation] } }) : r.continue()));
-  await page.route(`**/api/conversations/${CHAT}`, (r) => r.fulfill({ json: { conversation, turns: [turn(status)], followups: [], limitations: [], agent: null } }));
+  await page.route(`**/api/conversations/${CHAT}`, (r) => r.fulfill({ json: { conversation, turns: [{ ...turn(status), ...(prompt && { prompt }) }], followups: [], limitations: [], agent: null } }));
   await page.route('**/api/timeline?*', (r) => r.fulfill({ json: TODAY }));
   let served = false;
   await page.route('**/api/turns/*/events*', (r) => {
@@ -162,6 +164,64 @@ async function keyboard(browser) {
   await scan(page, 'the More menu');
 }
 
+/** Code and quotes (prompt-format.js): in the box as they are typed, and in the sent message. */
+async function formatting(browser) {
+  for (const [path, id] of [['/chat/', '#input'], ['/today/', '#ask-input']]) {
+    const page = await open(browser, path);
+    let sent = 0;
+    await page.route(/\/api\/(conversations|asks)$/, (r) => {
+      if (r.request().method() !== 'POST') return r.fallback();
+      sent++;
+      return r.fulfill({ status: 400, json: { error: { message: 'no' } } });
+    });
+    const box = page.locator(id);
+    await box.click();
+    await page.keyboard.type('Fix `this`');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.type('> quoted');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.type('```js');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('a();');
+    await page.keyboard.press('Enter');
+    check(sent === 0 && await box.inputValue() === 'Fix `this`\n> quoted\n```js\na();\n', `${path}: Enter in a code block is no new line`);
+    const marks = () => page.locator('.cedar-skill-layer').evaluate((l) => ['code', 'quote', 'block'].map((k) => l.querySelector(`.cedar-prompt-${k}`)?.textContent.replace('\u200b', '')));
+    check(JSON.stringify(await marks()) === JSON.stringify(['`this`', '> quoted\n', '```js\na();\n']), `${path}: code and quotes are not marked: ${JSON.stringify(await marks())}`);
+    for (const more of ['', '```', '\nand then\n\n']) {
+      await box.evaluate((e, m) => { e.value += m; e.dispatchEvent(new Event('input', { bubbles: true })); }, more);
+      const [own, layer] = await page.evaluate((i) => {
+        const e = document.querySelector(i);
+        const l = document.querySelector('.cedar-skill-layer');
+        e.style.height = l.style.height = '0'; // so each says how tall its text is
+        e.style.minHeight = '0';
+        const heights = [e.scrollHeight, l.scrollHeight];
+        e.style.height = e.style.minHeight = '';
+        e.dispatchEvent(new Event('input', { bubbles: true }));
+        return heights;
+      }, id);
+      check(Math.abs(own - layer) <= 1, `${path}: the box's text is ${own}px tall, the layer behind it ${layer}px`);
+    }
+    await box.press('Enter');
+    await page.waitForTimeout(300);
+    check(sent === 1, `${path}: Enter after a closed code block does not send`);
+    await box.fill('```');
+    await box.press('Control+Enter');
+    await page.waitForTimeout(300);
+    check(sent === 2, `${path}: Ctrl+Enter in a code block does not send`);
+    await box.fill('>= 3 and 2 > 1');
+    check(!await box.evaluate((e) => e.classList.contains('cedar-skill-colored')), `${path}: a comparison is taken for a quote`);
+    await page.context().close();
+  }
+  for (const colorScheme of ['light', 'dark']) {
+    const page = await open(browser, `/chat/#/c/${CHAT}`, { prompt: FORMATTED, colorScheme });
+    const note = page.locator('.note.user');
+    const shown = [await note.locator('p > code').textContent(), await note.locator('blockquote').textContent(), await note.locator('pre').textContent(), await note.locator('.md > p').last().textContent()];
+    check(JSON.stringify(shown) === JSON.stringify(['a < b', 'it was <b>true</b>\nbefore', 'if (a < b) {\n  run();\n}', '>50% of *runs* fail']), `a sent message shows its code and quotes as ${JSON.stringify(shown)}`);
+    await scan(page, `${colorScheme} code and quotes in a message`);
+    await page.context().close();
+  }
+}
+
 async function zoomed(browser) {
   for (const path of ['/chat/', `/chat/#/c/${CHAT}`, '/chat/#/agents', '/chat/#/knows', '/chat/#/actions', '/today/']) {
     const page = await open(browser, path, { viewport: ZOOMED });
@@ -175,7 +235,7 @@ async function zoomed(browser) {
 
 (async () => {
   const browser = await chromium.launch();
-  await Promise.all([pages(browser, 'light'), pages(browser, 'dark'), settings(browser, 'light'), settings(browser, 'dark'), announcements(browser), keyboard(browser), zoomed(browser)]);
+  await Promise.all([pages(browser, 'light'), pages(browser, 'dark'), settings(browser, 'light'), settings(browser, 'dark'), announcements(browser), keyboard(browser), formatting(browser), zoomed(browser)]);
   await browser.close();
   if (problems.length) {
     console.error(`${problems.length} accessibility problem(s):\n`);
