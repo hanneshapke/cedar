@@ -2,13 +2,17 @@
 """Extract the text of a document. cedar's `read_document` tool runs this inside the sandbox; it is
 installed in the image as `cedar-read-document`.
 
-    cedar-read-document [--pages RANGE] [--sheet NAME] [--rows RANGE] -- PATH
+    cedar-read-document [--pages RANGE] [--sheet NAME] [--rows RANGE] [--formulas] -- PATH
 
-Supported: PDF (pypdf), Word .docx (python-docx), Excel .xlsx/.xlsm (openpyxl), PowerPoint .pptx
-(python-pptx), CSV/TSV, and HTML. The format is chosen by file content where it can be (PDF and
-the zip-based Office formats), otherwise by extension. Tables are printed as Markdown tables.
+Supported: PDF (pypdf), Word .docx (cedar_office), Excel .xlsx/.xlsm (openpyxl, and cedar_office for
+the formulas and the charts of chart sheets), PowerPoint .pptx (python-pptx, and cedar_office for the
+charts), CSV/TSV, and HTML.
+The format is chosen by file content where it can be (PDF and the zip-based Office formats),
+otherwise by extension. Tables are printed as Markdown tables. A Word document comes with its
+headers, footers, notes and text boxes, and its tracked changes and comments marked where they are.
 RANGE is 1-based: "3", "2-5", "7-", or a comma-separated list of those. --pages selects PDF pages or
-slides; --sheet and --rows select spreadsheet data (the header row is always printed).
+slides; --sheet and --rows select spreadsheet data (the header row is always printed); --formulas
+shows the formula of each cell of a workbook next to its value.
 
 The text goes to stdout, starting with a one-line summary of the document. Output stops after
 MAX_OUTPUT characters, since cedar cuts it much shorter anyway. Warnings go to stderr; a failure
@@ -16,6 +20,7 @@ prints its reason to stderr and exits 1.
 """
 
 import argparse
+import collections
 import csv
 import html
 import io
@@ -23,6 +28,18 @@ import os
 import re
 import sys
 import zipfile
+
+try:
+    from cedar_office import Archive, OfficeError, charts, excel, word
+    from cedar_office.archive import parse_xml
+except ImportError:
+    # An image built before cedar_office was added still reads a PDF, a CSV or an HTML file; for a
+    # Word, Excel or PowerPoint file it says what it lacks (see `need_office`).
+    Archive = charts = excel = word = parse_xml = None
+
+    class OfficeError(Exception):
+        """Nothing raises this without the package; it is here for the `except` clauses."""
+
 
 MAX_OUTPUT = 2_000_000
 
@@ -49,6 +66,18 @@ def fail(message):
 
 def warn(message):
     print(message, file=sys.stderr)
+
+
+OFFICE_KINDS = {"docx": "a Word document", "xlsx": "an Excel workbook", "pptx": "a PowerPoint presentation"}
+
+
+def need_office(path, kind):
+    """Fails, with what to do, if the image has no cedar_office, which opens and reads these files."""
+    if Archive is None:
+        fail(
+            f"{path} is {OFFICE_KINDS[kind]}, and this sandbox image is too old to read it: it has no "
+            "cedar_office package; use the current cedar-sandbox image, or rebuild yours from sandbox/Dockerfile"
+        )
 
 
 def parse_spans(spec):
@@ -88,12 +117,16 @@ def describe(numbers):
     return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in spans)
 
 
-def cell(value):
+def text_of(value):
     if value is None:
         return ""
     if isinstance(value, float) and value.is_integer():
         value = int(value)
-    text = str(value).replace("\r\n", "\n").replace("\n", "<br>").replace("|", "\\|")
+    return str(value)
+
+
+def cell(value):
+    text = text_of(value).replace("\r\n", "\n").replace("\n", "<br>").replace("|", "\\|")
     return text.strip()
 
 
@@ -160,69 +193,371 @@ def read_pdf(path, args, out):
         warn(f"no text on page {describe(empty)} (images or scans)")
 
 
-def iter_docx_blocks(doc):
-    """Paragraphs and tables in document order."""
-    from docx.table import Table
-    from docx.text.paragraph import Paragraph
+class Lines:
+    """Takes what would be written, so that a part with no text can be left out."""
 
-    for child in doc.element.body.iterchildren():
-        tag = child.tag.rsplit("}", 1)[-1]
-        if tag == "p":
-            yield Paragraph(child, doc)
-        elif tag == "tbl":
-            yield Table(child, doc)
+    def __init__(self):
+        self.lines = []
+
+    def write(self, text=""):
+        self.lines.append(text)
+
+
+def word_styles(doc):
+    """The name of each style of a Word document, by its id."""
+    names = {}
+    for link in doc.relationships(doc.main).values():
+        if link.kind == "styles" and not link.external and link.target in doc:
+            for style in doc.xml(link.target).iter(word.qname("style")):
+                name = style.find(word.qname("name"))
+                if name is not None:
+                    names[style.get(word.qname("styleId"))] = name.get(word.qname("val"), "")
+    return names
+
+
+UNREADABLE_CHART = "[chart: its data could not be read]"
+
+
+def describe_chart(load):
+    """The mark of a chart and its numbers as the rows of a table, from the root of its XML as `load()`
+    gives it. A chart that can't be read is a line and a warning, for what is around it is still worth
+    reading."""
+    try:
+        description = charts.describe(load())
+    except Exception as e:  # noqa: BLE001
+        warn(f"a chart could not be read ({e})")
+        return UNREADABLE_CHART, []
+    if description.problem:
+        warn(f"a chart's numbers could not be read ({description.problem})")
+    return description.mark, description.rows
+
+
+MAX_PASSAGE = 80
+
+
+def holds_text(revision):
+    """Whether a tracked change holds text, or the mark of a paragraph, and not only calls of comments
+    or of notes."""
+    return any(
+        isinstance(seg, word.Text)
+        or (isinstance(seg, word.Marker) and seg.kind == word.PARAGRAPH_MARK)
+        or (isinstance(seg, word.Revision) and holds_text(seg))
+        for seg in revision.segments
+    )
+
+
+def covers(segments, mark):
+    """Whether a paragraph is nothing but tracked changes of the kind of its mark, by its author, which
+    then has nothing to add: a paragraph that was inserted or deleted whole, with its mark, is one
+    change and not two."""
+    author = mark.element.get(word.qname("author"))
+    covered = False
+    for seg in segments:
+        if isinstance(seg, word.Text):
+            if seg.text.strip():
+                return False
+        elif isinstance(seg, word.Revision):
+            if seg.kind != mark.kind or seg.element.get(word.qname("author")) != author:
+                return False
+            covered = True
+    return covered
+
+
+class WordReader:
+    """Shows the paragraphs of a Word document. It keeps what reading one paragraph leaves for the
+    next: the text a comment is on, which can run over several paragraphs, and the tracked changes
+    and comments shown, which the first line counts."""
+
+    def __init__(self, doc):
+        self.doc = doc
+        self.links = {}  # the relationships of the part being shown
+        self.pending = []  # the mark and the numbers of each chart shown, until they are written
+        self.styles = word_styles(doc)
+        self.comments = word.comments(doc)
+        self.reading = {}  # comment id -> the text read since its passage began
+        self.passages = {}  # comment id -> its passage, which is the text of its ranges once they have ended
+        self.shown = set()  # the ids of the comments shown, which are shown once whatever their calls
+        self.revision_authors = []  # one for each tracked change shown
+        self.comment_authors = []  # one for each comment shown
+
+    def start_part(self, part):
+        """Starts showing `part`, whose relationships lead to the parts of its charts."""
+        self.links = self.doc.relationships(part)
+
+    def paragraph(self, p):
+        """A paragraph as it is shown: its text, with a mark for each tracked change and each
+        comment, note or chart called, where it is. The numbers of its charts are left to `take_charts`. A
+        paragraph mark that is a tracked change comes last, as `¶`, unless the paragraph is all
+        tracked changes of the same kind."""
+        segments = word.segments(p)
+        marks = [mark for mark in word.mark_changes(p) if not covers(segments, mark)]
+        return self.show(segments + marks)
+
+    def take_charts(self):
+        """The mark and the numbers of the charts shown since the last call, to be written where
+        they can be: after a paragraph, after a table, after a note."""
+        taken, self.pending = self.pending, []
+        return taken
+
+    def chart(self, rid):
+        """The mark of the chart that the relationship `rid` leads to. Its numbers are left in
+        `pending`."""
+        link = self.links.get(rid)
+
+        def load():
+            if link is None or link.external or link.target not in self.doc:
+                raise OfficeError("its part is not in the document")
+            return self.doc.xml(link.target)
+
+        mark, rows = describe_chart(load)
+        if rows:
+            self.pending.append((mark, rows))
+        return mark
+
+    def show(self, segments, deleted=False):
+        """`segments` as they are shown. In text that is deleted, the tracked changes inside it are part
+        of the deletion, which is shown once."""
+        shown = []
+        for seg in segments:
+            if isinstance(seg, word.Text):
+                shown.append(seg.text)
+                for passage in self.reading.values():
+                    passage.append(seg.text)
+            elif isinstance(seg, word.Revision):
+                shown.append(self.revision(seg, deleted))
+            elif seg.kind == "comment start":
+                self.reading[seg.value] = []
+            elif seg.kind == "comment end":
+                self.end_passage(seg.value)
+            elif seg.kind == "comment":
+                shown.append(self.comment(seg.value))
+            elif seg.kind == "footnote":
+                shown.append(f"[^{seg.value}]")
+            elif seg.kind == "endnote":
+                shown.append(f"[^e{seg.value}]")
+            elif seg.kind == "chart":
+                shown.append(self.chart(seg.value))
+            elif seg.kind == word.PARAGRAPH_MARK:
+                shown.append("¶")
+            else:  # "checkbox", "dropdown", "equation" or "symbol"
+                shown.append(f"[{seg.kind}: {seg.value}]")
+        return "".join(shown)
+
+    def end_passage(self, id):
+        """A range of a comment has ended: its text is the passage of the comment, or follows the passage
+        of its earlier ranges, after `…`."""
+        passage = "".join(self.reading.pop(id, []))
+        self.passages[id] = f"{self.passages[id]} … {passage}" if id in self.passages else passage
+
+    def revision(self, revision, deleted):
+        """A tracked change as it is shown, `[deleted by Alice: 30]`, with what it holds shown as it would
+        be anywhere, a comment or a note called in it included. A deletion that holds nothing but such
+        calls, which is what Word makes of the call of a comment when the commented text is deleted, is
+        not a change to show or to count: the calls are shown without it."""
+        inside = self.show(revision.segments, deleted or revision.kind in word.GONE)
+        if deleted or (revision.kind in word.GONE and not holds_text(revision)):
+            return inside
+        author = revision.element.get(word.qname("author")) or "unknown"
+        self.revision_authors.append(author)
+        return f"[{revision.kind} by {author}: {inside}]"
+
+    def comment(self, id):
+        """The mark of a comment where it is called, the first time it is: a comment on several ranges
+        is called after each of them, and is one comment."""
+        if id in self.shown:
+            return ""
+        self.shown.add(id)
+        comment = self.comments.get(id)
+        author = (comment.author if comment else "") or "unknown"
+        self.comment_authors.append(author)
+        passage = self.passages.get(id, "").strip()
+        if len(passage) > MAX_PASSAGE:
+            passage = passage[: MAX_PASSAGE - 1] + "…"
+        on = f' on "{passage}"' if passage else ""
+        return f"[comment by {author}{on}: {comment.text if comment else ''}]"
+
+    def styled_line(self, p, text):
+        """`text`, shown for the paragraph `p`, with the mark of a title, a heading or a list item."""
+        style = p.find(f"{word.qname('pPr')}/{word.qname('pStyle')}")
+        style = style.get(word.qname("val")) if style is not None else ""
+        name = self.styles.get(style, style)
+        heading = re.match(r"heading ?(\d)", name, re.I)
+        if name.lower() == "title":
+            return f"# {text}"
+        if heading:
+            return f"{'#' * min(int(heading.group(1)) + 1, 6)} {text}"
+        if name.lower().startswith("list"):
+            return f"- {text}"
+        return text
+
+    def cell_text(self, tc):
+        """What a table cell holds, one paragraph to a line. Another table in it is written on one line."""
+        lines = []
+        for block in word.blocks(tc):
+            if word.is_table(block):
+                inner = "; ".join(" / ".join(row) for row in self.table_rows(block))
+                lines.append(f"[nested table: {inner}]")
+                continue
+            text = self.paragraph(block).strip()
+            if text:
+                lines.append(text)
+            for box in word.text_boxes(block):
+                lines += [f"[text box] {line}" for line in self.cell_text(box).split("\n") if line]
+        return "\n".join(lines)
+
+    def table_rows(self, tbl):
+        """The rows of a table as lists of text, a cell that takes several columns followed by empty
+        ones, so that the columns stay in line."""
+        rows = []
+        for tr in word.rows(tbl):
+            row = []
+            for tc in word.cells(tr):
+                row.append("" if word.continues_above(tc) else self.cell_text(tc))
+                row += [""] * (word.column_span(tc) - 1)
+            rows.append(row)
+        return rows
+
+    def blocks(self, container, out, box=""):
+        """The paragraphs and tables of a body, a header or a text box. A text box follows the
+        paragraph that holds it, each of its paragraphs marked with `box`."""
+        for block in word.blocks(container):
+            if word.is_table(block):
+                out.write()
+                table(self.table_rows(block), out)
+                out.write()
+                # The charts in its cells have their mark there, and their numbers here.
+                for mark, rows in self.take_charts():
+                    out.write(mark)
+                    table(rows, out)
+                    out.write()
+                continue
+            text = self.paragraph(block).strip()
+            numbers = self.take_charts()
+            if text:
+                out.write(box + text if box else self.styled_line(block, text))
+                for _, rows in numbers:
+                    table(rows, out)
+                out.write()
+            for content in word.text_boxes(block):
+                self.blocks(content, out, box="[text box] ")
+
+    def notes(self, root, out, call):
+        """The footnotes or endnotes of a part, as `[^1]: text` (`call` is what goes before the
+        number of an endnote), without the separators Word puts there."""
+        for note in root:
+            if note.tag not in (word.qname("footnote"), word.qname("endnote")):
+                continue
+            if note.get(word.qname("type")) in NOTE_SEPARATORS:
+                continue
+            texts = [self.paragraph(p).strip() for p in word.paragraphs(note)]
+            texts = [t for t in texts if t]
+            numbers = self.take_charts()
+            if texts:
+                out.write(f"[^{call}{note.get(word.qname('id'))}]: " + "\n    ".join(texts))
+                for mark, rows in numbers:
+                    out.write(mark)
+                    table(rows, out)
+                out.write()
+
+
+NOTE_SEPARATORS = {"separator", "continuationSeparator", "continuationNotice"}
+
+
+def counted(count, noun, authors):
+    """"4 tracked changes (by Alice, Bob)": the authors once each, in the order they come."""
+    return f"{plural(count, noun)} (by {', '.join(dict.fromkeys(authors))})"
 
 
 def read_docx(path, args, out):
-    import docx
-
-    doc = docx.Document(path)
-    blocks = list(iter_docx_blocks(doc))
-    n_tables = sum(1 for b in blocks if b.__class__.__name__ == "Table")
-    out.write(f"{path}: Word document, {plural(n_tables, 'table')}")
-    out.write()
-    for block in blocks:
-        if block.__class__.__name__ == "Table":
-            rows = [[c.text for c in row.cells] for row in block.rows]
-            out.write()
-            table(rows, out)
-            out.write()
-            continue
-        text = block.text.strip()
-        if not text:
-            continue
-        style = (block.style.name if block.style is not None else "") or ""
-        m = re.match(r"Heading (\d)", style)
-        if style == "Title":
-            out.write(f"# {text}")
-        elif m:
-            out.write(f"{'#' * min(int(m.group(1)) + 1, 6)} {text}")
-        elif style.startswith("List"):
-            out.write(f"- {text}")
-        else:
-            out.write(text)
+    with Archive(path) as doc:
+        parts = word.parts(doc)
+        reader = WordReader(doc)
+        body = parts[0][1].find(word.qname("body"))
+        n_tables = 0 if body is None else sum(1 for b in word.blocks(body) if word.is_table(b))
+        # What is shown is collected first: the first line says how many tracked changes and
+        # comments there are, and they are counted as they are shown.
+        shown = Lines()
+        reader.start_part(doc.main)
+        if body is not None:
+            reader.blocks(body, shown)
+        kinds = {link.target: link.kind for link in doc.relationships(doc.main).values()}
+        how_many = collections.Counter(kinds[name] for name, _ in parts[1:])
+        seen = collections.Counter()
+        for name, root in parts[1:]:
+            kind = kinds[name]
+            seen[kind] += 1
+            lines = Lines()
+            reader.start_part(name)
+            if kind in ("footnotes", "endnotes"):
+                reader.notes(root, lines, "e" if kind == "endnotes" else "")
+            else:
+                reader.blocks(root, lines)
+            if any(line.strip() for line in lines.lines):
+                shown.write(f"--- {kind if how_many[kind] == 1 else f'{kind} {seen[kind]}'} ---")
+                shown.lines += lines.lines
+        summary = f"{path}: Word document, {plural(n_tables, 'table')}"
+        if reader.revision_authors:
+            summary += ", " + counted(len(reader.revision_authors), "tracked change", reader.revision_authors)
+        formatting = [author or "unknown" for _, root in parts for author in word.format_authors(root)]
+        if formatting:
+            summary += ", " + counted(len(formatting), "formatting change", formatting) + " not shown"
+        if reader.comment_authors:
+            summary += ", " + counted(len(reader.comment_authors), "comment", reader.comment_authors)
+        out.write(summary)
         out.write()
+        for line in shown.lines:
+            out.write(line)
 
 
-def sheet_rows(rows, args, out, label):
-    """Print the header row plus the selected data rows from an iterator of row sequences."""
+def with_formulas(row, number, formulas):
+    """`row`, the cells of row `number` of a sheet, with each cell that holds a formula shown with it:
+    `30 [=SUM(B2:B3)]`, or `[=B4*2, no value]` for a formula nobody calculated, which would
+    otherwise look like an empty cell."""
+    row = list(row)
+    for j, value in enumerate(row):
+        f = formulas.get((number, j + 1))
+        if f is not None:
+            row[j] = f"[={f.text}, no value]" if not f.has_value else f"{text_of(value)} [={f.text}]"
+    return row
+
+
+def in_spans(spans, i):
+    """Whether the number `i` is in one of the (start, end) spans."""
+    return any(s <= i and (e is None or i <= e) for s, e in spans)
+
+
+def last_of(spans):
+    """The last number that the spans take in, or None if there are no spans or one has no end."""
+    return None if spans is None or any(e is None for _, e in spans) else max(e for _, e in spans)
+
+
+def sheet_rows(rows, args, out, label, formulas=None):
+    """Print the header row plus the selected data rows from an iterator of row sequences. `formulas`
+    maps (row, column) of the sheet, 1-based, to the formula the cell holds, to show it."""
     rows = iter(rows)
     header = next(rows, None)
     if header is None:
         out.write(f"## {label} (empty)")
         out.write()
         return
+    formulas = formulas or {}
     spans = parse_spans(args.rows) if args.rows else None
-    # Without an open-ended span, reading can stop after the last selected row.
-    last = None if spans is None or any(e is None for _, e in spans) else max(e for _, e in spans)
-    picked, count, complete = [list(header)], 0, True
+    # Without an open-ended span, reading can stop after the last selected row; and it stops when what
+    # was picked is more than can be written, for a sheet is read as a stream and not kept whole.
+    last = last_of(spans)
+    picked, count, complete = [with_formulas(header, 1, formulas)], 0, True
+    room = MAX_OUTPUT
     for i, row in enumerate(rows, start=1):
         if last is not None and i > last:
             complete = False
             break
         count = i
-        if spans is None or any(s <= i and (e is None or i <= e) for s, e in spans):
-            picked.append(list(row))
+        if spans is None or in_spans(spans, i):
+            picked.append(with_formulas(row, i + 1, formulas))
+            room -= sum(len(text_of(v)) + 3 for v in row)
+            if room < 0:
+                complete = False
+                break
     # Trailing empty columns (openpyxl reports formatted-but-empty cells) only add noise.
     width = max(
         (max((j + 1 for j, v in enumerate(r) if v not in (None, "")), default=0) for r in picked),
@@ -240,6 +575,61 @@ def sheet_rows(rows, args, out, label):
     out.write()
 
 
+# The most formulas kept to be shown, which bounds the memory a sheet of many formulas takes.
+MAX_FORMULAS_KEPT = 200_000
+
+
+def sheet_formulas(path, names, args):
+    """The formulas of the sheets `names`: how many there are, how many hold no value, and for each
+    sheet the formulas to show, by (row, column). With `--formulas` that is every formula;
+    without it, only those that hold no value. With `--rows` they are those of the rows shown, and
+    a sheet is not read past the last of them."""
+    spans = parse_spans(args.rows) if args.rows else None
+    last = last_of(spans)
+    kept, total, without, cut = {}, 0, 0, False
+    with Archive(path) as doc:
+        parts = dict(excel.sheets(doc))
+        for name in names:
+            found = kept[name] = {}
+            # The header is row 1 of the sheet, and data row N is row N + 1.
+            read_to = None if last is None else last + 1
+            for f in excel.formulas(doc, parts[name], read_to) if name in parts else ():
+                if spans is not None and f.row > 1 and not in_spans(spans, f.row - 1):
+                    continue
+                total += 1
+                without += not f.has_value
+                if args.formulas or not f.has_value:
+                    if len(found) < MAX_FORMULAS_KEPT:
+                        found[(f.row, f.column)] = f
+                    else:
+                        cut = True
+    if cut:
+        warn(f"{plural(MAX_FORMULAS_KEPT, 'formula')} are shown at most; the others are counted only")
+    return kept, total, without
+
+
+def show_chart_sheet(doc, name, part, out):
+    """A chart sheet, which holds a chart and no cell: its name, then its chart as on a slide. A chart
+    that can't be read is a line, and the sheets after it are read."""
+    out.write(f"## Sheet: {name} (chart sheet)")
+    out.write()
+    try:
+        parts = excel.chart_parts(doc, part)
+    except Exception as e:  # noqa: BLE001 - what is on the sheets after it is still worth reading
+        warn(f"a chart could not be read ({e})")
+        out.write(UNREADABLE_CHART)
+        parts = []
+
+    def load(target):
+        if target is None:
+            raise OfficeError("its part is not in the document")
+        return doc.xml(target)
+
+    for target in parts:
+        show_chart(lambda target=target: load(target), out)
+    out.write()
+
+
 def read_xlsx(path, args, out):
     import openpyxl
 
@@ -252,12 +642,44 @@ def read_xlsx(path, args, out):
         if not matches:
             fail(f"{path} has no sheet {args.sheet!r}; its sheets are: {', '.join(names)}")
         names = matches[:1]
-    out.write(f"{path}: Excel workbook, {plural(len(wb.sheetnames), 'sheet')}: {', '.join(wb.sheetnames)}")
-    out.write()
-    for name in names:
-        ws = wb[name]
-        sheet_rows(ws.iter_rows(values_only=True), args, out, f"Sheet: {name}")
+    with Archive(path) as doc:
+        chart_sheets = dict(excel.chart_sheets(doc))
+        formulas, total, without = sheet_formulas(path, [n for n in names if n not in chart_sheets], args)
+        summary = f"{path}: Excel workbook, {plural(len(wb.sheetnames), 'sheet')}: {', '.join(wb.sheetnames)}"
+        if total:
+            where = f" in rows {args.rows}" if args.rows else ""
+            if len(names) < len(wb.sheetnames):
+                where += f" of sheet {names[0]}" if args.rows else f" in sheet {names[0]}"
+            summary += f", {plural(total, 'formula')}{where}, {without} without a value"
+        out.write(summary)
+        out.write()
+        for name in names:
+            if name in chart_sheets:
+                show_chart_sheet(doc, name, chart_sheets[name], out)
+            else:
+                sheet_rows(wb[name].iter_rows(values_only=True), args, out, f"Sheet: {name}", formulas[name])
     wb.close()
+
+
+def pptx_shapes(shapes):
+    """The shapes of a slide in order, with what a group holds in the place of the group."""
+    from pptx.shapes.group import GroupShape
+
+    for shape in shapes:
+        if isinstance(shape, GroupShape):
+            yield from pptx_shapes(shape.shapes)
+        else:
+            yield shape
+
+
+def show_chart(load, out):
+    """A chart as its kind and title, then its numbers as a table, from the root of its XML as `load()`
+    gives it. A chart by category has a series to a column and a category to a row; the points of a
+    scatter or bubble chart are a row each."""
+    mark, rows = describe_chart(load)
+    out.write(mark)
+    if rows:
+        table(rows, out)
 
 
 def read_pptx(path, args, out):
@@ -281,11 +703,13 @@ def read_pptx(path, args, out):
         title = title_shape.text_frame.text.strip() if title_shape is not None and title_shape.has_text_frame else ""
         out.write(f"--- slide {n}{': ' + title if title else ''} ---")
         title_id = title_shape.shape_id if title_shape is not None else None
-        for shape in slide.shapes:
+        for shape in pptx_shapes(slide.shapes):
             if shape.shape_id == title_id:
                 continue
             if getattr(shape, "has_table", False) and shape.has_table:
                 table([[c.text for c in row.cells] for row in shape.table.rows], out)
+            elif shape.has_chart:
+                show_chart(lambda: parse_xml(shape.chart_part.blob, "a chart"), out)
             elif shape.has_text_frame:
                 for p in shape.text_frame.paragraphs:
                     text = "".join(r.text for r in p.runs).strip()
@@ -400,15 +824,13 @@ def detect(path):
         head = f.read(1024)
     if head.startswith(b"%PDF-"):
         return "pdf"
-    if head.startswith(b"PK") and zipfile.is_zipfile(path):
-        with zipfile.ZipFile(path) as z:
-            names = set(z.namelist())
-        if "word/document.xml" in names:
-            return "docx"
-        if "xl/workbook.xml" in names:
-            return "xlsx"
-        if "ppt/presentation.xml" in names:
-            return "pptx"
+    # Whatever its first bytes are: a zip file can be preceded by anything, and a library opens it as
+    # well. Opening it through cedar_office refuses a document that is too large before any library
+    # parses it.
+    if Archive is not None and zipfile.is_zipfile(path):
+        with Archive(path) as doc:
+            if doc.kind:
+                return doc.kind
     ext = os.path.splitext(path)[1].lower()
     if ext in LEGACY:
         fail(f"{path} is a legacy {LEGACY[ext]} file, which can't be read here; save it as "
@@ -426,6 +848,7 @@ def main():
     parser.add_argument("--pages")
     parser.add_argument("--sheet")
     parser.add_argument("--rows")
+    parser.add_argument("--formulas", action="store_true")
     parser.add_argument("path")
     args = parser.parse_args()
 
@@ -442,7 +865,17 @@ def main():
     if os.path.isdir(args.path):
         fail(f"{args.path} is a directory")
 
-    kind = detect(args.path)
+    try:
+        kind = detect(args.path)
+        if kind in OFFICE_KINDS:
+            need_office(args.path, kind)
+        if kind in ("xlsx", "pptx"):
+            # openpyxl and python-pptx open the zip file themselves, and inflate a part whole whatever
+            # size it says it is: the parts are inflated here, a block at a time, before they have it.
+            with Archive(args.path) as doc:
+                doc.verify()
+    except OfficeError as e:
+        fail(str(e))
     out = Output()
     try:
         READERS[kind](args.path, args, out)
@@ -450,6 +883,8 @@ def main():
         fail(f"reading {kind} files is not available in this sandbox image ({e})")
     except SystemExit:
         raise
+    except OfficeError as e:
+        fail(str(e))
     except Exception as e:  # noqa: BLE001 - whatever the parser raises is the reason to report
         fail(f"cannot read {args.path} as {kind}: {e}")
 

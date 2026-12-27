@@ -2,8 +2,9 @@
 //! workspace.
 //!
 //! The extraction happens inside the sandbox, through the `cedar-read-document` command that the
-//! sandbox image ships (`sandbox/read_document.py`, built on pypdf, python-docx, openpyxl, and
-//! python-pptx).
+//! sandbox image ships (`sandbox/read_document.py`, built on pypdf, openpyxl, python-pptx, and the
+//! `cedar_office` package that opens Office documents with limits and reads Word text, formulas and
+//! charts).
 
 use super::{shell_quote, stderr_text, truncate_with_total, Tool, ToolContext};
 use anyhow::{anyhow, bail, Result};
@@ -24,8 +25,10 @@ impl Tool for ReadDocument {
     fn description(&self) -> &str {
         "Extract the text of a document in the workspace: PDF (.pdf), Word (.docx), Excel \
          (.xlsx, .xlsm), PowerPoint (.pptx), CSV/TSV, or HTML. Tables come back as Markdown tables. \
-         Use `pages` to read part of a long PDF or deck, and `sheet` and `rows` for a large \
-         spreadsheet or CSV. For plain text files, use read_file."
+         A Word document comes with its headers, footers, notes and text boxes, and with its \
+         tracked changes and comments marked where they are, each with its author. Use `pages` to \
+         read part of a long PDF or deck, `sheet` and `rows` for a large spreadsheet or CSV, and \
+         `formulas` to see the formulas of a spreadsheet. For plain text files, use read_file."
     }
 
     fn schema(&self) -> Value {
@@ -37,7 +40,9 @@ impl Tool for ReadDocument {
                     "sheet": { "type": "string",
                                "description": "Excel sheet to read. Default all sheets." },
                     "rows": { "type": "string",
-                              "description": "Spreadsheet or CSV data rows to read, 1-based, like pages. The header row is always shown. Default all." }
+                              "description": "Spreadsheet or CSV data rows to read, 1-based, like pages. The header row is always shown. Default all." },
+                    "formulas": { "type": "boolean",
+                                  "description": "Excel only: show the formula of each cell next to its value, as 30 [=SUM(B2:B3)]. A formula that has no value yet is always shown, as [=B4*2, no value]. Default false." }
                 },
                 "required": ["path"] })
     }
@@ -81,9 +86,26 @@ impl Tool for ReadDocument {
 #[derive(Debug, PartialEq)]
 struct Request<'a> {
     path: &'a str,
-    pages: Option<&'a str>,
-    sheet: Option<&'a str>,
-    rows: Option<&'a str>,
+    pages: Option<String>,
+    sheet: Option<String>,
+    rows: Option<String>,
+    formulas: bool,
+}
+
+/// What a range of pages or rows must be.
+const RANGE: &str = "a string such as \"3\" or \"2-5\", or a number";
+
+/// A string, or a number, which is that page, that row, or the sheet that has it for a name: a
+/// model asks for page 3 with `3` as often as with `"3"`. Anything else is an error that says what
+/// the argument must be, not an ignored argument that would give it every page when it asked for
+/// one.
+fn text_param(input: &Value, name: &str, must_be: &str) -> Result<Option<String>> {
+    match &input[name] {
+        Value::Null => Ok(None),
+        Value::String(text) => Ok(Some(text.trim().to_string()).filter(|text| !text.is_empty())),
+        Value::Number(n) => Ok(Some(n.to_string())),
+        _ => bail!("{name} must be {must_be}"),
+    }
 }
 
 fn parse_input(input: &Value) -> Result<Request<'_>> {
@@ -95,19 +117,25 @@ fn parse_input(input: &Value) -> Result<Request<'_>> {
     if path.contains('\0') {
         bail!("path must not contain NUL bytes");
     }
-    let opt = |k: &str| input[k].as_str().map(str::trim).filter(|v| !v.is_empty());
-    let pages = opt("pages");
-    let rows = opt("rows");
-    for (name, range) in [("pages", pages), ("rows", rows)] {
+    let pages = text_param(input, "pages", RANGE)?;
+    let sheet = text_param(input, "sheet", "the name of a sheet")?;
+    let rows = text_param(input, "rows", RANGE)?;
+    for (name, range) in [("pages", &pages), ("rows", &rows)] {
         if let Some(r) = range {
             check_range(r).map_err(|e| anyhow!("invalid {name} {r:?}: {e}"))?;
         }
     }
+    let formulas = match &input["formulas"] {
+        Value::Null => false,
+        Value::Bool(on) => *on,
+        _ => bail!("formulas must be true or false"),
+    };
     Ok(Request {
         path,
         pages,
-        sheet: opt("sheet"),
+        sheet,
         rows,
+        formulas,
     })
 }
 
@@ -139,13 +167,16 @@ fn check_range(spec: &str) -> Result<()> {
 fn read_command(req: &Request<'_>) -> String {
     let mut cmd = READER.to_string();
     for (flag, value) in [
-        ("--pages", req.pages),
-        ("--sheet", req.sheet),
-        ("--rows", req.rows),
+        ("--pages", &req.pages),
+        ("--sheet", &req.sheet),
+        ("--rows", &req.rows),
     ] {
         if let Some(v) = value {
             cmd.push_str(&format!(" {flag} {}", shell_quote(v)));
         }
+    }
+    if req.formulas {
+        cmd.push_str(" --formulas");
     }
     cmd.push_str(" -- ");
     cmd.push_str(&shell_quote(req.path));
@@ -164,8 +195,9 @@ mod tests {
             Request {
                 path: "report.pdf",
                 pages: None,
-                sheet: Some("Q3"),
-                rows: None
+                sheet: Some("Q3".to_string()),
+                rows: None,
+                formulas: false
             }
         );
     }
@@ -195,18 +227,20 @@ mod tests {
         let req = Request {
             path: "it's.xlsx",
             pages: None,
-            sheet: Some("Q3 $(x)"),
-            rows: Some("1-10"),
+            sheet: Some("Q3 $(x)".to_string()),
+            rows: Some("1-10".to_string()),
+            formulas: true,
         };
         assert_eq!(
             read_command(&req),
-            "cedar-read-document --sheet 'Q3 $(x)' --rows '1-10' -- 'it'\\''s.xlsx'"
+            "cedar-read-document --sheet 'Q3 $(x)' --rows '1-10' --formulas -- 'it'\\''s.xlsx'"
         );
         let req = Request {
             path: "a.pdf",
-            pages: Some("2"),
+            pages: Some("2".to_string()),
             sheet: None,
             rows: None,
+            formulas: false,
         };
         assert_eq!(
             read_command(&req),

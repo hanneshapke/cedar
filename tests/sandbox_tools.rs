@@ -144,12 +144,23 @@ async fn read_document_runs_the_extractor_with_quoted_arguments() {
             json!({ "path": "Q3 report.xlsx", "sheet": "Sales", "rows": "1-20" }),
         ),
         ("read_document", json!({ "path": "a.pdf", "pages": "zero" })),
+        (
+            "read_document",
+            json!({ "path": "m.xlsx", "formulas": true }),
+        ),
+        (
+            "read_document",
+            json!({ "path": "m.xlsx", "formulas": "yes" }),
+        ),
     ])
     .await;
     let commands = app.factory.sandbox(0).commands.lock().unwrap().clone();
     assert_eq!(
         commands,
-        ["cedar-read-document --sheet 'Sales' --rows '1-20' -- 'Q3 report.xlsx'"]
+        [
+            "cedar-read-document --sheet 'Sales' --rows '1-20' -- 'Q3 report.xlsx'",
+            "cedar-read-document --formulas -- 'm.xlsx'"
+        ]
     );
     let bad = tool_result(&app, 2);
     assert_eq!(bad["is_error"], true);
@@ -157,6 +168,55 @@ async fn read_document_runs_the_extractor_with_quoted_arguments() {
         .as_str()
         .unwrap()
         .starts_with("invalid pages \"zero\""));
+    let bad = tool_result(&app, 4);
+    assert_eq!(bad["is_error"], true);
+    assert_eq!(bad["content"], "formulas must be true or false");
+}
+
+#[tokio::test]
+async fn read_document_takes_a_page_a_row_or_a_sheet_given_as_a_number_and_says_what_it_cannot_take(
+) {
+    let app = run_calls(vec![
+        ("read_document", json!({ "path": "a.pdf", "pages": 3 })),
+        ("read_document", json!({ "path": "d.csv", "rows": 5 })),
+        ("read_document", json!({ "path": "a.pdf", "pages": 2.5 })),
+        ("read_document", json!({ "path": "a.pdf", "pages": 0 })),
+        ("read_document", json!({ "path": "a.pdf", "pages": true })),
+        ("read_document", json!({ "path": "d.csv", "rows": ["1-3"] })),
+        ("read_document", json!({ "path": "m.xlsx", "sheet": 2024 })),
+        (
+            "read_document",
+            json!({ "path": "m.xlsx", "sheet": ["Q3"] }),
+        ),
+    ])
+    .await;
+    // A number is that page, that row, or the sheet that has it for a name; it is not ignored, which
+    // would give the model every page when it asked for one.
+    let commands = app.factory.sandbox(0).commands.lock().unwrap().clone();
+    assert_eq!(
+        commands,
+        [
+            "cedar-read-document --pages '3' -- 'a.pdf'",
+            "cedar-read-document --rows '5' -- 'd.csv'",
+            "cedar-read-document --sheet '2024' -- 'm.xlsx'"
+        ]
+    );
+    let form =
+        |name: &str| format!("{name} must be a string such as \"3\" or \"2-5\", or a number");
+    for (call, message) in [
+        (
+            3,
+            "invalid pages \"2.5\": use forms like 3, 2-5, or 1,4-6".to_string(),
+        ),
+        (4, "invalid pages \"0\": numbers start at 1".to_string()),
+        (5, form("pages")),
+        (6, form("rows")),
+        (8, "sheet must be the name of a sheet".to_string()),
+    ] {
+        let bad = tool_result(&app, call);
+        assert_eq!(bad["is_error"], true, "{call}");
+        assert_eq!(bad["content"], message, "{call}");
+    }
 }
 
 #[tokio::test]
