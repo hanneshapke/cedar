@@ -17,7 +17,7 @@ struct AskView: View {
     /// Cedar is reading the When out of the sentence; and what it said once it has.
     @State private var reading = false
     @State private var readNote: String?
-    @FocusState private var typing: Bool
+    @State private var typing = false
     /// Picking photos and files to go with an ask that runs now.
     @State private var showingPhotos = false
     @State private var showingFiles = false
@@ -33,10 +33,8 @@ struct AskView: View {
             Form {
                 Group {
                     Section {
-                        TextField(L10n.string("Ask for something. Look it up, work through files, write it, keep watch."),
-                                  text: $draft.text, axis: .vertical)
-                            .lineLimit(3...8)
-                            .focused($typing)
+                        PromptField(Text(verbatim: L10n.string("Ask for something. Look it up, work through files, write it, keep watch.")),
+                                    text: $draft.text, lines: 3...8, focused: $typing)
                         if !draft.attachments.isEmpty {
                             attachmentChips
                         }
