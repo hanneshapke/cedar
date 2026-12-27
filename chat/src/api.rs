@@ -1570,6 +1570,9 @@ struct MessageBody {
     attachments: Option<Vec<Attachment>>,
     /// Whether the run plans: `off`, `on`, `auto` or `tool`. Absent: the plan setting from Settings.
     plan: Option<String>,
+    /// Which plans the run waits on for the user's OK: `auto` or `always`. Absent: the one from
+    /// Settings.
+    plan_confirm: Option<String>,
     /// The language the page or app is shown in (a BCP 47 tag). Absent: the one from Settings.
     locale: Option<String>,
     /// The device's time zone (an IANA name such as `America/Los_Angeles`). Absent: the one a
@@ -1753,6 +1756,7 @@ async fn send_message(
     let requested = blank_is_none(body.model.as_deref());
     let reasoning = blank_is_none(body.reasoning.as_deref());
     let plan = clean_plan(body.plan)?;
+    let plan_confirm = clean_plan_confirm(body.plan_confirm)?;
     let locale = i18n::clean_locale(body.locale.as_deref()).map_err(AppError::BadRequest)?;
     let timezone = agents::clean_zone(body.timezone.as_deref())?;
     // Whether the model takes them is cedar's call (its registry says), relayed as it answers.
@@ -1764,7 +1768,7 @@ async fn send_message(
         (false, true) => Some((crate::cedar::OnScreen::Operate, body.guide_display)),
         (false, false) => None,
     };
-    let message = NewMessage { content: &content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills, guide };
+    let message = NewMessage { content: &content, model: requested, reasoning, plan, plan_confirm, locale, timezone, attachments, infos, skills, guide };
     let turn = post_message(&state, ConversationRef::Id(&id), message).await?;
     // Should the response wait for an OK while nobody looks at the page, they are told. Not
     // about a private conversation, though: nothing of it leaves the app.
@@ -1782,6 +1786,7 @@ pub(crate) struct NewMessage<'a> {
     pub model: Option<String>,
     pub reasoning: Option<String>,
     pub plan: Option<String>,
+    pub plan_confirm: Option<String>,
     pub locale: Option<String>,
     pub timezone: Option<String>,
     pub attachments: Vec<Attachment>,
@@ -1804,7 +1809,7 @@ pub(crate) enum ConversationRef<'a> {
 /// plan to be agreed to and risky calls to be approved). The page and Slack (`slack`) both send
 /// messages this way. `409` while the conversation's last response is still going.
 pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef<'_>, message: NewMessage<'_>) -> Result<Turn, AppError> {
-    let NewMessage { content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills, guide } = message;
+    let NewMessage { content, model: requested, reasoning, plan, plan_confirm, locale, timezone, attachments, infos, skills, guide } = message;
     let mut prefs = state.store.preferences().await?;
     // The device's zone is kept for the runs nobody sends a message for (agents, Slack), so
     // their "today" is the user's too.
@@ -1831,7 +1836,7 @@ pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef
     let options = |parent| RunOptions {
         attachments: Some(&attachments),
         plan: Some(if guide.is_some() { "off" } else { plan.as_deref().or(settings.plan.as_deref()).unwrap_or(DEFAULT_PLAN) }),
-        plan_confirm: settings.plan_confirm.as_deref(),
+        plan_confirm: plan_confirm.as_deref().or(settings.plan_confirm.as_deref()),
         interactive: true,
         on_screen: guide,
         tools: Some(if guide.is_some() { &guide_tools } else { &settings.tools }),

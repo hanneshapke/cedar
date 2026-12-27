@@ -2788,6 +2788,7 @@ async fn runs_get_the_default_settings_and_a_conversations_own_tools() {
     assert_eq!(second["system"], "be brief");
     assert_eq!(second["max_turns"], 7);
     assert_eq!(second["plan"], "off");
+    assert_eq!(second["plan_confirm"], "always", "the saved choice goes with the message");
     assert!(second["parent_id"].is_string());
 
     // A message can choose its own plan mode (the phone apps' setting); a made-up one is refused.
@@ -2796,6 +2797,13 @@ async fn runs_get_the_default_settings_and_a_conversations_own_tools() {
     h.finish(turn["run_id"].as_str().unwrap(), "completed", Some("ok"));
     assert_eq!(h.cedar.bodies.lock().unwrap().last().unwrap()["plan"], "tool");
     let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "fourth", "plan": "maybe" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // And which plans it waits on, over the saved choice.
+    let (status, turn) = h.json(Method::POST, &msgs, Some(json!({ "content": "fourth", "plan_confirm": "auto" }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    h.finish(turn["run_id"].as_str().unwrap(), "completed", Some("ok"));
+    assert_eq!(h.cedar.bodies.lock().unwrap().last().unwrap()["plan_confirm"], "auto");
+    let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "fifth", "plan_confirm": "never" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, prefs) = h.json(Method::PUT, "/api/settings", Some(json!({ "plan": "tool" }))).await;
     assert_eq!(status, StatusCode::OK, "{prefs}");
