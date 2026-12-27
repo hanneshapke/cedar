@@ -2,7 +2,9 @@ package dev.cedar.cedar.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -214,14 +216,16 @@ fun PromptField(
 fun PromptText(text: String, color: Color) {
     val parts = remember(text) { PromptFormat.parts(text) }
     val background = MaterialTheme.colorScheme.surfaceContainerHighest
-    for (part in parts) {
-        when (part.kind) {
-            PromptFormat.Kind.TEXT -> SelectionContainer { Text(withCode(part.text, background), color = color) }
-            PromptFormat.Kind.CODE -> CodeBox(part.language.ifEmpty { null }, part.text)
-            PromptFormat.Kind.QUOTE -> Row(Modifier.height(IntrinsicSize.Min)) {
-                Spacer(Modifier.width(3.dp).fillMaxHeight().background(color.copy(alpha = 0.4f)))
-                Spacer(Modifier.width(12.dp))
-                SelectionContainer { Text(withCode(part.text, background), color = color.copy(alpha = 0.8f)) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (part in parts) {
+            when (part.kind) {
+                PromptFormat.Kind.TEXT -> SelectionContainer { Text(withCode(part.text, background), color = color) }
+                PromptFormat.Kind.CODE -> CodeBox(part.language.ifEmpty { null }, part.text)
+                PromptFormat.Kind.QUOTE -> Row(Modifier.height(IntrinsicSize.Min)) {
+                    Spacer(Modifier.width(3.dp).fillMaxHeight().background(color.copy(alpha = 0.4f)))
+                    Spacer(Modifier.width(12.dp))
+                    SelectionContainer { Text(withCode(part.text, background), color = color.copy(alpha = 0.8f)) }
+                }
             }
         }
     }

@@ -1034,8 +1034,11 @@ Backspace at the start of a quoted line takes that line out of the quote. In a c
 Ctrl+Enter or ⌘+Enter sends from anywhere. The sent message shows code blocks with their language
 and *Copy*, inline code, and quotes set off by a line. The rest of Markdown stays as typed in your
 own messages, and so does a line such as `>50%` or `>= 3`. The model gets the text exactly as
-typed. The Mac and Windows apps show these same pages; the iPhone and Android apps show the
-characters as typed.
+typed. The Mac and Windows apps show these same pages.
+
+The iPhone and Android apps do the same in the message box, Today's ask and an agent's prompt, and
+in sent messages, except that Return always starts a new line there and Send sends. Their boxes
+leave no room where the characters are and set code in a monospaced font.
 
 ### MCP servers
 
