@@ -662,6 +662,9 @@ pub struct Config {
     /// Whether a run that doesn't say plans before it starts (`PLAN`: off, on, auto), or may propose
     /// a plan with `propose_plan` (`tool`).
     pub plan: PlanMode,
+    /// Whether an interactive run waits for the user's OK on every plan (`PLAN_CONFIRM=always`),
+    /// or only on those the model says leave the user something to decide (`auto`, the default).
+    pub plan_confirm_always: bool,
     /// Which tool calls wait for approval in interactive runs (`TOOL_APPROVALS`).
     pub tool_approvals: Rules,
     /// The community tool registry's index (`TOOLS_REGISTRY_URL`). Unset: no marketplace. Tools
@@ -1123,6 +1126,11 @@ impl Config {
                 None => PlanMode::Off,
                 Some(v) => PlanMode::parse(&v)
                     .ok_or_else(|| anyhow!("invalid PLAN={v:?}: use off, on, auto or tool"))?,
+            },
+            plan_confirm_always: match get("PLAN_CONFIRM").as_deref().map(str::trim) {
+                None | Some("auto") => false,
+                Some("always") => true,
+                Some(v) => bail!("invalid PLAN_CONFIRM={v:?}: use auto or always"),
             },
             tool_approvals: Rules::parse(&get("TOOL_APPROVALS").unwrap_or_default())?,
             tools_registry_url: get("TOOLS_REGISTRY_URL")

@@ -186,6 +186,7 @@ impl AppState {
             sandbox: cfg.sandbox.clone(),
             approvals: cfg.tool_approvals.clone(),
             approval_timeout: cfg.approval_timeout,
+            plan_confirm_always: cfg.plan_confirm_always,
             always_allow_after: cfg.always_allow_after,
             waits: Arc::default(),
             store: store.clone(),
