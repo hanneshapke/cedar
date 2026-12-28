@@ -370,17 +370,27 @@ breaks the prompt into 3–7 steps, and sends them as a `plan` event. The steps 
 system prompt for the rest of the run. If the reply holds no usable plan, or the call fails, the
 run goes on without one.
 
+**Plans that need your OK.** With each plan the model says whether the user has to agree to it
+(`confirm`). It is asked to say no when the steps simply follow from the request (looking things
+up, reading, summarizing, writing), and yes when the plan makes a choice the user might make
+differently, when the request can be read in more than one way, or when a step sends, buys,
+deletes or otherwise changes something outside the conversation. A plan that needs no OK is
+shown and followed without waiting, in an interactive run too. A model that doesn't say is taken
+to want the OK. `"plan_confirm": "always"` on a run asks about every plan (`auto` is the
+behaviour above; the default comes from `PLAN_CONFIRM`). This is about the plan only:
+risky calls wait for approval either way.
+
 **Plans the model proposes.** With `"plan": "tool"`, no plan is made up front. Instead the run
-offers the model a `propose_plan` tool (`{"steps": [...]}`, 2 to 7 one-line steps), and the
+offers the model a `propose_plan` tool (`{"steps": [...], "confirm": ...}`, 2 to 7 one-line steps), and the
 system prompt asks it to use it for requests that take several steps or tools, or that would be
 costly to get wrong, and not for questions or quick tasks. A call sends the steps as a `plan`
 event with `origin: "tool"` (no `tool.call` or `tool.result`), and the tool result is the plan
 to follow. It works like the plan made up front: an interactive run waits on it mid-run, the
-same way, and a second call in the same run is refused, so a request gets at most one plan.
+same way (when it needs the user's OK), and a second call in the same run is refused, so a request gets at most one plan.
 
 **Interactive runs.** `"interactive": true` says the client will answer while the run goes. Then:
 
-- the `plan` event has `awaiting: true`, and the run waits until `POST /v1/runs/{id}/plan` sends
+- the `plan` event of a plan that needs the user's OK has `awaiting: true`, and the run waits until `POST /v1/runs/{id}/plan` sends
   the steps to follow (`plan.updated` with `by: "user"`);
 - a tool call that matches a `TOOL_APPROVALS` rule waits for `POST
   /v1/runs/{id}/approvals/{approval_id}`. `allow` runs it, `deny` doesn't (the model is told the
@@ -722,11 +732,13 @@ chose. cedar keeps a record of **every request it sends to a host other than its
 per API key's owner, so a person can read what left and decide whether a tool should go on sending.
 
 - **What is recorded.** One row per request: the tool that sent it (`null` for what no tool
-  sent: the model, speech and image providers, a webhook delivery, the tool registry, Google
-  sign-in, signing in to an MCP server), the API's name and host, the method and URL, the start
+  sent: the model, speech and image providers, a webhook delivery, the tool registry, an admin
+  signing cedar in to an MCP server), the API's name and host, the method and URL, the start
   of what was sent and of what came back (4 KB each), the status or the error, when, how long it
   took, and the run. A call to an MCP server is recorded as the tool call it is (the tool's name,
-  arguments and result), and a page the `browser` tool is sent to as its address.
+  arguments and result), and a page the `browser` tool is sent to as its address. A token asked
+  for on the way (Google's, or an MCP server's OAuth sign-in renewed) is recorded with the tool
+  whose call needed it, or `null` when it was to list a server's tools.
 - **What is left out.** Headers are never recorded, so no `Authorization` header is. In URLs,
   forms and JSON, the value of any field whose name ends in `key`, `token`, `secret`, `password`,
   `signature`, `authorization` or `credential` is replaced by `[redacted]`, as are the `code` and
@@ -1078,6 +1090,7 @@ Settings come from environment variables. The important ones:
 | `RUN_TIMEOUT_SECS` / `TOOL_TIMEOUT_SECS` | 600 / 60 (an admin can replace the run time limit with `run_timeout_secs` in `PUT /v1/admin/settings`, or Settings → Advanced settings → *Run time limit*) |
 | `PLAN` | `off` (`on` or `auto` to have runs that don't say plan first, `tool` to let the model propose a plan when it judges a request needs one; see [Plans and approvals](#plans-and-approvals)) |
 | `TOOL_APPROVALS` | `on` (which calls wait for approval in interactive runs: `off`, or a list of `email`, `slack`, `downloads`, `installs`, `deletes`, `network`, `community`, `computer`, `mcp`, `taint`) |
+| `PLAN_CONFIRM` | `auto`: an interactive run that doesn't say (`plan_confirm`) waits for the user's OK only on a plan the model says leaves them something to decide (`always` to wait on every plan) |
 | `APPROVAL_TIMEOUT_SECS` | 300 (how long an interactive run waits for its plan to be agreed or a call to be approved) |
 | `ALWAYS_ALLOW_AFTER` | 3 (how often the same thing must be plainly allowed before an approval offers "always allow"; 0 offers it from the first time) |
 | `TOOL_OUTPUT_MAX_BYTES` | 32768 per stream |

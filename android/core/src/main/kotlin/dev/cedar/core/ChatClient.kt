@@ -375,6 +375,11 @@ class ChatClient(val baseURL: HttpUrl, val accessToken: String, private val http
         val attachments: List<Upload>? = null,
         /** `off`, `on`, `auto` or `tool`; absent leaves it to the server's Settings. */
         val plan: String? = null,
+        /**
+         * `auto` or `always`: which plans wait for the go-ahead. Absent leaves it to the server's
+         * Settings (and an older server refuses the field).
+         */
+        @SerialName("plan_confirm") val planConfirm: String? = null,
         /** The user's locale as a BCP 47 tag (`de-CH`), so the agent answers in it ([AppLocales.effective]). */
         val locale: String? = null,
         /** The device's time zone (`America/Los_Angeles`), so "today" and "tomorrow" are the user's. */
