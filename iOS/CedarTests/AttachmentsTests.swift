@@ -74,5 +74,10 @@ final class AttachmentsTests: XCTestCase {
         let planned = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ChatClient.SendMessage(content: "hi", plan: "tool"))) as? [String: Any]
         XCTAssertEqual(planned?["plan"] as? String, "tool")
         XCTAssertEqual(ServerSettings.planModes.map(\.id), ["", "tool", "auto", "on", "off"])
+        // Nor which plans wait for the go-ahead: an older server refuses a field it doesn't know.
+        XCTAssertNil(plain?["plan_confirm"])
+        let waited = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ChatClient.SendMessage(content: "hi", planConfirm: "always"))) as? [String: Any]
+        XCTAssertEqual(waited?["plan_confirm"] as? String, "always")
+        XCTAssertEqual(ServerSettings.planConfirmModes.map(\.id), ["", "auto", "always"])
     }
 }

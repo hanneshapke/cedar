@@ -57,7 +57,7 @@
    expert mode). Quiet until pointed at; hidden where the server keeps no actions. */
 .cedar-act-how { display: none; }
 :root[data-actions] .cedar-act-how {
-  display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 7px;
+  display: inline-flex; align-items: center; gap: 4px; min-height: 24px; margin-left: 8px; padding: 2px 7px;
   border: 0; border-radius: 3px; background: var(--sheet, #fff);
   color: var(--muted, #5b615f); font: 500 12px/1.5 var(--sans);
   vertical-align: middle; white-space: nowrap; cursor: pointer; opacity: .75;

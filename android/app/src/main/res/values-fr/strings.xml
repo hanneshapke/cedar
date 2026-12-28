@@ -67,6 +67,9 @@
     <string name="plan_mode_on">Toujours</string>
     <string name="plan_mode_off">Jamais</string>
     <string name="plans_footnote">Avant une demande plus importante, Cedar liste les étapes qu’il va suivre et attend votre feu vert ; vous pouvez l’arrêter là. Avec « Quand Cedar le juge utile », il décide quelles demandes ont besoin d’un plan, et les questions rapides n’en ont pas.</string>
+    <string name="plan_confirm_auto">S’il y a quelque chose à décider</string>
+    <string name="plan_confirm_always">Pour chaque plan</string>
+    <string name="plan_confirm_footnote">Cedar peut suivre un plan qui ne fait que détailler ce que vous avez demandé, et n’attend que s’il y a un choix que vous pourriez faire autrement ou si une étape envoie, achète ou supprime quelque chose. Avec « Pour chaque plan », il attend à chaque fois.</string>
     <string name="section_notifications">Notifications</string>
     <string name="delivered_by">Distribuées par</string>
     <string name="fcm_available">Via les services Google Play.</string>
@@ -129,8 +132,6 @@
     <string name="run_now">Exécuter maintenant</string>
     <string name="pause">Mettre en pause</string>
     <string name="resume">Reprendre</string>
-    <string name="collapse">Réduire</string>
-    <string name="expand">Développer</string>
     <string name="no_runs_yet">Aucune exécution pour l\'instant</string>
     <string name="next_run">Prochaine exécution %1$s</string>
     <string name="paused">En pause</string>
@@ -483,6 +484,11 @@
     <string name="run_failed">Cedar n’a pas pu terminer.</string>
     <string name="stopped_reason">Arrêtée : %1$s</string>
     <string name="copy_answer">Copier la réponse</string>
+    <string name="cedar_answered">Cedar a répondu</string>
+    <string name="state_expanded">Développé</string>
+    <string name="state_collapsed">Réduit</string>
+    <string name="chart_described">%1$s : %2$s. Les données figurent dans le tableau ci-dessous.</string>
+    <string name="chart_range">%1$s : de %2$s à %3$s</string>
     <string name="needs_your_answer">Attend votre réponse</string>
     <string name="cut_short">Tronquée</string>
     <string name="thought_for">Réflexion de %1$d s</string>
@@ -1032,6 +1038,7 @@
     <string name="reasoning_effort">Profondeur de réflexion</string>
     <string name="section_plan_approval">Validation du plan</string>
     <string name="show_plan_first">Montrer d’abord un plan</string>
+    <string name="wait_for_go_ahead">Attendre mon feu vert</string>
     <string name="section_app">App</string>
     <string name="section_about">À propos</string>
     <string name="version">Version</string>

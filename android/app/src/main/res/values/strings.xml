@@ -70,6 +70,9 @@
     <string name="plan_mode_on">Always</string>
     <string name="plan_mode_off">Never</string>
     <string name="plans_footnote">Before a bigger request, Cedar lists the steps it will take and waits for your go-ahead; you can stop it there. With “When Cedar thinks it helps”, it decides which requests need a plan, so quick questions get none.</string>
+    <string name="plan_confirm_auto">When there\'s something to decide</string>
+    <string name="plan_confirm_always">For every plan</string>
+    <string name="plan_confirm_footnote">Cedar can follow a plan that simply spells out what you asked for, and wait only when there is a choice you might make differently or a step sends, buys or deletes something. With “For every plan”, it waits each time.</string>
     <string name="section_notifications">Notifications</string>
     <string name="delivered_by">Delivered by</string>
     <string name="fcm_available">Through Google Play services.</string>
@@ -132,8 +135,6 @@
     <string name="run_now">Run Now</string>
     <string name="pause">Pause</string>
     <string name="resume">Resume</string>
-    <string name="collapse">Collapse</string>
-    <string name="expand">Expand</string>
     <string name="no_runs_yet">No runs yet</string>
     <string name="next_run">Next %1$s</string>
     <string name="paused">Paused</string>
@@ -482,6 +483,11 @@
     <string name="run_failed">Cedar couldn\'t finish this.</string>
     <string name="stopped_reason">Stopped: %1$s</string>
     <string name="copy_answer">Copy answer</string>
+    <string name="cedar_answered">Cedar has answered</string>
+    <string name="state_expanded">Expanded</string>
+    <string name="state_collapsed">Collapsed</string>
+    <string name="chart_described">%1$s: %2$s. The data is in the table below.</string>
+    <string name="chart_range">%1$s: from %2$s to %3$s</string>
     <string name="needs_your_answer">Needs your answer</string>
     <string name="cut_short">Cut short</string>
     <string name="thought_for">Thought for %1$d s</string>
@@ -1020,6 +1026,7 @@
     <string name="reasoning_effort">How Hard It Thinks</string>
     <string name="section_plan_approval">Plan Approval</string>
     <string name="show_plan_first">Show a Plan First</string>
+    <string name="wait_for_go_ahead">Wait for My Go-Ahead</string>
     <string name="section_app">App</string>
     <string name="section_about">About</string>
     <string name="version">Version</string>

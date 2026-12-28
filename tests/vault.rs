@@ -3,10 +3,16 @@
 use serde_json::{json, Value};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const KEY: &str = "test-key";
 const SECRET: &str = "the plan nobody may read";
+
+/// Held while a port is looked for and while a server starts. macOS keeps a socket from child
+/// processes in a second step, after opening it: a server that another test starts in between has it
+/// too, and the port stays taken for as long as that server runs.
+static STARTING: Mutex<()> = Mutex::new(());
 
 struct Server {
     child: Child,
@@ -41,6 +47,7 @@ impl Server {
     /// With what it logs in the file `log`, if one is given.
     fn start_logging(dir: &Path, extra: &[(&str, &str)], log: Option<&Path>) -> Self {
         let out = || log.map_or_else(Stdio::inherit, |log| std::fs::File::options().create(true).append(true).open(log).unwrap().into());
+        let starting = STARTING.lock().unwrap();
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let child = Command::new(env!("CARGO_BIN_EXE_cedar"))
             .env("DATABASE_URL", format!("sqlite://{}", dir.join("cedar.db").display()))
@@ -54,6 +61,7 @@ impl Server {
             .stderr(out())
             .spawn()
             .unwrap();
+        drop(starting);
         Self { child, base: format!("http://127.0.0.1:{port}"), http: reqwest::Client::new() }
     }
 

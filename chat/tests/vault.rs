@@ -4,6 +4,7 @@
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const KEY: &str = "test-key";
@@ -31,8 +32,19 @@ impl Drop for Proc {
     }
 }
 
+/// Held while a port is looked for and while a process starts. macOS keeps a socket from child
+/// processes in a second step, after opening it: a process that another test starts in between has it
+/// too, and the port stays taken for as long as that process runs.
+static STARTING: Mutex<()> = Mutex::new(());
+
 fn free_port() -> u16 {
+    let _starting = STARTING.lock().unwrap();
     std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+}
+
+fn start(command: &mut Command) -> Child {
+    let _starting = STARTING.lock().unwrap();
+    command.stdin(Stdio::null()).spawn().unwrap()
 }
 
 fn port_of(url: &str) -> u16 {
@@ -41,7 +53,7 @@ fn port_of(url: &str) -> u16 {
 
 /// `cedar` is another package's binary, so cargo does not build it for these tests by itself.
 fn cedar_binary() -> PathBuf {
-    let status = Command::new(env!("CARGO")).args(["build", "--quiet", "-p", "cedar", "--bin", "cedar"]).status().expect("running cargo");
+    let status = start(Command::new(env!("CARGO")).args(["build", "--quiet", "-p", "cedar", "--bin", "cedar"])).wait().unwrap();
     assert!(status.success(), "building cedar failed");
     let name = if cfg!(windows) { "cedar.exe" } else { "cedar" };
     let path = Path::new(env!("CARGO_BIN_EXE_cedar-chat")).with_file_name(name);
@@ -83,15 +95,14 @@ impl Stack {
     }
 
     fn start_cedar(dir: &Path, cedar_port: u16) -> Proc {
-        let cedar = Command::new(cedar_binary())
-            .env("DATABASE_URL", format!("sqlite://{}", dir.join("cedar.db").display()))
-            .env("BIND_ADDR", format!("127.0.0.1:{cedar_port}"))
-            .env("CEDAR_API_KEYS", KEY)
-            .env("CEDAR_ADMIN_KEYS", KEY)
-            .env("RUST_LOG", "error")
-            .stdin(Stdio::null())
-            .spawn()
-            .unwrap();
+        let cedar = start(
+            Command::new(cedar_binary())
+                .env("DATABASE_URL", format!("sqlite://{}", dir.join("cedar.db").display()))
+                .env("BIND_ADDR", format!("127.0.0.1:{cedar_port}"))
+                .env("CEDAR_API_KEYS", KEY)
+                .env("CEDAR_ADMIN_KEYS", KEY)
+                .env("RUST_LOG", "error"),
+        );
         // The chat asks cedar how to open its database, so cedar comes first (as the app and the
         // systemd units start them).
         let deadline = Instant::now() + Duration::from_secs(60);
@@ -103,16 +114,14 @@ impl Stack {
     }
 
     fn start_chat(dir: &Path, chat_port: u16, cedar: &str) -> Proc {
-        let chat = Command::new(env!("CARGO_BIN_EXE_cedar-chat"))
-            .env("CHAT_DATABASE_URL", format!("sqlite://{}", dir.join("chat.db").display()))
-            .env("CHAT_BIND_ADDR", format!("127.0.0.1:{chat_port}"))
-            .env("CEDAR_URL", cedar)
-            .env("CEDAR_API_KEY", KEY)
-            .env("RUST_LOG", "error")
-            .stdin(Stdio::null())
-            .spawn()
-            .unwrap();
-        Proc(chat)
+        Proc(start(
+            Command::new(env!("CARGO_BIN_EXE_cedar-chat"))
+                .env("CHAT_DATABASE_URL", format!("sqlite://{}", dir.join("chat.db").display()))
+                .env("CHAT_BIND_ADDR", format!("127.0.0.1:{chat_port}"))
+                .env("CEDAR_URL", cedar)
+                .env("CEDAR_API_KEY", KEY)
+                .env("RUST_LOG", "error"),
+        ))
     }
 
     async fn call(&self, method: reqwest::Method, url: String, body: Option<Value>) -> Option<(u16, Value)> {

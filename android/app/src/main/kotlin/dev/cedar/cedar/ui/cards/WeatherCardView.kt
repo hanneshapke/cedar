@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import dev.cedar.cedar.R
 import dev.cedar.cedar.ui.CedarColors
 import dev.cedar.cedar.ui.cardFrame
+import dev.cedar.cedar.ui.foldable
 import dev.cedar.cedar.ui.openUrl
 import dev.cedar.core.WeatherCard
 import dev.cedar.core.number
@@ -164,7 +165,7 @@ private fun DayRow(
     }
     Column(Modifier.fillMaxWidth().animateContentSize()) {
         Row(
-            Modifier.fillMaxWidth().clickable(onClick = toggle).padding(vertical = 8.dp),
+            Modifier.fillMaxWidth().foldable(open, toggle).padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Column(Modifier.width(68.dp)) {

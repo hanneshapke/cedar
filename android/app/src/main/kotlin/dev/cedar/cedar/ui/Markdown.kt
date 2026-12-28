@@ -153,7 +153,7 @@ private fun TableBlock(table: MarkdownBlock.Table) {
             with(density) { minOf(widest, cap).toDp() } + 1.dp
         }
     }
-    val line = MaterialTheme.colorScheme.outline
+    val line = MaterialTheme.colorScheme.outlineVariant
     Column(Modifier.horizontalScroll(rememberScrollState()).width(IntrinsicSize.Max)) {
         TableRow(table.header, widths, head)
         HorizontalDivider(color = line)

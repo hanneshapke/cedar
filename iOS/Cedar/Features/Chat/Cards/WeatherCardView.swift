@@ -125,7 +125,7 @@ struct WeatherCardView: View {
         let names = WeatherFormat.dayNames(day.date, index: index, today: card.today)
         return VStack(alignment: .leading, spacing: 8) {
             Button {
-                withAnimation(.snappy(duration: 0.2)) {
+                withAnimation(Animation.snappy(duration: 0.2).unlessReduced) {
                     if open { expanded.remove(day.id) } else { expanded.insert(day.id) }
                 }
             } label: {

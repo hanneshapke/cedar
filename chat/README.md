@@ -18,7 +18,16 @@ away, at `/chat/`.
 The conversation page, at `/chat/`, says on the left and shows on the right. The
 conversation (prompts, Cedar's prose, its questions, the plan, approvals, and tool calls folded
 into a "Worked through N steps" line) is a narrow column, and everything a tool produced is a
-card on a "stage" beside it, grouped by turn, with a rail of the sources the turn read.
+card on a "stage" beside it, grouped by turn. A conversation that has no result yet (a question
+and its answer in words) has no stage: it is one centred column. A bar over the stage stays in
+place as the results scroll. It folds the conversation away, so the results have the page and the
+message box sits under them; it shows one kind of result at a time (reports, results, files,
+pictures, steps) once there is more than one kind; and its **Sources** button opens a panel at
+the right with what each turn read and saved. A `[n]` in Cedar's text opens that panel at its
+source (with Ctrl, Cmd or Shift held it opens the page). While Cedar works, the bar says which
+step of the plan it is on; after a turn whose searches or page fetches failed, it says so, with
+*Show* and *Try again*. Under what Cedar said, a list names what the turn made, and each row
+shows its card.
 
 What Cedar made is what the reader came for, so on a phone the stage is the page and the
 conversation is a sheet under it. Closed, the sheet is the message box with one line of what
@@ -1023,6 +1032,23 @@ the skills above it, and the commands are coloured in the box (on the iPhone, as
 text that a tap removes: those the message starts with move into their token, one further on stays
 in the text and gets a token too).
 
+### Code and quotes in a message
+
+The message box, the ask box of **Today** and an agent's prompt take code blocks (between lines of
+three backticks), `` `inline code` `` and quoted lines (starting with `>`), and show them as you
+type: once they take effect the backticks and the `>` are no longer seen, code is on a tint and a
+quote has a bar on its left. The characters are still in the text, so deleting a backtick undoes
+the code. A new line in a quote (Shift+Enter) goes on with it, and on an empty line ends it;
+Backspace at the start of a quoted line takes that line out of the quote. In a code block Enter starts a new line; after the closing backticks it sends again, and
+Ctrl+Enter or ⌘+Enter sends from anywhere. The sent message shows code blocks with their language
+and *Copy*, inline code, and quotes set off by a line. The rest of Markdown stays as typed in your
+own messages, and so does a line such as `>50%` or `>= 3`. The model gets the text exactly as
+typed. The Mac and Windows apps show these same pages.
+
+The iPhone and Android apps do the same in the message box, Today's ask and an agent's prompt, and
+in sent messages, except that Return always starts a new line there and Send sends. Their boxes
+leave no room where the characters are and set code in a monospaced font.
+
 ### MCP servers
 
 **Settings → MCP servers** (with the admin token, like Settings → Server) adds the MCP servers
@@ -1103,8 +1129,8 @@ on your own cedar server and is never shared with a third party (see [PRIVACY.md
 ### Actions
 
 When Cedar can't do something, show it how. **Actions**, in the sidebar, lists what you have shown
-it; **Record an action** starts a new one, and so does **Show Cedar how**, which is beside every
-message you send (it opens the recorder with that message as what you are about to show) and on
+it; **Record an action** starts a new one, and so does **Show Cedar how**, which is under every
+answer (it opens the recorder with the message it answers as what you are about to show) and on
 the card of [something it couldn't do](#feedback):
 
 1. Say in a sentence what you are about to show, and choose **One window** (a window or browser
@@ -1581,7 +1607,7 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/conversations/{id}` | `{conversation, turns, agent?, followups, limitations}`. Unfinished turns are refreshed from cedar; each turn carries `stop_reason`, `finished_at` and `seen`. `agent` is `{id, title, trigger_kind}` when the conversation is an [agent](#agents)'s run; `followups` lists what was decided about the [follow-ups suggested](#follow-ups-the-agent-suggests) in its turns (one not listed is still open) |
 | `PATCH /api/conversations/{id}` | Rename: `{"title": "..."}` |
 | `DELETE /api/conversations/{id}` | Delete. Returns 409 while a response is running, except for a private chat, whose response is stopped |
-| `POST /api/conversations/{id}/messages` | Send `{"content": "...", "model"?: "<registry id>", "reasoning"?: "<level>", "plan"?: "off"\|"on"\|"auto"\|"tool", "locale"?: "de-CH", "attachments"?: [{"name", "media_type", "data"}], "skills"?: ["csv-report"]}` (`data` is base64; see [Attachments](#attachments) for the types and limits, and the body may be up to 48 MiB). Starts a cedar run with the [settings](#tools-and-settings) (`plan`, the phone apps' Plans setting, overrides the Settings one for this message; `locale`, the language the page or app is shown in, overrides the saved one) and returns the turn, whose `attachments` lists `{name, media_type, size}` for each file. `model` and `reasoning` go to cedar as they are and its verdict is relayed (400 for an unregistered model or a level it doesn't offer); the conversation then reports them as `model` and `reasoning`. Images to a model registered without "accepts images" are a 400 from cedar, relayed. `skills` (at most 5 [skill](#skills) names, as the `/name` slash commands send them) names skills for the run; absent or empty, the conversation keeps those it had. Returns 409 if a response is still running |
+| `POST /api/conversations/{id}/messages` | Send `{"content": "...", "model"?: "<registry id>", "reasoning"?: "<level>", "plan"?: "off"\|"on"\|"auto"\|"tool", "plan_confirm"?: "auto"\|"always", "locale"?: "de-CH", "attachments"?: [{"name", "media_type", "data"}], "skills"?: ["csv-report"]}` (`data` is base64; see [Attachments](#attachments) for the types and limits, and the body may be up to 48 MiB). Starts a cedar run with the [settings](#tools-and-settings) (`plan` and `plan_confirm`, the phone apps' Plans and *Wait for My Go-Ahead* settings, override the Settings ones for this message; `locale`, the language the page or app is shown in, overrides the saved one) and returns the turn, whose `attachments` lists `{name, media_type, size}` for each file. `model` and `reasoning` go to cedar as they are and its verdict is relayed (400 for an unregistered model or a level it doesn't offer); the conversation then reports them as `model` and `reasoning`. Images to a model registered without "accepts images" are a 400 from cedar, relayed. `skills` (at most 5 [skill](#skills) names, as the `/name` slash commands send them) names skills for the run; absent or empty, the conversation keeps those it had. Returns 409 if a response is still running |
 | `PUT /api/conversations/{id}/tools` | `{"tools": [...]}` gives the conversation its own tools; `{"tools": null}` returns it to the defaults |
 | `GET /api/conversations/{id}/files` | The workspace files of the latest turn's run, as cedar reports them (`{workspace_id, files, truncated}`); empty for a conversation without turns |
 | `GET /api/conversations/{id}/files/{path}` | Download one file, relayed from cedar with its type, length, and file name |
@@ -1636,7 +1662,7 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/agents/activity` | The latest runs of all agents, newest first: `{items, next_before}`, each item a run as above plus `agent: {id, title, trigger_kind}`. `?limit=` (30, at most 100) and `?before=` (the previous page's `next_before`) page back |
 | `POST /api/hooks/{hook_id}` | **No access token**: [a webhook agent's address](#webhooks). `202 {started, queued, conversation_id?}`; `404` for anything that doesn't check out; `413` over 64 KiB; `429` over 60 calls a minute |
 | `GET /api/schedules`, `POST /api/schedules`, `GET` / `PATCH` / `DELETE /api/schedules/{id}`, `POST /api/schedules/{id}/run` | The agents API from before triggers, kept for the iPhone and Android apps of that time: the same agents, but only those on a daily, weekday or weekly clock, in the old shape (`frequency`, `weekday`, `time_of_day`, `timezone`, `next_run_at` on the agent itself). Any other agent is a `404` here. New clients use `/api/agents` |
-| `GET /api/settings` | The defaults for new runs: `{tools, model, system, max_turns, plan, locale}` (`null` means cedar's own), plus `defaults`: cedar's own model (`model` and `model_id`, `null` until one is registered), system prompt and turn limit (`null` if cedar can't be reached) |
+| `GET /api/settings` | The defaults for new runs: `{tools, model, system, max_turns, plan, plan_confirm, locale}` (`null` means cedar's own; `plan_confirm` is `auto` or `always`, which plans a message's run waits on for your go-ahead, the *Wait for my go-ahead* setting), plus `defaults`: cedar's own model (`model` and `model_id`, `null` until one is registered), system prompt and turn limit (`null` if cedar can't be reached) |
 | `PUT /api/settings/locale` | `{"locale": "de-CH"}` saves the user's language and region (`null` goes back to cedar's `DEFAULT_LOCALE`). Scheduled runs and messages that don't name a locale use it, and notifications are written in it. The pages and apps ask for it first and keep it in Settings → Language |
 | `PUT /api/settings` | Replace them (all but `locale`, which has its own route). Tool names are checked against cedar's `/v1/tools` and `model` against its `/v1/models`. A default model cedar no longer has is dropped when a message is sent, so cedar's own default applies |
 | `GET /api/pairing` | What the iOS and Android apps connect with (Settings → Phone): `{platform, server, on_tailnet, access_token, link, qr_svg, tailscale: {state, name, detail}}`. `server` (and `link`, `qr_svg`) is `null` unless `CHAT_PUBLIC_URL` is `https://`; `tailscale.state` is `missing`, `unavailable`, `logged_out`, `stopped`, `connecting`, `no_magic_dns`, `no_https` or `ready` |

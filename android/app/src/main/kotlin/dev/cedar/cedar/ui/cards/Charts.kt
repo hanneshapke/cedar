@@ -1,9 +1,12 @@
 package dev.cedar.cedar.ui.cards
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import dev.cedar.cedar.ui.ChipRadius
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -60,6 +63,7 @@ import dev.cedar.cedar.R
 import dev.cedar.cedar.ui.CedarColors
 import dev.cedar.cedar.ui.cardFrame
 import dev.cedar.cedar.ui.chartKindLabel
+import dev.cedar.cedar.ui.foldable
 import dev.cedar.core.ChartCard
 import java.text.NumberFormat
 import kotlin.math.abs
@@ -123,7 +127,8 @@ private fun DrawScope.label(measurer: TextMeasurer, text: String, at: Offset, co
 
 /**
  * Lines (or areas) over a numeric x axis, with a value axis, an optional shaded band, and a probe:
- * touch or drag to read every line's value at that x.
+ * touch or drag to read every line's value at that x. TalkBack reads [description], or without
+ * one where each line starts and ends.
  */
 @Composable
 fun LineChart(
@@ -137,6 +142,7 @@ fun LineChart(
     log: Boolean = false,
     band: ChartCard.Band? = null,
     scatter: Boolean = false,
+    description: String? = null,
 ) {
     val measurer = rememberTextMeasurer()
     var probe by remember(lines) { mutableStateOf<Float?>(null) }
@@ -174,10 +180,16 @@ fun LineChart(
     val tHi = ty(hi)
     val ticks = if (log) generateSequence(10.0.pow(floor(log10(lo)))) { it * 10 }.takeWhile { it <= hi }.filter { it >= lo }.toList().ifEmpty { listOf(lo, hi) } else niceTicks(lo, hi)
 
+    val spoken = description ?: lines.mapNotNull { line ->
+        val values = line.points.mapNotNull { it.second }
+        if (values.isEmpty()) null else stringResource(R.string.chart_range, line.label, yFormat(values.first()), yFormat(values.last()))
+    }.joinToString(". ")
+
     Canvas(
         modifier
             .fillMaxWidth()
             .height(220.dp)
+            .semantics { contentDescription = spoken }
             .pointerInput(lines) {
                 detectTapGestures { probe = if (probe == null) it.x else null }
             }
@@ -273,7 +285,7 @@ fun Legend(entries: List<Pair<String, Color>>, hidden: List<String>, toggle: (St
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         entries.forEach { (name, color) ->
             Row(
-                Modifier.clip(RoundedCornerShape(ChipRadius)).clickable { toggle(name) }.padding(2.dp).alpha(if (name in hidden) 0.4f else 1f),
+                Modifier.clip(RoundedCornerShape(ChipRadius)).toggleable(value = name !in hidden, role = Role.Checkbox) { toggle(name) }.padding(2.dp).alpha(if (name in hidden) 0.4f else 1f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(10.dp).clip(RoundedCornerShape(ChipRadius)).background(color))
@@ -293,6 +305,8 @@ fun ChartCardView(card: ChartCard) {
     var showTable by remember(card) { mutableStateOf(false) }
     val format: (Double) -> String = { ChartCard.format(it) }
     val names = seriesNames(card)
+    // A drawing says nothing to TalkBack: what it shows, and that its numbers are in the table.
+    val described = stringResource(R.string.chart_described, card.title ?: stringResource(chartKindLabel(card.kind)), names.joinToString(", "))
     val visible = card.series.withIndex().filter { names[it.index] !in hidden }
     Column(Modifier.cardFrame(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column {
@@ -302,8 +316,8 @@ fun ChartCardView(card: ChartCard) {
             }
         }
         when (card.kind) {
-            ChartCard.Kind.PIE -> PieChart(card)
-            ChartCard.Kind.BAR, ChartCard.Kind.BARH, ChartCard.Kind.HISTOGRAM -> BarChart(card, names, hidden)
+            ChartCard.Kind.PIE -> PieChart(card, described)
+            ChartCard.Kind.BAR, ChartCard.Kind.BARH, ChartCard.Kind.HISTOGRAM -> BarChart(card, names, hidden, described)
             else -> {
                 val numeric = card.numericX
                 val lines = visible.map { (i, s) ->
@@ -318,6 +332,7 @@ fun ChartCardView(card: ChartCard) {
                     log = card.log,
                     band = card.band,
                     scatter = card.kind == ChartCard.Kind.SCATTER,
+                    description = described,
                 )
             }
         }
@@ -327,7 +342,7 @@ fun ChartCardView(card: ChartCard) {
         if (card.thinned) {
             Text(stringResource(R.string.chart_thinned), style = MaterialTheme.typography.labelSmall, color = CedarColors.secondaryText)
         }
-        Row(Modifier.clickable { showTable = !showTable }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.foldable(showTable) { showTable = !showTable }, verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.ChevronRight, null, Modifier.size(16.dp).rotate(if (showTable) 90f else 0f), tint = CedarColors.secondaryText)
             Text(stringResource(R.string.chart_data), style = MaterialTheme.typography.labelMedium, color = CedarColors.secondaryText)
         }
@@ -342,7 +357,7 @@ private fun seriesNames(card: ChartCard): List<String> =
 
 /** Bars, horizontal bars or a histogram's bins; stacked when the call asked. */
 @Composable
-private fun BarChart(card: ChartCard, names: List<String>, hidden: List<String>) {
+private fun BarChart(card: ChartCard, names: List<String>, hidden: List<String>, description: String) {
     val measurer = rememberTextMeasurer()
     val ink = CedarColors.secondaryText
     val grid = MaterialTheme.colorScheme.outlineVariant
@@ -362,7 +377,7 @@ private fun BarChart(card: ChartCard, names: List<String>, hidden: List<String>)
     var probe by remember(card) { mutableStateOf<Int?>(null) }
     val height = if (horizontal) (categories.size * 22 + 24).coerceIn(120, 600) else 220
     Canvas(
-        Modifier.fillMaxWidth().height(height.dp).pointerInput(card) {
+        Modifier.fillMaxWidth().height(height.dp).semantics { contentDescription = description }.pointerInput(card) {
             detectTapGestures { pos ->
                 val axis = if (horizontal) pos.y / size.height else (pos.x - 44.dp.toPx()) / (size.width - 50.dp.toPx())
                 val i = (axis * categories.size).toInt().coerceIn(0, categories.size - 1)
@@ -424,14 +439,14 @@ private fun BarChart(card: ChartCard, names: List<String>, hidden: List<String>)
 
 /** A pie, with each slice's share; touch a slice to read it. */
 @Composable
-private fun PieChart(card: ChartCard) {
+private fun PieChart(card: ChartCard, description: String) {
     val values = card.series[0].values.map { it ?: 0.0 }
     val total = values.sum()
     val colors = values.indices.map { seriesColor(it) }
     var probe by remember(card) { mutableStateOf<Int?>(null) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Canvas(
-            Modifier.size(160.dp).pointerInput(card) {
+            Modifier.size(160.dp).semantics { contentDescription = description }.pointerInput(card) {
                 detectTapGestures { pos ->
                     val c = Offset(size.width / 2f, size.height / 2f)
                     val d = pos - c

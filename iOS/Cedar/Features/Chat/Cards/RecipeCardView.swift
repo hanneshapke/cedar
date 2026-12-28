@@ -152,7 +152,7 @@ struct RecipeCardView: View {
                 stepRow(index: index, step: step)
             }
             Button {
-                withAnimation(.snappy) {
+                withAnimation(Animation.snappy.unlessReduced) {
                     if let current { done.insert(current) } else { done.removeAll() }
                 }
             } label: {
@@ -183,7 +183,7 @@ struct RecipeCardView: View {
         let isCurrent = index == current
         return HStack(alignment: .top, spacing: 10) {
             Button {
-                withAnimation(.snappy) {
+                withAnimation(Animation.snappy.unlessReduced) {
                     if isDone { done.remove(index) } else { done.insert(index) }
                 }
             } label: {

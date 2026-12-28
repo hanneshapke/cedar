@@ -36,7 +36,7 @@ struct OnboardingTourView: View {
                 if isLast {
                     done()
                 } else {
-                    withAnimation(.snappy(duration: 0.35)) { page += 1 }
+                    withAnimation(Animation.snappy(duration: 0.35).unlessReduced) { page += 1 }
                 }
             } label: {
                 Text(isLast ? "Get Started" : "Continue")
@@ -102,7 +102,7 @@ private struct PageDots: View {
                 RoundedRectangle(cornerRadius: 3)
                     .fill(i == index ? Theme.accent : Theme.line)
                     .frame(width: i == index ? 22 : 7, height: 7)
-                    .animation(.snappy(duration: 0.3), value: index)
+                    .animation(Animation.snappy(duration: 0.3).unlessReduced, value: index)
             }
         }
         .accessibilityElement(children: .ignore)

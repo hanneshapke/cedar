@@ -571,7 +571,7 @@ private struct SidebarSwitch: View {
     private func segment<Content: View>(_ value: SidebarMode, @ViewBuilder label: () -> Content) -> some View {
         let selected = mode == value
         return Button {
-            withAnimation(.snappy(duration: 0.25)) { mode = value }
+            withAnimation(Animation.snappy(duration: 0.25).unlessReduced) { mode = value }
         } label: {
             label()
                 .font(.cedar(.subheadline, selected ? .semibold : .medium))

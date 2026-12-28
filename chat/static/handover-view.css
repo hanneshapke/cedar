@@ -22,7 +22,7 @@
 .cedar-feedback-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .cedar-handover-foot .copy-btn, .cedar-feedback-row .copy-btn { border: 1px solid transparent; background: var(--wash); color: var(--ink); }
 .cedar-handover-foot button:disabled { opacity: .5; cursor: default; }
-.cedar-handover-input { width: 100%; box-sizing: border-box; padding: 6px 9px; border: 1px solid var(--line); border-radius: 3px; background: var(--sheet); color: var(--ink); font: inherit; font-size: 13px; resize: vertical; }
+.cedar-handover-input { width: 100%; box-sizing: border-box; padding: 6px 9px; border: 1px solid var(--field-line, var(--line)); border-radius: 3px; background: var(--sheet); color: var(--ink); font: inherit; font-size: 13px; resize: vertical; }
 .cedar-handover-what > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .cedar-handover-fields { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .cedar-handover-field { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: start; }

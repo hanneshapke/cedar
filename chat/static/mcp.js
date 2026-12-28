@@ -117,7 +117,7 @@ const cedarMcp = (() => {
     const answer = await attempt(() => adminApi('POST', `${seg(server.id)}/connect${app ? '?browser=1' : ''}`));
     if (!answer?.url) return;
     if (!answer.browser) { location.assign(answer.url); return; }
-    location.assign(`/__cedar-app/open?url=${encodeURIComponent(answer.url)}`);
+    cedarAskApp(`/__cedar-app/open?url=${encodeURIComponent(answer.url)}`);
     deps.toast(tr('mcp.oauth.continueInBrowser', { server: server.label || server.id }));
     awaitBrowserSignIn(server.id, new URL(answer.url).searchParams.get('state'));
   }

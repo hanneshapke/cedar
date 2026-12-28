@@ -67,6 +67,9 @@
     <string name="plan_mode_on">Immer</string>
     <string name="plan_mode_off">Nie</string>
     <string name="plans_footnote">Vor einer umfangreicheren Anfrage listet Cedar die Schritte auf, die es gehen will, und wartet auf dein Okay; dort kannst du es stoppen. Mit „Wenn Cedar es für sinnvoll hält“ entscheidet es selbst, welche Anfragen einen Plan brauchen, sodass kurze Fragen keinen bekommen.</string>
+    <string name="plan_confirm_auto">Wenn es etwas zu entscheiden gibt</string>
+    <string name="plan_confirm_always">Bei jedem Plan</string>
+    <string name="plan_confirm_footnote">Cedar kann einem Plan folgen, der nur ausschreibt, worum du gebeten hast, und wartet nur, wenn es eine Wahl gibt, die du anders treffen könntest, oder wenn ein Schritt etwas sendet, kauft oder löscht. Mit „Bei jedem Plan“ wartet es jedes Mal.</string>
     <string name="section_notifications">Benachrichtigungen</string>
     <string name="delivered_by">Zugestellt über</string>
     <string name="fcm_available">Über die Google Play-Dienste.</string>
@@ -129,8 +132,6 @@
     <string name="run_now">Jetzt ausführen</string>
     <string name="pause">Pausieren</string>
     <string name="resume">Fortsetzen</string>
-    <string name="collapse">Zuklappen</string>
-    <string name="expand">Aufklappen</string>
     <string name="no_runs_yet">Noch keine Läufe</string>
     <string name="next_run">Nächster Lauf %1$s</string>
     <string name="paused">Pausiert</string>
@@ -479,6 +480,11 @@
     <string name="run_failed">Cedar konnte das nicht abschließen.</string>
     <string name="stopped_reason">Gestoppt: %1$s</string>
     <string name="copy_answer">Antwort kopieren</string>
+    <string name="cedar_answered">Cedar hat geantwortet</string>
+    <string name="state_expanded">Ausgeklappt</string>
+    <string name="state_collapsed">Eingeklappt</string>
+    <string name="chart_described">%1$s: %2$s. Die Daten stehen in der Tabelle unten.</string>
+    <string name="chart_range">%1$s: von %2$s bis %3$s</string>
     <string name="needs_your_answer">Braucht deine Antwort</string>
     <string name="cut_short">Abgeschnitten</string>
     <string name="thought_for">%1$d s nachgedacht</string>
@@ -1017,6 +1023,7 @@
     <string name="reasoning_effort">Wie gründlich es nachdenkt</string>
     <string name="section_plan_approval">Plan-Freigabe</string>
     <string name="show_plan_first">Erst einen Plan zeigen</string>
+    <string name="wait_for_go_ahead">Auf mein Okay warten</string>
     <string name="section_app">App</string>
     <string name="section_about">Info</string>
     <string name="version">Version</string>

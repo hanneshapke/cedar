@@ -13,7 +13,7 @@ use crate::llm::{LlmClient, LlmResponse, LlmRouter, MessageRequest};
 use crate::actions::{Actions, ActionsContext, Desktop, Hands};
 use crate::memory::{self, Memories, MemoryContext};
 use crate::records::{self, Records, RecordsContext};
-use crate::models::{event, PlanMode, Run, Usage, DEFAULT_MAX_TOKENS};
+use crate::models::{event, PlanConfirm, PlanMode, Run, Usage, DEFAULT_MAX_TOKENS};
 use crate::plan;
 use crate::routing;
 use crate::policy::Endpoint;
@@ -1182,7 +1182,8 @@ fn usage_event(env: &AgentEnv, run: &Run, turn: u32, usage: Usage) -> Value {
     data
 }
 
-/// Ask the model for a plan and, in an interactive run, wait for the user to agree to it.
+/// Ask the model for a plan and, in an interactive run, wait for the user to agree to it when
+/// it leaves them something to decide.
 /// Returns the steps to follow, or `None` when the model gave no usable plan; a failed planning
 /// call is logged and the run goes on without one.
 async fn make_plan(
@@ -1223,25 +1224,27 @@ async fn make_plan(
         .filter(|b| b["type"] == "text")
         .filter_map(|b| b["text"].as_str())
         .collect();
-    let Some(steps) = plan::parse_reply(&text) else {
+    let Some(proposal) = plan::parse_reply(&text) else {
         tracing::info!(run_id = %run.id, "the planning call gave no usable plan");
         return Ok(None);
     };
-    let (steps, _) = settle_plan(env, run, steps, None, events, cancel).await?;
+    let (steps, _) = settle_plan(env, run, proposal, None, events, cancel).await?;
     Ok(Some(steps))
 }
 
-/// Show `steps` as a `plan` event and, in an interactive run, wait for the user to agree to them.
-/// Returns the steps to follow and who settled them (`user` or `timeout`; `None` when nobody was
-/// asked). `origin` marks a plan the model proposed with [`plan::TOOL`].
+/// Show the plan as a `plan` event and, in an interactive run, wait for the user to agree to it,
+/// unless the model said there is nothing in it for them to decide and the run leaves that to
+/// the model (`plan_confirm`). Returns the steps to follow and who settled them (`user` or `timeout`;
+/// `None` when nobody was asked). `origin` marks a plan the model proposed with [`plan::TOOL`].
 async fn settle_plan(
     env: &AgentEnv,
     run: &Run,
-    steps: Vec<plan::Step>,
+    proposal: plan::Proposal,
     origin: Option<&str>,
     events: &Emitter,
     cancel: &CancellationToken,
 ) -> Result<(Vec<plan::Step>, Option<&'static str>), AgentError> {
+    let steps = proposal.steps;
     let shown = |awaiting: bool| {
         let mut data = json!({ "steps": steps, "editable": awaiting, "awaiting": awaiting });
         if let Some(origin) = origin {
@@ -1249,7 +1252,7 @@ async fn settle_plan(
         }
         data
     };
-    if !run.interactive {
+    if !run.interactive || !(proposal.confirm || run.plan_confirm == PlanConfirm::Always) {
         events.emit(event::PLAN, shown(false)).await?;
         return Ok((steps, None));
     }
@@ -1291,9 +1294,9 @@ async fn propose_plan(
         plan::parse_tool_input(&block["input"])
     };
     let content = match outcome {
-        Ok(steps) => {
+        Ok(proposal) => {
             *planned = true;
-            let (steps, by) = settle_plan(env, run, steps, Some("tool"), events, cancel).await?;
+            let (steps, by) = settle_plan(env, run, proposal, Some("tool"), events, cancel).await?;
             plan::tool_result(&steps, by)
         }
         Err(message) => {

@@ -102,8 +102,8 @@ const cedarSkills = (() => {
 
   /**
    * A layer behind the message box that draws its text, with the skill commands in the accent
-   * colour. A textarea can't colour part of its text, so while the box has commands its
-   * own text is made transparent (the caret and the selection stay) and this layer shows through,
+   * colour, and code and quotes tinted (prompt-format.js). A textarea can't colour part of its
+   * text, so while the box has any of these its own text is made transparent (the caret and the selection stay) and this layer shows through,
    * laid out exactly as the box is.
    */
   const layers = new WeakMap();
@@ -124,7 +124,7 @@ const cedarSkills = (() => {
   function place(textarea, layer) {
     const cs = getComputedStyle(textarea);
     for (const prop of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'wordSpacing',
-      'textTransform', 'textIndent', 'tabSize', 'paddingTop', 'paddingLeft', 'paddingBottom',
+      'textTransform', 'textIndent', 'tabSize', 'paddingTop', 'paddingBottom',
       'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'direction']) {
       layer.style[prop] = cs[prop];
     }
@@ -133,34 +133,42 @@ const cedarSkills = (() => {
     const bar = textarea.offsetWidth - textarea.clientWidth - borders;
     layer.style.paddingRight = `${parseFloat(cs.paddingRight) + Math.max(0, bar)}px`;
     layer.style.top = `${textarea.offsetTop}px`;
-    layer.style.left = `${textarea.offsetLeft}px`;
-    layer.style.width = `${textarea.offsetWidth}px`;
+    // Room to the left of the text for a quote's bar, outside a box that has none itself.
+    const room = Math.max(0, 8 - parseFloat(cs.paddingLeft));
+    layer.style.paddingLeft = `${parseFloat(cs.paddingLeft) + room}px`;
+    layer.style.left = `${textarea.offsetLeft - room}px`;
+    layer.style.width = `${textarea.offsetWidth + room}px`;
     layer.style.height = `${textarea.offsetHeight}px`;
   }
 
   /**
-   * Colour the box's skill commands, or show it plain when it has none. Only a textarea: a
+   * Colour the box's skill commands, code and quotes, or show it plain when it has none. Only a textarea: a
    * one-line field (the Today page's answers) scrolls sideways, which the layer can't follow, so
    * there the commands are recognised and sent but not coloured.
    */
   function paint(textarea) {
     if (!textarea || textarea.tagName !== 'TEXTAREA') return;
     const found = data ? commands(textarea.value) : [];
-    const layer = found.length ? layerFor(textarea) : layers.get(textarea);
-    textarea.classList.toggle('cedar-skill-colored', found.length > 0);
+    const colored = found.length > 0 || cedarPrompt.has(textarea.value);
+    const layer = colored ? layerFor(textarea) : layers.get(textarea);
+    textarea.classList.toggle('cedar-skill-colored', colored);
     if (!layer) return;
-    layer.hidden = !found.length;
-    if (!found.length) { layer.textContent = ''; return; }
+    layer.hidden = !colored;
+    if (!colored) { layer.textContent = ''; return; }
     place(textarea, layer);
     const value = textarea.value;
-    layer.textContent = '';
-    let at = 0;
-    for (const c of found) {
-      layer.append(value.slice(at, c.start), el('span', 'cedar-skill-command', value.slice(c.start, c.end)));
-      at = c.end;
-    }
-    // A last line break still takes a line, as in the box.
-    layer.append(`${value.slice(at)}\u200b`);
+    // A command has no backtick or space in it, so it is never half in a stretch of code.
+    layer.replaceChildren(...cedarPrompt.draw(value, (start, end) => {
+      const nodes = [];
+      let at = start;
+      for (const c of found) {
+        if (c.start < start || c.end > end) continue;
+        nodes.push(value.slice(at, c.start), el('span', 'cedar-skill-command', value.slice(c.start, c.end)));
+        at = c.end;
+      }
+      nodes.push(value.slice(at, end));
+      return nodes;
+    }));
     layer.scrollTop = textarea.scrollTop;
   }
 
@@ -177,6 +185,28 @@ const cedarSkills = (() => {
       get() { return own.get.call(this); },
       set(v) { own.set.call(this, v); paint(this); },
     });
+  }
+
+  /** Colour a prompt's box that has no slash menu (the agent form's), as `attach` does. */
+  function color(textarea) {
+    boxes.add(textarea);
+    repaintOnSet(textarea);
+    textarea.addEventListener('input', () => paint(textarea));
+    textarea.addEventListener('keydown', cedarPrompt.edit);
+    paint(textarea);
+  }
+
+  /**
+   * Take `sent` out of the message box, once it is sent. What was typed after it in the meantime,
+   * with or without a space between, stays for the next message; a text that no longer starts
+   * with `sent` stays whole.
+   */
+  function clearSent(textarea, sent) {
+    const text = textarea.value.trimStart();
+    const rest = text.slice(sent.length);
+    if (!text.startsWith(sent)) return;
+    textarea.setRangeText('', 0, textarea.value.length - rest.trimStart().length, 'preserve');
+    paint(textarea);
   }
 
   // -- the slash menu ----------------------------------------------------------------------------
@@ -202,7 +232,6 @@ const cedarSkills = (() => {
     textarea.setAttribute('aria-controls', menu.id);
     let matches = [];
     let active = 0;
-    let span = null;   // [start, end) of the `/word` being typed
 
     /** The `/word` before the caret, when it starts a word (at the start of the box or after a space). */
     function typedWord() {
@@ -220,9 +249,7 @@ const cedarSkills = (() => {
     function close() {
       menu.hidden = true;
       matches = [];
-      span = null;
       textarea.removeAttribute('aria-activedescendant');
-      textarea.setAttribute('aria-expanded', 'false');
     }
 
     function draw() {
@@ -238,7 +265,6 @@ const cedarSkills = (() => {
         menu.append(item);
       });
       menu.hidden = !matches.length;
-      textarea.setAttribute('aria-expanded', String(!menu.hidden));
       if (!menu.hidden) {
         textarea.setAttribute('aria-activedescendant', `${menu.id}-${active}`);
         menu.children[active]?.scrollIntoView({ block: 'nearest' });
@@ -251,7 +277,6 @@ const cedarSkills = (() => {
       if (!data && !failed) await load();
       const again = typedWord();
       if (!again) { close(); return; }
-      span = [again.start, again.end];
       const before = matches.map((s) => s.name).join();
       matches = installed().filter((s) => s.enabled !== false && s.name.startsWith(again.prefix));
       if (matches.map((s) => s.name).join() !== before) active = 0;
@@ -260,8 +285,10 @@ const cedarSkills = (() => {
 
     function pick(i) {
       const s = matches[i];
-      if (!s || !span) return;
-      const [start, end] = span;
+      // Where the word is now: a message sent meanwhile leaves the box without an `input` event.
+      const word = typedWord();
+      if (!s || !word) { close(); return; }
+      const { start, end } = word;
       const rest = textarea.value.slice(end).replace(/^\s*/, '');
       textarea.value = `${textarea.value.slice(0, start)}/${s.name} ${rest}`;
       const caret = start + s.name.length + 2;
@@ -584,7 +611,7 @@ const cedarSkills = (() => {
   function ask(path) {
     choosing = true;
     refreshPage();
-    location.assign(path);
+    cedarAskApp(path);
   }
 
   function button(label, onClick, className = 'copy-btn') {
@@ -610,7 +637,7 @@ const cedarSkills = (() => {
     const actions = el('div', 'cedar-skill-folder-actions');
     // Open folder: the folder in use, or the suggested one (the app makes it, without choosing it),
     // to put skills in.
-    if (data.dir || suggested) actions.append(button(tr('skills.folder.show'), () => location.assign(SHOW_PATH)));
+    if (data.dir || suggested) actions.append(button(tr('skills.folder.show'), () => cedarAskApp(SHOW_PATH)));
     const choose = button(
       tr(data.dir ? 'skills.folder.change' : 'skills.folder.choose'),
       () => ask(CHOOSE_PATH),
@@ -732,5 +759,5 @@ const cedarSkills = (() => {
     load();
   }
 
-  return { init, attach, invoked, needsTask, commands, paint, load, fromApp };
+  return { init, attach, invoked, needsTask, commands, paint, color, clearSent, load, fromApp };
 })();

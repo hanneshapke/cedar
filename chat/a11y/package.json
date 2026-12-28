@@ -1,0 +1,12 @@
+{
+  "name": "cedar-chat-a11y",
+  "private": true,
+  "description": "What check.js needs: Playwright with its Chromium, and axe-core.",
+  "scripts": {
+    "check": "node check.js"
+  },
+  "dependencies": {
+    "axe-core": "4.14.1",
+    "playwright": "1.63.0"
+  }
+}

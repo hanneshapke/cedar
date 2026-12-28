@@ -2,7 +2,7 @@
 //! one adapter, [`RmcpTransport`]. Only this file and `http.rs` use rmcp.
 
 use super::http::{CedarHttp, CedarHttpError};
-use super::{McpAuth, MAX_LIST_PAGES, PROBE_TIMEOUT};
+use super::{McpAuth, Prepared, MAX_LIST_PAGES, PROBE_TIMEOUT};
 use async_trait::async_trait;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ClientCapabilities, ClientConfig,
@@ -16,7 +16,7 @@ use rmcp::transport::streamable_http_client::{
 use rmcp::{RoleClient, ServiceError};
 use serde_json::Value;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Which version of the protocol a server speaks: 2026-07-28 and later without sessions, or the
 /// `initialize` handshake before it.
@@ -164,12 +164,13 @@ pub trait McpTransport: Send + Sync {
 type Conn = RunningService<RoleClient, ClientConfig>;
 
 /// [`McpTransport`] over rmcp's streamable-HTTP client, through [`CedarHttp`]. One connection is
-/// kept and reused; it is dropped after any failure other than a JSON-RPC error, and made again
-/// by the next request.
+/// kept and reused, with the client that carries its credentials; it is dropped after any failure
+/// other than a JSON-RPC error, and made again by the next request.
 pub struct RmcpTransport {
     url: Arc<str>,
-    http: CedarHttp,
-    conn: tokio::sync::Mutex<Option<Arc<Conn>>>,
+    http: reqwest::Client,
+    auth: Arc<dyn McpAuth>,
+    conn: tokio::sync::Mutex<Option<(Arc<Conn>, CedarHttp)>>,
 }
 
 /// What may be tried again after a failure, at most once per request.
@@ -193,23 +194,28 @@ impl RmcpTransport {
     pub fn new(url: impl Into<Arc<str>>, http: reqwest::Client, auth: Arc<dyn McpAuth>) -> Self {
         Self {
             url: url.into(),
-            http: CedarHttp { http, auth },
+            http,
+            auth,
             conn: tokio::sync::Mutex::new(None),
         }
     }
 
-    /// The open connection, or a new one. The lock is held while connecting, so there is one
-    /// connection at a time. Connecting always gets `PROBE_TIMEOUT`, whatever the caller's
-    /// timeout: rmcp waits 10 seconds on `server/discover` before it tries `initialize`.
-    async fn connection(&self) -> Result<Arc<Conn>, (McpError, Retry)> {
-        let mut conn = self.conn.lock().await;
-        if let Some(c) = conn.as_ref().filter(|c| !c.is_closed()) {
-            return Ok(c.clone());
+    /// The open connection, if it can carry `prepared`, or a new one that does. The lock is held
+    /// while connecting, so there is one connection at a time. Connecting always gets
+    /// `PROBE_TIMEOUT`, whatever the caller's timeout: rmcp waits 10 seconds on
+    /// `server/discover` before it tries `initialize`.
+    async fn connection(&self, prepared: &Prepared) -> Result<Arc<Conn>, (McpError, Retry)> {
+        let mut kept = self.conn.lock().await;
+        if let Some((conn, http)) = kept.as_ref() {
+            if !conn.is_closed() && http.carry(prepared) {
+                return Ok(conn.clone());
+            }
         }
         let cfg = StreamableHttpClientTransportConfig::with_uri(self.url.clone())
             // cedar decides what is sent again (see `classify`); rmcp never resends on its own.
             .reinit_on_expired_session(false);
-        let transport = StreamableHttpClientTransport::with_client(self.http.clone(), cfg);
+        let http = CedarHttp::new(self.http.clone(), prepared.clone());
+        let transport = StreamableHttpClientTransport::with_client(http.clone(), cfg);
         let lifecycle = ClientLifecycleMode::Auto {
             preferred_versions: vec![
                 ProtocolVersion::V_2026_07_28,
@@ -238,12 +244,21 @@ impl RmcpTransport {
             .set_response_cache_config(rmcp::service::ClientCacheConfig::disabled())
             .await;
         let made = Arc::new(made);
-        *conn = Some(made.clone());
+        *kept = Some((made.clone(), http));
         Ok(made)
     }
 
     async fn forget(&self) {
         *self.conn.lock().await = None;
+    }
+
+    /// The credentials made ready for a request ([`McpAuth::prepare`]) under the caller's scope,
+    /// so a token renewed for it is recorded as the caller's: rmcp sends from tasks of its own.
+    async fn credentials(&self, timeout: Duration) -> Result<Prepared, String> {
+        match tokio::time::timeout(timeout, self.auth.clone().prepare()).await {
+            Err(_) => Err("the credentials were not renewed in time".into()),
+            Ok(ready) => ready.map_err(|e| format!("{e:#}")),
+        }
     }
 
     /// Run `f` on a connection, trying again once where `classify` allows it.
@@ -252,10 +267,20 @@ impl RmcpTransport {
         F: Fn(Arc<Conn>) -> Fut,
         Fut: std::future::Future<Output = Result<T, ServiceError>>,
     {
-        let mut retried = false;
+        // What the first try carried, once there is a second.
+        let mut tried: Option<Prepared> = None;
         loop {
-            let attempt = match self.connection().await {
-                Ok(conn) => match tokio::time::timeout(timeout, f(conn)).await {
+            // A renewal takes from the request's time: what is `left` is the request's own.
+            let started = Instant::now();
+            let prepared = self.credentials(timeout).await.map_err(McpError::NotSent)?;
+            if prepared.token().is_none() && tried.as_ref().is_some_and(|t| t.token().is_some()) {
+                // The sign-in has ended since the first try. Without a token, a server that
+                // answers anyone would take the request as somebody else's.
+                return Err(McpError::Unauthorized);
+            }
+            let left = timeout.saturating_sub(started.elapsed());
+            let (err, retry) = match self.connection(&prepared).await {
+                Ok(conn) => match tokio::time::timeout(left, f(conn)).await {
                     Ok(Ok(v)) => return Ok(v),
                     Ok(Err(e)) => classify(&e, op),
                     Err(_) => (
@@ -268,20 +293,19 @@ impl RmcpTransport {
                 },
                 Err(failed) => failed,
             };
-            let (err, retry) = attempt;
             if !matches!(err, McpError::Rpc { .. }) {
                 self.forget().await;
             }
-            let again = !retried
+            let again = tried.is_none()
                 && match retry {
                     Retry::No => false,
                     Retry::Fresh => true,
-                    Retry::Auth => self.http.auth.invalidate().await,
+                    Retry::Auth => self.auth.invalidate(&prepared).await,
                 };
             if !again {
                 return Err(err);
             }
-            retried = true;
+            tried = Some(prepared);
         }
     }
 }
@@ -516,10 +540,7 @@ fn classify(e: &ServiceError, op: Op) -> (McpError, Retry) {
                         (Op::Call, _) => (McpError::Lost(why), Retry::No),
                     }
                 }
-                StreamableHttpError::Client(c) if c.not_sent() => {
-                    let retry = if matches!(c, CedarHttpError::Http(_)) { Retry::Fresh } else { Retry::No };
-                    (McpError::NotSent(c.to_string()), retry)
-                }
+                StreamableHttpError::Client(c) if c.not_sent() => (McpError::NotSent(c.to_string()), Retry::Fresh),
                 StreamableHttpError::UnexpectedServerResponse(why) => {
                     // A 4xx other than the ones above: the server refused the request.
                     (McpError::NotSent(why.to_string()), Retry::No)

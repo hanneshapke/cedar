@@ -2144,8 +2144,10 @@ async fn the_ui_is_served() {
         ("/records.js", "text/javascript; charset=utf-8", "cedarRecordsPage"),
         ("/knows.js", "text/javascript; charset=utf-8", "cedarKnows"),
         ("/knows.css", "text/css; charset=utf-8", ".cedar-knows-graph"),
+        ("/prompt-format.js", "text/javascript; charset=utf-8", "cedarPrompt"),
         ("/skills.js", "text/javascript; charset=utf-8", "cedarSkills"),
         ("/skills.css", "text/css; charset=utf-8", ".cedar-skill-menu"),
+        ("/ask-app.js", "text/javascript; charset=utf-8", "cedarAskApp"),
         ("/egress.js", "text/javascript; charset=utf-8", "cedarEgress"),
         ("/i18n/egress.js", "text/javascript; charset=utf-8", "egress.title"),
         ("/i18n/skills.js", "text/javascript; charset=utf-8", "skills.title"),
@@ -2762,12 +2764,14 @@ async fn runs_get_the_default_settings_and_a_conversations_own_tools() {
         .json(
             Method::PUT,
             "/api/settings",
-            Some(json!({ "tools": ["weather", "web_search", "weather"], "model": "model-b", "system": "  be brief  ", "max_turns": 7, "plan": " Off " })),
+            Some(json!({ "tools": ["weather", "web_search", "weather"], "model": "model-b", "system": "  be brief  ", "max_turns": 7, "plan": " Off ", "plan_confirm": " Always " })),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{prefs}");
-    assert_eq!(prefs, json!({ "tools": ["weather", "web_search"], "model": "model-b", "system": "be brief", "max_turns": 7, "plan": "off", "locale": null, "timezone": null }));
+    assert_eq!(prefs, json!({ "tools": ["weather", "web_search"], "model": "model-b", "system": "be brief", "max_turns": 7, "plan": "off", "plan_confirm": "always", "locale": null, "timezone": null }));
     let (status, _) = h.json(Method::PUT, "/api/settings", Some(json!({ "plan": "sometimes" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = h.json(Method::PUT, "/api/settings", Some(json!({ "plan_confirm": "never" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (_, got) = h.json(Method::GET, "/api/settings", None).await;
     assert_eq!(got["tools"], prefs["tools"]);
@@ -2786,6 +2790,7 @@ async fn runs_get_the_default_settings_and_a_conversations_own_tools() {
     assert_eq!(second["system"], "be brief");
     assert_eq!(second["max_turns"], 7);
     assert_eq!(second["plan"], "off");
+    assert_eq!(second["plan_confirm"], "always", "the saved choice goes with the message");
     assert!(second["parent_id"].is_string());
 
     // A message can choose its own plan mode (the phone apps' setting); a made-up one is refused.
@@ -2794,6 +2799,13 @@ async fn runs_get_the_default_settings_and_a_conversations_own_tools() {
     h.finish(turn["run_id"].as_str().unwrap(), "completed", Some("ok"));
     assert_eq!(h.cedar.bodies.lock().unwrap().last().unwrap()["plan"], "tool");
     let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "fourth", "plan": "maybe" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // And which plans it waits on, over the saved choice.
+    let (status, turn) = h.json(Method::POST, &msgs, Some(json!({ "content": "fourth", "plan_confirm": "auto" }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    h.finish(turn["run_id"].as_str().unwrap(), "completed", Some("ok"));
+    assert_eq!(h.cedar.bodies.lock().unwrap().last().unwrap()["plan_confirm"], "auto");
+    let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "fifth", "plan_confirm": "never" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, prefs) = h.json(Method::PUT, "/api/settings", Some(json!({ "plan": "tool" }))).await;
     assert_eq!(status, StatusCode::OK, "{prefs}");
@@ -6093,6 +6105,7 @@ async fn the_today_page_is_served_with_its_script_and_text() {
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains("/today/today.js") && html.contains("/i18n/today.js"), "{html}");
     assert!(html.contains("/skills.js") && html.contains("/i18n/skills.js") && html.contains("/skills.css"), "the ask box has the slash commands");
+    assert!(html.contains("src=\"/prompt-format.js\"") && html.find("src=\"/prompt-format.js\"") < html.find("src=\"/skills.js\""), "and code and quotes, which skills.js draws");
     // Update in the banner asks first, with confirm.js: the Mac app's window answers the
     // browser's confirm() with Cancel without showing it, so Update did nothing on Today.
     assert!(html.contains("<script src=\"/confirm.js\">"), "Today loads the in-page confirm dialog");

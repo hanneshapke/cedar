@@ -130,7 +130,7 @@ struct ChartCardView: View {
                 ForEach(Array(card.series.enumerated()), id: \.offset) { s, series in
                     let on = !hidden.contains(s)
                     Button {
-                        withAnimation(.snappy(duration: 0.2)) {
+                        withAnimation(Animation.snappy(duration: 0.2).unlessReduced) {
                             if on, hidden.count < card.series.count - 1 { hidden.insert(s) } else { hidden.remove(s) }
                         }
                     } label: {
@@ -456,7 +456,7 @@ struct ChartCardView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Button {
-                    withAnimation(.snappy(duration: 0.2)) { showData.toggle() }
+                    withAnimation(Animation.snappy(duration: 0.2).unlessReduced) { showData.toggle() }
                 } label: {
                     Label("Data", systemImage: "chevron.right")
                         .labelStyle(DisclosureLabelStyle(open: showData))

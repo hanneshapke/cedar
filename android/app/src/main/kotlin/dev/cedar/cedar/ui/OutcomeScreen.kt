@@ -300,7 +300,7 @@ private fun OutcomeContent(app: AppModel, turnId: String) {
                             if (failed > 0) plural(R.plurals.today_outcome_steps_failed, failed, failed) else null,
                         )
                         Row(
-                            Modifier.fillMaxWidth().clickable { howOpen = !howOpen }.padding(12.dp),
+                            Modifier.fillMaxWidth().foldable(howOpen) { howOpen = !howOpen }.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -310,7 +310,7 @@ private fun OutcomeContent(app: AppModel, turnId: String) {
                                 color = secondary,
                             )
                             Icon(
-                                Icons.Outlined.ExpandMore, stringResource(if (howOpen) R.string.show_less else R.string.show_more),
+                                Icons.Outlined.ExpandMore, null,
                                 Modifier.size(18.dp).rotate(if (howOpen) 180f else 0f), tint = secondary,
                             )
                         }

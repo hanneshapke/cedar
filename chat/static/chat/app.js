@@ -32,10 +32,14 @@ const els = {
   renameItem: $('rename-item'), homeRecents: $('home-recents'), allChats: $('all-chats'), greeting: $('greeting'),
   // The two panes.
   talk: $('talk'), notes: $('notes'), splitter: $('splitter'),
-  stage: $('stage'), stageBody: $('stage-body'), stageEmpty: $('stage-empty'),
+  stage: $('stage'), stageBody: $('stage-body'),
+  // The bar over the results (ledger.js): fold the conversation, one kind of result, the sources, progress.
+  foldBtn: $('fold-btn'), foldDot: $('fold-dot'), stageTabs: $('stage-tabs'),
+  sourcesBtn: $('sources-btn'), sourcesCount: $('sources-count'), sourcesPanel: $('sources-panel'), sourcesBody: $('sources-body'), sourcesClose: $('sources-close'),
+  stageProgress: $('stage-progress'), progressText: $('progress-text'), progressBar: $('progress-bar'), stageAlert: $('stage-alert'),
   hero: $('hero'), slip: document.querySelector('.slip'),
   composer: $('composer'), input: $('input'), send: $('send'), model: $('model'), reasoning: $('reasoning'),
-  toast: $('toast'), tokenDialog: $('token-dialog'), tokenForm: $('token-form'),
+  toast: $('toast'), announcer: $('announcer'), tokenDialog: $('token-dialog'), tokenForm: $('token-form'),
   tokenInput: $('token-input'), tokenMessage: $('token-message'),
 };
 
@@ -49,7 +53,7 @@ const NO_MODELS = () => tr('v3.noModels');
 const layout = cedarLayouts.ledger;
 const {
   startTurn, placeNote, placeCard, focusCard, addStep, stepFilled, documentFilled,
-  showPlan, planChanged, placeDecision, renderSources, putClosing, closeTurn, restOnResult,
+  showPlan, planChanged, placeDecision, renderSources, showSource, putClosing, closeTurn, restOnResult,
   chromeChanged, conversationsChanged, clearTurns, setPane, updateTabs,
   openDrawer, closeDrawer, drawerOpen, narrowChanged, bindLayout,
 } = layout;
@@ -104,8 +108,26 @@ function toast(message) {
     void els.toast.offsetWidth; // start the fade-in from the hidden state
   }
   els.toast.classList.add('show');
+  hideToastLater(message);
+}
+
+/** Long enough to read, and for as long as the pointer rests on it. */
+function hideToastLater(message) {
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.toast.classList.remove('show'), 4000);
+  toastTimer = setTimeout(() => {
+    if (els.toast.matches(':hover')) hideToastLater(message); else els.toast.classList.remove('show');
+  }, Math.max(6000, String(message).length * 80));
+}
+
+let announceTimer;
+/** Say something to a screen reader, and only there. A moment later than asked, so that what is
+ *  already over (an approval answered before the page was opened) is replaced before it is said;
+ *  `null` takes back what is still waiting to be said. */
+function announce(message) {
+  clearTimeout(announceTimer);
+  if (message === null) return;
+  els.announcer.textContent = ''; // the same words twice are still news
+  announceTimer = setTimeout(() => { els.announcer.textContent = message; }, 400);
 }
 
 function storage(op, key, value) {
@@ -603,7 +625,7 @@ function fillDocument(tool, card, done) {
   if (/\.txt$/i.test(path)) body.append(t('pre', 'plain', content));
   else {
     const md = markdownEl(content, keepStageAtEnd);
-    if (tool.view) cedarTrust.sources.cite(md, tool.view.sources);
+    if (tool.view) cedarTrust.sources.cite(md, tool.view.sources, { onClick: (s, e) => showSource(tool.view, s, e) });
     body.append(md);
   }
   card.append(body);
@@ -747,11 +769,15 @@ function figuresCard(figures) {
 // -- the conversation column -------------------------------------------------------------------
 
 function note(cls, who, html, view) {
-  const el = h('div', `note ${cls}`);
+  // The messages themselves are articles, named by who wrote them, so a screen reader can go from
+  // one to the next; what happens between them is not.
+  const message = cls === 'user' || cls === 'cedar';
+  const el = h(message ? 'article' : 'div', `note ${cls}`);
   if (who) el.append(h('div', 'who', who));
+  if (message) el.setAttribute('aria-label', el.textContent);
   const body = h('div', cls === 'cedar' ? 'md' : '', html);
   if (cls === 'cedar') cedarImages.hydrate(body, { onLoad: keepNotesAtEnd });
-  if (cls === 'cedar' && view) cedarTrust.sources.cite(body, view.sources);
+  if (cls === 'cedar' && view) cedarTrust.sources.cite(body, view.sources, { onClick: (s, e) => showSource(view, s, e) });
   el.append(body);
   return el;
 }
@@ -790,6 +816,8 @@ function keepNotesAtEnd() {
  *  the step row above it already names the tool. */
 function setWorking(view, text) {
   view.doing = text;
+  // The steps go by unspoken; that Cedar waits for the reader does not.
+  if (view === state.activeTurn && !view.done) announce([tr('v3.waitingOk'), tr('v3.waitingPlan'), tr('guide.waiting')].includes(text) ? text : null);
   if (view.workingEl) view.workingEl.lastChild.textContent = text === tr('v3.thinking') ? tr('v3.thinking') : tr('v3.working');
 }
 
@@ -1059,6 +1087,9 @@ function finishTurn(view, event) {
   if (saveGuide) put(saveGuide);
   closeTurn(view, event, anchor, put);
   if (state.activeTurn === view) {
+    announce(event.type === 'run.failed' ? tr('v3.announce.failed')
+      : event.type === 'run.cancelled' ? tr('v3.stopped')
+      : d.stop_reason === 'ask_user' ? tr('v3.announce.question') : tr('v3.announce.answered'));
     state.activeTurn = null;
     // Watched to the end: not news. Hidden tabs leave it unread, for the inbox and the title.
     markSeen();
@@ -1420,7 +1451,7 @@ function autosize() {
   els.input.style.height = 'auto';
   els.input.style.height = `${Math.min(els.input.scrollHeight, window.innerHeight * 0.4)}px`;
   // The box's text changed without an input event (sent, an example, a first task): colour its
-  // skill commands again.
+  // skill commands, code and quotes again.
   if (typeof cedarSkills !== 'undefined') cedarSkills.paint(els.input);
 }
 
@@ -1483,8 +1514,10 @@ async function sendMessage(answer, asked) {
     }
     const turn = await api('POST', `/conversations/${conversation.id}/messages`, body);
     if (typed) {
-      els.input.value = '';
-      cedarAttach.clear(); // only once sent: a failed send keeps the files, like the text
+      // Only once sent, so a failed send keeps the text and the files; and only what was sent, so
+      // what was typed or attached meanwhile stays for the next message.
+      cedarSkills.clearSent(els.input, content);
+      cedarAttach.clear(attachments);
       autosize();
     }
     if (token !== state.loadToken) return true;
@@ -1546,8 +1579,8 @@ async function finishRename(save) {
 }
 
 // -- the More menu ---------------------------------------------------------------------------
-// Rename, the run's details and Delete live in the More menu (more-menu.js opens and closes it);
-// Settings is its own button in the top bar, on the home screen and in a conversation alike.
+// Rename, making an agent, What Cedar knows, Settings, the run's details and Delete live in the
+// More menu (more-menu.js opens and closes it), on the home screen and in a conversation alike.
 
 els.renameItem.addEventListener('click', startRename);
 
@@ -1559,7 +1592,7 @@ els.input.addEventListener('keydown', (e) => {
   // Tab takes the example task being shown into the message box, in full.
   const example = e.key === 'Tab' && !e.shiftKey && !els.input.value && typewriter.prompt();
   if (example) { e.preventDefault(); els.input.value = example; autosize(); updateChrome(); return; }
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
+  if (cedarPrompt.sends(e)) { e.preventDefault(); sendMessage(); } else cedarPrompt.edit(e);
 });
 els.stop.addEventListener('click', stopActive);
 els.newChat.addEventListener('click', () => { location.hash = '#/'; if (!state.current) els.input.focus(); });
@@ -1599,7 +1632,7 @@ document.addEventListener('click', (e) => {
 window.addEventListener('hashchange', route);
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); location.hash = '#/'; }
-  if (e.key === 'Escape' && drawerOpen()) { closeDrawer(); els.chatsBtn.focus(); }
+  if (e.key === 'Escape' && drawerOpen()) closeDrawer();
 });
 narrow.addEventListener('change', narrowChanged);
 

@@ -23,7 +23,7 @@ struct ProductsCardView: View {
     private func isOption(_ sku: String) -> Bool { card.options.contains { $0.id == sku } }
 
     private func select(_ sku: String, from: String?) {
-        withAnimation(.snappy(duration: 0.2)) {
+        withAnimation(Animation.snappy(duration: 0.2).unlessReduced) {
             selected = sku
             origin = from
             photo = 0

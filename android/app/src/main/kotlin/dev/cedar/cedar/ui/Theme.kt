@@ -79,6 +79,9 @@ private val InkSoft = Color(0xFF232A28)
 private val InkLine = Color(0xFF2B3230)
 private val InkRaised = Color(0xFF4B5350)
 private val Muted = Color(0xFF5B615F)
+/** The edge of a field, and a switch that is off: 3:1 on every ground, in the light and the dark. */
+private val Edge = Color(0xFF868C89)
+private val EdgeDark = Color(0xFF7B8380)
 private val MutedDark = Color(0xFFA5ABA8)
 private val ErrorRed = Color(0xFFC4264B)
 private val ErrorRedDark = Color(0xFFFF8FA6)
@@ -121,7 +124,7 @@ private val Light = lightColorScheme(
     surfaceContainerHigh = Paper,
     // Code, chips and tracks that sit on a card: a step up from it.
     surfaceContainerHighest = Stone,
-    outline = Stone,
+    outline = Edge,
     outlineVariant = Stone,
 )
 
@@ -157,7 +160,7 @@ private val Dark = darkColorScheme(
     surfaceContainer = InkSoft,
     surfaceContainerHigh = InkSoft,
     surfaceContainerHighest = InkRaised,
-    outline = InkLine,
+    outline = EdgeDark,
     outlineVariant = InkLine,
 )
 
@@ -439,7 +442,7 @@ fun QuietButton(
 @Composable
 fun CedarSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val track by animateColorAsState(
-        if (checked) CedarColors.attentionFill else MaterialTheme.colorScheme.surfaceContainerHighest,
+        if (checked) CedarColors.attentionFill else MaterialTheme.colorScheme.outline,
         label = "track",
     )
     val x by animateDpAsState(if (checked) 25.dp else 3.dp, label = "knob")

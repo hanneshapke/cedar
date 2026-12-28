@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.text.format.DateUtils
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.cedar.cedar.R
@@ -60,6 +65,16 @@ fun openUrl(context: Context, url: String) {
 
 fun copyText(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Cedar", text))
+}
+
+/**
+ * What folds and unfolds the part under it when tapped. TalkBack says that it is a button and
+ * whether it is open; it is as tall as a finger needs.
+ */
+@Composable
+fun Modifier.foldable(open: Boolean, toggle: () -> Unit): Modifier {
+    val state = stringResource(if (open) R.string.state_expanded else R.string.state_collapsed)
+    return heightIn(min = 48.dp).clickable(role = Role.Button, onClick = toggle).semantics { stateDescription = state }
 }
 
 /** An error line at the top of a list. */

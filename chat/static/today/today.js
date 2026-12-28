@@ -477,7 +477,7 @@ async function ask(e) {
   $('ask-send').disabled = true;
   try {
     const made = await api('POST', '/asks', body);
-    $('ask-input').value = '';
+    cedarSkills.clearSent($('ask-input'), content);
     state.drafted = null;
     state.draftNote = '';
     whenChanged();
@@ -508,7 +508,7 @@ function toast(message) {
   box.textContent = message;
   box.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { box.hidden = true; }, 5000);
+  toastTimer = setTimeout(() => { box.hidden = true; }, Math.max(6000, String(message).length * 80));
 }
 
 /** Markdown as DOM: headings, lists, quotes, code, tables and inline marks, every piece of text
@@ -1050,7 +1050,7 @@ function start() {
   // An error about what was asked goes once the ask is being changed.
   $('ask-input').addEventListener('input', () => { $('ask-error').hidden = true; $('ask-box-error').hidden = true; });
   $('ask-input').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('ask').requestSubmit(); }
+    if (cedarPrompt.sends(e)) { e.preventDefault(); $('ask').requestSubmit(); } else cedarPrompt.edit(e);
   });
   $('private-offer').addEventListener('click', () => {
     document.querySelector('input[name=when][value=now]').checked = true;
