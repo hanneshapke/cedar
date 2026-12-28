@@ -18,7 +18,16 @@ away, at `/chat/`.
 The conversation page, at `/chat/`, says on the left and shows on the right. The
 conversation (prompts, Cedar's prose, its questions, the plan, approvals, and tool calls folded
 into a "Worked through N steps" line) is a narrow column, and everything a tool produced is a
-card on a "stage" beside it, grouped by turn, with a rail of the sources the turn read.
+card on a "stage" beside it, grouped by turn. A conversation that has no result yet (a question
+and its answer in words) has no stage: it is one centred column. A bar over the stage stays in
+place as the results scroll. It folds the conversation away, so the results have the page and the
+message box sits under them; it shows one kind of result at a time (reports, results, files,
+pictures, steps) once there is more than one kind; and its **Sources** button opens a panel at
+the right with what each turn read and saved. A `[n]` in Cedar's text opens that panel at its
+source (with Ctrl, Cmd or Shift held it opens the page). While Cedar works, the bar says which
+step of the plan it is on; after a turn whose searches or page fetches failed, it says so, with
+*Show* and *Try again*. Under what Cedar said, a list names what the turn made, and each row
+shows its card.
 
 What Cedar made is what the reader came for, so on a phone the stage is the page and the
 conversation is a sheet under it. Closed, the sheet is the message box with one line of what
@@ -1023,6 +1032,23 @@ the skills above it, and the commands are coloured in the box (on the iPhone, as
 text that a tap removes: those the message starts with move into their token, one further on stays
 in the text and gets a token too).
 
+### Code and quotes in a message
+
+The message box, the ask box of **Today** and an agent's prompt take code blocks (between lines of
+three backticks), `` `inline code` `` and quoted lines (starting with `>`), and show them as you
+type: once they take effect the backticks and the `>` are no longer seen, code is on a tint and a
+quote has a bar on its left. The characters are still in the text, so deleting a backtick undoes
+the code. A new line in a quote (Shift+Enter) goes on with it, and on an empty line ends it;
+Backspace at the start of a quoted line takes that line out of the quote. In a code block Enter starts a new line; after the closing backticks it sends again, and
+Ctrl+Enter or ⌘+Enter sends from anywhere. The sent message shows code blocks with their language
+and *Copy*, inline code, and quotes set off by a line. The rest of Markdown stays as typed in your
+own messages, and so does a line such as `>50%` or `>= 3`. The model gets the text exactly as
+typed. The Mac and Windows apps show these same pages.
+
+The iPhone and Android apps do the same in the message box, Today's ask and an agent's prompt, and
+in sent messages, except that Return always starts a new line there and Send sends. Their boxes
+leave no room where the characters are and set code in a monospaced font.
+
 ### MCP servers
 
 **Settings → MCP servers** (with the admin token, like Settings → Server) adds the MCP servers
@@ -1103,8 +1129,8 @@ on your own cedar server and is never shared with a third party (see [PRIVACY.md
 ### Actions
 
 When Cedar can't do something, show it how. **Actions**, in the sidebar, lists what you have shown
-it; **Record an action** starts a new one, and so does **Show Cedar how**, which is beside every
-message you send (it opens the recorder with that message as what you are about to show) and on
+it; **Record an action** starts a new one, and so does **Show Cedar how**, which is under every
+answer (it opens the recorder with the message it answers as what you are about to show) and on
 the card of [something it couldn't do](#feedback):
 
 1. Say in a sentence what you are about to show, and choose **One window** (a window or browser

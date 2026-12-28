@@ -53,6 +53,19 @@ form:has(> .cedar-skill-menu) { position: relative; }
 .cedar-skill-left summary { cursor: pointer; }
 .cedar-skill-left ul { margin: 6px 0 0; padding-left: 18px; }
 
+/* Code and quotes in a message box (prompt-format.js). The backticks and `>` that make them keep
+   their room but aren't seen: room beside inline code, and half a line above and below a code
+   block. Another font, or anything else that takes room, would move the text away from the box's
+   own, and the caret with it. */
+.cedar-prompt-mark { color: transparent; }
+.cedar-prompt-block, .cedar-prompt-quote { display: block; margin-left: -8px; padding-left: 8px; }
+.cedar-prompt-block, .cedar-prompt-code { background: color-mix(in srgb, var(--ink) 9%, transparent); border-radius: 3px; }
+.cedar-prompt-block.unnamed { clip-path: inset(.5lh 0 0 round 3px); }
+.cedar-prompt-block.closed { clip-path: inset(0 0 .5lh round 3px); }
+.cedar-prompt-block.unnamed.closed { clip-path: inset(.5lh 0 round 3px); }
+.cedar-prompt-lang { color: var(--muted); }
+.cedar-prompt-quote { color: var(--ink-2); box-shadow: inset 3px 0 color-mix(in srgb, var(--ink) 40%, transparent); }
+
 /* The skill commands a message starts with, in the accent colour: the layer draws the text and
    the box's own goes transparent over it (see paint() in skills.js). The commands keep the text's
    weight, so the layer's lines break where the box's do. */

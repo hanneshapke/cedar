@@ -137,6 +137,15 @@ fn main() {
                 #[cfg(target_os = "macos")]
                 let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             }
+            // Cedar opened again while it runs, from Spotlight or Finder, say. macOS brings back a
+            // window that is up or minimized by itself; a closed one is only hidden (above), and
+            // comes back only if the app shows it. As it was, unlike with `window::show`, which may
+            // go to another page and lose a form being filled in.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } => window::reveal(app),
             // An exit request without a code comes from the system: Command-Q while the window
             // is up, or the last window closing. The window is only ever hidden, never closed,
             // so this is a quit, and the Exit handler below stops the servers.

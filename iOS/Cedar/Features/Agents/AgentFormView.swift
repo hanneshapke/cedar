@@ -144,8 +144,7 @@ struct AgentFormView: View {
                         .foregroundStyle(Theme.muted)
                 }
             } else {
-                TextField("What should the agent do each time it runs?", text: $draft.prompt, axis: .vertical)
-                    .lineLimit(4...14)
+                PromptField(Text("What should the agent do each time it runs?"), text: $draft.prompt, lines: 4...14)
             }
             if let compactError {
                 Label(compactError, systemImage: "exclamationmark.triangle")
