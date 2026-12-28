@@ -102,8 +102,8 @@ const cedarSkills = (() => {
 
   /**
    * A layer behind the message box that draws its text, with the skill commands in the accent
-   * colour. A textarea can't colour part of its text, so while the box has commands its
-   * own text is made transparent (the caret and the selection stay) and this layer shows through,
+   * colour, and code and quotes tinted (prompt-format.js). A textarea can't colour part of its
+   * text, so while the box has any of these its own text is made transparent (the caret and the selection stay) and this layer shows through,
    * laid out exactly as the box is.
    */
   const layers = new WeakMap();
@@ -124,7 +124,7 @@ const cedarSkills = (() => {
   function place(textarea, layer) {
     const cs = getComputedStyle(textarea);
     for (const prop of ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'letterSpacing', 'wordSpacing',
-      'textTransform', 'textIndent', 'tabSize', 'paddingTop', 'paddingLeft', 'paddingBottom',
+      'textTransform', 'textIndent', 'tabSize', 'paddingTop', 'paddingBottom',
       'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'direction']) {
       layer.style[prop] = cs[prop];
     }
@@ -133,34 +133,42 @@ const cedarSkills = (() => {
     const bar = textarea.offsetWidth - textarea.clientWidth - borders;
     layer.style.paddingRight = `${parseFloat(cs.paddingRight) + Math.max(0, bar)}px`;
     layer.style.top = `${textarea.offsetTop}px`;
-    layer.style.left = `${textarea.offsetLeft}px`;
-    layer.style.width = `${textarea.offsetWidth}px`;
+    // Room to the left of the text for a quote's bar, outside a box that has none itself.
+    const room = Math.max(0, 8 - parseFloat(cs.paddingLeft));
+    layer.style.paddingLeft = `${parseFloat(cs.paddingLeft) + room}px`;
+    layer.style.left = `${textarea.offsetLeft - room}px`;
+    layer.style.width = `${textarea.offsetWidth + room}px`;
     layer.style.height = `${textarea.offsetHeight}px`;
   }
 
   /**
-   * Colour the box's skill commands, or show it plain when it has none. Only a textarea: a
+   * Colour the box's skill commands, code and quotes, or show it plain when it has none. Only a textarea: a
    * one-line field (the Today page's answers) scrolls sideways, which the layer can't follow, so
    * there the commands are recognised and sent but not coloured.
    */
   function paint(textarea) {
     if (!textarea || textarea.tagName !== 'TEXTAREA') return;
     const found = data ? commands(textarea.value) : [];
-    const layer = found.length ? layerFor(textarea) : layers.get(textarea);
-    textarea.classList.toggle('cedar-skill-colored', found.length > 0);
+    const colored = found.length > 0 || cedarPrompt.has(textarea.value);
+    const layer = colored ? layerFor(textarea) : layers.get(textarea);
+    textarea.classList.toggle('cedar-skill-colored', colored);
     if (!layer) return;
-    layer.hidden = !found.length;
-    if (!found.length) { layer.textContent = ''; return; }
+    layer.hidden = !colored;
+    if (!colored) { layer.textContent = ''; return; }
     place(textarea, layer);
     const value = textarea.value;
-    layer.textContent = '';
-    let at = 0;
-    for (const c of found) {
-      layer.append(value.slice(at, c.start), el('span', 'cedar-skill-command', value.slice(c.start, c.end)));
-      at = c.end;
-    }
-    // A last line break still takes a line, as in the box.
-    layer.append(`${value.slice(at)}\u200b`);
+    // A command has no backtick or space in it, so it is never half in a stretch of code.
+    layer.replaceChildren(...cedarPrompt.draw(value, (start, end) => {
+      const nodes = [];
+      let at = start;
+      for (const c of found) {
+        if (c.start < start || c.end > end) continue;
+        nodes.push(value.slice(at, c.start), el('span', 'cedar-skill-command', value.slice(c.start, c.end)));
+        at = c.end;
+      }
+      nodes.push(value.slice(at, end));
+      return nodes;
+    }));
     layer.scrollTop = textarea.scrollTop;
   }
 
@@ -177,6 +185,15 @@ const cedarSkills = (() => {
       get() { return own.get.call(this); },
       set(v) { own.set.call(this, v); paint(this); },
     });
+  }
+
+  /** Colour a prompt's box that has no slash menu (the agent form's), as `attach` does. */
+  function color(textarea) {
+    boxes.add(textarea);
+    repaintOnSet(textarea);
+    textarea.addEventListener('input', () => paint(textarea));
+    textarea.addEventListener('keydown', cedarPrompt.edit);
+    paint(textarea);
   }
 
   // -- the slash menu ----------------------------------------------------------------------------
@@ -730,5 +747,5 @@ const cedarSkills = (() => {
     load();
   }
 
-  return { init, attach, invoked, needsTask, commands, paint, load, fromApp };
+  return { init, attach, invoked, needsTask, commands, paint, color, load, fromApp };
 })();

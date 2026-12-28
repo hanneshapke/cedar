@@ -734,6 +734,8 @@ const cedarAgents = (() => {
     prompt.required = true;
     prompt.placeholder = tr('agents.form.promptPlaceholder');
     prompt.value = agent?.prompt || '';
+    const promptField = field(tr('agents.form.prompt'), prompt);
+    cedarSkills.color(prompt);   // its commands, code and quotes; in its field, where the layer goes
     const promptHelp = help(tr('agents.form.promptHelp'));
     if (conversation) promptHelp.append(button(tr('agents.form.regenerate'), () => compact()));
     const review = el('div', 'cedar-ag-review');
@@ -973,7 +975,7 @@ const cedarAgents = (() => {
 
     const form = el('form', 'cedar-ag-form');
     form.append(
-      field(tr('agents.form.name'), name), field(tr('agents.form.prompt'), prompt), promptHelp,
+      field(tr('agents.form.name'), name), promptField, promptHelp,
       el('div', 'cedar-ag-legend', tr('agents.form.trigger')), picks,
       scheduleSet, conditionSet, recordsSet, webhookSet, deviceSet, mailSet, calendarSet, driveSet, tryBox,
       safety, limitsRow, limitsHelp, hold, holdHelp, runRow2, help(tr('agents.form.notifyHelp')), error, actions,

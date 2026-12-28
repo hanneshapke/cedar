@@ -304,10 +304,10 @@ fun AgentFormScreen(app: AppModel, request: AgentFormRequest) {
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                PromptField(
                     value = prompt,
                     onValueChange = { prompt = it; touched = true },
-                    label = { Text(stringResource(R.string.agent_prompt)) },
+                    label = stringResource(R.string.agent_prompt),
                     minLines = 4,
                     maxLines = 14,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
