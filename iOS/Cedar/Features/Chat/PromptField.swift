@@ -64,7 +64,7 @@ final class PromptTextView: UITextView, UITextViewDelegate, NSLayoutManagerDeleg
 
     private let storage = NSTextStorage()
     private let prompt = PromptLayoutManager()
-    private var hidden = IndexSet()
+    private var unseen = IndexSet()
     private var caret = 0
     private var wantsFocus = false
 
@@ -144,8 +144,8 @@ final class PromptTextView: UITextView, UITextViewDelegate, NSLayoutManagerDeleg
         inset.headIndent = 12
         inset.tailIndent = -8
 
-        hidden = IndexSet()
-        for range in marks.hidden { hidden.insert(integersIn: range) }
+        unseen = IndexSet()
+        for range in marks.hidden { unseen.insert(integersIn: range) }
         prompt.marks = marks
         storage.beginEditing()
         storage.setAttributes(base, range: all)
@@ -173,11 +173,11 @@ final class PromptTextView: UITextView, UITextViewDelegate, NSLayoutManagerDeleg
                        properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>,
                        font: UIFont, forGlyphRange glyphRange: NSRange) -> Int {
         let indexes = UnsafeBufferPointer(start: characterIndexes, count: glyphRange.length)
-        guard indexes.contains(where: { hidden.contains($0) }) else { return 0 }
+        guard indexes.contains(where: { unseen.contains($0) }) else { return 0 }
         // Control characters without a width, and not `.null`: a line of hidden characters alone
         // (a closing fence) is still a line, with a place for the caret.
         let changed: [NSLayoutManager.GlyphProperty] = indexes.enumerated().map { place, character in
-            hidden.contains(character) ? .controlCharacter : properties[place]
+            unseen.contains(character) ? .controlCharacter : properties[place]
         }
         layoutManager.setGlyphs(glyphs, properties: changed, characterIndexes: characterIndexes, font: font, forGlyphRange: glyphRange)
         return glyphRange.length
@@ -185,7 +185,7 @@ final class PromptTextView: UITextView, UITextViewDelegate, NSLayoutManagerDeleg
 
     func layoutManager(_ layoutManager: NSLayoutManager, shouldUse action: NSLayoutManager.ControlCharacterAction,
                        forControlCharacterAt charIndex: Int) -> NSLayoutManager.ControlCharacterAction {
-        hidden.contains(charIndex) ? .zeroAdvancement : action
+        unseen.contains(charIndex) ? .zeroAdvancement : action
     }
 
     // MARK: Editing
