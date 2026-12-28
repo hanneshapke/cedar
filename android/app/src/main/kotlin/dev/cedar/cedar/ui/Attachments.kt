@@ -31,8 +31,9 @@ object Attachments {
         val displayName = name(context, uri)
         // The app that holds the file says its type. With none, or only the generic one, the extension does:
         // for a document by our own table, for anything else (a HEIC photo) by the platform's.
-        val mime = OutgoingAttachment.mediaTypeOf(resolver.getType(uri), displayName)
-            ?: displayName?.substringAfterLast('.', "")?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.lowercase()) }
+        val mime = OutgoingAttachment.mediaTypeOf(resolver.getType(uri), displayName) { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+        // Before it is read: a file of another type may be of any size.
+        if (!OutgoingAttachment.canBeSent(mime)) return null
         val ext = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) } ?: "jpg"
         val name = displayName ?: if (count == 1) "photo.$ext" else "photo-${index + 1}.$ext"
         val data = resolver.openInputStream(uri)?.use { input ->
@@ -50,7 +51,6 @@ object Attachments {
             out.toByteArray()
         } ?: throw IOException(context.getString(R.string.file_could_not_be_read, name))
         if (OutgoingAttachment.accepts(mime)) return OutgoingAttachment(name, mime!!, data)
-        if (mime?.startsWith("image/") != true) return null
         val jpeg = jpeg(data) ?: return null
         return OutgoingAttachment(OutgoingAttachment.jpegName(name), "image/jpeg", jpeg)
     }

@@ -216,6 +216,8 @@ class AttachmentsTest {
 
     @Test
     fun aFileWhoseAppGivesNoTypeOrOnlyTheGenericOneIsKnownByItsExtension() {
+        // Stands in for Android's own table of extensions.
+        val platform = mapOf("heic" to "image/heic", "jpg" to "image/jpeg", "txt" to "text/plain", "docx" to "application/zip")::get
         // What the app that holds the file says, the file's name, and the type it goes as.
         val cases = listOf<Triple<String?, String?, String?>>(
             Triple("application/octet-stream", "Contract.DOCX", docx),
@@ -225,6 +227,11 @@ class AttachmentsTest {
             Triple("Application/Octet-Stream", "contract.docx", docx),
             Triple(null, "budget.xlsx", xlsx),
             Triple("", "letter.pdf", "application/pdf"),
+            // What isn't a document is known by the platform's table, a photo among them.
+            Triple("application/octet-stream", "IMG_1.HEIC", "image/heic"),
+            Triple("application/octet-stream", "photo.jpg", "image/jpeg"),
+            Triple(null, "IMG_1.heic", "image/heic"),
+            Triple(null, "notes.txt", "text/plain"),
             // A type the app does give stands, whatever the name says.
             Triple("application/pdf", "contract.docx", "application/pdf"),
             Triple("application/msword", "contract.docx", "application/msword"),
@@ -233,15 +240,24 @@ class AttachmentsTest {
             Triple("application/octet-stream", "archive.bin", "application/octet-stream"),
             Triple("application/octet-stream", "README", "application/octet-stream"),
             Triple("application/octet-stream", null, "application/octet-stream"),
-            Triple(null, "notes.txt", null),
+            Triple(null, "archive.bin", null),
             Triple(null, null, null),
         )
         for ((declared, name, expected) in cases) {
-            assertEquals(expected, OutgoingAttachment.mediaTypeOf(declared, name), "$declared, $name")
+            assertEquals(expected, OutgoingAttachment.mediaTypeOf(declared, name, platform), "$declared, $name")
         }
         // What comes out is taken or turned down like any other type.
-        assertTrue(OutgoingAttachment.accepts(OutgoingAttachment.mediaTypeOf("application/octet-stream", "contract.docx")))
-        assertTrue(!OutgoingAttachment.accepts(OutgoingAttachment.mediaTypeOf("application/octet-stream", "archive.bin")))
+        assertTrue(OutgoingAttachment.accepts(OutgoingAttachment.mediaTypeOf("application/octet-stream", "contract.docx", platform)))
+        assertTrue(!OutgoingAttachment.accepts(OutgoingAttachment.mediaTypeOf("application/octet-stream", "archive.bin", platform)))
+    }
+
+    @Test
+    fun onlyADocumentOrAnImageIsRead() {
+        // An image in a type the server doesn't take is re-encoded, so it is read too.
+        for (type in listOf("application/pdf", docx, xlsx, pptx, "image/png", "image/heic")) assertTrue(OutgoingAttachment.canBeSent(type), type)
+        for (type in listOf("application/octet-stream", "application/zip", "video/mp4", "application/msword", null)) {
+            assertTrue(!OutgoingAttachment.canBeSent(type), "$type")
+        }
     }
 
     @Test
