@@ -32,7 +32,11 @@ const els = {
   renameItem: $('rename-item'), homeRecents: $('home-recents'), allChats: $('all-chats'), greeting: $('greeting'),
   // The two panes.
   talk: $('talk'), notes: $('notes'), splitter: $('splitter'),
-  stage: $('stage'), stageBody: $('stage-body'), stageEmpty: $('stage-empty'),
+  stage: $('stage'), stageBody: $('stage-body'),
+  // The bar over the results (ledger.js): fold the conversation, one kind of result, the sources, progress.
+  foldBtn: $('fold-btn'), foldDot: $('fold-dot'), stageTabs: $('stage-tabs'),
+  sourcesBtn: $('sources-btn'), sourcesCount: $('sources-count'), sourcesPanel: $('sources-panel'), sourcesBody: $('sources-body'), sourcesClose: $('sources-close'),
+  stageProgress: $('stage-progress'), progressText: $('progress-text'), progressBar: $('progress-bar'), stageAlert: $('stage-alert'),
   hero: $('hero'), slip: document.querySelector('.slip'),
   composer: $('composer'), input: $('input'), send: $('send'), model: $('model'), reasoning: $('reasoning'),
   toast: $('toast'), announcer: $('announcer'), tokenDialog: $('token-dialog'), tokenForm: $('token-form'),
@@ -49,7 +53,7 @@ const NO_MODELS = () => tr('v3.noModels');
 const layout = cedarLayouts.ledger;
 const {
   startTurn, placeNote, placeCard, focusCard, addStep, stepFilled, documentFilled,
-  showPlan, planChanged, placeDecision, renderSources, putClosing, closeTurn, restOnResult,
+  showPlan, planChanged, placeDecision, renderSources, showSource, putClosing, closeTurn, restOnResult,
   chromeChanged, conversationsChanged, clearTurns, setPane, updateTabs,
   openDrawer, closeDrawer, drawerOpen, narrowChanged, bindLayout,
 } = layout;
@@ -621,7 +625,7 @@ function fillDocument(tool, card, done) {
   if (/\.txt$/i.test(path)) body.append(t('pre', 'plain', content));
   else {
     const md = markdownEl(content, keepStageAtEnd);
-    if (tool.view) cedarTrust.sources.cite(md, tool.view.sources);
+    if (tool.view) cedarTrust.sources.cite(md, tool.view.sources, { onClick: (s, e) => showSource(tool.view, s, e) });
     body.append(md);
   }
   card.append(body);
@@ -773,7 +777,7 @@ function note(cls, who, html, view) {
   if (message) el.setAttribute('aria-label', el.textContent);
   const body = h('div', cls === 'cedar' ? 'md' : '', html);
   if (cls === 'cedar') cedarImages.hydrate(body, { onLoad: keepNotesAtEnd });
-  if (cls === 'cedar' && view) cedarTrust.sources.cite(body, view.sources);
+  if (cls === 'cedar' && view) cedarTrust.sources.cite(body, view.sources, { onClick: (s, e) => showSource(view, s, e) });
   el.append(body);
   return el;
 }
@@ -1447,7 +1451,7 @@ function autosize() {
   els.input.style.height = 'auto';
   els.input.style.height = `${Math.min(els.input.scrollHeight, window.innerHeight * 0.4)}px`;
   // The box's text changed without an input event (sent, an example, a first task): colour its
-  // skill commands again.
+  // skill commands, code and quotes again.
   if (typeof cedarSkills !== 'undefined') cedarSkills.paint(els.input);
 }
 
@@ -1573,8 +1577,8 @@ async function finishRename(save) {
 }
 
 // -- the More menu ---------------------------------------------------------------------------
-// Rename, the run's details and Delete live in the More menu (more-menu.js opens and closes it);
-// Settings is its own button in the top bar, on the home screen and in a conversation alike.
+// Rename, making an agent, What Cedar knows, Settings, the run's details and Delete live in the
+// More menu (more-menu.js opens and closes it), on the home screen and in a conversation alike.
 
 els.renameItem.addEventListener('click', startRename);
 
@@ -1586,7 +1590,7 @@ els.input.addEventListener('keydown', (e) => {
   // Tab takes the example task being shown into the message box, in full.
   const example = e.key === 'Tab' && !e.shiftKey && !els.input.value && typewriter.prompt();
   if (example) { e.preventDefault(); els.input.value = example; autosize(); updateChrome(); return; }
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
+  if (cedarPrompt.sends(e)) { e.preventDefault(); sendMessage(); } else cedarPrompt.edit(e);
 });
 els.stop.addEventListener('click', stopActive);
 els.newChat.addEventListener('click', () => { location.hash = '#/'; if (!state.current) els.input.focus(); });

@@ -195,6 +195,8 @@ const TTS_JS: &str = include_str!("../static/tts.js");
 const READ_ALOUD_JS: &str = include_str!("../static/read-aloud.js");
 /// Voice input: the microphone button of the message boxes and the Voice page of Settings;
 /// every page with a message box loads it.
+/// Code and quotes in what a person writes, in the message boxes and the sent messages.
+const PROMPT_FORMAT_JS: &str = include_str!("../static/prompt-format.js");
 /// Agent skills: Settings -> Skills and the message box's slash commands.
 const SKILLS_JS: &str = include_str!("../static/skills.js");
 const SKILLS_CSS: &str = include_str!("../static/skills.css");
@@ -630,6 +632,7 @@ pub(crate) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/memory-graph.css", get(|| async { asset(CSS, MEMORY_GRAPH_CSS) }))
         .route("/records.js", get(|| async { asset(JS, RECORDS_JS) }))
         .route("/knows.js", get(|| async { asset(JS, KNOWS_JS) }))
+        .route("/prompt-format.js", get(|| async { asset(JS, PROMPT_FORMAT_JS) }))
         .route("/skills.js", get(|| async { asset(JS, SKILLS_JS) }))
         .route("/skills.css", get(|| async { asset(CSS, SKILLS_CSS) }))
         .route("/egress.js", get(|| async { asset(JS, EGRESS_JS) }))

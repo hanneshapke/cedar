@@ -40,8 +40,9 @@ Cedar (menu bar / tray) ──┬── cedar-chat :13000 ──▶ cedar :18080
 3. Open Cedar. A tree appears in the menu bar and the setup window opens (see
    [Setting it up](#setting-it-up)).
 4. While the window is open Cedar has a Dock icon and shows up in Command-Tab like any app. Close
-   the window and it is a menu bar item again, with the servers still running; *Open Cedar* brings
-   the window back, and *Quit Cedar* (or Command-Q while the window is up) stops everything.
+   the window and it is a menu bar item again, with the servers still running. *Open Cedar* brings
+   the window back, and so does opening the app again (from Spotlight, say); *Quit Cedar* (or
+   Command-Q while the window is up) stops everything.
 
 ### Windows
 
