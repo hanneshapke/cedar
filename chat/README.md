@@ -1055,6 +1055,10 @@ leave no room where the characters are and set code in a monospaced font.
 cedar may use, through cedar's [`/v1/admin/mcp`](../README.md#mcp-servers): a server's URL, its
 headers (a saved value shows as its last four characters and is kept unless retyped), which of its
 tools to keep, and whether to ask before calls that change something or before every call.
+**Presets** over the form fill it in for GitHub, Linear, Jira and Confluence, Stripe, Hugging Face
+and Context7: paste the key, on its own or as the whole header value, and save (for Atlassian,
+`email:token`, which is sent as Basic authentication). *Google* and *Slack* open Settings → Server
+instead, since Cedar has its own connection to both.
 **Test** connects without saving. Under each server, its tools wait for review: each shows how
 Cedar will see it, what the lint found, and, for a tool that changed since it was approved, the two
 definitions side by side. **Approve** approves the definition shown, and cedar refuses it if the

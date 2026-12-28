@@ -960,6 +960,22 @@ const cedarSettings = (() => {
     const market = await marketplaceBlock();
     if (market) parts.push(block(tr('settings.server.communityTools'), market));
     section.replaceChildren(...parts);
+    showServerRow();
+  }
+
+  /** Open the Server page at a connection, 'google' or 'slack': now, or once the page is drawn. */
+  let serverRowWanted = null;
+  function openServer(connection) {
+    serverRowWanted = connection;
+    shell()?.go('server');
+    showServerRow();
+  }
+
+  function showServerRow() {
+    const row = serverRowWanted && integrationsSection?.querySelector(`[data-connection="${serverRowWanted}"]`);
+    if (!row) return;
+    serverRowWanted = null;
+    row.scrollIntoView({ block: 'start' });
   }
 
   // -- Settings: advanced (admin) ----------------------------------------------------------------
@@ -2106,6 +2122,7 @@ const cedarSettings = (() => {
     // A cedar from before people could connect their own, or one without Slack.
     if (!c?.enabled) return document.createDocumentFragment();
     const { row, main, side } = integrationRow(tr('settings.slackAccount.app'), tr('settings.slackAccount.what'));
+    row.dataset.connection = 'slack';
     side.append(c.configured ? shortClientId(c.client_id) : badge(tr('settings.notSet')));
     if (c.source === 'env') side.append(badge(tr('settings.byEnv')));
     if (c.redirect_uri) {
@@ -2508,6 +2525,7 @@ const cedarSettings = (() => {
     const g = status.google || {};
     const c = g.client || {};
     const { row, main, side } = integrationRow(tr('settings.googleClient.title'), tr('settings.googleClient.what'));
+    row.dataset.connection = 'google';
     if (!g.enabled) {
       side.append(badge(tr('settings.off')));
       main.append(el('small', '', tr('settings.google.disabled')));
@@ -2924,5 +2942,5 @@ const cedarSettings = (() => {
   const setup = { canAddModels, servers: modelServers, modelsAt, suggestedAmong, addFirstModel, appModel };
 
   // The admin token for the other Settings pages (MCP servers, Slack), memoryAdmin included.
-  return { init, start, beforeSend, conversationChanged, setup, adminToken: () => adminToken() || memoryAdmin };
+  return { init, start, beforeSend, conversationChanged, setup, openServer, adminToken: () => adminToken() || memoryAdmin };
 })();

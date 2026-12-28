@@ -20,6 +20,20 @@
 
 const cedarMcp = (() => {
   const LINT_RULES = ['hidden_instructions', 'override_phrases', 'urls', 'other_tools', 'invisible_chars', 'long_description'];
+  // Well-known servers the form can be filled in for. `scheme`: how the key is sent when it is
+  // pasted alone (Basic takes "email:token"). Only servers that take a key are here: signing in with
+  // OAuth needs a client registered for this Cedar first. `page`: Cedar has its own connection for
+  // these, set up on Settings → Server, at the row of that name.
+  const PRESETS = [
+    { name: 'Google', page: 'google' },
+    { name: 'Slack', page: 'slack' },
+    { id: 'github', name: 'GitHub', url: 'https://api.githubcopilot.com/mcp/', header: 'Authorization', scheme: 'Bearer', key: 'github_pat_…', keys: 'https://github.com/settings/personal-access-tokens' },
+    { id: 'linear', name: 'Linear', url: 'https://mcp.linear.app/mcp', header: 'Authorization', scheme: 'Bearer', key: 'lin_api_…', keys: 'https://linear.app/settings/account/security' },
+    { id: 'atlassian', name: 'Jira & Confluence', url: 'https://mcp.atlassian.com/v1/mcp', header: 'Authorization', scheme: 'Basic', key: 'you@example.com:…', keys: 'https://id.atlassian.com/manage-profile/security/api-tokens' },
+    { id: 'stripe', name: 'Stripe', url: 'https://mcp.stripe.com', header: 'Authorization', scheme: 'Bearer', key: 'rk_…', keys: 'https://dashboard.stripe.com/apikeys' },
+    { id: 'huggingface', name: 'Hugging Face', url: 'https://huggingface.co/mcp', header: 'Authorization', scheme: 'Bearer', key: 'hf_…', keys: 'https://huggingface.co/settings/tokens' },
+    { id: 'context7', name: 'Context7', url: 'https://mcp.context7.com/mcp', header: 'CONTEXT7_API_KEY', key: 'ctx7sk…', keys: 'https://context7.com/dashboard' },
+  ];
   let deps = null;
   let info = null;  // /api/integrations/mcp, as last loaded
   let shared = null;  // without the admin token: { available, servers: [{ id, label, status, tools }] }
@@ -227,6 +241,57 @@ const cedarMcp = (() => {
     return i;
   }
 
+  /** A pasted key as the preset's header sends it; one that already names its scheme stays. */
+  function withScheme(value, scheme) {
+    const v = value.trim();
+    if (!scheme) return value;
+    if (/\s/.test(v)) return v;
+    if (scheme === 'Basic' && v.includes(':')) return `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode(v)))}`;
+    return `${scheme} ${v}`;
+  }
+
+  /** The presets over an empty form. `fill(preset)` puts one in the form. */
+  function presetPicker(url, fill) {
+    const box = el('div', 'cedar-set-presets');
+    box.append(el('span', '', tr('settings.add.presets')));
+    const hint = el('small', 'cedar-set-field-note');
+    hint.setAttribute('role', 'status');
+    // The preset whose address is in the field is marked, with the key that server needs.
+    const mark = () => {
+      hint.replaceChildren();
+      hint.hidden = true;
+      for (const b of box.querySelectorAll('button[data-preset]')) {
+        const preset = PRESETS[Number(b.dataset.preset)];
+        const chosen = preset.url === url.value.trim();
+        b.classList.toggle('chosen', chosen);
+        b.setAttribute('aria-pressed', String(chosen));
+        if (!chosen) continue;
+        const a = el('a', '', tr('mcp.preset.getKey'));
+        a.href = preset.keys;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        hint.hidden = false;
+        hint.append(tr(`mcp.preset.${preset.id}`), ' ', a);
+      }
+    };
+    PRESETS.forEach((preset, index) => {
+      if (preset.page) {
+        box.append(button(`${preset.name} →`, () => cedarSettings.openServer(preset.page), 'settings-ghost'));
+        return;
+      }
+      const b = button(preset.name, () => { fill(preset); mark(); }, 'settings-ghost');
+      b.dataset.preset = String(index);
+      if (info?.servers.some((s) => s.id === preset.id)) {
+        b.disabled = true;
+        b.title = tr('mcp.preset.added');
+      }
+      box.append(b);
+    });
+    url.addEventListener('input', mark);
+    mark();
+    return [box, hint, el('small', 'cedar-set-field-note', tr('mcp.preset.builtIn'))];
+  }
+
   /** Add a server, or change `server`. A saved header's value is shown as its last four characters
    * and sent as null (keep it) unless retyped. */
   function serverForm(server) {
@@ -256,6 +321,24 @@ const cedarMcp = (() => {
     enabledText.append(el('span', '', tr('mcp.field.enabled')), el('small', '', tr('mcp.hint.enabled')));
     enabledField.append(enabled, enabledText);
 
+    if (!server) {
+      form.append(...presetPicker(url, (preset) => {
+        label.value = preset.name;
+        id.value = preset.id;
+        url.value = preset.url;
+        // A key typed for another server is not this one's.
+        rows.length = 0;
+        headerRows.replaceChildren();
+        const entry = addHeader(preset.header);
+        entry.scheme = preset.scheme;
+        entry.v.placeholder = preset.key;
+        oauthOn.checked = false;
+        showOauth();
+        result.textContent = '';
+        entry.v.focus();
+      }));
+    }
+
     const pair = (...children) => { const d = el('div', 'cedar-mcp-pair'); d.append(...children); return d; };
     form.append(pair(field('mcp.field.label', label), field('mcp.field.id', id, server ? null : 'mcp.hint.id')));
     form.append(field('mcp.field.url', url));
@@ -280,10 +363,10 @@ const cedarMcp = (() => {
       r.append(n, v, remove);
       rows.push(entry);
       headerRows.append(r);
-      return n;
+      return entry;
     };
     for (const h of server?.headers || []) addHeader(h.name, h.last4 || '');
-    const addBtn = button(`+ ${tr('mcp.header.add')}`, () => addHeader().focus(), 'settings-link cedar-mcp-add-header');
+    const addBtn = button(`+ ${tr('mcp.header.add')}`, () => addHeader().n.focus(), 'settings-link cedar-mcp-add-header');
     headerSet.append(headerRows, addBtn, el('small', 'cedar-set-field-note', tr('mcp.hint.headers')));
     form.append(headerSet);
 
@@ -320,10 +403,10 @@ const cedarMcp = (() => {
 
     const headers = (forProbe) => {
       const out = {};
-      for (const { n, v, saved } of rows) {
+      for (const { n, v, saved, scheme } of rows) {
         const name = n.value.trim();
         if (!name) continue;
-        if (v.value) out[name] = v.value;
+        if (v.value) out[name] = withScheme(v.value, name.toLowerCase() === 'authorization' && scheme);
         else if (saved !== null && !forProbe) out[name] = null;
       }
       return out;
