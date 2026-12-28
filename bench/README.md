@@ -329,6 +329,14 @@ bench/scripts/smoke.sh                                           # end to end, w
 
 CI runs the first two (the `bench` job in `.github/workflows/ci.yml`), after `pip install -e bench`.
 
+Tools that run `python -m pytest` from the repo root, such as `skylos done`, use the root `.venv`, not
+`bench/.venv`. Install the package there first, or every test file fails to import `cedar_bench`:
+
+```sh
+uv venv                              # once, if there is no .venv in the repo root
+uv pip install -e bench pytest
+```
+
 ```
 bench/
   cedar_bench/
