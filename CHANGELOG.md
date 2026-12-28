@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Code and quotes in what you write.** The message box, Today's ask box and an agent's prompt take code blocks (```` ``` ````), `` `inline code` `` and quoted lines (`>`), shown as you type: the backticks and the `>` disappear once they take effect, and a quote has a bar on its left. In the web chat Enter starts a new line inside a code block and sends everywhere else; Ctrl+Enter or ⌘+Enter always sends. Sent messages show them as code, with a button that copies it, and as quotes. In the web chat and the iPhone and Android apps.
 - **A calmer conversation page.** A conversation without results is one centred column: the empty *results land here* pane is gone, and the results side comes in with the first result. A bar over the results stays in place: it folds the conversation away so the results have the page (the message box moves under them), shows one kind of result at a time once there are several (reports, results, files, pictures, steps), and says which step of the plan Cedar is on while it works.
 - **Sources in a panel, opened by a citation.** The column of sources beside every turn is a panel now, behind **Sources** in the bar. A `[n]` in Cedar's text opens it at that source; with Ctrl, Cmd or Shift held it opens the page, as before.
 - **What a turn made, and what it couldn't look up.** Under an answer, a list names the report, cards and files of the turn, and each row shows its card. After a turn whose searches or page fetches failed, a line over the results says so, with *Show* and *Try again*.

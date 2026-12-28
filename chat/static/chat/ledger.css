@@ -210,6 +210,12 @@ button.cedar-ag-nav { border: 0; background: none; font: inherit; text-align: le
 .note.user { align-self: flex-end; max-width: 88%; font-size: 15px; line-height: 1.45; padding: 10px 14px; border-radius: 4px; background: var(--wash); border: 0; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .note.user .who { font-weight: 400; color: inherit; opacity: .85; }
 .note.user a { color: inherit; }
+/* Code and quotes in it (prompt-format.js), on the bubble's own tint. */
+.note.user .md { font-size: inherit; line-height: inherit; }
+.note.user .md p { margin: 0 0 .6em; text-wrap: wrap; }
+.note.user .md .code, .note.user .md blockquote { margin: 0 0 .6em; }
+.note.user .md > :last-child, .note.user .md blockquote > :last-child { margin-bottom: 0; }
+.note.user .md .code, .note.user .md code { background: var(--paper); }
 .note.cedar { color: var(--ink); }
 .note.cedar .md { max-width: 38em; }
 .note.error { padding: 8px 12px; border-radius: 4px; background: var(--error-wash); color: var(--error); }

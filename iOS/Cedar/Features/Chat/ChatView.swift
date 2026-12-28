@@ -4,7 +4,7 @@ import SwiftUI
 struct ChatView: View {
     @Environment(AppModel.self) private var app
     @Bindable var chat: ChatModel
-    @FocusState private var composerFocused: Bool
+    @State private var composerFocused = false
     @State private var starError: String?
     @State private var showingFiles = false
     @State private var showingContribute = false
@@ -309,8 +309,7 @@ struct UserBubble: View {
         HStack {
             Spacer(minLength: 48)
             VStack(alignment: .trailing, spacing: 6) {
-                Text(text)
-                    .textSelection(.enabled)
+                PromptText(text: text)
                 if !attachments.isEmpty {
                     HStack(spacing: 6) {
                         ForEach(attachments, id: \.self) { file in
@@ -356,7 +355,7 @@ private struct ErrorBanner: View {
 
 private struct Composer: View {
     @Bindable var chat: ChatModel
-    var focused: FocusState<Bool>.Binding
+    var focused: Binding<Bool>
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var showingPhotos = false
     @State private var showingFiles = false
@@ -436,10 +435,8 @@ private struct Composer: View {
                     .frame(minHeight: 44)
                     .padding(.trailing, 4)
             }
-            TextField(chat.openQuestions == nil ? "Message Cedar" : "Or answer in your own words", text: $chat.draft, axis: .vertical)
-                .lineLimit(FoldLayout.composerLineLimit(verticalSizeClass: verticalSizeClass))
-                .focused(focused)
-                .foregroundStyle(Theme.ink)
+            PromptField(chat.openQuestions == nil ? Text("Message Cedar") : Text("Or answer in your own words"), text: $chat.draft,
+                        lines: FoldLayout.composerLineLimit(verticalSizeClass: verticalSizeClass), focused: focused)
                 // A single line is exactly as tall as the buttons' 44pt, so they sit centred on it;
                 // as the draft grows they stay pinned to the last line.
                 .padding(.vertical, 11)
