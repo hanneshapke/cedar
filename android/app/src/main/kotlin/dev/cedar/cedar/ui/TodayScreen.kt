@@ -621,10 +621,10 @@ private fun AskSheet(app: AppModel, onDismiss: () -> Unit) {
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedTextField(
+            PromptField(
                 value = text,
                 onValueChange = { text = it.take(32_000) },
-                placeholder = { Text(stringResource(R.string.today_ask_hint)) },
+                placeholder = stringResource(R.string.today_ask_hint),
                 minLines = 2,
                 maxLines = 6,
                 modifier = Modifier.fillMaxWidth(),

@@ -2164,6 +2164,7 @@ async fn the_ui_is_served() {
         ("/records.js", "text/javascript; charset=utf-8", "cedarRecordsPage"),
         ("/knows.js", "text/javascript; charset=utf-8", "cedarKnows"),
         ("/knows.css", "text/css; charset=utf-8", ".cedar-knows-graph"),
+        ("/prompt-format.js", "text/javascript; charset=utf-8", "cedarPrompt"),
         ("/skills.js", "text/javascript; charset=utf-8", "cedarSkills"),
         ("/skills.css", "text/css; charset=utf-8", ".cedar-skill-menu"),
         ("/egress.js", "text/javascript; charset=utf-8", "cedarEgress"),
@@ -6113,6 +6114,7 @@ async fn the_today_page_is_served_with_its_script_and_text() {
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains("/today/today.js") && html.contains("/i18n/today.js"), "{html}");
     assert!(html.contains("/skills.js") && html.contains("/i18n/skills.js") && html.contains("/skills.css"), "the ask box has the slash commands");
+    assert!(html.contains("src=\"/prompt-format.js\"") && html.find("src=\"/prompt-format.js\"") < html.find("src=\"/skills.js\""), "and code and quotes, which skills.js draws");
     // Update in the banner asks first, with confirm.js: the Mac app's window answers the
     // browser's confirm() with Cancel without showing it, so Update did nothing on Today.
     assert!(html.contains("<script src=\"/confirm.js\">"), "Today loads the in-page confirm dialog");

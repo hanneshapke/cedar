@@ -23,8 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -72,21 +70,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -406,7 +397,7 @@ fun UserBubble(text: String, attachments: List<AttachmentInfo> = emptyList()) {
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            SelectionContainer { Text(text, color = CedarColors.onBubble) }
+            PromptText(text, CedarColors.onBubble)
             if (attachments.isNotEmpty()) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     attachments.forEach { file ->
@@ -451,26 +442,6 @@ private fun ErrorBanner(message: String, dismiss: () -> Unit) {
         Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = CedarColors.error)
         IconButton(onClick = dismiss, modifier = Modifier.size(24.dp)) { Icon(Icons.Filled.Close, stringResource(R.string.dismiss), tint = CedarColors.error) }
     }
-}
-
-/**
- * Colours the slash commands in a draft (`/csv-report`, each a skill the server has) in the
- * accent colour, on a tint of it: what the message will invoke. The text itself is unchanged.
- */
-private class SkillCommandColors(private val catalog: SkillCatalog, private val accent: Color) : VisualTransformation {
-    override fun filter(text: AnnotatedString): TransformedText {
-        val commands = SlashCommands.commands(text.text, catalog)
-        if (commands.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
-        val styled = AnnotatedString.Builder(text).apply {
-            val style = SpanStyle(color = accent, background = accent.copy(alpha = 0.12f))
-            commands.forEach { addStyle(style, it.start, it.end) }
-        }.toAnnotatedString()
-        return TransformedText(styled, OffsetMapping.Identity)
-    }
-
-    override fun equals(other: Any?): Boolean = other is SkillCommandColors && other.catalog == catalog && other.accent == accent
-
-    override fun hashCode(): Int = 31 * catalog.hashCode() + accent.hashCode()
 }
 
 /** The skills a `/` in the message box could be, above it: tap one to invoke it. */
@@ -561,26 +532,23 @@ private fun Composer(chat: ChatModel) {
                 }
                 val placeholder = stringResource(if (chat.openQuestions == null) R.string.message_placeholder else R.string.answer_placeholder)
                 val textStyle = MaterialTheme.typography.bodyLarge
-                val accent = MaterialTheme.colorScheme.primary
-                val commandColors = remember(chat.skillCatalog, accent) { SkillCommandColors(chat.skillCatalog, accent) }
-                BasicTextField(
+                PromptInput(
                     value = shown,
                     onValueChange = {
                         field = it
                         chat.draft = it.text
                     },
-                    visualTransformation = commandColors,
-                    modifier = Modifier.weight(1f).padding(vertical = 7.dp),
-                    textStyle = textStyle.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    // Room on the left for a quote's bar.
+                    modifier = Modifier.weight(1f).padding(start = 6.dp, top = 7.dp, end = 4.dp, bottom = 7.dp),
+                    textStyle = textStyle,
+                    catalog = chat.skillCatalog,
                     maxLines = 8,
-                    decorationBox = { field ->
-                        Box {
-                            if (chat.draft.isEmpty()) Text(placeholder, style = textStyle, color = CedarColors.secondaryText, maxLines = 1)
-                            field()
-                        }
-                    },
-                )
+                ) { field ->
+                    Box {
+                        if (chat.draft.isEmpty()) Text(placeholder, style = textStyle, color = CedarColors.secondaryText, maxLines = 1)
+                        field()
+                    }
+                }
                 if (chat.isActive) {
                     FilledIconButton(
                         onClick = { chat.stop() },
