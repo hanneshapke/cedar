@@ -20,6 +20,7 @@ import dev.cedar.core.FollowupChoice
 import dev.cedar.core.Feedback
 import dev.cedar.core.FeedbackChoice
 import dev.cedar.core.LimitationReport
+import dev.cedar.core.MessageDraft
 import dev.cedar.core.OutboxItem
 import dev.cedar.core.Notice
 import dev.cedar.core.OutgoingAttachment
@@ -296,7 +297,7 @@ class ChatModel(private val app: AppModel, conversationId: String? = null) {
         attachments = emptyList()
         app.scope.launch {
             if (!send(text, files)) {
-                draft = text
+                draft = MessageDraft.putBack(text, draft)
                 attachments = files
             }
         }
@@ -327,6 +328,7 @@ class ChatModel(private val app: AppModel, conversationId: String? = null) {
                 model = settings.model.ifEmpty { null }.takeIf { app.modelSelection },
                 reasoning = settings.reasoning.ifEmpty { null }.takeIf { app.modelSelection },
                 plan = settings.plan.ifEmpty { null },
+                planConfirm = settings.planConfirm.ifEmpty { null },
                 // The agent answers, and formats, in the user's locale.
                 locale = app.locale,
                 // "Today" and "tomorrow" are the user's, not the server's.

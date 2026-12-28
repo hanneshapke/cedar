@@ -4,9 +4,10 @@
 use crate::keyfile::DbKey;
 use anyhow::{bail, Context, Result};
 use sqlx::sqlite::SqliteConnectOptions;
-use sqlx::{ConnectOptions, Connection, SqliteConnection};
+use sqlx::{ConnectOptions, Connection, SqliteConnection, SqlitePool};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::time::Duration;
 
 /// What a plain SQLite file starts with. An encrypted one starts with its random salt.
 const PLAIN_HEADER: &[u8; 16] = b"SQLite format 3\0";
@@ -106,6 +107,27 @@ pub async fn change_key(path: &Path, from: &[DbKey], to: &DbKey) -> Result<bool>
         }
     }
     bail!("{} opens with neither the current key nor an earlier one", path.display())
+}
+
+/// Close every connection of `pool`, for a server whose database is about to be replaced or opened
+/// by its next run. Waits at most `within` for those in use; how many are still open after that.
+///
+/// `Pool::close` alone may return before: for each idle connection it closes, sqlx counts one more
+/// free place than there is, so it can miss one that is in use. What that one still writes would be
+/// lost, and Windows replaces no file that is open, in the old process, which stays (see
+/// [`crate::restart`]).
+pub async fn close(pool: &SqlitePool, within: Duration) -> u32 {
+    let closed = async {
+        loop {
+            pool.close().await;
+            if pool.size() == 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let _ = tokio::time::timeout(within, closed).await;
+    pool.size()
 }
 
 /// Whether the encrypted database at `path` is under `key`.
@@ -246,7 +268,8 @@ async fn copy(conn: &mut SqliteConnection, tmp: &Path, to: Option<&DbKey>) -> Re
 mod tests {
     use super::*;
     use crate::keyfile::{KdfParams, Vault};
-    use sqlx::sqlite::SqliteJournalMode;
+    use sqlx::pool::PoolConnection;
+    use sqlx::sqlite::{Sqlite, SqliteJournalMode, SqlitePoolOptions};
 
     async fn open(path: &Path, key: Option<&DbKey>) -> sqlx::Result<SqliteConnection> {
         let opts = SqliteConnectOptions::new().filename(path).create_if_missing(true).journal_mode(SqliteJournalMode::Wal);
@@ -268,6 +291,45 @@ mod tests {
         assert_eq!(db_path("sqlite::memory:").unwrap(), None);
         assert_eq!(keys_path("sqlite:///var/lib/cedar/cedar.db").unwrap(), Some(PathBuf::from("/var/lib/cedar/cedar.db.keys")));
         assert_eq!(keys_path("sqlite::memory:").unwrap(), None);
+    }
+
+    /// A pool on the database at `path`, with one connection in use and one idle.
+    async fn pool_in_use(path: &Path) -> (SqlitePool, PoolConnection<Sqlite>) {
+        let opts = SqliteConnectOptions::new().filename(path).create_if_missing(true).journal_mode(SqliteJournalMode::Wal);
+        let pool = SqlitePoolOptions::new().max_connections(8).connect_with(opts).await.unwrap();
+        let (mut busy, idle) = (pool.acquire().await.unwrap(), pool.acquire().await.unwrap());
+        sqlx::query("CREATE TABLE notes (body TEXT)").execute(&mut *busy).await.unwrap();
+        drop(idle);
+        while pool.num_idle() == 0 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        (pool, busy)
+    }
+
+    #[tokio::test]
+    async fn closing_a_pool_waits_for_the_connections_in_use() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.db");
+        let (pool, busy) = pool_in_use(&path).await;
+        let closing = tokio::spawn({
+            let pool = pool.clone();
+            async move { close(&pool, Duration::from_secs(60)).await }
+        });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(!closing.is_finished(), "closed, with a connection still open");
+        drop(busy);
+        assert_eq!(closing.await.unwrap(), 0);
+        // SQLite removes the log with the last connection.
+        assert!(!sibling(&path, "-wal").exists());
+    }
+
+    /// Locking must not hang on it.
+    #[tokio::test]
+    async fn closing_a_pool_gives_up_on_a_connection_that_stays_in_use() {
+        let dir = tempfile::tempdir().unwrap();
+        let (pool, _busy) = pool_in_use(&dir.path().join("a.db")).await;
+        let closed = tokio::time::timeout(Duration::from_secs(20), close(&pool, Duration::from_millis(100))).await;
+        assert_eq!(closed.expect("it still waits"), 1);
     }
 
     #[tokio::test]

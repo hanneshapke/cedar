@@ -337,7 +337,7 @@ final class ChatModel {
         attachments = []
         skillCommands = []
         if !(await send(text: SlashCommands.content(commands: commands, text: text), attachments: files, skills: skills)) {
-            draft = text
+            draft = MessageDraft.putBack(text, before: SlashCommands.content(commands: skillCommands, text: draft))
             attachments = files
             skillCommands = commands
         }
@@ -381,7 +381,8 @@ final class ChatModel {
                 locale: LanguageStore.shared.effectiveTag,
                 // "Today" and "tomorrow" are the user's.
                 timezone: TimeZone.current.identifier,
-                skills: skills.isEmpty ? nil : skills
+                skills: skills.isEmpty ? nil : skills,
+                planConfirm: settings.planConfirm.isEmpty ? nil : settings.planConfirm
             ))
             turns.append(TurnTranscript(turn: turn))
             follow(turnId: turn.id)

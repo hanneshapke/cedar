@@ -94,6 +94,14 @@ fun planModeLabel(mode: String): Int? = when (mode) {
     else -> null
 }
 
+@StringRes
+fun planConfirmLabel(mode: String): Int? = when (mode) {
+    "" -> R.string.plan_mode_server
+    "auto" -> R.string.plan_confirm_auto
+    "always" -> R.string.plan_confirm_always
+    else -> null
+}
+
 private val WEEKLY = listOf(
     R.string.schedule_mondays, R.string.schedule_tuesdays, R.string.schedule_wednesdays, R.string.schedule_thursdays,
     R.string.schedule_fridays, R.string.schedule_saturdays, R.string.schedule_sundays,

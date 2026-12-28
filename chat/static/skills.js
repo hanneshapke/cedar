@@ -196,6 +196,19 @@ const cedarSkills = (() => {
     paint(textarea);
   }
 
+  /**
+   * Take `sent` out of the message box, once it is sent. What was typed after it in the meantime,
+   * with or without a space between, stays for the next message; a text that no longer starts
+   * with `sent` stays whole.
+   */
+  function clearSent(textarea, sent) {
+    const text = textarea.value.trimStart();
+    const rest = text.slice(sent.length);
+    if (!text.startsWith(sent)) return;
+    textarea.setRangeText('', 0, textarea.value.length - rest.trimStart().length, 'preserve');
+    paint(textarea);
+  }
+
   // -- the slash menu ----------------------------------------------------------------------------
 
   /**
@@ -219,7 +232,6 @@ const cedarSkills = (() => {
     textarea.setAttribute('aria-controls', menu.id);
     let matches = [];
     let active = 0;
-    let span = null;   // [start, end) of the `/word` being typed
 
     /** The `/word` before the caret, when it starts a word (at the start of the box or after a space). */
     function typedWord() {
@@ -237,7 +249,6 @@ const cedarSkills = (() => {
     function close() {
       menu.hidden = true;
       matches = [];
-      span = null;
       textarea.removeAttribute('aria-activedescendant');
     }
 
@@ -266,7 +277,6 @@ const cedarSkills = (() => {
       if (!data && !failed) await load();
       const again = typedWord();
       if (!again) { close(); return; }
-      span = [again.start, again.end];
       const before = matches.map((s) => s.name).join();
       matches = installed().filter((s) => s.enabled !== false && s.name.startsWith(again.prefix));
       if (matches.map((s) => s.name).join() !== before) active = 0;
@@ -275,8 +285,10 @@ const cedarSkills = (() => {
 
     function pick(i) {
       const s = matches[i];
-      if (!s || !span) return;
-      const [start, end] = span;
+      // Where the word is now: a message sent meanwhile leaves the box without an `input` event.
+      const word = typedWord();
+      if (!s || !word) { close(); return; }
+      const { start, end } = word;
       const rest = textarea.value.slice(end).replace(/^\s*/, '');
       textarea.value = `${textarea.value.slice(0, start)}/${s.name} ${rest}`;
       const caret = start + s.name.length + 2;
@@ -747,5 +759,5 @@ const cedarSkills = (() => {
     load();
   }
 
-  return { init, attach, invoked, needsTask, commands, paint, color, load, fromApp };
+  return { init, attach, invoked, needsTask, commands, paint, color, clearSent, load, fromApp };
 })();

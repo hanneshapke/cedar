@@ -834,6 +834,7 @@ final class AppModel {
             model: settings.model.isEmpty || !modelSelection ? nil : settings.model,
             reasoning: settings.reasoning.isEmpty || !modelSelection ? nil : settings.reasoning,
             plan: settings.plan.isEmpty ? nil : settings.plan,
+            planConfirm: settings.planConfirm.isEmpty ? nil : settings.planConfirm,
             checkMinutes: agentLimits.checkMinutes)
         let answer = try await client.ask(body)
         if let agent = answer.agent { take(agent) }
