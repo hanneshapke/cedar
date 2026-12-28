@@ -2168,6 +2168,7 @@ async fn the_ui_is_served() {
         ("/prompt-format.js", "text/javascript; charset=utf-8", "cedarPrompt"),
         ("/skills.js", "text/javascript; charset=utf-8", "cedarSkills"),
         ("/skills.css", "text/css; charset=utf-8", ".cedar-skill-menu"),
+        ("/ask-app.js", "text/javascript; charset=utf-8", "cedarAskApp"),
         ("/egress.js", "text/javascript; charset=utf-8", "cedarEgress"),
         ("/i18n/egress.js", "text/javascript; charset=utf-8", "egress.title"),
         ("/i18n/skills.js", "text/javascript; charset=utf-8", "skills.title"),

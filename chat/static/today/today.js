@@ -477,7 +477,7 @@ async function ask(e) {
   $('ask-send').disabled = true;
   try {
     const made = await api('POST', '/asks', body);
-    $('ask-input').value = '';
+    cedarSkills.clearSent($('ask-input'), content);
     state.drafted = null;
     state.draftNote = '';
     whenChanged();
