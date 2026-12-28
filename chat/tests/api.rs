@@ -2784,12 +2784,14 @@ async fn runs_get_the_default_settings_and_a_conversations_own_tools() {
         .json(
             Method::PUT,
             "/api/settings",
-            Some(json!({ "tools": ["weather", "web_search", "weather"], "model": "model-b", "system": "  be brief  ", "max_turns": 7, "plan": " Off " })),
+            Some(json!({ "tools": ["weather", "web_search", "weather"], "model": "model-b", "system": "  be brief  ", "max_turns": 7, "plan": " Off ", "plan_confirm": " Always " })),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{prefs}");
-    assert_eq!(prefs, json!({ "tools": ["weather", "web_search"], "model": "model-b", "system": "be brief", "max_turns": 7, "plan": "off", "locale": null, "timezone": null }));
+    assert_eq!(prefs, json!({ "tools": ["weather", "web_search"], "model": "model-b", "system": "be brief", "max_turns": 7, "plan": "off", "plan_confirm": "always", "locale": null, "timezone": null }));
     let (status, _) = h.json(Method::PUT, "/api/settings", Some(json!({ "plan": "sometimes" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = h.json(Method::PUT, "/api/settings", Some(json!({ "plan_confirm": "never" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (_, got) = h.json(Method::GET, "/api/settings", None).await;
     assert_eq!(got["tools"], prefs["tools"]);
@@ -2808,6 +2810,7 @@ async fn runs_get_the_default_settings_and_a_conversations_own_tools() {
     assert_eq!(second["system"], "be brief");
     assert_eq!(second["max_turns"], 7);
     assert_eq!(second["plan"], "off");
+    assert_eq!(second["plan_confirm"], "always", "the saved choice goes with the message");
     assert!(second["parent_id"].is_string());
 
     // A message can choose its own plan mode (the phone apps' setting); a made-up one is refused.
@@ -2816,6 +2819,13 @@ async fn runs_get_the_default_settings_and_a_conversations_own_tools() {
     h.finish(turn["run_id"].as_str().unwrap(), "completed", Some("ok"));
     assert_eq!(h.cedar.bodies.lock().unwrap().last().unwrap()["plan"], "tool");
     let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "fourth", "plan": "maybe" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // And which plans it waits on, over the saved choice.
+    let (status, turn) = h.json(Method::POST, &msgs, Some(json!({ "content": "fourth", "plan_confirm": "auto" }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    h.finish(turn["run_id"].as_str().unwrap(), "completed", Some("ok"));
+    assert_eq!(h.cedar.bodies.lock().unwrap().last().unwrap()["plan_confirm"], "auto");
+    let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "fifth", "plan_confirm": "never" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, prefs) = h.json(Method::PUT, "/api/settings", Some(json!({ "plan": "tool" }))).await;
     assert_eq!(status, StatusCode::OK, "{prefs}");
