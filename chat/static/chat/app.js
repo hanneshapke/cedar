@@ -1490,7 +1490,6 @@ async function sendMessage(answer, asked) {
       // A private chat (private.js) is in no list, here as on the server.
       conversation = await api('POST', '/conversations', cedarPrivate.wanted() ? { private: true } : {});
       state.current = conversation;
-      if (!conversation.private) state.conversations.unshift(conversation);
       await cedarSettings.beforeSend(conversation);
       history.pushState(null, '', `#/c/${conversation.id}`);
       route();   // pushState fires no hashchange, and the pages note here which chat "Back to chat" opens
@@ -1518,7 +1517,8 @@ async function sendMessage(answer, asked) {
       cedarAttach.clear(); // only once sent: a failed send keeps the files, like the text
       autosize();
     }
-    if (token !== state.loadToken) return true;
+    // Elsewhere by now: only the list has to know.
+    if (token !== state.loadToken) { loadConversations(); return true; }
     if (!conversation.title) conversation.title = turn.prompt.split('\n').find((l) => l.trim())?.trim().slice(0, 60);
     if (!conversation.private) state.conversations = [conversation, ...state.conversations.filter((c) => c.id !== conversation.id)];
     addTurn(turn);
