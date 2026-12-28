@@ -29,6 +29,7 @@ pub mod media;
 pub mod memory;
 pub mod records;
 pub mod routing;
+mod run_hook;
 pub mod mcp;
 pub mod models;
 #[cfg(feature = "native-computer")]
