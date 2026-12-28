@@ -158,7 +158,7 @@ async fn create_run(State(s): State<Shared>, headers: HeaderMap, Json(body): Jso
             return cedar_error(StatusCode::BAD_REQUEST, "bad_request", &format!("reasoning {level:?} is not offered by model {model:?}"));
         }
     }
-    let images = body["attachments"].as_array().is_some_and(|a| a.iter().any(|f| f["media_type"] != "application/pdf"));
+    let images = body["attachments"].as_array().is_some_and(|a| a.iter().any(|f| f["media_type"].as_str().unwrap().starts_with("image/")));
     if images && entry["multimodal"] != true {
         return cedar_error(StatusCode::BAD_REQUEST, "bad_request", &format!("model {model:?} does not accept images"));
     }
@@ -1721,6 +1721,25 @@ async fn images_are_refused_by_cedar_for_a_model_that_takes_none() {
 }
 
 #[tokio::test]
+async fn office_documents_go_to_any_model() {
+    let h = Harness::new(&[]).await;
+    let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
+    let msgs = format!("/api/conversations/{}/messages", conv["id"].as_str().unwrap());
+    let document = |name: &str, kind: &str| json!({ "name": name, "media_type": format!("application/vnd.openxmlformats-officedocument.{kind}"), "data": "UEsDBA==" });
+    let documents = json!([
+        document("contract.docx", "wordprocessingml.document"),
+        document("budget.xlsx", "spreadsheetml.sheet"),
+        document("talk.pptx", "presentationml.presentation"),
+    ]);
+    // model-b is registered without "accepts images".
+    let (status, turn) = h.json(Method::POST, &msgs, Some(json!({ "content": "compare", "model": "model-b", "attachments": documents }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    assert_eq!(h.cedar.bodies.lock().unwrap().last().unwrap()["attachments"], documents);
+    let names: Vec<_> = turn["attachments"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["contract.docx", "budget.xlsx", "talk.pptx"]);
+}
+
+#[tokio::test]
 async fn attachment_messages_are_validated() {
     let h = Harness::new(&[]).await;
     let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
@@ -1730,6 +1749,7 @@ async fn attachment_messages_are_validated() {
         (json!(vec![png(); 11]), "at most 10"),
         (json!([file("  ", "image/png", "aGk=")]), "name must not be empty"),
         (json!([file("a.txt", "text/plain", "aGk=")]), "audio recordings can be attached"),
+        (json!([file("a.doc", "application/msword", "aGk=")]), "Word (.docx), Excel (.xlsx) and PowerPoint (.pptx)"),
         (json!([file("a.png", "image/png", "")]), "empty"),
         (json!([file("a.png", "image/png", "aGk")]), "not valid base64"),
         (json!([file("a.png", "image/png", "a Gk=")]), "not valid base64"),

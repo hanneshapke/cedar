@@ -134,7 +134,7 @@ final class ChatModel {
 
     /// Whether the model new messages go to takes images: the one picked in Settings, or the
     /// server's default; while the server picks the model, whether any model does (an image then
-    /// goes to one that takes it). PDFs go with any model.
+    /// goes to one that takes it). PDFs and Office files go with any model.
     var acceptsImages: Bool { app?.acceptsImages ?? false }
 
     /// The questions the last turn asked, until a later turn answers them.

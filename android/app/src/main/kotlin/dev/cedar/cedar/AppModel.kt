@@ -1149,7 +1149,8 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
 
     /**
      * Whether the model new messages go to takes images: the one picked in Settings, or the server's default; while the
-     * server picks the model, whether any model does (an image then goes to one that takes it). PDFs go with any model.
+     * server picks the model, whether any model does (an image then goes to one that takes it). Documents (PDF, Word,
+     * Excel, PowerPoint) go with any model.
      */
     val acceptsImages: Boolean
         get() {

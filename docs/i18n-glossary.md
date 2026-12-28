@@ -62,6 +62,7 @@ server (they are for developers).
 | sandbox | Sandbox | bac à sable | sandbox (entorno aislado) |
 | workspace | Arbeitsbereich | espace de travail | espacio de trabajo |
 | file, attachment, attach | Datei, Anhang, anhängen | fichier, pièce jointe, joindre | archivo, adjunto, adjuntar |
+| document, Office document (Word, Excel, PowerPoint) | Dokument, Office-Dokument | document, document Office | documento, documento de Office |
 | sources | Quellen | sources | fuentes |
 | model | Modell | modèle | modelo |
 | reasoning (level) | Denkaufwand | niveau de raisonnement | nivel de razonamiento |

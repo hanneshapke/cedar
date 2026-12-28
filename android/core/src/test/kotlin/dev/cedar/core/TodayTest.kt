@@ -218,10 +218,19 @@ class TodayTest {
     @Test
     fun filesGoWithAnAskThatRunsNowOnly() {
         val letter = OutgoingAttachment("letter.pdf", OutgoingAttachment.PDF, "%PDF".toByteArray())
-        val draft = AskDraft(attachments = listOf(letter))
+        // The first bytes of any ZIP archive, which every Office document is.
+        val zip = byteArrayOf(0x50, 0x4b, 0x03, 0x04)
+        val contract = OutgoingAttachment("contract.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", zip)
+        val budget = OutgoingAttachment("budget.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", zip)
+        val deck = OutgoingAttachment("deck.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", zip)
+        val draft = AskDraft(attachments = listOf(letter, contract, budget, deck))
         assertNull(draft.problem("What does this letter want?"))
         assertEquals(
-            j("""{"content":"Hi","timezone":"UTC","attachments":[{"name":"letter.pdf","media_type":"application/pdf","data":"JVBERg=="}]}"""),
+            j("""{"content":"Hi","timezone":"UTC","attachments":[
+                {"name":"letter.pdf","media_type":"application/pdf","data":"JVBERg=="},
+                {"name":"contract.docx","media_type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document","data":"UEsDBA=="},
+                {"name":"budget.xlsx","media_type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","data":"UEsDBA=="},
+                {"name":"deck.pptx","media_type":"application/vnd.openxmlformats-officedocument.presentationml.presentation","data":"UEsDBA=="}]}"""),
             j(draft.body("Hi", "UTC").toJson().toString()),
         )
         // An agent's runs take none: the sheet says so rather than drop them.
