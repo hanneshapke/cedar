@@ -68,6 +68,9 @@
     <string name="plan_mode_on">Siempre</string>
     <string name="plan_mode_off">Nunca</string>
     <string name="plans_footnote">Antes de una petición más grande, Cedar enumera los pasos que va a dar y espera tu visto bueno; ahí puedes detenerlo. Con «Cuando Cedar crea que ayuda», decide qué peticiones necesitan un plan, así las preguntas rápidas no reciben ninguno.</string>
+    <string name="plan_confirm_auto">Cuando haya algo que decidir</string>
+    <string name="plan_confirm_always">En cada plan</string>
+    <string name="plan_confirm_footnote">Cedar puede seguir un plan que solo detalla lo que pediste, y espera únicamente cuando hay una decisión que podrías tomar de otro modo o cuando un paso envía, compra o elimina algo. Con «En cada plan», espera siempre.</string>
     <string name="section_notifications">Notificaciones</string>
     <string name="delivered_by">Entregadas por</string>
     <string name="fcm_available">A través de los servicios de Google Play.</string>
@@ -1036,6 +1039,7 @@
     <string name="reasoning_effort">Cuánto piensa</string>
     <string name="section_plan_approval">Aprobación del plan</string>
     <string name="show_plan_first">Mostrar primero un plan</string>
+    <string name="wait_for_go_ahead">Esperar mi visto bueno</string>
     <string name="section_app">App</string>
     <string name="section_about">Acerca de</string>
     <string name="version">Versión</string>

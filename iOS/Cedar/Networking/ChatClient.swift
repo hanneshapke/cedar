@@ -524,6 +524,14 @@ struct ChatClient: Sendable {
         /// Skills the message invokes with slash commands (`/csv-report`): the run has their
         /// instructions from the start. Absent: the conversation's so far.
         var skills: [String]? = nil
+        /// `auto` or `always`: which plans wait for the go-ahead. Absent leaves it to the
+        /// server's Settings (and an older server refuses the field).
+        var planConfirm: String? = nil
+
+        enum CodingKeys: String, CodingKey {
+            case content, model, reasoning, attachments, plan, locale, timezone, skills
+            case planConfirm = "plan_confirm"
+        }
 
         struct Upload: Encodable, Hashable, Sendable {
             var name: String

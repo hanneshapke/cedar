@@ -39,7 +39,8 @@ iPhone  ──/api (Bearer CHAT_ACCESS_TOKEN)──▶  cedar-chat  ──/v1─
 - Plans to agree to and tool calls to allow or deny, when the server asks (`TOOL_APPROVALS`); a
   plan Cedar chose to make partway through (`propose_plan`) is marked as such
 - A Plan Approval setting for your messages, whether Cedar shows a plan first: the server's, when Cedar thinks it helps, for longer
-  requests, always, or never
+  requests, always, or never. With it, *Wait for My Go-Ahead*: the server's, when
+  there is something to decide, or for every plan
 - Charts from `generate_chart` as native Swift Charts cards, drawn from the call's data: a legend
   that hides and shows series, touch to read the values, and the data as a table
 - Maps, recipes, routes, stock comparisons, product searches and the weather as native cards:
