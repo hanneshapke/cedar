@@ -387,7 +387,7 @@ const cedarGuide = (() => {
     if (!deps || !inApp()) return;
     try { supported = Boolean((await deps.api('GET', '/settings'))?.defaults?.guide); } catch { supported = false; }
     render();
-    if (supported) tell('displays');
+    if (supported) cedarAskApp('/__cedar-app/guide/displays', { onceLoaded: true });
   }
 
   return { init, start, wanted: chosen, display, goesOn, asks, asking, acted, allowing, step, answered, finished };

@@ -329,12 +329,17 @@ async function askingTheApp(browser) {
     await page.clock.resume();
     await hears(page, heard, asks, path);
   }
-  // Asking while the page loads would cut that short. A picture that never comes stops nothing.
+  // What the page asks by itself while it loads would cut that short, so it waits, but what a
+  // person clicks goes ahead of it. A picture that never comes stops nothing.
   const heard = [];
   const page = await open(browser, '/chat/', { heard, hangs: true });
   await page.waitForTimeout(1000);
   check(!heard.length, `the app hears "${heard.join(', ')}" from a page that is still loading`);
-  await hears(page, heard, ['guide/displays'], 'a page that never finishes loading');
+  await page.evaluate(() => {
+    cedarUpdate.fromApp({ available: true, version: '2.0.0', current: '1.0.0' });
+    document.querySelector('.cedar-update-close').click();
+  });
+  await hears(page, heard, ['update/dismiss', 'guide/displays'], 'a page that never finishes loading');
   await page.context().close();
 }
 
