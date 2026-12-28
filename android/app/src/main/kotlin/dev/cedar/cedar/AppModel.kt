@@ -1631,8 +1631,13 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
 
     // Chats
 
+    /** A new chat, or the one whose first message couldn't be sent: no list has that one. From that chat itself, a new one. */
     fun newChat() {
         showingAgent?.let { closeAgent() }
+        chats.entries.firstOrNull { it.key != selection && it.value.isUnsent }?.let {
+            selection = it.key
+            return
+        }
         val chat = ChatModel(this)
         chats[chat.key] = chat
         selection = chat.key

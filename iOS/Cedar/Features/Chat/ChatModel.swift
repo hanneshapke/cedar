@@ -39,6 +39,9 @@ final class ChatModel {
     /// `FeedbackDecision.key`; a report without one is still open.
     private(set) var feedbackDecisions: [String: FeedbackDecision] = [:]
 
+    /// Its conversation was created by sending from here, not opened from a list.
+    @ObservationIgnored private var startedHere = false
+
     @ObservationIgnored private weak var app: AppModel?
     @ObservationIgnored private var followers: [String: Task<Void, Never>] = [:]
     /// The first load, owned here rather than by the view: SwiftUI can rebuild a chat's view
@@ -52,6 +55,11 @@ final class ChatModel {
 
     var client: ChatClient? { app?.client }
     var isActive: Bool { pendingPrompt != nil || turns.contains { $0.isActive } }
+    /// The first message was refused. No list has the conversation, as it is still empty, but the
+    /// text and files are back in the message box: `AppModel.newChat` leads back to them.
+    var isUnsent: Bool {
+        startedHere && !isPrivate && !isActive && turns.isEmpty && (!draft.isEmpty || !attachments.isEmpty)
+    }
     /// The skills the draft names further on than its start (`/name` after other text), each once
     /// and not already a token, up to what one message may invoke: they stay in the text and are
     /// sent along, as on the web.
@@ -367,6 +375,7 @@ final class ChatModel {
                 let created = try await client.createConversation(isPrivate: isPrivate)
                 id = created.id
                 conversationId = id
+                startedHere = true
                 if created.isPrivate { app.remember(created) }
                 app.chatDidStart(self, conversationId: id)
             }
