@@ -98,6 +98,8 @@ const SETUP_JS: &str = include_str!("../static/setup.js");
 const SETUP_CSS: &str = include_str!("../static/setup.css");
 /// `cedarConfirm`, asking in the page because the macOS app's webview has no `confirm()`; every UI loads it.
 const CONFIRM_JS: &str = include_str!("../static/confirm.js");
+/// `cedarAskApp`, what a page asks the desktop app for, one request after the other; every UI loads it.
+const ASK_APP_JS: &str = include_str!("../static/ask-app.js");
 /// The hosted providers and the presets of model servers people run themselves, for Settings'
 /// "Add a model". The desktop app compiles the same file in for its setup page.
 const MODEL_SERVERS_JSON: &str = include_str!("../static/model-servers.json");
@@ -594,6 +596,7 @@ pub(crate) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/language.js", get(|| async { asset(JS, LANGUAGE_JS) }))
         .route("/language.css", get(|| async { asset(CSS, LANGUAGE_CSS) }))
         .route("/confirm.js", get(|| async { asset(JS, CONFIRM_JS) }))
+        .route("/ask-app.js", get(|| async { asset(JS, ASK_APP_JS) }))
         .route("/model-servers.json", get(|| async { asset(JSON, MODEL_SERVERS_JSON) }))
         .route("/suggested-models.json", get(|| async { asset(JSON, SUGGESTED_MODELS_JSON) }))
         .route("/image-view.js", get(|| async { asset(JS, IMAGE_VIEW_JS) }))
