@@ -1514,8 +1514,10 @@ async function sendMessage(answer, asked) {
     }
     const turn = await api('POST', `/conversations/${conversation.id}/messages`, body);
     if (typed) {
-      els.input.value = '';
-      cedarAttach.clear(); // only once sent: a failed send keeps the files, like the text
+      // Only once sent, so a failed send keeps the text and the files; and only what was sent, so
+      // what was typed or attached meanwhile stays for the next message.
+      cedarSkills.clearSent(els.input, content);
+      cedarAttach.clear(attachments);
       autosize();
     }
     if (token !== state.loadToken) return true;

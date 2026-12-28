@@ -196,6 +196,18 @@ const cedarSkills = (() => {
     paint(textarea);
   }
 
+  /**
+   * Take `sent` out of the message box, once it is sent. What was typed after it in the meantime
+   * stays, for the next message; a text that was changed meanwhile stays whole.
+   */
+  function clearSent(textarea, sent) {
+    const text = textarea.value.trimStart();
+    const rest = text.slice(sent.length);
+    if (!text.startsWith(sent) || /^\S/.test(rest)) return;
+    textarea.setRangeText('', 0, textarea.value.length - rest.trimStart().length, 'preserve');
+    paint(textarea);
+  }
+
   // -- the slash menu ----------------------------------------------------------------------------
 
   /**
@@ -747,5 +759,5 @@ const cedarSkills = (() => {
     load();
   }
 
-  return { init, attach, invoked, needsTask, commands, paint, color, load, fromApp };
+  return { init, attach, invoked, needsTask, commands, paint, color, clearSent, load, fromApp };
 })();
