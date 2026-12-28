@@ -102,7 +102,7 @@ const cedarPairing = (() => {
     const b = button(tr('pairing.turnOn'), () => {
       b.disabled = true;
       b.textContent = tr('pairing.turningOn');
-      window.location.href = SHARE_ON_PATH;
+      cedarAskApp(SHARE_ON_PATH);
     }, 'primary');
     return b;
   }

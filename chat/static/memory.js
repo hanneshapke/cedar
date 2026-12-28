@@ -171,7 +171,7 @@ const cedarMemoryPage = (() => {
       // The person may take their time at the Touch ID prompt; nothing else waits on them.
       const timer = setTimeout(() => done(null), action === 'get' ? 120000 : 5000);
       window.addEventListener('cedar-passphrase', on);
-      window.location.href = `/__cedar-app/passphrase/${action}${value === undefined ? '' : `?value=${encodeURIComponent(value)}`}`;
+      cedarAskApp(`/__cedar-app/passphrase/${action}${value === undefined ? '' : `?value=${encodeURIComponent(value)}`}`);
     });
   }
 

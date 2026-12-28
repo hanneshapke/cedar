@@ -20,6 +20,7 @@ import dev.cedar.core.FollowupChoice
 import dev.cedar.core.Feedback
 import dev.cedar.core.FeedbackChoice
 import dev.cedar.core.LimitationReport
+import dev.cedar.core.MessageDraft
 import dev.cedar.core.OutboxItem
 import dev.cedar.core.Notice
 import dev.cedar.core.OutgoingAttachment
@@ -297,7 +298,7 @@ class ChatModel(private val app: AppModel, conversationId: String? = null) {
         attachments = emptyList()
         app.scope.launch {
             if (!send(text, files)) {
-                draft = text
+                draft = MessageDraft.putBack(text, draft)
                 attachments = files
             }
         }
