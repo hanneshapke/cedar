@@ -719,11 +719,13 @@ of **every request it sends to a host other than its own computer**, per API key
 person can read what left and decide whether a tool should go on sending.
 
 - **What is recorded.** One row per request: the tool that sent it (`null` for what no tool
-  sent: the model, speech and image providers, a webhook delivery, the tool registry, Google
-  sign-in, signing in to an MCP server), the API's name and host, the method and URL, the start
+  sent: the model, speech and image providers, a webhook delivery, the tool registry, an admin
+  signing cedar in to an MCP server), the API's name and host, the method and URL, the start
   of what was sent and of what came back (4 KB each), the status or the error, when, how long it
   took, and the run. A call to an MCP server is recorded as the tool call it is (the tool's name,
-  arguments and result), and a page the `browser` tool is sent to as its address.
+  arguments and result), and a page the `browser` tool is sent to as its address. A token asked
+  for on the way (Google's, or an MCP server's OAuth sign-in renewed) is recorded with the tool
+  whose call needed it, or `null` when it was to list a server's tools.
 - **What is left out.** Headers are never recorded, so no `Authorization` header is. In URLs,
   forms and JSON, the value of any field whose name ends in `key`, `token`, `secret`, `password`,
   `signature`, `authorization` or `credential` is replaced by `[redacted]`, as are the `code` and
