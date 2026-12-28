@@ -171,9 +171,11 @@ const cedarAttach = (() => {
     syncButton();
   }
 
-  function clear() {
-    for (const f of files) if (f.url) URL.revokeObjectURL(f.url);
-    files = [];
+  /** Let the chosen files go: all of them, or those of `sent`, the payload of a message that is sent. */
+  function clear(sent = files) {
+    const gone = files.filter((f) => sent.some((s) => s.data === f.data));
+    for (const f of gone) if (f.url) URL.revokeObjectURL(f.url);
+    files = files.filter((f) => !gone.includes(f));
     render();
   }
 
