@@ -46,6 +46,7 @@ struct SettingsView: View {
                     server
                     model
                     plans
+                    planConfirm
                     if app.serverHasMemory { memory }
                     if app.serverHasRecords { records }
                     if app.serverHasEgress { externalRequests }
@@ -325,6 +326,18 @@ struct SettingsView: View {
             Text("Plan Approval")
         } footer: {
             Text("Before a bigger request, Cedar lists the steps it will take and waits for your go-ahead; you can stop it there. With \u{201C}When Cedar thinks it helps\u{201D}, it decides which requests need a plan, so quick questions get none.")
+        }
+    }
+
+    private var planConfirm: some View {
+        Section {
+            Picker("Wait for My Go-Ahead", selection: $draft.planConfirm) {
+                ForEach(ServerSettings.planConfirmModes) { mode in
+                    Text(L10n.string(mode.label)).tag(mode.id)
+                }
+            }
+        } footer: {
+            Text("Cedar can follow a plan that simply spells out what you asked for, and wait only when there is a choice you might make differently or a step sends, buys or deletes something. With \u{201C}For every plan\u{201D}, it waits each time.")
         }
     }
 

@@ -184,5 +184,10 @@ class AttachmentsTest {
         val planned = CedarJson.encodeToJsonElement(ChatClient.SendMessage.serializer(), ChatClient.SendMessage("hi", plan = "tool"))
         assertEquals(j("\"tool\""), planned["plan"])
         assertEquals(listOf("", "tool", "auto", "on", "off"), PLAN_MODES.map { it.first })
+        // Nor which plans wait for the go-ahead: an older server refuses a field it doesn't know.
+        assertNull(plain["plan_confirm"])
+        val waited = CedarJson.encodeToJsonElement(ChatClient.SendMessage.serializer(), ChatClient.SendMessage("hi", planConfirm = "always"))
+        assertEquals(j("\"always\""), waited["plan_confirm"])
+        assertEquals(listOf("", "auto", "always"), PLAN_CONFIRM_MODES.map { it.first })
     }
 }

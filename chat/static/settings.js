@@ -276,7 +276,7 @@ const cedarSettings = (() => {
 
   const shell = () => (typeof cedarSettingsShell === 'undefined' ? null : cedarSettingsShell);
 
-  let draft = null;        // { tools, model, system, max_turns, plan }, what the pages have edited
+  let draft = null;        // { tools, model, system, max_turns, plan, plan_confirm }, what the pages have edited
   let toolState = null;    // decode(draft.tools), the Tools page's working copy; null until loaded
   let editingPrompt = false;
   let loading = null;      // the fetch shared by the two pages while the dialog opens
@@ -289,7 +289,7 @@ const cedarSettings = (() => {
       loading = Promise.all([loadCatalog(true), deps.api('GET', '/settings')]).then(([cat, p]) => {
         catalog = cat;
         prefs = p;
-        draft = { tools: p.tools, model: p.model, system: p.system, max_turns: p.max_turns, plan: p.plan || 'auto' };
+        draft = { tools: p.tools, model: p.model, system: p.system, max_turns: p.max_turns, plan: p.plan || 'auto', plan_confirm: p.plan_confirm };
         toolState = decode(p.tools);
         editingPrompt = !isDefaultPrompt();
       });
@@ -736,8 +736,15 @@ const cedarSettings = (() => {
     plan.value = draft.plan || 'auto';
     plan.addEventListener('change', () => { draft.plan = plan.value; dirty(); });
     fields.append(field(tr('settings.plan.title'), plan));
+    // Unset, it is what cedar does (PLAN_CONFIRM).
+    const confirm = el('select');
+    for (const value of ['auto', 'always']) confirm.append(new Option(tr(`settings.planConfirm.${value}`), value));
+    confirm.value = draft.plan_confirm || defaults?.plan_confirm || 'auto';
+    confirm.addEventListener('change', () => { draft.plan_confirm = confirm.value; dirty(); });
+    fields.append(field(tr('settings.planConfirm.title'), confirm));
     const notes = el('div', 'cedar-set-field-notes');
     notes.append(el('div', 'cedar-set-field-note', tr('settings.plan.note')));
+    notes.append(el('div', 'cedar-set-field-note', tr('settings.planConfirm.note')));
     parts.push(block(tr('settings.models.yours'), fields, notes));
 
     // The system prompt: read as a document, edited as one. Without a saved prompt it shows
@@ -821,11 +828,12 @@ const cedarSettings = (() => {
       system: isDefaultPrompt() || !system ? null : system,
       max_turns: draft.max_turns ?? null,
       plan: draft.plan || 'auto',
+      plan_confirm: draft.plan_confirm || null,
     };
     try {
       const defaults = prefs.defaults;
       prefs = { ...(await deps.api('PUT', '/settings', body)), defaults };
-      draft = { tools: prefs.tools, model: prefs.model, system: prefs.system, max_turns: prefs.max_turns, plan: prefs.plan || 'auto' };
+      draft = { tools: prefs.tools, model: prefs.model, system: prefs.system, max_turns: prefs.max_turns, plan: prefs.plan || 'auto', plan_confirm: prefs.plan_confirm };
       toolState = decode(prefs.tools);
       editingPrompt = !isDefaultPrompt();
       updateChip();

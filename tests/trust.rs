@@ -226,6 +226,84 @@ async fn an_interactive_run_waits_for_its_plan_and_follows_the_edited_one() {
 }
 
 #[tokio::test]
+async fn a_plan_with_nothing_to_decide_is_followed_without_asking() {
+    let app = TestApp::new(vec![
+        Step::Reply(text(r#"{"steps": ["Search", "Write"], "confirm": false}"#)),
+        Step::Reply(text("Done.")),
+        Step::Reply(tool_use(
+            "p1",
+            "propose_plan",
+            json!({ "steps": ["Read", "Summarize"], "confirm": false }),
+        )),
+        Step::Reply(text("Done.")),
+    ])
+    .await;
+    for (mode, origin) in [("on", None), ("tool", Some("tool"))] {
+        let run = app
+            .create_run_with(
+                KEY_A,
+                json!({ "prompt": "research this", "plan": mode, "interactive": true }),
+            )
+            .await;
+        let id = id_of(&run);
+        // Nobody answers, and the run finishes long before the wait would time out.
+        app.wait_status(KEY_A, &id, "completed").await;
+        let events = app.events(KEY_A, &id, None).await;
+        let plan = of_kind(&events, "plan");
+        assert_eq!(plan[0]["awaiting"], false, "{mode}");
+        assert_eq!(plan[0]["editable"], false, "{mode}");
+        assert_eq!(plan[0].get("origin").and_then(|o| o.as_str()), origin);
+        assert!(of_kind(&events, "plan.updated").is_empty(), "{mode}");
+    }
+    let shown = result_before(&app, 3);
+    assert!(shown["content"].as_str().unwrap().starts_with("The plan is shown"), "{shown}");
+}
+
+#[tokio::test]
+async fn plan_confirm_always_asks_about_every_plan() {
+    let app = TestApp::with_env(
+        vec![
+            Step::Reply(text(r#"{"steps": ["Search", "Write"], "confirm": false}"#)),
+            Step::Reply(text("Done.")),
+        ],
+        &[("PLAN_CONFIRM", "always")],
+    )
+    .await;
+    let run = app
+        .create_run_with(
+            KEY_A,
+            json!({ "prompt": "research this", "plan": "on", "interactive": true }),
+        )
+        .await;
+    let id = id_of(&run);
+    let plan = wait_for(&app, &id, "plan").await;
+    assert_eq!(plan.data["data"]["awaiting"], true);
+    let steps = json!({ "steps": ["Search", "Write"] });
+    let (status, _) = post(&app, &format!("/v1/runs/{id}/plan"), steps).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    app.wait_status(KEY_A, &id, "completed").await;
+}
+
+#[tokio::test]
+async fn a_run_can_ask_about_every_plan_itself() {
+    let app = TestApp::new(vec![
+        Step::Reply(text(r#"{"steps": ["Search", "Write"], "confirm": false}"#)),
+        Step::Reply(text("Done.")),
+    ])
+    .await;
+    let body = json!({ "prompt": "research this", "plan": "on", "interactive": true, "plan_confirm": "always" });
+    let run = app.create_run_with(KEY_A, body).await;
+    assert_eq!(run["plan_confirm"], "always");
+    let id = id_of(&run);
+    let plan = wait_for(&app, &id, "plan").await;
+    assert_eq!(plan.data["data"]["awaiting"], true);
+    let steps = json!({ "steps": ["Search", "Write"] });
+    let (status, _) = post(&app, &format!("/v1/runs/{id}/plan"), steps).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    app.wait_status(KEY_A, &id, "completed").await;
+}
+
+#[tokio::test]
 async fn an_unanswered_plan_times_out_into_the_proposed_one() {
     let app = TestApp::with_env(
         vec![

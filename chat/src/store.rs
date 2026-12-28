@@ -581,6 +581,10 @@ pub struct Preferences {
     /// Whether a message's run plans: `off`, `on`, `auto` or `tool`. `None` is `auto`.
     #[serde(default)]
     pub plan: Option<String>,
+    /// Which plans a message's run waits on for the user's OK: `auto` (those that leave them
+    /// something to decide) or `always`. `None` leaves it to cedar (`PLAN_CONFIRM`).
+    #[serde(default)]
+    pub plan_confirm: Option<String>,
     /// The user's language and region (a BCP 47 tag such as `de-CH`), for runs that don't name
     /// one (scheduled runs) and for notifications. `None` leaves it to cedar (`DEFAULT_LOCALE`).
     #[serde(default)]
@@ -850,7 +854,11 @@ impl Store {
 
     /// Close every connection, for a server that is about to restart itself.
     pub async fn close(&self) {
-        self.pool.close().await;
+        // Longer than a statement waits for another one's lock (see `busy_timeout`).
+        let open = cedar_vault::db::close(&self.pool, Duration::from_secs(10)).await;
+        if open > 0 {
+            tracing::warn!(connections = open, "the database is still in use at the restart");
+        }
     }
 
     pub async fn connect_memory() -> Result<Self> {
@@ -2781,6 +2789,7 @@ mod tests {
             system: Some("be brief".into()),
             max_turns: Some(5),
             plan: Some("off".into()),
+            plan_confirm: Some("always".into()),
             locale: Some("de-CH".into()),
         };
         store.set_preferences(&prefs).await.unwrap();
