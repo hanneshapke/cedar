@@ -1573,6 +1573,9 @@ struct MessageBody {
     attachments: Option<Vec<Attachment>>,
     /// Whether the run plans: `off`, `on`, `auto` or `tool`. Absent: the plan setting from Settings.
     plan: Option<String>,
+    /// Which plans the run waits on for the user's OK: `auto` or `always`. Absent: the one from
+    /// Settings.
+    plan_confirm: Option<String>,
     /// The language the page or app is shown in (a BCP 47 tag). Absent: the one from Settings.
     locale: Option<String>,
     /// The device's time zone (an IANA name such as `America/Los_Angeles`). Absent: the one a
@@ -1756,6 +1759,7 @@ async fn send_message(
     let requested = blank_is_none(body.model.as_deref());
     let reasoning = blank_is_none(body.reasoning.as_deref());
     let plan = clean_plan(body.plan)?;
+    let plan_confirm = clean_plan_confirm(body.plan_confirm)?;
     let locale = i18n::clean_locale(body.locale.as_deref()).map_err(AppError::BadRequest)?;
     let timezone = agents::clean_zone(body.timezone.as_deref())?;
     // Whether the model takes them is cedar's call (its registry says), relayed as it answers.
@@ -1767,7 +1771,7 @@ async fn send_message(
         (false, true) => Some((crate::cedar::OnScreen::Operate, body.guide_display)),
         (false, false) => None,
     };
-    let message = NewMessage { content: &content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills, guide };
+    let message = NewMessage { content: &content, model: requested, reasoning, plan, plan_confirm, locale, timezone, attachments, infos, skills, guide };
     let turn = post_message(&state, ConversationRef::Id(&id), message).await?;
     // Should the response wait for an OK while nobody looks at the page, they are told. Not
     // about a private conversation, though: nothing of it leaves the app.
@@ -1785,6 +1789,7 @@ pub(crate) struct NewMessage<'a> {
     pub model: Option<String>,
     pub reasoning: Option<String>,
     pub plan: Option<String>,
+    pub plan_confirm: Option<String>,
     pub locale: Option<String>,
     pub timezone: Option<String>,
     pub attachments: Vec<Attachment>,
@@ -1807,7 +1812,7 @@ pub(crate) enum ConversationRef<'a> {
 /// plan to be agreed to and risky calls to be approved). The page and Slack (`slack`) both send
 /// messages this way. `409` while the conversation's last response is still going.
 pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef<'_>, message: NewMessage<'_>) -> Result<Turn, AppError> {
-    let NewMessage { content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills, guide } = message;
+    let NewMessage { content, model: requested, reasoning, plan, plan_confirm, locale, timezone, attachments, infos, skills, guide } = message;
     let mut prefs = state.store.preferences().await?;
     // The device's zone is kept for the runs nobody sends a message for (agents, Slack), so
     // their "today" is the user's too.
@@ -1834,6 +1839,7 @@ pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef
     let options = |parent| RunOptions {
         attachments: Some(&attachments),
         plan: Some(if guide.is_some() { "off" } else { plan.as_deref().or(settings.plan.as_deref()).unwrap_or(DEFAULT_PLAN) }),
+        plan_confirm: plan_confirm.as_deref().or(settings.plan_confirm.as_deref()),
         interactive: true,
         on_screen: guide,
         tools: Some(if guide.is_some() { &guide_tools } else { &settings.tools }),
@@ -1882,6 +1888,8 @@ pub struct RunSettings {
     pub tools: Vec<String>,
     /// Whether a message's run plans first; only messages use it, not schedules.
     pub plan: Option<String>,
+    /// Which plans a message's run waits on for the user's OK; `None` leaves it to cedar.
+    pub plan_confirm: Option<String>,
     /// The language from Settings; a message may name its own (the page's or app's language).
     pub locale: Option<String>,
     /// The time zone a message last sent; a message may name its own (the device's).
@@ -1899,6 +1907,16 @@ fn clean_plan(plan: Option<String>) -> Result<Option<String>, AppError> {
         return Err(AppError::BadRequest("plan must be off, on, auto or tool".into()));
     }
     Ok(plan)
+}
+
+/// Which plans wait for the user's OK, as cedar takes it: `auto` (those that leave them something
+/// to decide) or `always`. Blank is `None`.
+fn clean_plan_confirm(confirm: Option<String>) -> Result<Option<String>, AppError> {
+    let confirm = confirm.map(|p| p.trim().to_ascii_lowercase()).filter(|p| !p.is_empty());
+    if confirm.as_deref().is_some_and(|p| !matches!(p, "auto" | "always")) {
+        return Err(AppError::BadRequest("plan_confirm must be auto or always".into()));
+    }
+    Ok(confirm)
 }
 
 impl RunSettings {
@@ -1932,6 +1950,7 @@ impl RunSettings {
             max_turns: prefs.max_turns,
             tools,
             plan: prefs.plan.clone(),
+            plan_confirm: prefs.plan_confirm.clone(),
             locale: prefs.locale.clone(),
             timezone: prefs.timezone.clone(),
         }
@@ -1947,6 +1966,7 @@ impl RunSettings {
             parent,
             attachments: None,
             plan: None,
+            plan_confirm: None,
             interactive: false,
             hold_writes: false,
             on_screen: None,
@@ -2010,6 +2030,7 @@ async fn put_settings(Scoped(state): Scoped, ApiJson(body): ApiJson<SettingsBody
     }
     let (model, _) = clean_model_choice(&state, body.model.as_deref(), None).await?;
     let plan = clean_plan(body.plan)?;
+    let plan_confirm = clean_plan_confirm(body.plan_confirm)?;
     // The language is saved on its own (`PUT /api/settings/locale`) and the time zone comes with
     // messages, so both are kept here.
     let saved = state.store.preferences().await?;
@@ -2020,6 +2041,7 @@ async fn put_settings(Scoped(state): Scoped, ApiJson(body): ApiJson<SettingsBody
         system,
         max_turns: body.max_turns,
         plan,
+        plan_confirm,
         locale,
         timezone,
     };
@@ -2052,6 +2074,7 @@ struct SettingsBody {
     system: Option<String>,
     max_turns: Option<u32>,
     plan: Option<String>,
+    plan_confirm: Option<String>,
 }
 
 /// cedar's tool groups, for the Tools settings and the composer's tools menu.

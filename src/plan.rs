@@ -1,6 +1,8 @@
 //! The plan a run commits to before it starts: one tool-free model call that breaks the prompt
 //! into a few steps. An interactive run waits for the user to agree to them (edited, reordered,
-//! added to or cut); the agreed steps then go into the system prompt for the rest of the run.
+//! added to or cut) when the plan leaves them something to decide ([`Proposal::confirm`]); a plan
+//! that only spells out the obvious is shown and followed. The steps then go into the system
+//! prompt for the rest of the run.
 
 use crate::compact::trim_messages;
 use crate::models::PlanMode;
@@ -16,7 +18,14 @@ pub const SYSTEM: &str = "You plan work for an AI agent before it starts. The ag
 pub const INSTRUCTION: &str = "Break the latest request into 3 to 7 concrete steps the agent \
     will work through, in order. Each step is one short imperative line (at most 12 words) \
     saying what will be done, e.g. \"Find 2025 market-share figures\", written in the \
-    language of the request. Reply with JSON only: {\"steps\": [\"...\", \"...\"]}";
+    language of the request. Also say whether the user has to agree to the plan before the \
+    agent starts (\"confirm\"). Use false when the steps simply follow from the request and \
+    leave the user nothing to decide: looking things up, reading, comparing, summarizing, \
+    writing, drawing a chart. Use true only when the plan makes a choice the user might make \
+    differently (scope, sources, approach, what is left out), when the request can be read in \
+    more than one way, or when a step sends, buys, books, deletes, overwrites or otherwise \
+    changes something outside this conversation. Reply with JSON only: \
+    {\"steps\": [\"...\", \"...\"], \"confirm\": false}";
 
 /// Prompts with fewer words than this get no plan in `auto` mode: they are questions, not tasks.
 pub const AUTO_MIN_WORDS: usize = 15;
@@ -28,6 +37,25 @@ pub const MAX_STEP_CHARS: usize = 300;
 pub struct Step {
     pub id: String,
     pub title: String,
+}
+
+/// A plan as the model proposed it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Proposal {
+    pub steps: Vec<Step>,
+    /// Whether an interactive run waits for the user to agree before following the plan. Only
+    /// a plain `"confirm": false` says no: a model that doesn't say is taken to want the OK.
+    pub confirm: bool,
+}
+
+/// What `proposal` (the planning call's reply, or a [`TOOL`] call's input) says about waiting for
+/// the user.
+fn confirm(proposal: &Value) -> bool {
+    match &proposal["confirm"] {
+        Value::Bool(b) => *b,
+        Value::String(s) => !s.trim().eq_ignore_ascii_case("false"),
+        _ => true,
+    }
 }
 
 /// Whether a run in `mode` plans before answering `prompt`.
@@ -53,9 +81,10 @@ pub fn messages(history: &[Value], prompt: &str) -> Vec<Value> {
     messages
 }
 
-/// The steps in the model's reply: `{"steps": [...]}` or a bare array, possibly in a code fence,
-/// of strings or `{title}` objects; failing that, a numbered list. `None` for fewer than two.
-pub fn parse_reply(text: &str) -> Option<Vec<Step>> {
+/// The plan in the model's reply: `{"steps": [...], "confirm": ...}` or a bare array, possibly in
+/// a code fence, of strings or `{title}` objects; failing that, a numbered list. `None` for fewer
+/// than two steps.
+pub fn parse_reply(text: &str) -> Option<Proposal> {
     let json_part = |open: char, close: char| {
         let start = text.find(open)?;
         let end = text.rfind(close)?;
@@ -63,7 +92,9 @@ pub fn parse_reply(text: &str) -> Option<Vec<Step>> {
             .then(|| serde_json::from_str::<Value>(&text[start..=end]).ok())
             .flatten()
     };
-    let titles: Vec<String> = match json_part('{', '}')
+    let object = json_part('{', '}');
+    let confirm = object.as_ref().is_none_or(confirm);
+    let titles: Vec<String> = match object
         .map(|v| v["steps"].clone())
         .filter(Value::is_array)
         .or_else(|| json_part('[', ']'))
@@ -96,7 +127,7 @@ pub fn parse_reply(text: &str) -> Option<Vec<Step>> {
             title: title.chars().take(MAX_STEP_CHARS).collect(),
         })
         .collect();
-    (steps.len() >= 2).then_some(steps)
+    (steps.len() >= 2).then_some(Proposal { steps, confirm })
 }
 
 /// The steps a client sent back (`{"steps": [{id, title}, ...]}`; plain strings are fine too).
@@ -148,9 +179,11 @@ pub const TOOL: &str = "propose_plan";
 
 /// What the system prompt gets when the run offers [`TOOL`].
 pub const TOOL_NOTE: &str = "For a request that takes several steps or tools, or that would be \
-    costly to get wrong, first call propose_plan with the steps, then work through them; the user \
-    may change them first. Use it instead of writing the plan out, at most once per request, and \
-    not for questions or quick tasks.";
+    costly to get wrong, first call propose_plan with the steps, then work through them. Set its \
+    confirm to true only when the user has something to decide (then they may change the steps \
+    first); a plan that simply follows from the request is shown to them and you go straight on. \
+    Use it instead of writing the plan out, at most once per request, and not for questions or \
+    quick tasks.";
 
 /// What the model is told when it calls [`TOOL`] a second time in a run.
 pub const TOOL_AGAIN: &str = "There is already a plan for this request. Follow it; if a step turns \
@@ -160,9 +193,9 @@ pub fn tool_definition() -> Value {
     json!({
         "name": TOOL,
         "description": "Propose a plan before working on a request that takes several steps or \
-            tools, or that would be costly to get wrong. The plan is shown to the user, who may \
-            change, reorder, add or remove steps; the result is the plan to follow. Don't use it \
-            for questions or quick tasks.",
+            tools, or that would be costly to get wrong. The plan is shown to the user; with \
+            confirm they may first change, reorder, add or remove steps. The result is the plan \
+            to follow. Don't use it for questions or quick tasks.",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -171,28 +204,43 @@ pub fn tool_definition() -> Value {
                     "description": "2 to 7 steps, in order. Each is one short imperative line (at \
                         most 12 words) saying what will be done, e.g. \"Find 2025 market-share figures\".",
                     "items": { "type": "string" }
+                },
+                "confirm": {
+                    "type": "boolean",
+                    "description": "Whether to wait for the user to agree to the plan before \
+                        starting. false when the steps simply follow from the request and leave \
+                        the user nothing to decide (looking things up, reading, comparing, \
+                        summarizing, writing, drawing a chart). true only when the plan makes a \
+                        choice the user might make differently (scope, sources, approach, what \
+                        is left out), when the request can be read in more than one way, or when \
+                        a step sends, buys, books, deletes, overwrites or otherwise changes \
+                        something outside this conversation."
                 }
             },
-            "required": ["steps"]
+            "required": ["steps", "confirm"]
         }
     })
 }
 
-/// The steps of a [`TOOL`] call: 2 to 7 one-line titles.
-pub fn parse_tool_input(input: &Value) -> Result<Vec<Step>, String> {
+/// The plan of a [`TOOL`] call: 2 to 7 one-line titles, and whether to wait for the user.
+pub fn parse_tool_input(input: &Value) -> Result<Proposal, String> {
     let steps = parse_answer(input)?;
     if steps.len() < 2 || steps.len() > 7 {
         return Err(format!("give 2 to 7 steps, got {}", steps.len()));
     }
     // The model's ids are not shown to anyone, so number the steps as the planning call does.
-    Ok(steps
+    let steps = steps
         .into_iter()
         .enumerate()
         .map(|(i, s)| Step {
             id: (i + 1).to_string(),
             title: s.title,
         })
-        .collect())
+        .collect();
+    Ok(Proposal {
+        steps,
+        confirm: confirm(input),
+    })
 }
 
 /// What the model reads back from a [`TOOL`] call: the plan to follow, and who settled it (`user`,
@@ -223,7 +271,7 @@ pub fn note(steps: &[Step]) -> String {
         .map(|(i, s)| format!("{}. {}", i + 1, s.title))
         .collect();
     format!(
-        "Before you started, this plan was agreed with the user. Work through it in order; if a \
+        "Before you started, this plan was shown to the user. Work through it in order; if a \
          step turns out to be impossible or unnecessary, say so briefly and go on.\n{}",
         list.join("\n")
     )
@@ -249,7 +297,7 @@ mod tests {
     #[test]
     fn replies_are_parsed_leniently() {
         let titles =
-            |t: &str| parse_reply(t).map(|s| s.into_iter().map(|s| s.title).collect::<Vec<_>>());
+            |t: &str| parse_reply(t).map(|p| p.steps.into_iter().map(|s| s.title).collect::<Vec<_>>());
         assert_eq!(
             titles(r#"{"steps": ["Find data", "Draw chart"]}"#).unwrap(),
             ["Find data", "Draw chart"]
@@ -273,6 +321,7 @@ mod tests {
         assert!(titles("I can't plan that.").is_none());
         let ids: Vec<String> = parse_reply(r#"["A","B"]"#)
             .unwrap()
+            .steps
             .into_iter()
             .map(|s| s.id)
             .collect();
@@ -325,7 +374,7 @@ mod tests {
 
     #[test]
     fn a_proposed_plan_is_checked_and_numbered() {
-        let steps = parse_tool_input(&json!({ "steps": [" Search ", { "id": "x", "title": "Write" }] })).unwrap();
+        let steps = parse_tool_input(&json!({ "steps": [" Search ", { "id": "x", "title": "Write" }] })).unwrap().steps;
         assert_eq!(
             steps,
             [
@@ -345,6 +394,24 @@ mod tests {
         let eight: Vec<String> = (1..=8).map(|i| format!("s{i}")).collect();
         assert!(parse_tool_input(&json!({ "steps": eight })).is_err());
         assert!(parse_tool_input(&json!({ "steps": "a, b" })).is_err());
+    }
+
+    #[test]
+    fn only_a_plain_no_skips_the_users_ok() {
+        let reply = |t: &str| parse_reply(t).unwrap().confirm;
+        assert!(!reply(r#"{"steps": ["A", "B"], "confirm": false}"#));
+        assert!(reply(r#"{"steps": ["A", "B"], "confirm": true}"#));
+        // A model that doesn't say, or says it oddly, is taken to want the OK.
+        assert!(reply(r#"{"steps": ["A", "B"]}"#));
+        assert!(reply(r#"["A", "B"]"#));
+        assert!(reply("1. A\n2. B"));
+        assert!(reply(r#"{"steps": ["A", "B"], "confirm": null}"#));
+        let tool = |v: Value| parse_tool_input(&v).unwrap().confirm;
+        assert!(!tool(json!({ "steps": ["A", "B"], "confirm": false })));
+        assert!(!tool(json!({ "steps": ["A", "B"], "confirm": "False" })));
+        assert!(tool(json!({ "steps": ["A", "B"], "confirm": true })));
+        assert!(tool(json!({ "steps": ["A", "B"] })));
+        assert_eq!(tool_definition()["input_schema"]["required"], json!(["steps", "confirm"]));
     }
 
     #[test]

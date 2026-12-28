@@ -97,6 +97,8 @@ pub struct Run {
     pub callback_url: Option<String>,
     /// Whether the run plans its steps before it starts.
     pub plan: PlanMode,
+    /// Which plans an interactive run waits on for the user's OK.
+    pub plan_confirm: PlanConfirm,
     /// The client answers what the run asks while it goes: it waits for the plan to be agreed and
     /// for risky tool calls to be approved. Otherwise the plan is only shown and nothing waits.
     pub interactive: bool,
@@ -155,6 +157,7 @@ pub struct NewRun {
     pub callback_url: Option<String>,
     pub callback_secret: Option<String>,
     pub plan: PlanMode,
+    pub plan_confirm: PlanConfirm,
     pub interactive: bool,
     pub hold_writes: bool,
     /// Show the user how on their own computer; the `computer` tool only looks and points.
@@ -200,6 +203,33 @@ impl PlanMode {
             "on" => PlanMode::On,
             "auto" => PlanMode::Auto,
             "tool" => PlanMode::Tool,
+            _ => return None,
+        })
+    }
+}
+
+/// Which plans an interactive run waits on for the user's OK: those the model says leave the
+/// user something to decide (see [`crate::plan::Proposal::confirm`]), or every one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlanConfirm {
+    #[default]
+    Auto,
+    Always,
+}
+
+impl PlanConfirm {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PlanConfirm::Auto => "auto",
+            PlanConfirm::Always => "always",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s.trim().to_ascii_lowercase().as_str() {
+            "auto" => PlanConfirm::Auto,
+            "always" => PlanConfirm::Always,
             _ => return None,
         })
     }
@@ -523,6 +553,9 @@ pub struct CreateRunRequest {
     /// Whether the run plans: `on`, `off`, `auto`, or `tool` (the model may propose a plan with
     /// `propose_plan`). Absent: the server's `PLAN` setting.
     pub plan: Option<PlanMode>,
+    /// Which plans an interactive run waits on for the user's OK: `auto` (those the model says
+    /// leave the user something to decide) or `always`. Absent: the server's `PLAN_CONFIRM`.
+    pub plan_confirm: Option<PlanConfirm>,
     /// The client will answer the run's questions while it goes: agree to its plan
     /// (`POST /v1/runs/{id}/plan`) and approve risky tool calls
     /// (`POST /v1/runs/{id}/approvals/{approval_id}`). Absent: false, and nothing waits.

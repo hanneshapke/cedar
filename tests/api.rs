@@ -1823,6 +1823,7 @@ async fn runs_left_over_from_a_previous_process_are_failed_on_startup() {
         callback_url: None,
         callback_secret: None,
         plan: cedar::models::PlanMode::Off,
+        plan_confirm: cedar::models::PlanConfirm::Auto,
         interactive: false,
         hold_writes: false,
         guide: false,
