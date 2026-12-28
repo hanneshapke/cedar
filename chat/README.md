@@ -18,7 +18,16 @@ away, at `/chat/`.
 The conversation page, at `/chat/`, says on the left and shows on the right. The
 conversation (prompts, Cedar's prose, its questions, the plan, approvals, and tool calls folded
 into a "Worked through N steps" line) is a narrow column, and everything a tool produced is a
-card on a "stage" beside it, grouped by turn, with a rail of the sources the turn read.
+card on a "stage" beside it, grouped by turn. A conversation that has no result yet (a question
+and its answer in words) has no stage: it is one centred column. A bar over the stage stays in
+place as the results scroll. It folds the conversation away, so the results have the page and the
+message box sits under them; it shows one kind of result at a time (reports, results, files,
+pictures, steps) once there is more than one kind; and its **Sources** button opens a panel at
+the right with what each turn read and saved. A `[n]` in Cedar's text opens that panel at its
+source (with Ctrl, Cmd or Shift held it opens the page). While Cedar works, the bar says which
+step of the plan it is on; after a turn whose searches or page fetches failed, it says so, with
+*Show* and *Try again*. Under what Cedar said, a list names what the turn made, and each row
+shows its card.
 
 What Cedar made is what the reader came for, so on a phone the stage is the page and the
 conversation is a sheet under it. Closed, the sheet is the message box with one line of what
@@ -1103,8 +1112,8 @@ on your own cedar server and is never shared with a third party (see [PRIVACY.md
 ### Actions
 
 When Cedar can't do something, show it how. **Actions**, in the sidebar, lists what you have shown
-it; **Record an action** starts a new one, and so does **Show Cedar how**, which is beside every
-message you send (it opens the recorder with that message as what you are about to show) and on
+it; **Record an action** starts a new one, and so does **Show Cedar how**, which is under every
+answer (it opens the recorder with the message it answers as what you are about to show) and on
 the card of [something it couldn't do](#feedback):
 
 1. Say in a sentence what you are about to show, and choose **One window** (a window or browser
