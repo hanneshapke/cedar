@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Check that the web chat can be used with a keyboard and a screen reader (ACCESSIBILITY.md): axe
 // over every page in light and dark, and what axe can't see: that an answer is announced, that
-// focus stays in the drawer, that code and quotes show in what is written, that nothing falls off a
-// page zoomed to 400%, and that a double-click on the microphone leaves none open.
+// focus stays in the drawer, that code and quotes show in what is written, that the tools chosen are
+// the ones saved, that nothing falls off a page zoomed to 400%, and that a double-click on the
+// microphone leaves none open.
 //
 //   cd chat/a11y && npm install && npx playwright install chromium
 //   node check.js        with cedar and cedar-chat running (no model or Docker needed)
@@ -116,6 +117,67 @@ async function settings(browser, colorScheme) {
     await items.nth(i).click();
     await scan(page, `${colorScheme} settings, ${await items.nth(i).innerText()}`.replace(/\s+/g, ' '));
   }
+}
+
+/** The tools chosen in Settings, and for a new chat, are the ones saved, also when an MCP server is
+ *  removed before that. Over a made-up list. */
+async function tools(browser) {
+  const page = await open(browser, '/chat/');
+  let saved = { ...await page.evaluate(() => fetch('/api/settings').then((r) => r.json())), tools: null };
+  const group = (id, label, more) => ({ id, label, available: true, tools: [{ name: `${label}_read` }], ...more });
+  const server = (id, label) => group(`mcp:${id}`, label, { parent: 'mcp' });
+  let groups = [group('weather', 'Weather'), group('mcp', 'MCP servers'), server('tickets', 'Tickets'), server('wiki', 'Wiki')];
+  await page.route('**/api/tools', (r) => r.fulfill({ json: { groups } }));
+  await page.route('**/api/settings', (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: saved });
+    const put = r.request().postDataJSON();
+    // As cedar-chat does: a name that is neither offered nor already saved is refused.
+    const unknown = put.tools?.find((t) => !groups.some((g) => g.id === t) && !saved.tools?.includes(t));
+    if (unknown) return r.fulfill({ status: 400, json: { error: { message: `cedar offers no tool or tool group ${unknown}` } } });
+    saved = { ...saved, ...put };
+    return r.fulfill({ json: saved });
+  });
+  let given;
+  await page.route('**/api/conversations', (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 201, json: conversation }) : r.fallback()));
+  await page.route(`**/api/conversations/${CHAT}/tools`, (r) => {
+    given = r.request().postDataJSON().tools;
+    return r.fulfill({ json: { tools: given } });
+  });
+  await page.route(`**/api/conversations/${CHAT}/messages`, (r) => r.fulfill({ status: 400, json: { error: { message: 'no' } } }));
+  const flip = (name) => page.locator('#prefs-tools-section').getByRole('switch', { name, exact: true }).click();
+  const shown = async () => (await page.locator('#prefs-tools-section [role=switch]').evaluateAll((all) => all.map((s) => `${s.getAttribute('aria-label')}: ${s.getAttribute('aria-checked')}`))).join(', ');
+  const save = async () => {
+    await page.click('#settings-save');
+    await page.waitForTimeout(300);
+    return `${await page.locator('#settings-status').textContent()} ${JSON.stringify(saved.tools)}`;
+  };
+  await page.click('.cedar-set-chip');
+  await page.locator('.cedar-set-menu').getByRole('checkbox', { name: /^Wiki/ }).uncheck();
+  await page.click('.cedar-set-menu .primary');
+  await page.click('#more-btn');
+  await page.click('#settings-btn');
+  await page.click('#settings-nav button[data-page="tools"]');
+
+  await flip('Tickets');
+  const off = await save();
+  check(off === 'Saved ["weather","mcp:wiki"]', `with an MCP server switched off, saving gives ${off}`);
+  check(/Tickets: false, Wiki: true/.test(await shown()), `with an MCP server switched off and saved, Tools shows ${await shown()}`);
+
+  await flip('Wiki');
+  await flip('Tickets');
+  groups = groups.filter((g) => g.id !== 'mcp:tickets');
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('cedar-tools-changed'))); // as mcp.js does
+  await page.waitForTimeout(300);
+  check(await shown() === 'Weather: true, MCP servers: false, Wiki: false', `with a change unsaved and an MCP server removed, Tools shows ${await shown()}`);
+  const after = await save();
+  check(after === 'Saved ["weather"]', `with a change unsaved and an MCP server removed, saving gives ${after}`);
+
+  await page.click('#settings-close');
+  await page.fill('#input', 'Hello');
+  await page.press('#input', 'Enter');
+  await page.waitForTimeout(300);
+  check(JSON.stringify(given) === '["weather"]', `a new chat whose choice named an MCP server removed since gets ${JSON.stringify(given)}`);
+  await page.context().close();
 }
 
 const announced = (page, words) => page.waitForFunction((w) => document.getElementById('announcer').textContent === w, words, { timeout: 4000 }).then(() => true, () => false);
@@ -293,7 +355,7 @@ async function zoomed(browser) {
 (async () => {
   // With Chromium's fake microphone, which beeps, and without its question whether a page may use it.
   const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
-  await Promise.all([pages(browser, 'light'), pages(browser, 'dark'), settings(browser, 'light'), settings(browser, 'dark'), announcements(browser), keyboard(browser), formatting(browser), zoomed(browser)]);
+  await Promise.all([pages(browser, 'light'), pages(browser, 'dark'), settings(browser, 'light'), settings(browser, 'dark'), tools(browser), announcements(browser), keyboard(browser), formatting(browser), zoomed(browser)]);
   await microphone(browser); // by itself: it records as time goes by
   await browser.close();
   if (problems.length) {

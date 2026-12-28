@@ -271,12 +271,13 @@ const cedarSettings = (() => {
   //
   // Both pages edit one draft of /api/settings and save it with the same PUT, so saving from
   // either page saves both. The draft is reset every time the dialog opens (each page's render
-  // runs then); `loading` shares the one fetch between the two renders.
+  // runs then); `loading` shares the one fetch between the two renders. When what cedar offers
+  // changes while it is open, refreshTools repaints the Tools page from the draft.
 
   const shell = () => (typeof cedarSettingsShell === 'undefined' ? null : cedarSettingsShell);
 
   let draft = null;        // { tools, model, system, max_turns, plan }, what the pages have edited
-  let toolState = null;    // decode(draft.tools), the Tools page's working copy
+  let toolState = null;    // decode(draft.tools), the Tools page's working copy; null until loaded
   let editingPrompt = false;
   let loading = null;      // the fetch shared by the two pages while the dialog opens
   let toolsSection = null;
@@ -284,6 +285,7 @@ const cedarSettings = (() => {
 
   async function loadPrefs() {
     if (!loading) {
+      toolState = null;
       loading = Promise.all([loadCatalog(true), deps.api('GET', '/settings')]).then(([cat, p]) => {
         catalog = cat;
         prefs = p;
@@ -319,6 +321,11 @@ const cedarSettings = (() => {
       section.replaceChildren(note(tr('settings.loadFailed', { error: e.message }), 'cedar-set-error'));
       return;
     }
+    await paintTools(section);
+  }
+
+  /** The Tools page from the loaded catalog and `toolState`. */
+  async function paintTools(section) {
     const list = el('div', 'cedar-set-tools');
     const always = el('div', 'cedar-set-always');
     always.append(el('span', 'settings-eyebrow', tr('settings.tools.alwaysOn')), el('span', '', tr('settings.tools.alwaysOnList')));
@@ -355,13 +362,12 @@ const cedarSettings = (() => {
       main.append(el('small', 'cedar-set-hint', tr('settings.google.ownUnavailable')));
       return row;
     }
-    const again = () => { catalog = null; if (toolsSection) renderTools(toolsSection); };
     if (g.connected) {
       side.append(button(tr('settings.google.disconnect'), async () => {
         if (!(await cedarConfirm(tr('settings.google.confirmDisconnect'), { ok: tr('settings.google.disconnect') }))) return;
         try {
           await deps.api('DELETE', '/google');
-          again();
+          refreshTools();
         } catch (err) { deps.toast(err.message); }
       }));
     }
@@ -2580,17 +2586,28 @@ const cedarSettings = (() => {
   // Another page changed what cedar offers (MCP servers): the next picker shows the new list.
   document.addEventListener('cedar-tools-changed', () => { refreshTools(); });
 
+  /** Loads cedar's tools again after a change to what it offers (a key, an account, an installed
+   *  tool) and repaints the Tools page, keeping the unsaved edits. */
   async function refreshTools() {
     try { await loadCatalog(true); } catch { /* the next render retries */ }
+    if (pending !== undefined) {
+      pending = encode(decode(pending)) ?? [ALL]; // a new chat's choice, without what is gone
+      updateChip();
+    }
     if (!document.getElementById('settings-dialog')?.open) return;
-    // Both pages are drawn from one draft, which drawing them takes again from what is saved: with
-    // changes unsaved on either, both stay as they are until saved, which draws them anew.
-    const s = shell();
-    if (!s?.isDirty('tools') && !s?.isDirty('model')) {
+    if (toolState) {
+      toolState = decode(draft.tools);
+      const n = toolChanges();
+      // An edited draft names only what the page shows, as a group may be gone; else it is as saved.
+      draft.tools = n ? encode(toolState) : prefs.tools;
+      shell()?.setDirty('tools', n);
+      if (toolsSection) paintTools(toolsSection);
+    } else {
+      // Still loading, or that failed: nothing was edited yet.
       if (toolsSection) renderTools(toolsSection);
       if (modelSection) renderModel(modelSection);
     }
-    s?.refresh();
+    shell()?.refresh();
   }
 
   // -- the composer's Tools button ---------------------------------------------------------------
