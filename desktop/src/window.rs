@@ -23,6 +23,11 @@ pub const MAIN: &str = "main";
 /// no other way to reach the app.
 const APP_PATH: &str = "/__cedar-app/";
 
+/// Keeps a link or a file dropped on the window from taking the place of the page in it.
+/// A script rather than a rule in [`page_action`], which can't tell a dropped link from a
+/// sign-in page the chat itself sends the window to (mcp.js).
+const DROPS_SCRIPT: &str = include_str!("drops.js");
+
 /// The setup page's own URL, where Tauri serves `ui/index.html`: `tauri://localhost` on a Mac,
 /// `http://tauri.localhost` on Windows. Not read back from the window after it is built: on
 /// Windows that is still `about:blank` until WebView2 commits its first navigation, and going
@@ -51,9 +56,10 @@ pub fn create(app: &AppHandle, cfg: &Config) -> Result<WebviewWindow> {
         .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
         .initialization_script(script)
         // The chat takes files dropped on its message box (see attach.js), but Tauri's own handler
-        // answers every drop, so none would reach the page. The web view goes to a file the page
-        // doesn't take; [`page_action`] stops that.
+        // answers every drop, so none would reach the page. The web view goes to a link or a file
+        // the page doesn't take; DROPS_SCRIPT stops that, and [`page_action`] any file it misses.
         .disable_drag_drop_handler()
+        .initialization_script_for_all_frames(DROPS_SCRIPT)
         .on_new_window(|url, _| {
             if let Err(e) = open_web_link(&url) {
                 eprintln!("opening {url}: {e:#}");
