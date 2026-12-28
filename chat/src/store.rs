@@ -2421,10 +2421,23 @@ impl Store {
     }
 }
 
-/// A short title from the first line of a message.
+/// A short title from the first line of a message. A line that leaves a quotation or a bracket
+/// open (a pasted product name that begins on it, say) is not finished: the title goes on with
+/// the next line.
 pub fn title_from(prompt: &str) -> String {
     const MAX_CHARS: usize = 60;
-    let line = prompt.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("New chat");
+    let open = |s: &str| {
+        let n = |c: char| s.matches(c).count();
+        n('"') % 2 == 1 || n('\u{201c}') > n('\u{201d}') || n('(') > n(')') || n('[') > n(']')
+    };
+    let mut lines = prompt.lines().map(str::trim).filter(|l| !l.is_empty());
+    let mut joined = lines.next().unwrap_or("New chat").to_string();
+    while open(&joined) && joined.chars().count() <= MAX_CHARS {
+        let Some(next) = lines.next() else { break };
+        joined.push(' ');
+        joined.push_str(next);
+    }
+    let line = joined.as_str();
     if line.chars().count() <= MAX_CHARS {
         return line.to_string();
     }
@@ -2756,6 +2769,9 @@ mod tests {
         let t = title_from(&"word ".repeat(30));
         assert!(t.ends_with('…') && t.chars().count() <= 61);
         assert!(!t.contains("wor…"));
+        assert_eq!(title_from("Is the \"Logitech\nMX Brio\" worth it?"), "Is the \"Logitech MX Brio\" worth it?");
+        assert_eq!(title_from("Is the \u{201c}Logitech\nMX Brio\u{201d}\nworth it?"), "Is the \u{201c}Logitech MX Brio\u{201d}");
+        assert_eq!(title_from("Compare these (a\nb"), "Compare these (a b");
     }
 
     #[tokio::test]
