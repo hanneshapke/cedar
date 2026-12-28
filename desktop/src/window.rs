@@ -50,6 +50,10 @@ pub fn create(app: &AppHandle, cfg: &Config) -> Result<WebviewWindow> {
         // The page follows a guide run while this window is out of the way (see guide.rs).
         .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
         .initialization_script(script)
+        // The chat takes files dropped on its message box (see attach.js), but Tauri's own handler
+        // answers every drop, so none would reach the page. The web view goes to a file the page
+        // doesn't take; [`page_action`] stops that.
+        .disable_drag_drop_handler()
         .on_new_window(|url, _| {
             if let Err(e) = open_web_link(&url) {
                 eprintln!("opening {url}: {e:#}");
@@ -227,8 +231,12 @@ enum PageAction {
 
 /// The page's request, when `url` is the chat's address for one. A chat on another computer
 /// (`remote`) can't turn on sharing this computer's chat, which isn't running; it is caught all
-/// the same, so the window doesn't load the path from that server.
+/// the same, so the window doesn't load the path from that server. So is a file: the web view goes
+/// to one that is dropped beside the message box, and it would take the place of the chat.
 fn page_action(url: &Url, chat: &str, remote: bool) -> Option<PageAction> {
+    if url.scheme() == "file" {
+        return Some(PageAction::Ignore);
+    }
     if url.origin().ascii_serialization() != chat {
         return None;
     }
@@ -600,6 +608,15 @@ mod tests {
             "javascript:alert(1)",
         ] {
             assert!(open_web_link(&Url::parse(url).unwrap()).is_err(), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_file_dropped_beside_the_message_box_does_not_replace_the_chat() {
+        for file in ["file:///Users/me/Report.pdf", "file:///C:/Users/me/Report.docx"] {
+            let file = Url::parse(file).unwrap();
+            assert_eq!(page_action(&file, "http://127.0.0.1:13000", false), Some(PageAction::Ignore), "{file}");
+            assert_eq!(page_action(&file, "https://spark.t.ts.net", true), Some(PageAction::Ignore), "{file}");
         }
     }
 
