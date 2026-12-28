@@ -486,6 +486,15 @@ const cedarSettings = (() => {
     return connect;
   }
 
+  /** "1 of 2 on" for a group that is partly on: how many of its children are, or of its own tools. */
+  function partOn(g) {
+    const v = toolState.get(g.id);
+    if (!(v instanceof Set)) return '';
+    const kids = childrenOf(g.id);
+    const parts = kids.length ? kids.map((c) => toolState.get(c.id) !== 'none') : (g.tools || []).map((t) => v.has(t.name));
+    return parts.length ? tr('settings.tools.partOn', { on: parts.filter(Boolean).length, count: parts.length }) : '';
+  }
+
   /** One switch row of the Tools page. `quiet` leaves out why it isn't there and its Connect (the
    *  heading above has both); `spelled` gives the server's own reason in place of the plain one. */
   function toolRow(g, onChange, quiet = false, spelled = false) {
@@ -498,10 +507,13 @@ const cedarSettings = (() => {
     const sub = el('span', 'cedar-set-row-sub');
     const side = el('span', 'cedar-set-row-side');
     const single = GOOGLE_GROUPS.includes(g.id) && g.tools?.length;
+    const part = el('span', `cedar-set-row-part${single ? '' : ' cedar-set-row-sub'}`);
     let singles = null;
     const syncSwitch = () => {
       const v = toolState.get(g.id);
-      sw.setAttribute('aria-checked', v === 'all' ? 'true' : v === 'none' ? 'false' : 'mixed');
+      sw.setAttribute('aria-checked', String(v !== 'none'));
+      part.textContent = partOn(g) || (single ? tr('settings.tools.count', { count: g.tools.length }) : '');
+      part.hidden = !part.textContent;
       if (singles) {
         for (const box of singles.querySelectorAll('input')) box.checked = v === 'all' || (v instanceof Set && v.has(box.value));
       }
@@ -515,6 +527,7 @@ const cedarSettings = (() => {
     });
     switches.set(g.id, syncSwitch);
     main.append(el('span', 'cedar-set-row-name', g.label));
+    if (!single) main.append(part);
     let panel = null;
     if (!g.available) {
       // Said plainly, with a way to set it up where there is one; the server's own wording
@@ -534,7 +547,7 @@ const cedarSettings = (() => {
         side.append(button(tr('settings.tools.setUp'), () => (why.half ? cedarVoice.openPage(why.half) : shell()?.go(why.page)), 'settings-ghost cedar-set-connect-btn'));
       }
     } else if (single) {
-      sub.append(`${tr('settings.tools.count', { count: g.tools.length })} · `);
+      sub.append(part, ' · ');
       const choose = el('button', 'settings-link', tr('settings.tools.chooseSingleLower'));
       choose.type = 'button';
       choose.setAttribute('aria-expanded', 'false');

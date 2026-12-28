@@ -145,7 +145,10 @@ async function tools(browser) {
   });
   await page.route(`**/api/conversations/${CHAT}/messages`, (r) => r.fulfill({ status: 400, json: { error: { message: 'no' } } }));
   const flip = (name) => page.locator('#prefs-tools-section').getByRole('switch', { name, exact: true }).click();
-  const shown = async () => (await page.locator('#prefs-tools-section [role=switch]').evaluateAll((all) => all.map((s) => `${s.getAttribute('aria-label')}: ${s.getAttribute('aria-checked')}`))).join(', ');
+  const shown = async () => (await page.locator('#prefs-tools-section [role=switch]').evaluateAll((all) => all.map((s) => {
+    const part = s.parentElement.querySelector('.cedar-set-row-part')?.textContent;
+    return `${s.getAttribute('aria-label')}: ${s.getAttribute('aria-checked')}${part ? ` (${part})` : ''}`;
+  }))).join(', ');
   const save = async () => {
     await page.click('#settings-save');
     await page.waitForTimeout(300);
@@ -161,7 +164,7 @@ async function tools(browser) {
   await flip('Tickets');
   const off = await save();
   check(off === 'Saved ["weather","mcp:wiki"]', `with an MCP server switched off, saving gives ${off}`);
-  check(/Tickets: false, Wiki: true/.test(await shown()), `with an MCP server switched off and saved, Tools shows ${await shown()}`);
+  check(await shown() === 'Weather: true, MCP servers: true (1 of 2 on), Tickets: false, Wiki: true', `with an MCP server switched off and saved, Tools shows ${await shown()}`);
 
   await flip('Wiki');
   await flip('Tickets');
