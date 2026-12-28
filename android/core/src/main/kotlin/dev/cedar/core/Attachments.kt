@@ -82,15 +82,22 @@ class OutgoingAttachment(
 
         /**
          * The type to send a file as: the one the app that holds it gives, unless that is none or only
-         * the generic one (some apps give a Word file as that), when the file's extension says. `null`
-         * when the app gave none and the extension isn't a document's.
+         * the generic one (some apps give a Word file as that), when the file's extension says: for a
+         * document by the table here, for anything else (a HEIC photo) by [platformType], which is
+         * Android's. When neither knows it, what the app gave: the generic type, or `null` for none.
          */
-        fun mediaTypeOf(declared: String?, name: String?): String? {
+        fun mediaTypeOf(declared: String?, name: String?, platformType: (extension: String) -> String?): String? {
             val type = declared?.trim()?.lowercase()?.ifEmpty { null }
             if (type != null && type != GENERIC_TYPE) return type
-            val extension = name?.substringAfterLast('.', "")?.lowercase()
-            return extension?.let { DOCUMENTS[it] } ?: type
+            val extension = name?.substringAfterLast('.', "")?.lowercase()?.ifEmpty { null }
+            return extension?.let { DOCUMENTS[it] ?: platformType(it)?.lowercase() } ?: type
         }
+
+        /**
+         * Whether a file of this type can go with a message, as it is or, an image, re-encoded. Any other
+         * is turned down before it is read: the picker offers files of the generic type, of any size.
+         */
+        fun canBeSent(mime: String?): Boolean = mime != null && (accepts(mime) || isImageType(mime))
 
         /** Whether a type is an image's. Nothing else is: a PDF, an Office document or a CSV is not. */
         fun isImageType(mediaType: String): Boolean = mediaType.startsWith("image/", ignoreCase = true)
