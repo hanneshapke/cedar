@@ -67,6 +67,9 @@
     <string name="plan_mode_on">Immer</string>
     <string name="plan_mode_off">Nie</string>
     <string name="plans_footnote">Vor einer umfangreicheren Anfrage listet Cedar die Schritte auf, die es gehen will, und wartet auf dein Okay; dort kannst du es stoppen. Mit „Wenn Cedar es für sinnvoll hält“ entscheidet es selbst, welche Anfragen einen Plan brauchen, sodass kurze Fragen keinen bekommen.</string>
+    <string name="plan_confirm_auto">Wenn es etwas zu entscheiden gibt</string>
+    <string name="plan_confirm_always">Bei jedem Plan</string>
+    <string name="plan_confirm_footnote">Cedar kann einem Plan folgen, der nur ausschreibt, worum du gebeten hast, und wartet nur, wenn es eine Wahl gibt, die du anders treffen könntest, oder wenn ein Schritt etwas sendet, kauft oder löscht. Mit „Bei jedem Plan“ wartet es jedes Mal.</string>
     <string name="section_notifications">Benachrichtigungen</string>
     <string name="delivered_by">Zugestellt über</string>
     <string name="fcm_available">Über die Google Play-Dienste.</string>
@@ -1021,6 +1024,7 @@
     <string name="reasoning_effort">Wie gründlich es nachdenkt</string>
     <string name="section_plan_approval">Plan-Freigabe</string>
     <string name="show_plan_first">Erst einen Plan zeigen</string>
+    <string name="wait_for_go_ahead">Auf mein Okay warten</string>
     <string name="section_app">App</string>
     <string name="section_about">Info</string>
     <string name="version">Version</string>

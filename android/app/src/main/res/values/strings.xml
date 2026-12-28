@@ -70,6 +70,9 @@
     <string name="plan_mode_on">Always</string>
     <string name="plan_mode_off">Never</string>
     <string name="plans_footnote">Before a bigger request, Cedar lists the steps it will take and waits for your go-ahead; you can stop it there. With “When Cedar thinks it helps”, it decides which requests need a plan, so quick questions get none.</string>
+    <string name="plan_confirm_auto">When there\'s something to decide</string>
+    <string name="plan_confirm_always">For every plan</string>
+    <string name="plan_confirm_footnote">Cedar can follow a plan that simply spells out what you asked for, and wait only when there is a choice you might make differently or a step sends, buys or deletes something. With “For every plan”, it waits each time.</string>
     <string name="section_notifications">Notifications</string>
     <string name="delivered_by">Delivered by</string>
     <string name="fcm_available">Through Google Play services.</string>
@@ -1024,6 +1027,7 @@
     <string name="reasoning_effort">How Hard It Thinks</string>
     <string name="section_plan_approval">Plan Approval</string>
     <string name="show_plan_first">Show a Plan First</string>
+    <string name="wait_for_go_ahead">Wait for My Go-Ahead</string>
     <string name="section_app">App</string>
     <string name="section_about">About</string>
     <string name="version">Version</string>

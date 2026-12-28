@@ -17,6 +17,8 @@ data class ServerSettings(
     val reasoning: String = "",
     /** Whether messages' runs plan (one of [PLAN_MODES]), or empty for the server's Settings. */
     val plan: String = "",
+    /** Which plans a message's run waits on for the go-ahead (one of [PLAN_CONFIRM_MODES]), or empty for the server's Settings. */
+    val planConfirm: String = "",
 ) {
     val isConfigured: Boolean get() = serverURL.isNotBlank()
 
@@ -102,4 +104,14 @@ val PLAN_MODES: List<Pair<String, String>> = listOf(
     "auto" to "For longer requests",
     "on" to "Always",
     "off" to "Never",
+)
+
+/**
+ * Which plans Cedar waits on for the go-ahead: those that leave something to decide (`auto`), or
+ * every one. The empty mode leaves it to the server's Settings.
+ */
+val PLAN_CONFIRM_MODES: List<Pair<String, String>> = listOf(
+    "" to "Server setting",
+    "auto" to "When there's something to decide",
+    "always" to "For every plan",
 )

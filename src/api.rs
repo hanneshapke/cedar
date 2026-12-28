@@ -854,6 +854,7 @@ async fn create_run(
         callback_url,
         callback_secret,
         plan: req.plan.unwrap_or(cfg.plan),
+        plan_confirm: req.plan_confirm.unwrap_or(cfg.plan_confirm),
         interactive: req.interactive.unwrap_or(false),
         hold_writes: req.hold_writes.unwrap_or(false),
         guide,
@@ -1063,6 +1064,7 @@ async fn defaults(State(state): State<AppState>) -> Result<Json<serde_json::Valu
         "locales": locale::LANGUAGES.iter().chain(locale::REGIONS).collect::<Vec<_>>(),
         "max_turns_cap": cfg.max_turns_cap,
         "plan": cfg.plan,
+        "plan_confirm": cfg.plan_confirm,
         "tool_approvals": !cfg.tool_approvals.is_empty(),
         // Whether a run can show its user how on the computer cedar runs on (`guide`).
         "guide": guide_supported(&state),

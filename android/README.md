@@ -87,7 +87,8 @@ The same as the iOS app:
   their input, output, duration and sources, token usage and cost; a stop button cancels
 - A Plan Approval setting for your messages, whether Cedar shows a plan first: the server's, when
   Cedar thinks it helps, for longer requests, always, or never; a plan Cedar chose to make partway
-  through (`propose_plan`) is marked as such
+  through (`propose_plan`) is marked as such. With it, *Wait for My Go-Ahead*: the server's, when
+  there is something to decide, or for every plan
 - Clarifying questions (`ask_user`) as a form; plans to agree to and tool calls to allow or deny
 - The agent's images under the reply, with the Android share sheet; tap one to see it full
   screen and zoom in. Every other file it wrote (PDF, Markdown, CSV, code…) is listed under the

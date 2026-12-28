@@ -136,6 +136,9 @@ impl CedarClient {
         if let Some(p) = opts.plan {
             body["plan"] = json!(p);
         }
+        if let Some(p) = opts.plan_confirm {
+            body["plan_confirm"] = json!(p);
+        }
         if opts.interactive {
             body["interactive"] = json!(true);
         }
@@ -961,6 +964,8 @@ pub struct RunOptions<'a> {
     pub attachments: Option<&'a [Attachment]>,
     /// Whether the run plans: `off`, `on`, `auto` or `tool`. `None` leaves it to cedar.
     pub plan: Option<&'a str>,
+    /// Which plans an interactive run waits on: `auto` or `always`. `None` leaves it to cedar.
+    pub plan_confirm: Option<&'a str>,
     /// Someone is there to answer: the run waits for its plan to be agreed and for risky calls
     /// to be approved. Off for scheduled runs.
     pub interactive: bool,
