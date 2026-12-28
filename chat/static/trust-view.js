@@ -337,6 +337,7 @@ const cedarTrust = (() => {
     for (const s of sources) {
       const li = h('li', 'cedar-source');
       li.dataset.kind = s.kind;
+      li.dataset.n = String(s.n);
       li.append(h('span', 'cedar-source-n', String(s.n)));
       const body = h('span', 'cedar-source-body');
       let title;

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Check that the web chat can be used with a keyboard and a screen reader (ACCESSIBILITY.md): axe
 // over every page in light and dark, and what axe can't see: that an answer is announced, that
-// focus stays in the drawer, and that nothing falls off a page zoomed to 400%.
+// focus stays in the drawer, that code and quotes show in what is written, that nothing falls off a
+// page zoomed to 400%, and that a double-click on the microphone leaves none open.
 //
 //   cd chat/a11y && npm install && npx playwright install chromium
 //   node check.js        with cedar and cedar-chat running (no model or Docker needed)
@@ -29,6 +30,7 @@ function check(ok, what) {
 
 const now = new Date().toISOString();
 const conversation = { id: CHAT, title: 'Monthly spending', model: null, reasoning: null, unread: false, needs_answer: false, private: false, created_at: now, updated_at: now };
+const FORMATTED = 'Why is `a < b` false?\n\n> it was <b>true</b>\n> before\n\n```js\nif (a < b) {\n  run();\n}\n```\n>50% of *runs* fail';
 const turn = (status) => ({ id: TURN, conversation_id: CHAT, seq: 1, run_id: TURN, prompt: 'How much did I spend?', status, final_text: null, error: null, stop_reason: null, finished_at: null, seen: true, attachments: [], rating: null, created_at: now });
 const MODEL = { id: 'm', label: 'A model', model: 'a-model', reasoning_levels: ['none', 'high'], default_reasoning: null, is_default: true, multimodal: true };
 const WORK = [
@@ -53,15 +55,16 @@ const TODAY = {
 };
 const APPROVAL = ['approval.required', { id: 'ap', tool: 'bash', input: { command: 'rm total.csv' }, reason: 'It deletes a file.' }];
 const DONE = ['run.completed', { final_text: 'done', stop_reason: 'end_turn' }];
+const SAID = 'What I said';
 
 /** A page whose conversation is the made-up one, with these events; without a last event the run goes on. */
-async function open(browser, path, { events = [...WORK, DONE], status = 'completed', setup = false, ...options } = {}) {
+async function open(browser, path, { events = [...WORK, DONE], status = 'completed', prompt, setup = false, voice = false, ...options } = {}) {
   const context = await browser.newContext({ viewport: WIDE, serviceWorkers: 'block', locale: 'en-US', ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => problems.push(`${path}: ${e.message}`));
   await page.route('**/api/conversations', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { conversations: [conversation] } }) : r.continue()));
-  await page.route(`**/api/conversations/${CHAT}`, (r) => r.fulfill({ json: { conversation, turns: [turn(status)], followups: [], limitations: [], agent: null } }));
+  await page.route(`**/api/conversations/${CHAT}`, (r) => r.fulfill({ json: { conversation, turns: [{ ...turn(status), ...(prompt && { prompt }) }], followups: [], limitations: [], agent: null } }));
   await page.route('**/api/timeline?*', (r) => r.fulfill({ json: TODAY }));
   let served = false;
   await page.route('**/api/turns/*/events*', (r) => {
@@ -70,6 +73,10 @@ async function open(browser, path, { events = [...WORK, DONE], status = 'complet
     const body = events.map(([type, data], i) => `id: ${i + 1}\nevent: ${type}\ndata: ${JSON.stringify({ seq: i + 1, type, data, created_at: now })}\n\n`).join('');
     return r.fulfill({ contentType: 'text/event-stream', body });
   });
+  if (voice) {
+    await page.route('**/api/voice', (r) => r.fulfill({ json: { enabled: true, state: 'ready', max_seconds: 120 } }));
+    await page.route('**/api/voice/transcribe', (r) => r.fulfill({ json: { text: SAID } }));
+  }
   // Without a model every page leads to the setup, which is checked by itself.
   if (!setup) await page.route('**/api/models', (r) => r.fulfill({ json: { models: [MODEL], selection: true } }));
   await page.goto(URL + path);
@@ -99,6 +106,7 @@ async function pages(browser, colorScheme) {
 
 async function settings(browser, colorScheme) {
   const page = await open(browser, '/chat/', { colorScheme });
+  await page.click('#more-btn'); // Settings is in the More menu
   await page.click('#settings-btn');
   const items = page.locator('#settings-nav button');
   await items.first().waitFor();
@@ -136,15 +144,24 @@ async function keyboard(browser) {
   check(await page.getByRole('article', { name: /^You/ }).count() === 1, 'the message is no article named by who wrote it');
   check(await page.getByRole('article', { name: 'Cedar' }).count() === 1, 'the answer is no article named by who wrote it');
 
-  const fold = page.locator('.work-sum');
-  const before = await fold.getAttribute('aria-expanded');
-  await fold.press('Enter');
-  check(before === 'true' && await fold.getAttribute('aria-expanded') === 'false', 'the fold of steps does not say whether it is open');
+  const work = page.locator('.work-sum');
+  const before = await work.getAttribute('aria-expanded');
+  await work.press('Enter');
+  check(before === 'true' && await work.getAttribute('aria-expanded') === 'false', 'the fold of steps does not say whether it is open');
 
   const splitter = page.locator('#splitter');
   const at = Number(await splitter.getAttribute('aria-valuenow'));
   await splitter.press('ArrowRight');
   check(at > 0 && Number(await splitter.getAttribute('aria-valuenow')) === at + 24, 'the splitter does not say where it stands');
+
+  // The bar over the results: one kind of result at a time, the sources, the conversation folded away.
+  const steps = page.locator('.stage-tab[data-tab="steps"]');
+  check(await steps.count() === 0, 'tabs are offered though there is one kind of result');
+  const fold = page.locator('#fold-btn');
+  await fold.press('Enter');
+  check(await fold.getAttribute('aria-pressed') === 'true' && !(await page.locator('#notes').isVisible()) && await page.locator('#input').isVisible(), 'folding the conversation away does not leave the message box');
+  await fold.press('Enter');
+  check(await fold.getAttribute('aria-pressed') === 'false' && await page.locator('#notes').isVisible(), 'the folded conversation does not come back');
 
   await page.locator('#chats-btn').press('Enter');
   await scan(page, 'the drawer');
@@ -162,6 +179,106 @@ async function keyboard(browser) {
   await scan(page, 'the More menu');
 }
 
+/** Code and quotes (prompt-format.js): in the box as they are typed, and in the sent message. */
+async function formatting(browser) {
+  for (const [path, id] of [['/chat/', '#input'], ['/today/', '#ask-input']]) {
+    const page = await open(browser, path);
+    let sent = 0;
+    await page.route(/\/api\/(conversations|asks)$/, (r) => {
+      if (r.request().method() !== 'POST') return r.fallback();
+      sent++;
+      return r.fulfill({ status: 400, json: { error: { message: 'no' } } });
+    });
+    const box = page.locator(id);
+    await box.click();
+    await page.keyboard.type('Fix `this`');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.type('> quoted');
+    await page.keyboard.press('Shift+Enter');
+    check((await box.inputValue()).endsWith('> quoted\n> '), `${path}: a new line does not go on with the quote`);
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.type('```js');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('a();');
+    await page.keyboard.press('Enter');
+    check(sent === 0 && await box.inputValue() === 'Fix `this`\n> quoted\n```js\na();\n', `${path}: Enter in a code block is no new line`);
+    const marks = () => page.locator('.cedar-skill-layer').evaluate((l) => ['code', 'quote', 'block'].map((k) => l.querySelector(`.cedar-prompt-${k}`)?.textContent.replace('\u200b', '')));
+    check(JSON.stringify(await marks()) === JSON.stringify(['`this`', '> quoted\n', '```js\na();\n']), `${path}: code and quotes are not marked: ${JSON.stringify(await marks())}`);
+    const seen = await page.locator('.cedar-skill-layer').evaluate((l) => {
+      const c = l.cloneNode(true);
+      c.querySelectorAll('.cedar-prompt-mark').forEach((m) => m.remove());
+      return c.textContent.replace('\u200b', '');
+    });
+    check(seen === 'Fix this\nquoted\njs\na();\n', `${path}: the characters that make code and quotes are still seen: ${JSON.stringify(seen)}`);
+    for (const more of ['', '```', '\nand then\n\n']) {
+      await box.evaluate((e, m) => { e.value += m; e.dispatchEvent(new Event('input', { bubbles: true })); }, more);
+      const [own, layer] = await page.evaluate((i) => {
+        const e = document.querySelector(i);
+        const l = document.querySelector('.cedar-skill-layer');
+        e.style.height = l.style.height = '0'; // so each says how tall its text is
+        e.style.minHeight = '0';
+        const heights = [e.scrollHeight, l.scrollHeight];
+        e.style.height = e.style.minHeight = '';
+        e.dispatchEvent(new Event('input', { bubbles: true }));
+        return heights;
+      }, id);
+      check(Math.abs(own - layer) <= 1, `${path}: the box's text is ${own}px tall, the layer behind it ${layer}px`);
+    }
+    await box.press('Enter');
+    await page.waitForTimeout(300);
+    check(sent === 1, `${path}: Enter after a closed code block does not send`);
+    await box.fill('```');
+    await box.press('Control+Enter');
+    await page.waitForTimeout(300);
+    check(sent === 2, `${path}: Ctrl+Enter in a code block does not send`);
+    await box.fill('> one');
+    await box.press('Home');
+    await box.press('ArrowRight');
+    await box.press('ArrowRight');
+    await box.press('Backspace');
+    check(await box.inputValue() === 'one', `${path}: Backspace does not take a line out of the quote`);
+    await box.press('Control+z');
+    check(await box.inputValue() === '> one', `${path}: undo does not bring the quote back`);
+    await box.fill('>= 3 and 2 > 1');
+    check(!await box.evaluate((e) => e.classList.contains('cedar-skill-colored')), `${path}: a comparison is taken for a quote`);
+    await page.context().close();
+  }
+  for (const colorScheme of ['light', 'dark']) {
+    const page = await open(browser, `/chat/#/c/${CHAT}`, { prompt: FORMATTED, colorScheme });
+    const note = page.locator('.note.user');
+    const shown = [await note.locator('p > code').textContent(), await note.locator('blockquote').textContent(), await note.locator('pre').textContent(), await note.locator('.md > p').last().textContent()];
+    check(JSON.stringify(shown) === JSON.stringify(['a < b', 'it was <b>true</b>\nbefore', 'if (a < b) {\n  run();\n}', '>50% of *runs* fail']), `a sent message shows its code and quotes as ${JSON.stringify(shown)}`);
+    await scan(page, `${colorScheme} code and quotes in a message`);
+    await page.context().close();
+  }
+}
+
+/** Nothing shows until the microphone is open, so people click again: that opens no second one. */
+async function microphone(browser) {
+  const page = await open(browser, '/chat/', { voice: true });
+  // It opens only once both clicks are done, however fast this computer is.
+  await page.evaluate(() => {
+    const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    const clicked = new Promise((resolve) => { window.clicked = resolve; });
+    window.microphones = [];
+    navigator.mediaDevices.getUserMedia = async (what) => {
+      const stream = await ask(what);
+      window.microphones.push(stream);
+      await clicked;
+      return stream;
+    };
+  });
+  const button = page.locator('.cedar-voice-btn');
+  await button.dblclick();
+  await page.evaluate(() => window.clicked());
+  await page.locator('.cedar-voice-btn.recording').waitFor();
+  await page.waitForTimeout(700); // something is recorded
+  await button.click();
+  await page.waitForFunction((said) => document.getElementById('input').value === said && !document.querySelector('.cedar-voice-btn.writing'), SAID);
+  const left = await page.evaluate(() => window.microphones.filter((stream) => stream.active).length);
+  check(left === 0, `after a double-click on the microphone and a stop, ${left} microphone(s) still open`);
+}
+
 async function zoomed(browser) {
   for (const path of ['/chat/', `/chat/#/c/${CHAT}`, '/chat/#/agents', '/chat/#/knows', '/chat/#/actions', '/today/']) {
     const page = await open(browser, path, { viewport: ZOOMED });
@@ -174,8 +291,10 @@ async function zoomed(browser) {
 }
 
 (async () => {
-  const browser = await chromium.launch();
-  await Promise.all([pages(browser, 'light'), pages(browser, 'dark'), settings(browser, 'light'), settings(browser, 'dark'), announcements(browser), keyboard(browser), zoomed(browser)]);
+  // With Chromium's fake microphone, which beeps, and without its question whether a page may use it.
+  const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  await Promise.all([pages(browser, 'light'), pages(browser, 'dark'), settings(browser, 'light'), settings(browser, 'dark'), announcements(browser), keyboard(browser), formatting(browser), zoomed(browser)]);
+  await microphone(browser); // by itself: it records as time goes by
   await browser.close();
   if (problems.length) {
     console.error(`${problems.length} accessibility problem(s):\n`);
