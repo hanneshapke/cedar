@@ -105,6 +105,7 @@ async function pages(browser, colorScheme) {
 
 async function settings(browser, colorScheme) {
   const page = await open(browser, '/chat/', { colorScheme });
+  await page.click('#more-btn'); // Settings is in the More menu
   await page.click('#settings-btn');
   const items = page.locator('#settings-nav button');
   await items.first().waitFor();
@@ -142,15 +143,24 @@ async function keyboard(browser) {
   check(await page.getByRole('article', { name: /^You/ }).count() === 1, 'the message is no article named by who wrote it');
   check(await page.getByRole('article', { name: 'Cedar' }).count() === 1, 'the answer is no article named by who wrote it');
 
-  const fold = page.locator('.work-sum');
-  const before = await fold.getAttribute('aria-expanded');
-  await fold.press('Enter');
-  check(before === 'true' && await fold.getAttribute('aria-expanded') === 'false', 'the fold of steps does not say whether it is open');
+  const work = page.locator('.work-sum');
+  const before = await work.getAttribute('aria-expanded');
+  await work.press('Enter');
+  check(before === 'true' && await work.getAttribute('aria-expanded') === 'false', 'the fold of steps does not say whether it is open');
 
   const splitter = page.locator('#splitter');
   const at = Number(await splitter.getAttribute('aria-valuenow'));
   await splitter.press('ArrowRight');
   check(at > 0 && Number(await splitter.getAttribute('aria-valuenow')) === at + 24, 'the splitter does not say where it stands');
+
+  // The bar over the results: one kind of result at a time, the sources, the conversation folded away.
+  const steps = page.locator('.stage-tab[data-tab="steps"]');
+  check(await steps.count() === 0, 'tabs are offered though there is one kind of result');
+  const fold = page.locator('#fold-btn');
+  await fold.press('Enter');
+  check(await fold.getAttribute('aria-pressed') === 'true' && !(await page.locator('#notes').isVisible()) && await page.locator('#input').isVisible(), 'folding the conversation away does not leave the message box');
+  await fold.press('Enter');
+  check(await fold.getAttribute('aria-pressed') === 'false' && await page.locator('#notes').isVisible(), 'the folded conversation does not come back');
 
   await page.locator('#chats-btn').press('Enter');
   await scan(page, 'the drawer');
