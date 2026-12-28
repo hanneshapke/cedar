@@ -16,6 +16,7 @@ use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::future::IntoFuture;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
@@ -36,6 +37,8 @@ struct Cedar {
     created: Mutex<Vec<(Value, Option<String>)>>,
     /// (run, path, body) of every answer to a plan or an approval.
     answers: Mutex<Vec<(Uuid, String, Value)>>,
+    /// Whether new runs are refused.
+    down: AtomicBool,
 }
 
 type Shared = Arc<Cedar>;
@@ -50,6 +53,9 @@ async fn create_run(State(c): State<Shared>, headers: axum::http::HeaderMap, Jso
     let prompt = body["prompt"].as_str().unwrap_or_default().to_string();
     let user = headers.get("x-cedar-user").and_then(|v| v.to_str().ok()).map(str::to_string);
     c.created.lock().unwrap().push((body.clone(), user));
+    if c.down.load(Ordering::SeqCst) {
+        return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": { "code": "unavailable", "message": "down" } }))).into_response();
+    }
     let waits = prompt.contains("WAIT");
     let final_text = format!("## Answer\nYou said **{prompt}**, see [the docs](https://docs.example/?a=1&b=2).");
     let run = if waits {
@@ -405,6 +411,31 @@ async fn a_linked_account_talks_to_cedar_in_threads_and_approves_from_slack() {
     let posted = h.wait_calls("chat.postMessage", 7).await;
     assert!(posted[6]["text"].as_str().unwrap().contains("code"), "{}", posted[6]);
     assert_eq!(h.cedar.created.lock().unwrap().len(), runs);
+}
+
+#[tokio::test]
+async fn a_message_cedar_refuses_leaves_no_empty_conversation_in_the_list() {
+    let mut h = Harness::new().await;
+    h.message(dm("U1", "hello", "1.000", None)).await;
+    let code = code_in(h.wait_calls("chat.postMessage", 1).await[0]["text"].as_str().unwrap());
+    let (status, _) = h.request("POST", "/api/slack/link", Some(json!({ "code": code }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+    h.wait_calls("chat.postMessage", 2).await;
+
+    h.cedar.down.store(true, Ordering::SeqCst);
+    h.message(dm("U1", "what is cedar?", "5.000", None)).await;
+    let posted = h.wait_calls("chat.postMessage", 3).await;
+    assert_eq!(posted[2]["thread_ts"], "5.000", "the refusal is told in the thread");
+    let (_, list) = h.request("GET", "/api/conversations", None).await;
+    assert_eq!(list["conversations"], json!([]));
+
+    // The next try in the thread goes in the same conversation, which its message names.
+    h.cedar.down.store(false, Ordering::SeqCst);
+    h.message(dm("U1", "what is cedar, again?", "6.000", Some("5.000"))).await;
+    h.wait_calls("chat.postMessage", 4).await;
+    let (_, list) = h.request("GET", "/api/conversations", None).await;
+    let titles: Vec<_> = list["conversations"].as_array().unwrap().iter().map(|c| c["title"].as_str().unwrap()).collect();
+    assert_eq!(titles, ["what is cedar, again?"]);
 }
 
 #[tokio::test]

@@ -1364,7 +1364,14 @@ final class AppModel {
 
     // MARK: Chats
 
+    /// A new chat, or the one whose first message couldn't be sent: no list has that one. From
+    /// that chat itself, a new one.
     func newChat() {
+        if let id = chats.first(where: { $0.key != selection && $0.value.isUnsent })?.key {
+            selection = id
+            compactColumn = .detail
+            return
+        }
         let chat = ChatModel(app: self)
         chats[chat.key] = chat
         selection = chat.key
