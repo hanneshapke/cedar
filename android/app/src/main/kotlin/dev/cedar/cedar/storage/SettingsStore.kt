@@ -26,6 +26,7 @@ class SettingsStore(context: Context) {
         model = prefs.getString(MODEL, "") ?: "",
         reasoning = prefs.getString(REASONING, "") ?: "",
         plan = prefs.getString(PLAN, "") ?: "",
+        planConfirm = prefs.getString(PLAN_CONFIRM, "") ?: "",
     )
 
     fun save(settings: ServerSettings) {
@@ -35,6 +36,7 @@ class SettingsStore(context: Context) {
             .putString(MODEL, settings.model.trim())
             .putString(REASONING, settings.reasoning.trim())
             .putString(PLAN, settings.plan.trim())
+            .putString(PLAN_CONFIRM, settings.planConfirm.trim())
             .apply { if (token.isEmpty()) remove(ACCESS_TOKEN) else putString(ACCESS_TOKEN, TokenCipher.encrypt(token)) }
             .apply()
     }
@@ -86,6 +88,7 @@ class SettingsStore(context: Context) {
         const val MODEL = "model"
         const val REASONING = "reasoning"
         const val PLAN = "plan"
+        const val PLAN_CONFIRM = "planConfirm"
         const val LANGUAGE = "language"
         const val TOUR_SEEN = "tourSeen"
         const val LOCALE_PENDING = "localePending"

@@ -96,6 +96,7 @@ import dev.cedar.cedar.push.Transport
 import dev.cedar.core.AppLocales
 import dev.cedar.core.ChatClient
 import dev.cedar.core.ConnectionCode
+import dev.cedar.core.PLAN_CONFIRM_MODES
 import dev.cedar.core.PLAN_MODES
 import dev.cedar.core.ServerSettings
 import kotlinx.coroutines.launch
@@ -336,6 +337,13 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                     options = planModes,
                 ) { draft = draft.copy(plan = it) }
                 Footnote(stringResource(R.string.plans_footnote))
+                val confirmModes = PLAN_CONFIRM_MODES.map { (mode, english) -> mode to (planConfirmLabel(mode)?.let { stringResource(it) } ?: english) }
+                Picker(
+                    label = stringResource(R.string.wait_for_go_ahead),
+                    value = confirmModes.firstOrNull { it.first == draft.planConfirm }?.second ?: draft.planConfirm,
+                    options = confirmModes,
+                ) { draft = draft.copy(planConfirm = it) }
+                Footnote(stringResource(R.string.plan_confirm_footnote))
 
                 if (app.serverHasMemory) {
                     HorizontalDivider()

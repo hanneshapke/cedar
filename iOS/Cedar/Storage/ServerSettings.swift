@@ -13,6 +13,9 @@ struct ServerSettings: Equatable, Sendable {
     var reasoning: String
     /// Whether messages' runs plan (one of `planModes`), or empty for the server's Settings.
     var plan: String = ""
+    /// Which plans a message's run waits on for the go-ahead (one of `planConfirmModes`), or
+    /// empty for the server's Settings.
+    var planConfirm: String = ""
 
     static let defaultServerURL = "http://127.0.0.1:3000"
 
@@ -25,6 +28,14 @@ struct ServerSettings: Equatable, Sendable {
         PlanMode(id: "auto", label: "For longer requests"),
         PlanMode(id: "on", label: "Always"),
         PlanMode(id: "off", label: "Never"),
+    ]
+
+    /// Which plans Cedar waits on: those that leave something to decide (`auto`), or every one.
+    /// The empty mode leaves it to the server's Settings.
+    static let planConfirmModes: [PlanMode] = [
+        PlanMode(id: "", label: "Cedar's setting"),
+        PlanMode(id: "auto", label: "When there's something to decide"),
+        PlanMode(id: "always", label: "For every plan"),
     ]
 
     struct PlanMode: Identifiable, Sendable {
@@ -69,6 +80,7 @@ struct ServerSettings: Equatable, Sendable {
         static let model = "model"
         static let reasoning = "reasoning"
         static let plan = "plan"
+        static let planConfirm = "planConfirm"
         static let accessToken = "accessToken"
     }
 
@@ -83,7 +95,8 @@ struct ServerSettings: Equatable, Sendable {
             accessToken: Keychain.read(Key.accessToken) ?? "",
             model: defaults.string(forKey: Key.model) ?? "",
             reasoning: defaults.string(forKey: Key.reasoning) ?? "",
-            plan: defaults.string(forKey: Key.plan) ?? ""
+            plan: defaults.string(forKey: Key.plan) ?? "",
+            planConfirm: defaults.string(forKey: Key.planConfirm) ?? ""
         )
     }
 
@@ -92,6 +105,7 @@ struct ServerSettings: Equatable, Sendable {
         defaults.set(model.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.model)
         defaults.set(reasoning.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.reasoning)
         defaults.set(plan.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.plan)
+        defaults.set(planConfirm.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.planConfirm)
         Keychain.write(accessToken.trimmingCharacters(in: .whitespacesAndNewlines), for: Key.accessToken)
     }
 }
