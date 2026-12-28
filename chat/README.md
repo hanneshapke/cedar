@@ -1494,7 +1494,7 @@ Choosing is for whoever may manage the models (`CHAT_MODELS_ACCESS`). See
 
 Settings → **Server** is where the API keys go. Without `CHAT_ADMIN_TOKEN` it only explains how
 to turn it on and which tool groups lack a key. With it, the page is unlocked with that token for
-the browser session and manages cedar's Brave Search key (which also turns on product search), its Best Buy key, which adds Best Buy's catalog to it, and its SerpApi key, which turns on flight search (a key from serpapi.com, whose free plan includes a limited number of searches a month; it is checked against SerpApi's account page, which uses up no search), its Slack bot token, which turns on the Slack tools (the `xoxb-…` token of a Slack app installed to your workspace; it is checked with Slack, and the row then names the workspace and the app it posts as) (the others are each checked with one search before they are saved, then shown
+the browser session and manages cedar's Brave Search key (which also turns on product search), its Best Buy key, which adds Best Buy's catalog to it, and its SerpApi key, which turns on flight search (a key from serpapi.com, whose free plan includes a limited number of searches a month; it is checked against SerpApi's account page, which uses up no search), its Slack bot token, which turns on the Slack tools (the `xoxb-…` token of a Slack app installed to your workspace; it is checked with Slack, and the row then names the workspace and the app it posts as), the Slack app through which people connect [their own Slack accounts](../README.md#your-own-slack-account) under Settings → Tools (the others are each checked with one search before they are saved, then shown
 as its last four characters), its Google OAuth client (the ID and secret of a client made in your
 own Google Cloud project, or the JSON file the console downloads pasted into the form; the page
 walks through making one) and its Google account ("Connect Google" goes through Google's consent
@@ -1576,7 +1576,7 @@ all follow the list.
 ## API
 
 All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
-`Authorization: Bearer <token>` (except `/api/config`; `/api/hooks/{hook_id}`, which takes a [webhook](#webhooks)'s own secret; and the OAuth callbacks `/api/oauth/google/callback` and `/api/oauth/mcp/callback`, where the single-use `state` an admin's sign-in was issued is the check). Errors look like cedar's:
+`Authorization: Bearer <token>` (except `/api/config`; `/api/hooks/{hook_id}`, which takes a [webhook](#webhooks)'s own secret; and the OAuth callbacks `/api/oauth/google/callback`, `/api/oauth/slack/callback` and `/api/oauth/mcp/callback`, where the single-use `state` a sign-in was issued is the check). Errors look like cedar's:
 `{"error": {"code": ..., "message": ...}}`.
 
 | Method and path | Purpose |
@@ -1591,10 +1591,14 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `POST /api/users` | Admin: add a user, `{"name"}`. `201` with `{user, token}`; the token is not shown again. `409` when cedar doesn't let this server act for users |
 | `PATCH /api/users/{id}` | Admin: rename, `{"name"}` |
 | `POST /api/users/{id}/token` | Admin: a new token for the user, `{user, token}`; the old one stops working |
-| `DELETE /api/users/{id}` | Admin: remove a user with their conversations, agents, settings and devices here and their runs, memories, records and Google account in cedar. `409` for the primary user |
+| `DELETE /api/users/{id}` | Admin: remove a user with their conversations, agents, settings and devices here and their runs, memories, records, Google account and Slack account in cedar. `409` for the primary user |
 | `GET /api/google` | The caller's own Google account, as cedar's `GET /v1/google` gives it: `{available, reason, services, connected, account?, missing_scopes?, server}`; `server: true` for the primary user, whose account is the server's |
 | `POST /api/google/connect` | Start connecting the caller's own account: `{url}` to go to (`?browser=1` from the desktop app, as for the server's). `409` for the primary user |
 | `DELETE /api/google` | Disconnect the caller's own account |
+| `GET /api/slack-account` | The caller's [own Slack account](../README.md#your-own-slack-account), as cedar's `GET /v1/slack` gives it; the primary user connects theirs here too |
+| `POST /api/slack-account/connect` | Start connecting it: `{url}` to go to (`?browser=1` from the desktop app) |
+| `DELETE /api/slack-account` | Disconnect it |
+| `PUT` / `DELETE /api/integrations/slack/client` | Admin: save the Slack app those accounts are connected through, `{"client_id", "client_secret"}`, or remove it |
 | `GET /api/egress` | [What left the server](#external-requests) for the caller, cedar's records and this server's own merged, newest first: `{supported, calls: [{id, tool, tool_off, api, host, method, url, request, status, response, error, started_at, started_ms, duration_ms}], next_before, recording, keep_days}`. `?limit=` (50, at most 200), `?before=` the `next_before` of the page before. `supported` is `false` on a cedar from before the list; ids start with `c` (cedar's) or `s` (this server's) |
 | `DELETE /api/egress` | Forget both lists. `204` |
 | `PUT /api/tools/{name}/off` | `{"off": bool}`: switch a tool off, or back on, for the caller (cedar's `PUT /v1/tools/{name}/off`) |

@@ -129,11 +129,12 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `GET /v1/admin/models/{id}/stats` | Admin: what the model's server reports about itself, read now from `/metrics` beside its API with the model's key. A llama.cpp server started with `--metrics` (the one `cedar-llama` and the desktop app run always is) gives `{"available": true, "server": "llama.cpp", "generated_tokens", "generation_tokens_per_second", "prompt_tokens", "prompt_tokens_per_second", "requests_processing", "requests_deferred", "max_context_tokens"}`, the speeds being averages since it started; any other server gives `{"available": false}`. `404` for a model that isn't registered. |
 | `PUT /v1/admin/models/{id}` | Admin: register a model or change it (`{"base_url", "model", "label"?, "api_key"?, "reasoning_levels"?, "default_reasoning"?, "multimodal"?, "detect_images"?, "images_hint"?, "max_tokens"?, "context_window"?, "is_default"?, "price"?}`; checked by listing the server's models first). An absent `api_key` keeps the saved one, `""` removes it; absent `label`, `reasoning_levels`, `default_reasoning`, `multimodal`, `max_tokens` and `price` keep what is saved, and `"price": null` removes the price. An absent `context_window` keeps the saved one, or for a new entry (or a changed model or address) asks the server; `null` asks it again. With `"detect_images": true` and no `multimodal`, cedar works out whether the model reads images, once: from `images_hint` if given, else by sending the model one small image (answered: yes; refused: no); an entry whose model and address are unchanged keeps its value. The reply then carries `images_checked` (`list`, `tested`, or `failed` when the model could not be asked and was saved as text only). Returns the entry as `GET /v1/admin/models` shows it. |
 | `DELETE /v1/admin/models/{id}` | Admin: forget the model and its key. If it was the default, the first remaining entry becomes the default. Runs on it fail at their next model call. |
-| `GET /v1/admin/integrations` | Admin keys only (see [Integrations](#integrations)): whether a Brave Search key, a Best Buy key, a SerpApi key and a Slack bot token are set (`slack`, with the workspace a saved token belongs to), a Google OAuth client is set up (`google.client`, with its `client_id`) and a Google account connected, and where from (`bestbuy` also says whether `PRODUCTS` is on, `serpapi` whether `FLIGHTS` is, `slack` whether `SLACK` is). Never returns a secret. |
+| `GET /v1/admin/integrations` | Admin keys only (see [Integrations](#integrations)): whether a Brave Search key, a Best Buy key, a SerpApi key and a Slack bot token are set (`slack`, with the workspace a saved token belongs to), the Slack app people connect their own accounts through (`slack_accounts`), a Google OAuth client is set up (`google.client`, with its `client_id`) and a Google account connected, and where from (`bestbuy` also says whether `PRODUCTS` is on, `serpapi` whether `FLIGHTS` is, `slack` whether `SLACK` is). Never returns a secret. |
 | `PUT` / `DELETE /v1/admin/integrations/brave` | Admin: save a Brave Search key (`{"api_key"}`; checked with one search first) or remove it. |
 | `PUT` / `DELETE /v1/admin/integrations/bestbuy` | Admin: save a Best Buy key (`{"api_key"}`; checked with one small product search first), which adds Best Buy's catalog to `search_products`, or remove it. |
 | `PUT` / `DELETE /v1/admin/integrations/serpapi` | Admin: save a SerpApi key (`{"api_key"}`; checked against SerpApi's account endpoint first, which costs no search), which turns `search_flights` on, or remove it. |
 | `PUT` / `DELETE /v1/admin/integrations/slack` | Admin: save a Slack app's bot token (`{"api_key"}`; checked with Slack's `auth.test` first), which turns the `slack_*` tools on, or remove it. See [Slack](#slack). |
+| `PUT` / `DELETE /v1/admin/integrations/slack/client` | Admin: save the Slack app people connect [their own accounts](#your-own-slack-account) through (`{"client_id", "client_secret"}`; checked with Slack first) or remove it. Removing it, or saving a different app, disconnects every account. |
 | `PUT` / `DELETE /v1/admin/integrations/google/client` | Admin: save the Google OAuth client "Connect Google" goes through (`{"client_id", "client_secret"}`; checked against Google's token endpoint first) or remove it, which also disconnects the account it connected. Saving a different client disconnects the account too. |
 | `POST /v1/admin/integrations/google/authorize` | Admin: start connecting a Google account. Body `{"redirect_uri"}`; returns `{url}` to send the browser to. `409` until a client is set up. |
 | `POST /v1/admin/integrations/google/callback` | Admin: finish it with the `{"state", "code"}` Google sent to the redirect URI. Returns `{account}`. |
@@ -170,8 +171,8 @@ The refresh tokens are kept like every other credential, encrypted with `CEDAR_S
 Replacing or removing the OAuth client disconnects every user's account along with the server's.
 
 What is not per user: the registered models, the server settings, the other
-[integrations](#integrations) (the search keys, and the one Slack token, which every user's runs
-can use), the personal tools in `TOOLS_DIR`, and `MAX_CONCURRENT_RUNS`, which all users share.
+[integrations](#integrations) (the search keys, and the one Slack bot token, which every user's runs
+can use; a person's [own Slack account](#your-own-slack-account) is theirs alone), the personal tools in `TOOLS_DIR`, and `MAX_CONCURRENT_RUNS`, which all users share.
 
 ### Choosing tools
 
@@ -1134,6 +1135,10 @@ Settings come from environment variables. The important ones:
 | `SLACK_BOT_TOKEN` | empty (set it, or save one in the chat UI's Settings → Server, to offer the `slack_*` tools; the bot token, `xoxb-…`, of a Slack app installed to your workspace, see [Slack](#slack)) |
 | `SLACK` | `on` (set `off` to remove the `slack_*` tools even with a token) |
 | `SLACK_API_URL` | `https://slack.com/api` (the root of Slack's Web API) |
+| `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` | empty (the Slack app people connect [their own accounts](#your-own-slack-account) through; an admin can save one in the chat UI's Settings → Server instead. Needs `CEDAR_SECRET_KEY`) |
+| `SLACK_MCP_TOOLS` | `search_public,search_public_and_private,search_channels,search_users,read_channel,read_thread,send_message` (the tools of Slack's MCP server offered for them; `*` for all) |
+| `SLACK_MCP_SCOPES` | what those tools need (the permissions asked of someone who connects) |
+| `SLACK_MCP_URL` | `https://mcp.slack.com/mcp` |
 | `MCP` | `on` (set `off` to turn off the [MCP servers](#mcp-servers) an admin adds: none is offered, and the admin routes refuse changes) |
 | `MCP_SERVERS_FILE` | empty (a JSON file in the usual `mcpServers` format, read at startup; `${VAR}` is replaced by the environment variable `VAR`) |
 | `MCP_ALLOW_PRIVATE` | `off` (`on` lets MCP servers be reached over `http` and at private addresses; for development) |
@@ -1779,6 +1784,47 @@ a run that isn't interactive, a scheduled one included, posts without asking, so
 `slack_send_message` out of such a run's `tools` unless posting is what it is for. What people
 wrote in Slack reaches the model as information: the system prompt tells it not to take
 instructions from messages, but as with email, a channel anyone can post in is a way to try.
+
+#### Your own Slack account
+
+The tools above act as a bot, the same for everyone. Each person can also connect their own Slack
+account, through [Slack's MCP server](https://docs.slack.dev/ai/slack-mcp-server/). Their runs then
+get tools named `slack_as_user_…`, which search, read and post as them, with what they can see in
+Slack: private channels and direct messages included. Nobody else's runs get them, and there is no
+shared account. An API key connects one for its own runs in the same way. The bot's tools stay as
+they are; either works without the other, and `SLACK=off` removes both.
+
+To set it up, an admin:
+
+1. Opens a Slack app at [api.slack.com/apps](https://api.slack.com/apps): a new one, or the one
+   whose bot token is used above. It must be internal to your workspace (or in the Slack
+   Marketplace): Slack lets no other app use its MCP server.
+2. Turns on *Slack Model Context Protocol (MCP) Server* under *Agents*.
+3. Adds the *User Token Scopes* the tools need under *OAuth & Permissions*: `search:read.public`,
+   `search:read.private`, `search:read.mpim`, `search:read.im`, `search:read.users`,
+   `channels:history`, `groups:history`, `mpim:history`, `im:history` and `chat:write`.
+4. Adds the redirect URL there: the chat's `CHAT_PUBLIC_URL` with `/api/oauth/slack/callback`. Slack
+   takes only `https` addresses.
+5. Copies the *Client ID* and *Client Secret* from *Basic Information* to Settings → Server in the
+   chat UI, or to `SLACK_CLIENT_ID` and `SLACK_CLIENT_SECRET`. Either way cedar needs
+   `CEDAR_SECRET_KEY`, which encrypts the accounts' tokens.
+
+Then everyone connects their account under Settings → Tools, or through the API:
+
+| Route | What it does |
+| --- | --- |
+| `GET /v1/slack` | The caller's own account: `{available, reason, connected, team?, user?, scopes?, missing_scopes?}`. |
+| `POST /v1/slack/authorize` | Start connecting: `{"redirect_uri"}` → `{url}` to send the person's browser to. `409` until a Slack app is set up. |
+| `POST /v1/slack/callback` | Finish with the `{"state", "code"}` Slack sent to the redirect URI: `{team, user}`. The single-use `state` says whose account it is, so a service calls this without `X-Cedar-User`. |
+| `DELETE /v1/slack` | Disconnect the caller's own account: cedar forgets its tokens. `404` when none is connected. To withdraw the permission in Slack too, remove the app from the account there. |
+
+By default the tools offered are those that search messages, channels and people, read channels and
+threads, and send a message. `SLACK_MCP_TOOLS` names others of Slack's tools (canvases, reactions
+and so on); add the scopes they need to `SLACK_MCP_SCOPES` and to the app, and everyone reconnects.
+A name Slack's server doesn't have is left out, and the log says which tools it does have.
+
+A message sent as you waits for your OK in an interactive run, like the bot's (the `slack` rule),
+and so does any other tool that Slack doesn't mark as only reading.
 
 The other way round, people can talk to Cedar *from* Slack: message the app or mention it in a
 channel, and the agent answers in the thread, with plans and approvals as buttons there. That is

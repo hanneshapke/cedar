@@ -28,6 +28,14 @@ pub const DEFAULT_DRIVING_BASE_URL: &str = "https://router.project-osrm.org";
 pub const DEFAULT_FLIGHTS_API_URL: &str = "https://serpapi.com";
 /// Slack's Web API, which the `slack_*` tools call.
 pub const DEFAULT_SLACK_API_URL: &str = "https://slack.com/api";
+/// Slack's own MCP server, which people's own Slack accounts are used through.
+pub const DEFAULT_SLACK_MCP_URL: &str = "https://mcp.slack.com/mcp";
+/// The tools of it offered by default: searching, reading and sending messages.
+const DEFAULT_SLACK_MCP_TOOLS: &str = "search_public,search_public_and_private,search_channels,search_users,\
+     read_channel,read_thread,send_message";
+/// What [`DEFAULT_SLACK_MCP_TOOLS`] need, as Slack's documentation lists it, and nothing else.
+const DEFAULT_SLACK_MCP_SCOPES: &str = "search:read.public search:read.private search:read.mpim search:read.im \
+     search:read.users channels:history groups:history mpim:history im:history chat:write";
 pub const DEFAULT_STOCKS_CHART_URL: &str = "https://query1.finance.yahoo.com/v8/finance/chart";
 pub const DEFAULT_STOCKS_NEWS_URL: &str = "https://query1.finance.yahoo.com/v1/finance/search";
 /// Best Buy's Products API (the search filter goes after it in parentheses), which
@@ -309,6 +317,35 @@ impl std::fmt::Debug for GoogleClientConfig {
             .field("auth_url", &self.auth_url)
             .field("scopes", &self.scopes)
             .finish_non_exhaustive()
+    }
+}
+
+/// People's own Slack accounts, through Slack's MCP server.
+#[derive(Debug, Clone)]
+pub struct SlackMcpConfig {
+    /// The server; overridable so tests can point at a mock. Its origin is the authorization
+    /// server people sign in at.
+    pub url: String,
+    /// The server's tools to offer, with or without the `slack_` their names start with; `*`
+    /// offers every tool it lists.
+    pub tools: Vec<String>,
+    /// The permissions asked of someone who connects their account.
+    pub scopes: Vec<String>,
+    /// The Slack app from the environment, if any. An admin can save one through the API instead.
+    pub client: Option<SlackClientConfig>,
+}
+
+/// The Slack app people sign in to Slack through.
+#[derive(Clone, PartialEq)]
+pub struct SlackClientConfig {
+    pub client_id: String,
+    pub client_secret: String,
+}
+
+impl std::fmt::Debug for SlackClientConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The secret is never printed.
+        f.debug_struct("SlackClientConfig").field("client_id", &self.client_id).finish_non_exhaustive()
     }
 }
 
@@ -601,6 +638,8 @@ pub struct Config {
     pub slack_bot_token: Option<String>,
     /// The root of Slack's Web API; overridable so tests can point at a mock.
     pub slack_api_url: String,
+    /// People's own Slack accounts (off with `slack`).
+    pub slack_mcp: SlackMcpConfig,
     /// Offer the `compare_stocks` tool (on by default).
     pub stocks: bool,
     /// The chart API `compare_stocks` reads prices from, and the search API it reads news from.
@@ -919,14 +958,12 @@ impl Config {
                 Some(<[u8; 32]>::try_from(bytes.as_slice()).expect("checked length"))
             }
         };
-        let scopes = match get("GOOGLE_SCOPES") {
-            Some(v) => v
-                .split([' ', ','])
-                .filter(|s| !s.is_empty())
-                .map(String::from)
-                .collect(),
-            None => DEFAULT_GOOGLE_SCOPES.split(' ').map(String::from).collect(),
+        // A list separated by spaces or commas.
+        let words = |set: Option<String>, default: &str| -> Vec<String> {
+            let list = set.unwrap_or_else(|| default.into());
+            list.split([' ', ',']).filter(|s| !s.is_empty()).map(String::from).collect()
         };
+        let scopes = words(get("GOOGLE_SCOPES"), DEFAULT_GOOGLE_SCOPES);
         let google = GoogleEndpoints {
             token_url: get("GOOGLE_TOKEN_URL").unwrap_or_else(|| DEFAULT_GOOGLE_TOKEN_URL.into()),
             auth_url: get("GOOGLE_AUTH_URL").unwrap_or_else(|| DEFAULT_GOOGLE_AUTH_URL.into()),
@@ -956,6 +993,24 @@ impl Config {
                 Some(client)
             }
         };
+        let slack_mcp = SlackMcpConfig {
+            url: get("SLACK_MCP_URL").unwrap_or_else(|| DEFAULT_SLACK_MCP_URL.into()),
+            tools: words(get("SLACK_MCP_TOOLS"), DEFAULT_SLACK_MCP_TOOLS),
+            scopes: words(get("SLACK_MCP_SCOPES"), DEFAULT_SLACK_MCP_SCOPES),
+            client: match (get("SLACK_CLIENT_ID"), get("SLACK_CLIENT_SECRET")) {
+                (None, None) => None,
+                (Some(id), Some(secret)) => {
+                    if secret_key.is_none() {
+                        bail!("SLACK_CLIENT_ID needs CEDAR_SECRET_KEY, which the accounts people connect are encrypted with");
+                    }
+                    Some(SlackClientConfig { client_id: id.trim().into(), client_secret: secret.trim().into() })
+                }
+                _ => bail!("SLACK_CLIENT_ID and SLACK_CLIENT_SECRET go together; one of them is not set"),
+            },
+        };
+        if !reqwest::Url::parse(&slack_mcp.url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host()) {
+            bail!("SLACK_MCP_URL must be an http(s) URL");
+        }
         let admin_keys = list("CEDAR_ADMIN_KEYS");
         if admin_keys.iter().any(|k| !api_keys.contains(k)) {
             bail!("every key in CEDAR_ADMIN_KEYS must also be in CEDAR_API_KEYS");
@@ -1055,6 +1110,7 @@ impl Config {
                 .map(|k| k.trim().to_string())
                 .filter(|k| !k.is_empty()),
             slack_api_url: get("SLACK_API_URL").unwrap_or_else(|| DEFAULT_SLACK_API_URL.into()),
+            slack_mcp,
             stocks: flag("STOCKS", true)?,
             stocks_chart_url: get("STOCKS_CHART_URL")
                 .unwrap_or_else(|| DEFAULT_STOCKS_CHART_URL.into()),
@@ -1519,6 +1575,24 @@ mod tests {
         assert!(!cfg.slack);
         assert_eq!(cfg.slack_bot_token.as_deref(), Some("xoxb-secret"));
         assert_eq!(cfg.slack_api_url, "http://localhost:9999/api");
+    }
+
+    #[test]
+    fn a_slack_app_needs_its_secret_and_the_secret_key() {
+        let cfg = Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a")])).unwrap().slack_mcp;
+        assert_eq!((cfg.url.as_str(), &cfg.client), (DEFAULT_SLACK_MCP_URL, &None));
+        assert!(cfg.tools.iter().any(|t| t == "read_channel"), "{:?}", cfg.tools);
+        assert!(!cfg.tools.iter().chain(&cfg.scopes).any(|t| t.contains(char::is_whitespace)));
+        // Nothing that only tools left out need.
+        assert!(!cfg.scopes.iter().any(|s| s.contains("canvas") || s.contains("files") || s.contains("email")));
+        let key = "ab".repeat(32);
+        let app = [("CEDAR_API_KEYS", "a"), ("SLACK_CLIENT_ID", "1.2"), ("SLACK_CLIENT_SECRET", " s3cret "), ("CEDAR_SECRET_KEY", key.as_str())];
+        let cfg = Config::from_lookup(lookup(&app)).unwrap().slack_mcp;
+        assert_eq!(cfg.client, Some(SlackClientConfig { client_id: "1.2".into(), client_secret: "s3cret".into() }));
+        assert!(!format!("{cfg:?}").contains("s3cret"));
+        assert!(Config::from_lookup(lookup(&app[..3])).is_err(), "no CEDAR_SECRET_KEY");
+        assert!(Config::from_lookup(lookup(&[app[0], app[1], app[3]])).is_err(), "no client secret");
+        assert!(Config::from_lookup(lookup(&[app[0], ("SLACK_MCP_URL", "mcp.slack.com")])).is_err());
     }
 
     #[test]

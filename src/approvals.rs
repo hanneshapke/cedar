@@ -291,14 +291,19 @@ pub fn check_as(rules: &Rules, name: &str, writes: bool, input: &Value, reach: &
             Some(Gate { rule: Rule::Email, reason, scope: None, grants: vec![] })
         }
         _ if rules.has(Rule::Slack) && group_of(name) == "slack" && writes => {
-            let mut reason = format!("{} in Slack", humanize(name));
-            if let Some(channel) = input["channel"].as_str().filter(|c| !c.is_empty()) {
+            // Slack's MCP server calls the channel and the text otherwise than the bot's tools do.
+            let given = |keys: [&str; 2]| keys.into_iter().find_map(|k| input[k].as_str().filter(|v| !v.is_empty()));
+            let mut reason = match name.strip_prefix(crate::tools::slack::AS_USER) {
+                Some(op) => format!("{} in Slack as you", humanize(op)),
+                None => format!("{} in Slack", humanize(name)),
+            };
+            if let Some(channel) = given(["channel", "channel_id"]) {
                 reason.push_str(&format!(" to {}", one_line(channel)));
             }
             if input["thread_ts"].as_str().is_some_and(|t| !t.is_empty()) {
                 reason.push_str(" (in a thread)");
             }
-            if let Some(text) = input["text"].as_str().filter(|t| !t.is_empty()) {
+            if let Some(text) = given(["text", "message"]) {
                 reason.push_str(&format!(": \"{}\"", one_line(text)));
             }
             reason.push('.');

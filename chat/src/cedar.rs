@@ -698,6 +698,44 @@ impl CedarClient {
         self.send(self.http.delete(self.url("/google")).timeout(REQUEST_TIMEOUT)).await.map(drop)
     }
 
+    /// The Slack account this client's user connected themselves (the key itself, for the primary
+    /// user): `{available, reason, connected, team?, user?, scopes?, missing_scopes?}`.
+    pub async fn own_slack(&self) -> Result<Value, AppError> {
+        self.json(self.http.get(self.url("/slack"))).await
+    }
+
+    /// Start connecting it: the URL to send their browser to.
+    pub async fn own_slack_authorize(&self, redirect_uri: &str) -> Result<String, AppError> {
+        let req = self.http.post(self.url("/slack/authorize")).json(&json!({ "redirect_uri": redirect_uri }));
+        let resp: Value = self.json(req).await?;
+        resp["url"].as_str().map(String::from).ok_or_else(|| AppError::BadGateway("cedar returned no sign-in URL".into()))
+    }
+
+    /// Finish connecting it: the `state` cedar issued says whose it is, so this needs no user.
+    pub async fn slack_callback(&self, state: &str, code: &str) -> Result<Value, AppError> {
+        self.json(self.http.post(self.url("/slack/callback")).json(&json!({ "state": state, "code": code }))).await
+    }
+
+    pub async fn remove_own_slack(&self) -> Result<(), AppError> {
+        self.send(self.http.delete(self.url("/slack")).timeout(REQUEST_TIMEOUT)).await.map(drop)
+    }
+
+    /// Save the Slack app people connect their own accounts through; cedar checks it with Slack
+    /// first and answers with the integrations status.
+    pub async fn set_slack_client(&self, client_id: &str, client_secret: &str) -> Result<Value, AppError> {
+        let req = self
+            .http
+            .put(self.url("/admin/integrations/slack/client"))
+            .json(&json!({ "client_id": client_id, "client_secret": client_secret }));
+        admin(self.json(req).await)
+    }
+
+    /// Forget that Slack app, and with it every account connected through it.
+    pub async fn remove_slack_client(&self) -> Result<(), AppError> {
+        let req = self.http.delete(self.url("/admin/integrations/slack/client")).timeout(REQUEST_TIMEOUT);
+        admin(self.send(req).await.map(drop))
+    }
+
     pub async fn remove_google(&self) -> Result<(), AppError> {
         let req = self.http.delete(self.url("/admin/integrations/google")).timeout(REQUEST_TIMEOUT);
         admin(self.send(req).await.map(drop))

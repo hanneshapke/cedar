@@ -1,4 +1,4 @@
-//! Tools from remote MCP servers: a Google account's (Gmail, Calendar) and those an admin added
+//! Tools from remote MCP servers: a Google account's (Gmail, Calendar), a Slack account's and those an admin added
 //! (see `crate::mcp::registry`). Like `web_search` they run in the cedar process: the tokens stay
 //! here, and the sandbox has no network.
 //!
@@ -6,10 +6,10 @@
 //! so an unreachable server delays nothing and is retried by the next run.
 
 use super::google_mcp::{self, Adapter};
-use super::{truncate_output, Effects, Tool, ToolContext, ToolOutput};
-use crate::config::McpServerConfig;
+use super::{slack, truncate_output, Effects, Tool, ToolContext, ToolOutput};
+use crate::config::{McpServerConfig, SlackMcpConfig};
 use crate::mcp::{
-    acl, Approvals, Block, CallOutcome, GoogleAuth, GoogleOAuth, McpError, McpTransport, RemoteResult, RemoteTool,
+    acl, Approvals, Block, CallOutcome, GoogleAuth, GoogleOAuth, McpAuth, McpError, McpTransport, RemoteResult, RemoteTool,
     RmcpTransport, ServerRuntime, MSG_BREAKER_OPEN, MSG_DEFINITION_CHANGED, MSG_INPUT_REQUIRED,
     MSG_LOST, MSG_SERVER_GONE,
 };
@@ -34,6 +34,16 @@ impl McpServer {
             prefix: cfg.prefix.clone(),
             allowed: cfg.tools.clone(),
             transport: google_transport(&cfg.url, auth)?,
+            tools: OnceCell::new(),
+        })
+    }
+
+    /// Slack's server, acting for the account `auth` signs in.
+    pub fn slack(cfg: &SlackMcpConfig, auth: Arc<dyn McpAuth>) -> Result<Self> {
+        Ok(Self {
+            prefix: slack::PREFIX.into(),
+            allowed: cfg.tools.iter().map(|t| local_name(slack::PREFIX, t).to_string()).collect(),
+            transport: Arc::new(RmcpTransport::new(cfg.url.as_str(), crate::mcp::account_mcp_client()?, auth)),
             tools: OnceCell::new(),
         })
     }
@@ -72,6 +82,7 @@ impl McpServer {
         let all = self.allowed.iter().any(|t| t == "*");
         let allowed = |name: &str| self.allowed.iter().any(|t| t == name);
         let adapters: Vec<Adapter> = google_mcp::adapters(&self.prefix).collect();
+        let names: Vec<String> = listed.iter().map(|t| t.name.clone()).collect();
         let mut tools = Vec::new();
         for tool in listed {
             for adapter in adapters.iter().filter(|a| a.remote == tool.name && (all || allowed(a.op()))) {
@@ -79,13 +90,13 @@ impl McpServer {
             }
             // Named like one of cedar's, or, for `*`, answering one: offered already.
             let offered = adapters.iter().any(|a| a.op() == tool.name || (all && a.remote == tool.name));
-            if !offered && (all || allowed(&tool.name)) {
+            if !offered && (all || allowed(local_name(&self.prefix, &tool.name))) {
                 tools.push(McpTool::for_account(&self.prefix, tool, None, self.transport.clone()));
             }
         }
         for name in self.allowed.iter().filter(|n| *n != "*") {
-            if !tools.iter().any(|t| t.name == acl::account_tool_name(&self.prefix, name)) {
-                tracing::warn!(server = %self.prefix, tool = %name, "allowed MCP tool is not offered by the server");
+            if !tools.iter().any(|t| t.name == offered_name(&self.prefix, name)) {
+                tracing::warn!(server = %self.prefix, tool = %name, offered = ?names, "allowed MCP tool is not offered by the server");
             }
         }
         tools
@@ -94,7 +105,7 @@ impl McpServer {
 
 /// Where an MCP tool comes from, for what differs: its name, group, effects and checks.
 pub enum Origin {
-    /// One of Google's servers, acting for an account.
+    /// One of Google's servers, or Slack's, acting for an account.
     Account {
         prefix: String,
         effects: Effects,
@@ -136,7 +147,7 @@ impl McpTool {
     fn for_account(prefix: &str, tool: RemoteTool, adapter: Option<Adapter>, transport: Arc<dyn McpTransport>) -> Self {
         // A tool only reads if the server says so and its name doesn't say otherwise.
         let effects = match acl::effects(None, tool.annotations.as_ref()) {
-            Effects::Read if super::writes(&format!("{prefix}_{}", tool.name)) => Effects::UNKNOWN_WRITE,
+            Effects::Read if super::writes(&offered_name(prefix, &tool.name)) => Effects::UNKNOWN_WRITE,
             effects => effects,
         };
         if let Some((adapter, (description, schema))) = adapter.and_then(|a| Some((a, a.definition()?))) {
@@ -154,7 +165,7 @@ impl McpTool {
             serde_json::json!({ "type": "object", "properties": {} })
         });
         Self {
-            name: acl::account_tool_name(prefix, &tool.name),
+            name: offered_name(prefix, &tool.name),
             description: acl::description(&tool.description),
             remote_name: tool.name,
             schema,
@@ -335,11 +346,50 @@ impl Tool for McpTool {
             Err(McpError::NotSent(m)) if self.mcp_origin().is_some() && is_cedar_message(&m) => bail!("{m}"),
             Err(e) => {
                 match &self.origin {
+                    Origin::Account { prefix, .. } if prefix == slack::PREFIX => Err(slack_error(e, remote)),
                     Origin::Account { prefix, .. } => Err(google_error(e, prefix, prefix, remote)),
                     Origin::Server(_) => Err(anyhow::Error::new(e).context(format!("MCP tools/call {remote}"))),
                 }
             }
         }
+    }
+}
+
+/// A remote tool's name as the settings give it: Slack's start with `slack_` already.
+fn local_name<'a>(prefix: &str, remote: &'a str) -> &'a str {
+    match prefix {
+        slack::PREFIX => remote.strip_prefix("slack_").unwrap_or(remote),
+        _ => remote,
+    }
+}
+
+/// The name a tool of an account's server is offered under. A person's own Slack is told apart
+/// from the Slack app's bot, which has a `slack_send_message` too, and the two post as someone else.
+fn offered_name(prefix: &str, remote: &str) -> String {
+    let local = local_name(prefix, remote);
+    match prefix {
+        slack::PREFIX => acl::account_tool_name(slack::AS_USER, local),
+        _ => acl::account_tool_name(prefix, local),
+    }
+}
+
+/// Why a call to Slack's server failed, with what to do about it where cedar knows.
+fn slack_error(e: McpError, remote: &str) -> anyhow::Error {
+    let hint = match &e {
+        McpError::Unauthorized => Some(
+            "Slack refused the sign-in of the user's own Slack account; tell them to reconnect it \
+             under Settings → Tools",
+        ),
+        McpError::InsufficientScope(_) => Some(
+            "the user's own Slack account didn't grant this; tell them to reconnect it under \
+             Settings → Tools to grant the current permissions",
+        ),
+        _ => None,
+    };
+    let e = anyhow::Error::new(e).context(format!("MCP tools/call {remote}"));
+    match hint {
+        Some(hint) => e.context(hint),
+        None => e,
     }
 }
 
@@ -375,7 +425,7 @@ fn google_error(e: McpError, service: &str, backend: &str, remote: &str) -> anyh
 }
 
 fn google_transport(url: &str, auth: Arc<GoogleOAuth>) -> Result<Arc<dyn McpTransport>> {
-    Ok(Arc::new(RmcpTransport::new(url, crate::mcp::google_mcp_client()?, Arc::new(GoogleAuth(auth)))))
+    Ok(Arc::new(RmcpTransport::new(url, crate::mcp::account_mcp_client()?, Arc::new(GoogleAuth(auth)))))
 }
 
 /// One of Google's servers for a tool that cedar runs itself, with several calls to it.

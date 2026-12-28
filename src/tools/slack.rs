@@ -26,6 +26,9 @@ const TOOLS: &[&str] = &[
 ];
 /// The prefix of every tool's name, which is also their group.
 pub const PREFIX: &str = "slack";
+/// What the names of the tools that act for a person's own Slack account start with (see
+/// [`crate::tools::mcp::McpServer::slack`]); the others act as the Slack app's bot.
+pub const AS_USER: &str = "slack_as_user";
 pub const SEND_MESSAGE: &str = "slack_send_message";
 
 const DEFAULT_LIST: usize = 50;

@@ -288,6 +288,9 @@ pub fn router_with(
         .route("/google", get(get_own_google).delete(delete_own_google))
         .route("/google/authorize", post(authorize_own_google))
         .route("/google/callback", post(own_google_callback))
+        .route("/slack", get(get_own_slack).delete(delete_own_slack))
+        .route("/slack/authorize", post(authorize_own_slack))
+        .route("/slack/callback", post(own_slack_callback))
         .route("/tools/{name}/call", post(call_tool))
         .route("/tools/off", get(list_tools_off))
         .route("/tools/{name}/off", axum::routing::put(put_tool_off))
@@ -368,6 +371,10 @@ pub fn router_with(
         .route(
             "/admin/integrations/slack",
             axum::routing::put(put_slack_token).delete(delete_slack_token),
+        )
+        .route(
+            "/admin/integrations/slack/client",
+            axum::routing::put(put_slack_client).delete(delete_slack_client),
         )
         .route(
             "/admin/integrations/google",
@@ -2582,7 +2589,7 @@ async fn delete_model(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct GoogleClientBody {
+struct OAuthClientBody {
     client_id: String,
     client_secret: String,
 }
@@ -2590,7 +2597,7 @@ struct GoogleClientBody {
 async fn put_google_client(
     State(state): State<AppState>,
     Extension(admin): Extension<Admin>,
-    ApiJson(body): ApiJson<GoogleClientBody>,
+    ApiJson(body): ApiJson<OAuthClientBody>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_admin(admin)?;
     state
@@ -2689,6 +2696,61 @@ async fn delete_own_google(
 struct CallbackBody {
     state: String,
     code: String,
+}
+
+/// `GET /v1/slack`: the caller's own Slack account, the one their runs act for.
+async fn get_own_slack(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    Ok(Json(state.integrations.slack_status_for(&owner.0).await?))
+}
+
+/// `POST /v1/slack/authorize`: start connecting the caller's own Slack account.
+async fn authorize_own_slack(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    ApiJson(body): ApiJson<AuthorizeBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let url = state.integrations.slack_authorize(&owner.0, &body.redirect_uri).await?;
+    Ok(Json(json!({ "url": url })))
+}
+
+/// `POST /v1/slack/callback`: finish a sign-in with what Slack sent back. As for Google, the
+/// `state` names whose account it is.
+async fn own_slack_callback(
+    State(state): State<AppState>,
+    ApiJson(body): ApiJson<CallbackBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    Ok(Json(state.integrations.slack_callback(&body.state, &body.code).await?))
+}
+
+/// `DELETE /v1/slack`: disconnect the caller's own Slack account.
+async fn delete_own_slack(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+) -> Result<StatusCode, AppError> {
+    state.integrations.remove_slack_for(&owner.0).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn put_slack_client(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<OAuthClientBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.set_slack_client(&body.client_id, &body.client_secret).await?;
+    Ok(Json(state.integrations.status().await?))
+}
+
+async fn delete_slack_client(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<StatusCode, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_slack_client().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn google_callback(

@@ -325,6 +325,8 @@ const cedarSettings = (() => {
     section.replaceChildren(list);
     const own = await ownGoogleRow();
     if (own && list.isConnected) list.before(own);
+    const slack = await ownSlackRow();
+    if (slack && list.isConnected) list.before(slack);
     const registry = await toolRegistryBlock();
     if (registry && list.isConnected) section.append(registry);
   }
@@ -373,6 +375,42 @@ const cedarSettings = (() => {
         } catch (err) { deps.toast(err.message); }
       }, g.connected ? 'copy-btn' : 'primary'));
     }
+    return row;
+  }
+
+  /** Above the tool list: the Slack account one's own messages act for, which everyone connects
+   *  themselves, the primary user too. `null` where Slack isn't set up for that and on a cedar
+   *  from before it was possible. */
+  async function ownSlackRow() {
+    let k;
+    try { k = await deps.api('GET', '/slack-account'); } catch { return null; }
+    if (!k.available && !k.connected) return null;
+    const { row, main, side } = integrationRow(tr('settings.slackAccount.own'), tr('settings.slackAccount.desc'));
+    const who = [k.user, k.team].filter(Boolean).join(' · ');
+    side.append(k.connected ? badge(who || tr('settings.google.connected'), 'ok') : badge(tr('settings.google.notConnected')));
+    if (k.missing_scopes?.length) {
+      main.append(el('small', 'cedar-set-hint cedar-set-warn-text', tr('settings.google.missingScopes', { scopes: k.missing_scopes.join(', ') })));
+    }
+    if (k.connected) {
+      side.append(button(tr('settings.google.disconnect'), async () => {
+        if (!(await cedarConfirm(tr('settings.slackAccount.confirmDisconnect'), { ok: tr('settings.google.disconnect') }))) return;
+        try {
+          await deps.api('DELETE', '/slack-account');
+          catalog = null;
+          if (toolsSection) renderTools(toolsSection);
+        } catch (err) { deps.toast(err.message); }
+      }));
+    }
+    side.append(button(k.connected ? tr('settings.google.reconnect') : tr('settings.slackAccount.connect'), async () => {
+      try {
+        const app = window.__CEDAR_DESKTOP_APP__ === true;
+        const { url } = await deps.api('POST', `/slack-account/connect${app ? '?browser=1' : ''}`);
+        if (app) {
+          cedarAskApp(`/__cedar-app/open?url=${encodeURIComponent(url)}`);
+          deps.toast(tr('settings.slackAccount.continueInBrowser'));
+        } else location.assign(url);
+      } catch (err) { deps.toast(err.message); }
+    }, k.connected ? 'copy-btn' : 'primary'));
     return row;
   }
 
@@ -916,7 +954,7 @@ const cedarSettings = (() => {
     if (!status.storage) {
       parts.push(note(tr('settings.server.noStorage')));
     }
-    parts.push(block('Brave Search', braveRow(status)), block('Best Buy', bestbuyRow(status)), block('SerpApi', serpapiRow(status)), block('Slack', slackRow(status)), block(tr('settings.google.block'), googleClientRow(status), googleRow(status)), block(tr('settings.server.attachments'), await imageSizeRow()), block(tr('settings.server.sandbox'), await sandboxIdleRow()));
+    parts.push(block('Brave Search', braveRow(status)), block('Best Buy', bestbuyRow(status)), block('SerpApi', serpapiRow(status)), block('Slack', slackRow(status), slackClientRow(status)), block(tr('settings.google.block'), googleClientRow(status), googleRow(status)), block(tr('settings.server.attachments'), await imageSizeRow()), block(tr('settings.server.sandbox'), await sandboxIdleRow()));
     const tools = await personalToolsBlock();
     if (tools) parts.push(block(tr('settings.server.personalTools'), tools));
     const market = await marketplaceBlock();
@@ -2061,6 +2099,75 @@ const cedarSettings = (() => {
     return row;
   }
 
+  /** The Slack app people connect their own accounts through (Settings → Tools): its client ID
+   *  and secret, checked with Slack before they are saved. */
+  function slackClientRow(status) {
+    const c = status.slack_accounts;
+    // A cedar from before people could connect their own, or one without Slack.
+    if (!c?.enabled) return document.createDocumentFragment();
+    const { row, main, side } = integrationRow(tr('settings.slackAccount.app'), tr('settings.slackAccount.what'));
+    side.append(c.configured ? shortClientId(c.client_id) : badge(tr('settings.notSet')));
+    if (c.source === 'env') side.append(badge(tr('settings.byEnv')));
+    if (c.redirect_uri) {
+      const hint = el('small', 'cedar-set-hint');
+      const [before, after] = tr('settings.slackAccount.redirect').split('{uri}');
+      hint.append(before, el('code', '', c.redirect_uri), after ?? '');
+      main.append(hint);
+    }
+    if (!c.configured && c.scopes?.length) {
+      const hint = el('small', 'cedar-set-hint');
+      const [before, after] = tr('settings.slackAccount.scopes').split('{scopes}');
+      hint.append(before, el('code', '', c.scopes.join(', ')), after ?? '');
+      main.append(hint);
+    }
+    if (c.source === 'env' || !status.storage) return row;
+
+    const edit = el('form', 'cedar-set-inline');
+    edit.hidden = true;
+    const field = (type, label) => {
+      const input = el('input');
+      input.type = type;
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.placeholder = label;
+      input.setAttribute('aria-label', label);
+      return input;
+    };
+    const idInput = field('text', tr('settings.googleClient.id'));
+    const secretInput = field('password', tr('settings.googleClient.secret'));
+    const saveBtn = button(tr('settings.checkSave'), () => edit.requestSubmit(), 'primary');
+    edit.append(idInput, secretInput, saveBtn, button(tr('settings.cancel'), () => { edit.hidden = true; }));
+    edit.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!idInput.value.trim() || !secretInput.value.trim()) return;
+      saveBtn.disabled = true;
+      saveBtn.textContent = tr('settings.checking');
+      try {
+        await adminApi('PUT', '/integrations/slack/client', { client_id: idInput.value.trim(), client_secret: secretInput.value.trim() });
+        deps.toast(tr('settings.slackAccount.saved'));
+        renderIntegrations();
+        refreshTools();
+      } catch (err) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = tr('settings.checkSave');
+        deps.toast(err.message);
+      }
+    });
+    side.append(button(c.configured ? tr('settings.replace') : tr('settings.slackAccount.add'), () => { edit.hidden = false; idInput.focus(); }, c.configured ? 'copy-btn' : 'primary'));
+    if (c.configured) {
+      side.append(button(tr('settings.remove'), async () => {
+        if (!(await cedarConfirm(tr('settings.slackAccount.confirmRemove'), { ok: tr('settings.remove') }))) return;
+        try {
+          await adminApi('DELETE', '/integrations/slack/client');
+          renderIntegrations();
+          refreshTools();
+        } catch (err) { deps.toast(err.message); }
+      }));
+    }
+    main.append(edit);
+    return row;
+  }
+
   /**
    * A row for an API key cedar keeps for a tool: its last four characters and where it is set,
    * and, when cedar can store keys and the environment doesn't set it, a form to add or replace
@@ -2670,15 +2777,17 @@ const cedarSettings = (() => {
 
   // -- wiring ------------------------------------------------------------------------------------
 
-  /** After "Connect Google", Google's redirect lands on /?integrations=…: report it and reopen Settings. */
+  /** After "Connect Google" or "Connect Slack", the redirect lands on /?integrations=…: report it and reopen Settings. */
   function reportRedirect() {
     const params = new URLSearchParams(location.search);
     const outcome = params.get('integrations');
     if (!outcome) return;
     history.replaceState(null, '', location.pathname + location.hash);
-    deps.toast(outcome === 'connected' ? tr('settings.google.connectedToast') : `Google: ${params.get('message') || tr('settings.google.notConnectedLower')}`);
+    const slack = params.get('service') === 'Slack';
+    const connected = tr(slack ? 'settings.slackAccount.connectedToast' : 'settings.google.connectedToast');
+    deps.toast(outcome === 'connected' ? connected : `${slack ? 'Slack' : 'Google'}: ${params.get('message') || tr('settings.google.notConnectedLower')}`);
     const btn = document.getElementById('settings-btn');
-    if (btn) { btn.dataset.page = params.get('own') ? 'tools' : 'server'; btn.click(); }
+    if (btn) { btn.dataset.page = params.get('own') || slack ? 'tools' : 'server'; btn.click(); }
   }
 
   function bind() {

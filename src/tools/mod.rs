@@ -320,7 +320,7 @@ pub trait Tool: Send + Sync {
     }
 }
 
-/// The tools that act for one Google account: Gmail, Calendar, Drive, Sheets and Slides through the REST
+/// The tools that act for the accounts of whoever a run is for. Google's are Gmail, Calendar, Drive, Sheets and Slides through the REST
 /// APIs, or the MCP servers that stand in for them. They share one [`GoogleOAuth`], and so one
 /// cached access token.
 pub struct AccountTools {
@@ -332,6 +332,11 @@ impl AccountTools {
     /// No account: a set with it is the set itself.
     pub fn none() -> Self {
         Self { tools: Vec::new(), remote: Vec::new() }
+    }
+
+    /// Someone's own Slack account, which `auth` signs in, through Slack's MCP server.
+    pub fn slack(cfg: &Config, auth: Arc<dyn crate::mcp::McpAuth>) -> Result<Self> {
+        Ok(Self { tools: Vec::new(), remote: vec![Arc::new(McpServer::slack(&cfg.slack_mcp, auth)?)] })
     }
 
     /// The Google tools the server offers (`GMAIL`, `CALENDAR`, `DRIVE`, `SHEETS`, `SLIDES`), acting for
@@ -616,7 +621,7 @@ impl ToolSet {
         Ok((set, account))
     }
 
-    /// This set with the tools of a Google account added, in the place they have always had.
+    /// This set with the tools of an account added, in the place they have always had.
     /// The tools themselves are shared, so this is cheap: one set per account is fine. A tool
     /// whose name the set already has (a personal tool named like one of Google's) is left out.
     pub fn with_account(&self, account: &AccountTools) -> Self {
@@ -730,7 +735,7 @@ impl ToolSet {
         }
     }
 
-    /// Whether `name` may be a tool of one of Google's MCP servers that hasn't been reached yet, so
+    /// Whether `name` may be a tool of one of Google's or Slack's MCP servers that hasn't been reached yet, so
     /// that its absence says nothing.
     pub fn undiscovered(&self, name: &str) -> bool {
         self.get(name).is_none()
@@ -1454,7 +1459,22 @@ impl<'a> ToolView<'a> {
                 " For the team's Slack, use the slack_ tools: find a channel or a person first, \
                  then read or post.",
             );
-            if self.get(slack::SEND_MESSAGE).is_some() {
+            let as_user = |t: &dyn Tool| t.name().starts_with(slack::AS_USER);
+            let slack_tool = |t: &dyn Tool| group_of(t.name()) == slack::PREFIX;
+            if self.all().any(as_user) {
+                note.push_str(
+                    " The slack_as_user_ tools act as the user, with their own Slack account: they \
+                     reach what the user can see, private channels and direct messages included, and \
+                     what they send comes from the user.",
+                );
+                if self.all().any(|t| slack_tool(t) && !as_user(t)) {
+                    note.push_str(
+                        " The other slack_ tools act as the team's Slack app, a bot. To search or read, \
+                         prefer the user's own; to post, use theirs unless they ask for the bot.",
+                    );
+                }
+            }
+            if self.all().any(|t| slack_tool(t) && t.effects().is_write()) {
                 note.push_str(
                     " A Slack message is read by other people and can't be taken back: post only \
                      when the user asked you to, and only what they asked for.",

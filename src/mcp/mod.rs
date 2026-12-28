@@ -108,9 +108,9 @@ pub(crate) fn http_client() -> Result<reqwest::Client> {
         .context("building HTTP client")
 }
 
-/// The client Google's MCP servers are reached with: [`http_client`] without redirects, so a
+/// The client Google's and Slack's MCP servers are reached with: [`http_client`] without redirects, so a
 /// server can't send the request, and its token, somewhere else.
-pub(crate) fn google_mcp_client() -> Result<reqwest::Client> {
+pub(crate) fn account_mcp_client() -> Result<reqwest::Client> {
     reqwest::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .redirect(reqwest::redirect::Policy::none())

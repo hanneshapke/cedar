@@ -13,13 +13,16 @@
 //! (`X-Cedar-User`) never does: they connect an account of their own through the same client
 //! (`/v1/google`), and until they have, their runs have no Google tools at all.
 //!
+//! A Slack account connected through `/v1/slack` belongs to whoever connected it, a user or a key:
+//! the server has none of its own (see [`slack_accounts`]).
+//!
 //! The environment wins for the Brave, Best Buy and SerpApi keys, the Slack token, the Google
 //! client and the Google account: a credential set there is reported as such and can't be changed here. Models are only
 //! ever registered here.
 
 use crate::api::MAX_MODEL_LEN;
 use crate::config::{
-    Config, GoogleClientConfig, LEGACY_DEFAULT_LLM_BASE_URL, LEGACY_DEFAULT_MODEL,
+    Config, GoogleClientConfig, SlackClientConfig, LEGACY_DEFAULT_LLM_BASE_URL, LEGACY_DEFAULT_MODEL,
 };
 use crate::error::AppError;
 use crate::llm::{accepts_images, detect_context_window, list_models, ChatCompletionsClient, ImageProbe, LlmClient, LlmRouter};
@@ -65,6 +68,8 @@ const LEGACY_MODEL_ID: &str = "default";
 #[path = "integrations_mcp.rs"]
 mod mcp_admin;
 pub use mcp_admin::{ApproveTool, ProbeServer, PutServer, ReviewTool};
+#[path = "integrations_slack.rs"]
+mod slack_accounts;
 
 pub struct Integrations {
     /// The MCP servers an admin added (see [`crate::mcp::registry`]).
@@ -86,6 +91,10 @@ pub struct Integrations {
     pending: Mutex<HashMap<String, PendingSignIn>>,
     /// Sign-ins to MCP servers in flight, by their state (which names the server).
     mcp_sign_ins: Mutex<HashMap<String, (Instant, crate::mcp::oauth::Pending)>>,
+    /// The Slack app in use for people's own accounts: the environment's, else the saved one.
+    slack_client: ArcSwapOption<SlackClientConfig>,
+    /// Sign-ins to someone's own Slack account in flight, by their state.
+    slack_sign_ins: Mutex<HashMap<String, slack_accounts::PendingAccount>>,
     /// Serializes changes, so two admins can't interleave a save and a rebuild.
     changing: tokio::sync::Mutex<()>,
     /// The model clients, when this server drives them (see [`Self::attach_router`]).
@@ -247,11 +256,13 @@ impl Integrations {
                 .map(|k| SecretStore::new(store.clone(), k)),
             store,
             google_client: ArcSwapOption::from(cfg.google_oauth.clone().map(Arc::new)),
-            cfg,
             tools: Arc::new(ArcSwap::from_pointee(tools)),
             http: http_client()?,
             pending: Mutex::default(),
             mcp_sign_ins: Mutex::default(),
+            slack_client: ArcSwapOption::from(cfg.slack_mcp.client.clone().map(Arc::new)),
+            slack_sign_ins: Mutex::default(),
+            cfg,
             changing: tokio::sync::Mutex::default(),
             router: OnceLock::new(),
             models: ArcSwap::from_pointee(vec![]),
@@ -689,6 +700,7 @@ impl Integrations {
         self.tools.store(Arc::new(tools));
         self.shared.store(Arc::new(shared));
         self.google_client.store(client.map(Arc::new));
+        self.slack_client.store(self.slack_client_now().await.map(Arc::new));
         self.forget_account_tools(None);
         self.save_file_servers().await?;
         if let Err(e) = self.mcp.sync(&self.store, self.secrets.as_ref()).await {
@@ -697,7 +709,7 @@ impl Integrations {
         Ok(())
     }
 
-    /// Drop the tool sets put together for users: `user`'s, or everyone's after a rebuild.
+    /// Drop the tool sets put together for their accounts: `user`'s, or everyone's after a rebuild.
     fn forget_account_tools(&self, user: Option<&str>) {
         let mut accounts = self.accounts.lock().unwrap();
         accounts.0 += 1;
@@ -711,12 +723,10 @@ impl Integrations {
 
     /// The tools `owner`'s runs can use. A key's are the server's, its Google account included.
     /// A user's are the shared ones plus those of the Google account they connected themselves;
-    /// the server's account is never theirs to use. A user's account that can't be read is
-    /// logged and left out.
+    /// the server's account is never theirs to use. Either gets those of the Slack account they
+    /// connected themselves: the server has none. An account that can't be read is logged and
+    /// left out.
     pub async fn tools_for(&self, owner: &str) -> Arc<ToolSet> {
-        if !Owner::is_user(owner) {
-            return self.tools.load_full();
-        }
         let built_at = {
             let accounts = self.accounts.lock().unwrap();
             if let Some(set) = accounts.1.get(owner) {
@@ -724,15 +734,20 @@ impl Integrations {
             }
             accounts.0
         };
-        let shared = self.shared.load_full();
-        let set = match self.user_account_tools(owner).await {
-            Ok(Some(account)) => Arc::new(shared.with_account(&account)),
-            Ok(None) => shared,
-            Err(e) => {
-                tracing::warn!(user = owner, error = %format!("{e:#}"), "ignoring a user's Google account");
-                shared
+        let is_user = Owner::is_user(owner);
+        let mut set = if is_user { self.shared.load_full() } else { self.tools.load_full() };
+        if is_user {
+            match self.user_account_tools(owner).await {
+                Ok(Some(account)) => set = Arc::new(set.with_account(&account)),
+                Ok(None) => {}
+                Err(e) => tracing::warn!(user = owner, error = %format!("{e:#}"), "ignoring a user's Google account"),
             }
-        };
+        }
+        match self.slack_account_tools(owner).await {
+            Ok(Some(account)) => set = Arc::new(set.with_account(&account)),
+            Ok(None) => {}
+            Err(e) => tracing::warn!(owner, error = %format!("{e:#}"), "ignoring someone's own Slack account"),
+        }
         // Kept unless something changed meanwhile; then the next call puts it together again.
         let mut accounts = self.accounts.lock().unwrap();
         if accounts.0 == built_at {
@@ -1493,6 +1508,7 @@ impl Integrations {
             "bestbuy": bestbuy,
             "serpapi": serpapi,
             "slack": slack,
+            "slack_accounts": self.slack_accounts_status(),
             "google": google,
         }))
     }
