@@ -35,7 +35,13 @@
     view.sourcesEl = null;
     const user = note('user', escapeHtml(tr('v3.you', { time: fmtTime(turn.created_at) })));
     if (turn.attachments?.length) user.lastChild.append(cedarAttach.chips(turn.attachments));
-    user.lastChild.append(document.createTextNode(turn.prompt));
+    if (cedarPrompt.has(turn.prompt)) {
+      const text = h('div', 'md');
+      text.append(cedarPrompt.render(turn.prompt, (code, lang) => h('div', '', codeBlock(code, lang)).firstChild));
+      user.lastChild.append(text);
+    } else {
+      user.lastChild.append(document.createTextNode(turn.prompt));
+    }
     cedarClarify.settle(els.notes); // this message answers any question still open above it
     els.notes.append(user);
     els.notes.append(view.workingEl);

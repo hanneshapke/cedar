@@ -121,6 +121,10 @@
   cursor: pointer;
 }
 .cedar-ag-field textarea { resize: vertical; min-height: 120px; line-height: 1.45; }
+.cedar-ag-field:has(> .cedar-skill-layer) { position: relative; }
+/* The box's own background would cover the layer that colours its text (skills.css). */
+.cedar-ag-field textarea.cedar-skill-colored { background: none; }
+.cedar-ag-field .cedar-skill-layer { background: var(--wash, #f7f6f3); border-radius: 4px; }
 .cedar-ag-field textarea.code { min-height: 64px; font: 13px/1.5 var(--mono, ui-monospace, monospace); }
 .cedar-ag-field input:focus, .cedar-ag-field textarea:focus, .cedar-ag-field select:focus { border-color: var(--accent); }
 .cedar-ag-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; }

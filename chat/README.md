@@ -1032,6 +1032,23 @@ the skills above it, and the commands are coloured in the box (on the iPhone, as
 text that a tap removes: those the message starts with move into their token, one further on stays
 in the text and gets a token too).
 
+### Code and quotes in a message
+
+The message box, the ask box of **Today** and an agent's prompt take code blocks (between lines of
+three backticks), `` `inline code` `` and quoted lines (starting with `>`), and show them as you
+type: once they take effect the backticks and the `>` are no longer seen, code is on a tint and a
+quote has a bar on its left. The characters are still in the text, so deleting a backtick undoes
+the code. A new line in a quote (Shift+Enter) goes on with it, and on an empty line ends it;
+Backspace at the start of a quoted line takes that line out of the quote. In a code block Enter starts a new line; after the closing backticks it sends again, and
+Ctrl+Enter or ⌘+Enter sends from anywhere. The sent message shows code blocks with their language
+and *Copy*, inline code, and quotes set off by a line. The rest of Markdown stays as typed in your
+own messages, and so does a line such as `>50%` or `>= 3`. The model gets the text exactly as
+typed. The Mac and Windows apps show these same pages.
+
+The iPhone and Android apps do the same in the message box, Today's ask and an agent's prompt, and
+in sent messages, except that Return always starts a new line there and Send sends. Their boxes
+leave no room where the characters are and set code in a monospaced font.
+
 ### MCP servers
 
 **Settings → MCP servers** (with the admin token, like Settings → Server) adds the MCP servers

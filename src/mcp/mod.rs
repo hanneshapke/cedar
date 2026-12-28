@@ -4,9 +4,10 @@
 //!
 //! - [`McpTransport`] (`transport.rs`): discover a server, list its tools, call one. Errors say
 //!   what cedar may do next ([`McpError`]): retry, or never, when the call may have been made.
-//! - [`McpAuth`] (`auth.rs`): the headers every request carries, and what to do when the server
-//!   refuses them (a fresh Google token, a renewed OAuth token (`oauth.rs`), or nothing for fixed
-//!   headers).
+//! - [`McpAuth`] (`auth.rs`): the headers every request carries, made ready under the caller's
+//!   scope (a token due renewed then, the request for it recorded as the caller's), and what to
+//!   do when the server refuses them (a fresh Google token, a renewed OAuth token (`oauth.rs`),
+//!   or nothing for fixed headers).
 //!
 //! `http.rs` is the HTTP backend rmcp speaks over: cedar's own reqwest client, so there is one
 //! HTTP and TLS stack. `acl.rs` turns what a server says (names, schemas, descriptions, content)
@@ -23,7 +24,7 @@ pub mod store;
 pub mod transport;
 pub mod validate;
 
-pub use auth::{GoogleAuth, GoogleOAuth, McpAuth, NoAuth, StaticHeaders};
+pub use auth::{GoogleAuth, GoogleOAuth, McpAuth, NoAuth, Prepared, StaticHeaders};
 pub use registry::{Approvals, McpRegistry, McpSnapshot, RefreshError, ServerCard, ServerRuntime};
 pub use store::{McpServerRow, McpToolRow, ReviewChange, ReviewRefused, SyncReport};
 pub use transport::*;
@@ -41,8 +42,9 @@ pub(crate) const MAX_DESCRIPTION_BYTES: usize = 2000;
 pub(crate) const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 /// How long reaching a server may take.
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-/// How long getting a Google access token may take.
-pub(crate) const AUTH_TIMEOUT: Duration = Duration::from_secs(20);
+/// How long a request to an authorization server (Google's included) may take, and how long a
+/// request waits for another's renewal of the same token.
+pub(crate) const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long connecting to a server and listing its tools may take. Connecting can wait 10
 /// seconds on `server/discover` before rmcp falls back to `initialize`, so this is longer.
 pub(crate) const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
