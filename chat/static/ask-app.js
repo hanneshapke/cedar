@@ -7,28 +7,33 @@
 //
 // An address set right behind another takes its place, and the app sees only the last one. So all
 // that a page asks for goes through here, one request after the other. And an address set while the
-// page loads cuts that short, even one the app catches: the first request waits for the end of it.
+// page loads cuts that short, even one the app catches: what a page asks by itself as it opens waits
+// for the end of it (`onceLoaded`). What a person clicks doesn't: they may leave the page before.
 
 const cedarAskApp = (() => {
   /** How long the app gets to catch a request before the next one leaves. */
   const GAP_MS = 120;
-  /** How long the first one waits for the page to load: a picture from elsewhere can take minutes. */
+  /** How long `onceLoaded` waits for the page to load: a picture from elsewhere can take minutes. */
   const LOAD_MS = 5000;
-  let queue = new Promise((resolve) => {
+  let queue = Promise.resolve();
+  const loaded = new Promise((resolve) => {
     window.addEventListener('load', resolve);
     setTimeout(resolve, LOAD_MS);
   });
 
-  /**
-   * Ask the app for `address`, once the page has loaded and what was asked before is through.
-   * Resolves when the app has had the time to catch it. Only for what the app says it can do (its
-   * `window.__CEDAR_…__` flags): anywhere else the window would leave the page.
-   */
-  return (address) => {
+  function ask(address) {
     queue = queue.then(() => new Promise((resolve) => {
       window.location.href = address;
       setTimeout(resolve, GAP_MS);
     }));
     return queue;
-  };
+  }
+
+  /**
+   * Ask the app for `address`, once what was asked before is through, and with `onceLoaded` not
+   * before the page has loaded. Resolves when the app has had the time to catch it. Only for what
+   * the app says it can do (its `window.__CEDAR_…__` flags): anywhere else the window would leave
+   * the page.
+   */
+  return (address, { onceLoaded = false } = {}) => (onceLoaded ? loaded.then(() => ask(address)) : ask(address));
 })();
