@@ -400,7 +400,7 @@ fn refused_hint(service: &str, backend: &str) -> String {
     format!(
         "Google refused cedar's sign-in to its MCP server. Tell the user to enable \
          {service}mcp.googleapis.com in their Google Cloud project, select \"Use this client for an \
-         AI-powered agent\" on its OAuth client, and reconnect Google under Settings → Server; \
+         AI-powered agent\" on its OAuth client, and reconnect Google under Settings → MCP servers; \
          {}_BACKEND=api on the server goes back to Google's REST API for now",
         backend.to_ascii_uppercase()
     )
@@ -412,7 +412,7 @@ fn google_error(e: McpError, service: &str, backend: &str, remote: &str) -> anyh
         McpError::Unauthorized => Some(refused_hint(service, backend)),
         McpError::InsufficientScope(_) => Some(
             "the connected Google account didn't grant this; tell the user to reconnect it under \
-             Settings → Server to grant the current scopes"
+             Settings → MCP servers to grant the current scopes"
                 .to_string(),
         ),
         _ => None,

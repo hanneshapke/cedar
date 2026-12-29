@@ -1,7 +1,8 @@
 'use strict';
 
 // The MCP servers page of Settings (framed by settings-shell.js, id `mcp`): the MCP servers an
-// admin connects to Cedar, and the review of their tools. Everything here goes through
+// admin connects to Cedar, and the review of their tools. Above them stand Google and the Slack app
+// for people's own accounts, which Cedar connects to itself (settings.js, renderConnections). Everything here goes through
 // /api/integrations/mcp*, with the admin token Settings -> Server unlocks; cedar-chat passes the
 // calls to cedar's /v1/admin/mcp. A tool reaches the model only once approved here, and comes back
 // here when its definition changes. A server that asks for OAuth is signed in to from here: the
@@ -23,7 +24,7 @@ const cedarMcp = (() => {
   // Well-known servers the form can be filled in for. `scheme`: how the key is sent when it is
   // pasted alone (Basic takes "email:token"). Only servers that take a key are here: signing in with
   // OAuth needs a client registered for this Cedar first. `page`: Cedar has its own connection for
-  // these, set up on Settings → Server, at the row of that name.
+  // these, at the top of this page.
   const PRESETS = [
     { name: 'Google', page: 'google' },
     { name: 'Slack', page: 'slack' },
@@ -38,6 +39,7 @@ const cedarMcp = (() => {
   let info = null;  // /api/integrations/mcp, as last loaded
   let shared = null;  // without the admin token: { available, servers: [{ id, label, status, tools }] }
   let section = null;
+  let connections = null;  // Google and Slack, drawn by settings.js; kept across renders with what is typed there
   let reviewing = null;  // the id of the server whose tools are shown
   let formFor = null;  // the form that is open: null, 'new', or the id of the server being changed
   let serverList = null;  // the list of servers on the page, redrawn after a review changes counts
@@ -276,7 +278,7 @@ const cedarMcp = (() => {
     };
     PRESETS.forEach((preset, index) => {
       if (preset.page) {
-        box.append(button(`${preset.name} →`, () => cedarSettings.openServer(preset.page), 'settings-ghost'));
+        box.append(button(preset.name, () => cedarSettings.openConnection(preset.page), 'settings-ghost'));
         return;
       }
       const b = button(preset.name, () => { fill(preset); mark(); }, 'settings-ghost');
@@ -637,6 +639,7 @@ const cedarMcp = (() => {
       renderShared(target);
       return;
     }
+    if (connections) target.append(connections);
     if (!info) return;
     if (!info.enabled) { target.append(note(tr('mcp.status.disabled'))); return; }
     const block = el('div', 'cedar-set-block cedar-mcp-servers');
@@ -772,16 +775,18 @@ const cedarMcp = (() => {
       info = await adminApi('GET', '');
     } catch (e) {
       info = null;
-      section?.replaceChildren(note(e.message, 'cedar-set-error'));
+      section?.replaceChildren(...(connections ? [connections] : []), note(e.message, 'cedar-set-error'));
       return;
     }
     await render();
     shell()?.refresh('mcp');
   }
 
+  /** Draw the page anew, the connections above the servers included. */
   async function renderPage(target) {
     section = target;
-    await load();
+    connections = adminToken() ? el('div') : null;
+    await Promise.all([load(), connections && cedarSettings.renderConnections(connections)]);
   }
 
   function summary() {
@@ -818,7 +823,7 @@ const cedarMcp = (() => {
       render: renderPage, summary, footer: false,
     });
     // Unlocking (or locking) Settings → Server while the dialog is open.
-    document.addEventListener('cedar-admin-changed', () => { if (section) load(); });
+    document.addEventListener('cedar-admin-changed', () => { if (section) renderPage(section); });
   }
 
   /** After "Sign in", the authorization server's redirect lands on /?mcp=…: report it, and open

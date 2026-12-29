@@ -1800,7 +1800,7 @@ impl Integrations {
         }
         self.google_oauth().ok_or_else(|| {
             AppError::Conflict(
-                "no Google OAuth client is set up: save one under Settings → Server, or set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the server".into(),
+                "no Google OAuth client is set up: save one under Settings → MCP servers, or set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the server".into(),
             )
         })
     }

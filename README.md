@@ -1135,7 +1135,7 @@ Settings come from environment variables. The important ones:
 | `SLACK_BOT_TOKEN` | empty (set it, or save one in the chat UI's Settings → Server, to offer the `slack_*` tools; the bot token, `xoxb-…`, of a Slack app installed to your workspace, see [Slack](#slack)) |
 | `SLACK` | `on` (set `off` to remove the `slack_*` tools even with a token) |
 | `SLACK_API_URL` | `https://slack.com/api` (the root of Slack's Web API) |
-| `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` | empty (the Slack app people connect [their own accounts](#your-own-slack-account) through; an admin can save one in the chat UI's Settings → Server instead. Needs `CEDAR_SECRET_KEY`) |
+| `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` | empty (the Slack app people connect [their own accounts](#your-own-slack-account) through; an admin can save one in the chat UI's Settings → MCP servers instead. Needs `CEDAR_SECRET_KEY`) |
 | `SLACK_MCP_TOOLS` | `search_public,search_public_and_private,search_channels,search_users,read_channel,read_thread,send_message` (the tools of Slack's MCP server offered for them; `*` for all) |
 | `SLACK_MCP_SCOPES` | what those tools need (the permissions asked of someone who connects) |
 | `SLACK_MCP_URL` | `https://mcp.slack.com/mcp` |
@@ -1566,7 +1566,7 @@ client that any cedar could ship: one for Gmail's scopes needs Google's app veri
 refresh token for the account. The usual way is the chat UI, which the desktop app sets up for
 you; the environment works too, for a server without a chat or one you configure by hand.
 
-**From the chat UI** (Settings → Server, which needs `CEDAR_SECRET_KEY` and an admin key, see
+**From the chat UI** (Settings → MCP servers, which needs `CEDAR_SECRET_KEY` and an admin key, see
 [Integrations](#integrations); the desktop app has both):
 
 1. In a Google Cloud project, enable the Gmail, Google Calendar, Google Drive, Google Sheets,
@@ -1582,21 +1582,21 @@ you; the environment works too, for a server without a chat or one you configure
    through the "unverified app" warning once.
 3. Create an OAuth client (APIs & Services → Credentials) of the kind *Desktop app*, and tick
    *Use this client for an AI-powered agent*. Under
-   *OAuth client* on the Server page, choose *Add client* and enter its ID and secret, or paste
+   *Google* on that page, choose *Add client* and enter its ID and secret, or paste
    the JSON file the console offers to download into either field, which fills both. cedar
    checks the client with Google's token endpoint and keeps the secret encrypted.
 4. *Connect Google* sends you to Google's consent page and back; cedar keeps the refresh token it
    gets, with the account's address. A browser on the same computer (the desktop app's window)
    is sent back to the chat's loopback address, which a Desktop app client accepts without
    registering it. From another device, or with a *Web application* client, the chat sends
-   Google to `<CHAT_PUBLIC_URL>/api/oauth/google/callback`, which the Server page shows; add it
+   Google to `<CHAT_PUBLIC_URL>/api/oauth/google/callback`, which the page shows; add it
    to the client's authorized redirect URIs.
 
 Replacing the client with a different one, or removing it, disconnects the account, since the
 token belongs to the client that got it.
 
 **From the environment**: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to the client's ID
-and secret (the Server page then shows the client as managed by the environment and the account
+and secret (the page then shows the client as managed by the environment and the account
 can still be connected from it, given `CEDAR_SECRET_KEY`), and optionally `GOOGLE_REFRESH_TOKEN`
 to a token you got yourself, for example with the
 [OAuth 2.0 Playground](https://developers.google.com/oauthplayground): in its settings cog choose
@@ -1614,7 +1614,7 @@ cedar made).
 
 When a cedar upgrade asks for a scope the connected account didn't grant (0.3.7 added
 `drive.readonly`, the Slides tools `drive.file`, `calendar_create_event` `calendar.events`, and the Tasks tools `tasks`), the tools answer Google's "insufficient scopes" error until the account is
-connected again; the Server page says which scopes are missing, and *Reconnect* grants them.
+connected again; Settings → MCP servers says which scopes are missing, and *Reconnect* grants them.
 
 cedar trades the refresh token for an access token when it first needs one and again shortly
 before that expires, and asks for a new one once if Google rejects it.
@@ -1805,7 +1805,7 @@ To set it up, an admin:
    `channels:history`, `groups:history`, `mpim:history`, `im:history` and `chat:write`.
 4. Adds the redirect URL there: the chat's `CHAT_PUBLIC_URL` with `/api/oauth/slack/callback`. Slack
    takes only `https` addresses.
-5. Copies the *Client ID* and *Client Secret* from *Basic Information* to Settings → Server in the
+5. Copies the *Client ID* and *Client Secret* from *Basic Information* to Settings → MCP servers in the
    chat UI, or to `SLACK_CLIENT_ID` and `SLACK_CLIENT_SECRET`. Either way cedar needs
    `CEDAR_SECRET_KEY`, which encrypts the accounts' tokens.
 
@@ -2079,7 +2079,8 @@ Only x86_64 is covered so far. Every download is checked against a size and SHA-
 
 Instead of putting `BRAVE_API_KEY`, `BESTBUY_API_KEY`, `SERPAPI_API_KEY`, `SLACK_BOT_TOKEN`, `GOOGLE_CLIENT_ID`,
 `GOOGLE_CLIENT_SECRET` and `GOOGLE_REFRESH_TOKEN` in the environment, an admin can set them up
-through the API, which is what the chat UI's Settings → Server does, next to the models:
+through the API, which is what the chat UI does: under Settings → Server for the keys and the
+Slack bot token, under Settings → MCP servers for Google:
 
 1. Set `CEDAR_SECRET_KEY` (`openssl rand -hex 32`). Credentials saved through the API (a model
    server's API key included) are encrypted with it (XChaCha20-Poly1305) in cedar's database; keep
@@ -2088,7 +2089,7 @@ through the API, which is what the chat UI's Settings → Server does, next to t
    be registered without it.
 2. List the keys that may manage models and integrations in `CEDAR_ADMIN_KEYS`. For the chat UI
    that is cedar-chat's `CEDAR_API_KEY`. Other keys get `403` on `/v1/admin/...`.
-3. For Google, save the OAuth client's ID and secret under *OAuth client* (`PUT
+3. For Google, save the OAuth client's ID and secret under *Google* (`PUT
    /v1/admin/integrations/google/client`), then "Connect Google" sends you to Google's consent
    page and cedar keeps the refresh token it gets back, along with the account's address. See
    [Gmail and Calendar](#gmail-and-calendar) for the client, and for the redirect URI a *Web

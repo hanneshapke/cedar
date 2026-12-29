@@ -162,7 +162,7 @@ impl Integrations {
         self.slack_on()?;
         self.slack_client.load_full().ok_or_else(|| {
             AppError::Conflict(
-                "no Slack app is set up: an admin saves one under Settings → Server, or sets SLACK_CLIENT_ID and SLACK_CLIENT_SECRET on the server".into(),
+                "no Slack app is set up: an admin saves one under Settings → MCP servers, or sets SLACK_CLIENT_ID and SLACK_CLIENT_SECRET on the server".into(),
             )
         })
     }

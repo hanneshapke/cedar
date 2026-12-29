@@ -235,6 +235,9 @@
 .cedar-set-integration-main small.cedar-set-stats { font-variant-numeric: tabular-nums; }
 .cedar-set-integration-main code { font-size: 12px; font-family: var(--mono); overflow-wrap: anywhere; }
 .cedar-set-hint { margin-top: 4px; }
+.cedar-set-fold { margin-top: 4px; font-size: 13px; color: var(--muted); }
+.cedar-set-fold > summary { cursor: pointer; }
+.cedar-set-fold > .cedar-set-integration { margin-top: 8px; }
 .cedar-set-steps { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); line-height: 1.5; }
 .cedar-set-steps a { color: var(--accent); }
 .cedar-set-integration-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }

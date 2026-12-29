@@ -403,7 +403,7 @@ traces, memories and records are filed under the user's id, so the Memory and Re
 theirs too. The primary user's stay where they always were, under this server's own key, which is
 why adding users changes nothing for a server that had one.
 
-The Google account under Settings → **Server** is the primary user's. Everyone else connects
+The Google account under Settings → **MCP servers** is the primary user's. Everyone else connects
 their own, without the admin token: Settings → **Tools** shows *Your Google account* with a
 **Connect Google** button, once an admin has saved the OAuth client. Until they do, their messages
 and agents have no Gmail, Calendar, Drive, Sheets, Slides or Tasks tools; nobody's runs can read another person's
@@ -1057,8 +1057,9 @@ headers (a saved value shows as its last four characters and is kept unless rety
 tools to keep, and whether to ask before calls that change something or before every call.
 **Presets** over the form fill it in for GitHub, Linear, Jira and Confluence, Stripe, Hugging Face
 and Context7: paste the key, on its own or as the whole header value, and save (for Atlassian,
-`email:token`, which is sent as Basic authentication). *Google* and *Slack* open Settings → Server
-instead, since Cedar has its own connection to both.
+`email:token`, which is sent as Basic authentication). *Google* and *Slack* go to
+the top of the page instead, since Cedar has its own connection to both: the Google OAuth client
+and account, and the Slack app people connect their own accounts through.
 **Test** connects without saving. Under each server, its tools wait for review: each shows how
 Cedar will see it, what the lint found, and, for a tool that changed since it was approved, the two
 definitions side by side. **Approve** approves the definition shown, and cedar refuses it if the
@@ -1498,8 +1499,10 @@ Choosing is for whoever may manage the models (`CHAT_MODELS_ACCESS`). See
 
 Settings → **Server** is where the API keys go. Without `CHAT_ADMIN_TOKEN` it only explains how
 to turn it on and which tool groups lack a key. With it, the page is unlocked with that token for
-the browser session and manages cedar's Brave Search key (which also turns on product search), its Best Buy key, which adds Best Buy's catalog to it, and its SerpApi key, which turns on flight search (a key from serpapi.com, whose free plan includes a limited number of searches a month; it is checked against SerpApi's account page, which uses up no search), its Slack bot token, which turns on the Slack tools (the `xoxb-…` token of a Slack app installed to your workspace; it is checked with Slack, and the row then names the workspace and the app it posts as), the Slack app through which people connect [their own Slack accounts](../README.md#your-own-slack-account) under Settings → Tools (the others are each checked with one search before they are saved, then shown
-as its last four characters), its Google OAuth client (the ID and secret of a client made in your
+the browser session and manages cedar's Brave Search key (which also turns on product search), its Best Buy key, which adds Best Buy's catalog to it, and its SerpApi key, which turns on flight search (a key from serpapi.com, whose free plan includes a limited number of searches a month; it is checked against SerpApi's account page, which uses up no search), its Slack bot token, which turns on the Slack tools (the `xoxb-…` token of a Slack app installed to your workspace; it is checked with Slack, and the row then names the workspace and the app it posts as) (the others are each checked with one search before they are saved, then shown
+as their last four characters). With the same token, Settings → **MCP servers** has, at the top, the
+Slack app through which people connect [their own Slack accounts](../README.md#your-own-slack-account)
+under Settings → Tools, cedar's Google OAuth client (the ID and secret of a client made in your
 own Google Cloud project, or the JSON file the console downloads pasted into the form; the page
 walks through making one) and its Google account ("Connect Google" goes through Google's consent
 page and back to `CHAT_PUBLIC_URL/api/oauth/google/callback`, or, for a browser on the chat's own

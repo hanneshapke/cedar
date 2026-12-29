@@ -176,7 +176,7 @@ impl GoogleApi {
                 if status == StatusCode::FORBIDDEN && message.contains("scope") {
                     message.push_str(
                         " (the connected Google account didn't grant this; reconnect it under \
-                         Settings → Server to grant the current scopes)",
+                         Settings → MCP servers to grant the current scopes)",
                     );
                 }
                 bail!("{} API error ({status}): {message}", self.service);

@@ -333,7 +333,7 @@ const cedarSettings = (() => {
 
   /** Above the tool list, for someone who is not the server's primary user: the Google account
    *  their own messages act for, which they connect themselves (no admin token). `null` for the
-   *  primary user, whose account is the server's under Settings → Server, on a server without
+   *  primary user, whose account is the server's under Settings → MCP servers, on a server without
    *  Google, and on a chat server from before users had accounts of their own. */
   async function ownGoogleRow() {
     let g;
@@ -681,7 +681,7 @@ const cedarSettings = (() => {
       return;
     }
     if (kind === 'google') {
-      panel.replaceChildren(note(tr('settings.tools.connectGoogle')), button(tr('settings.tools.connectGoogleOpen'), () => shell()?.go('server'), 'settings-ghost'));
+      panel.replaceChildren(note(tr('settings.tools.connectGoogle')), button(tr('settings.tools.connectGoogleOpen'), () => openConnection('google'), 'settings-ghost'));
       return;
     }
     if (!status.storage) {
@@ -954,28 +954,68 @@ const cedarSettings = (() => {
     if (!status.storage) {
       parts.push(note(tr('settings.server.noStorage')));
     }
-    parts.push(block('Brave Search', braveRow(status)), block('Best Buy', bestbuyRow(status)), block('SerpApi', serpapiRow(status)), block('Slack', slackRow(status), slackClientRow(status)), block(tr('settings.google.block'), googleClientRow(status), googleRow(status)), block(tr('settings.server.attachments'), await imageSizeRow()), block(tr('settings.server.sandbox'), await sandboxIdleRow()));
+    parts.push(block('Brave Search', braveRow(status)), block('Best Buy', bestbuyRow(status)), block('SerpApi', serpapiRow(status)), block('Slack', slackRow(status)), block(tr('settings.server.attachments'), await imageSizeRow()), block(tr('settings.server.sandbox'), await sandboxIdleRow()));
     const tools = await personalToolsBlock();
     if (tools) parts.push(block(tr('settings.server.personalTools'), tools));
     const market = await marketplaceBlock();
     if (market) parts.push(block(tr('settings.server.communityTools'), market));
     section.replaceChildren(...parts);
-    showServerRow();
   }
 
-  /** Open the Server page at a connection, 'google' or 'slack': now, or once the page is drawn. */
-  let serverRowWanted = null;
-  function openServer(connection) {
-    serverRowWanted = connection;
-    shell()?.go('server');
-    showServerRow();
+  // -- Settings: MCP servers, the connections built into Cedar (admin) -----------------------------
+
+  let connectionsEl = null;
+  let connectionWanted = null;
+
+  /** Google and the Slack app for people's own accounts, which cedar reaches through their MCP
+   *  servers with sign-ins of its own: drawn at the top of the MCP servers page (mcp.js), into
+   *  `target`. */
+  async function renderConnections(target = connectionsEl) {
+    if (!target) return;
+    connectionsEl = target;
+    let status;
+    try {
+      status = await adminApi('GET', '/integrations');
+    } catch (e) {
+      target.replaceChildren(note(e.message, 'cedar-set-error'));
+      return;
+    }
+    const rows = [googleConnection(status), slackClientRow(status)];
+    target.replaceChildren(block(tr('mcp.builtIn'), ...(status.storage ? [] : [note(tr('settings.server.noStorage'))]), ...rows));
+    showConnection();
   }
 
-  function showServerRow() {
-    const row = serverRowWanted && integrationsSection?.querySelector(`[data-connection="${serverRowWanted}"]`);
+  /** Open the MCP servers page at a connection, 'google' or 'slack': now, or once it is drawn. */
+  function openConnection(connection) {
+    connectionWanted = connection;
+    shell()?.go('mcp');
+    showConnection();
+  }
+
+  function showConnection() {
+    const row = connectionWanted && connectionsEl?.querySelector(`[data-connection="${connectionWanted}"]`);
     if (!row) return;
-    serverRowWanted = null;
-    row.scrollIntoView({ block: 'start' });
+    connectionWanted = null;
+    row.scrollIntoView({ block: 'center' });
+    row.querySelector('.cedar-set-integration-side button')?.focus({ preventScroll: true });
+  }
+
+  /** What is needed once, folded under `summary`. */
+  function folded(summary, ...nodes) {
+    const details = el('details', 'cedar-set-fold');
+    details.append(el('summary', '', summary), ...nodes);
+    return details;
+  }
+
+  /** Google in one row: its OAuth client until there is one, then the account, with the client
+   *  folded under it. */
+  function googleConnection(status) {
+    const g = status.google || {};
+    const account = g.enabled && (g.client?.configured || g.source === 'env');
+    const row = account ? googleRow(status) : googleClientRow(status);
+    row.dataset.connection = 'google';
+    if (account && g.client?.configured) row.querySelector('.cedar-set-integration-main').append(folded(tr('settings.googleClient.title'), googleClientRow(status)));
+    return row;
   }
 
   // -- Settings: advanced (admin) ----------------------------------------------------------------
@@ -2125,18 +2165,20 @@ const cedarSettings = (() => {
     row.dataset.connection = 'slack';
     side.append(c.configured ? shortClientId(c.client_id) : badge(tr('settings.notSet')));
     if (c.source === 'env') side.append(badge(tr('settings.byEnv')));
+    const how = [];
     if (c.redirect_uri) {
       const hint = el('small', 'cedar-set-hint');
       const [before, after] = tr('settings.slackAccount.redirect').split('{uri}');
       hint.append(before, el('code', '', c.redirect_uri), after ?? '');
-      main.append(hint);
+      how.push(hint);
     }
     if (!c.configured && c.scopes?.length) {
       const hint = el('small', 'cedar-set-hint');
       const [before, after] = tr('settings.slackAccount.scopes').split('{scopes}');
       hint.append(before, el('code', '', c.scopes.join(', ')), after ?? '');
-      main.append(hint);
+      how.push(hint);
     }
+    if (how.length) main.append(folded(tr(c.configured ? 'settings.slackAccount.redirectUrl' : 'settings.slackAccount.how'), ...how));
     if (c.source === 'env' || !status.storage) return row;
 
     const edit = el('form', 'cedar-set-inline');
@@ -2162,7 +2204,7 @@ const cedarSettings = (() => {
       try {
         await adminApi('PUT', '/integrations/slack/client', { client_id: idInput.value.trim(), client_secret: secretInput.value.trim() });
         deps.toast(tr('settings.slackAccount.saved'));
-        renderIntegrations();
+        renderConnections();
         refreshTools();
       } catch (err) {
         saveBtn.disabled = false;
@@ -2176,7 +2218,7 @@ const cedarSettings = (() => {
         if (!(await cedarConfirm(tr('settings.slackAccount.confirmRemove'), { ok: tr('settings.remove') }))) return;
         try {
           await adminApi('DELETE', '/integrations/slack/client');
-          renderIntegrations();
+          renderConnections();
           refreshTools();
         } catch (err) { deps.toast(err.message); }
       }));
@@ -2524,8 +2566,7 @@ const cedarSettings = (() => {
   function googleClientRow(status) {
     const g = status.google || {};
     const c = g.client || {};
-    const { row, main, side } = integrationRow(tr('settings.googleClient.title'), tr('settings.googleClient.what'));
-    row.dataset.connection = 'google';
+    const { row, main, side } = integrationRow(c.configured ? tr('settings.googleClient.title') : tr('settings.google.block'), tr('settings.googleClient.what'));
     if (!g.enabled) {
       side.append(badge(tr('settings.off')));
       main.append(el('small', '', tr('settings.google.disabled')));
@@ -2539,20 +2580,22 @@ const cedarSettings = (() => {
     else side.append(badge(tr('settings.notSet')));
     if (!status.storage) return row;
 
+    const how = [];
     if (!c.configured) {
       const steps = el('ol', 'cedar-set-steps');
       const step = (nodes) => { const li = el('li'); li.append(...nodes); steps.append(li); };
       step(withLink(tr('settings.googleClient.step1'), GOOGLE_CONSOLE.apis, tr('settings.googleClient.step1Link')));
       step(withLink(tr('settings.googleClient.step2'), GOOGLE_CONSOLE.consent, tr('settings.googleClient.step2Link')));
       step(withLink(tr('settings.googleClient.step3'), GOOGLE_CONSOLE.credentials, tr('settings.googleClient.step3Link')));
-      main.append(steps);
+      how.push(steps);
     }
     if (g.redirect_uri) {
       const hint = el('small', 'cedar-set-hint');
       const [before, after] = tr('settings.googleClient.redirect').split('{uri}');
       hint.append(before, el('code', '', g.redirect_uri), after ?? '');
-      main.append(hint);
+      how.push(hint);
     }
+    if (how.length) main.append(c.configured ? how[0] : folded(tr('settings.googleClient.how'), ...how));
 
     const edit = el('form', 'cedar-set-inline');
     edit.hidden = true;
@@ -2592,7 +2635,7 @@ const cedarSettings = (() => {
       try {
         await adminApi('PUT', '/integrations/google/client', { client_id: idInput.value.trim(), client_secret: secretInput.value.trim() });
         deps.toast(tr('settings.googleClient.saved'));
-        renderIntegrations();
+        renderConnections();
         refreshTools();
       } catch (err) {
         saveBtn.disabled = false;
@@ -2606,7 +2649,7 @@ const cedarSettings = (() => {
         if (!(await cedarConfirm(tr('settings.googleClient.confirmRemove'), { ok: tr('settings.remove') }))) return;
         try {
           await adminApi('DELETE', '/integrations/google/client');
-          renderIntegrations();
+          renderConnections();
           refreshTools();
         } catch (err) { deps.toast(err.message); }
       }));
@@ -2645,7 +2688,7 @@ const cedarSettings = (() => {
         if (!(await cedarConfirm(tr('settings.google.confirmDisconnect'), { ok: tr('settings.google.disconnect') }))) return;
         try {
           await adminApi('DELETE', '/integrations/google');
-          renderIntegrations();
+          renderConnections();
           refreshTools();
         } catch (err) { deps.toast(err.message); }
       }));
@@ -2685,7 +2728,7 @@ const cedarSettings = (() => {
           deps.toast(tr('settings.google.connectedToast'));
         }
       } catch { /* checked again next time */ }
-      if (document.getElementById('settings-dialog')?.open) renderIntegrations();
+      if (document.getElementById('settings-dialog')?.open) renderConnections();
       refreshTools();
     };
     const stop = () => {
@@ -2805,7 +2848,7 @@ const cedarSettings = (() => {
     const connected = tr(slack ? 'settings.slackAccount.connectedToast' : 'settings.google.connectedToast');
     deps.toast(outcome === 'connected' ? connected : `${slack ? 'Slack' : 'Google'}: ${params.get('message') || tr('settings.google.notConnectedLower')}`);
     const btn = document.getElementById('settings-btn');
-    if (btn) { btn.dataset.page = params.get('own') || slack ? 'tools' : 'server'; btn.click(); }
+    if (btn) { btn.dataset.page = params.get('own') || slack ? 'tools' : 'mcp'; btn.click(); }
   }
 
   function bind() {
@@ -2942,5 +2985,5 @@ const cedarSettings = (() => {
   const setup = { canAddModels, servers: modelServers, modelsAt, suggestedAmong, addFirstModel, appModel };
 
   // The admin token for the other Settings pages (MCP servers, Slack), memoryAdmin included.
-  return { init, start, beforeSend, conversationChanged, setup, openServer, adminToken: () => adminToken() || memoryAdmin };
+  return { init, start, beforeSend, conversationChanged, setup, renderConnections, openConnection, adminToken: () => adminToken() || memoryAdmin };
 })();
