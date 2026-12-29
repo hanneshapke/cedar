@@ -31,6 +31,10 @@ class Config:
     new_conversation_minutes: float = 30
     # The screen goes dark this long after the last thing that happened; 0 leaves it on.
     screen_off_seconds: float = 60
+    # How the camera is mounted: the degrees its picture is turned clockwise to stand upright.
+    camera_rotation: int = 0
+    # How long the viewfinder shows before the photo is taken.
+    camera_countdown_seconds: float = 3
     whisplay_dir: Path = Path("~/Whisplay")
 
 
@@ -85,6 +89,9 @@ def load(path: Path | None = None, environ: Mapping[str, str] = os.environ) -> C
             raise ConfigError(f"{key} must be a number, 0 or more")
         return value
 
+    rotation = values.get("CEDAR_CAMERA_ROTATION") or "0"
+    if rotation not in ("0", "90", "180", "270"):
+        raise ConfigError("CEDAR_CAMERA_ROTATION must be 0, 90, 180 or 270")
     return Config(
         url=clean_url(values["CEDAR_CHAT_URL"]),
         token=values.get("CEDAR_CHAT_TOKEN", ""),
@@ -94,5 +101,7 @@ def load(path: Path | None = None, environ: Mapping[str, str] = os.environ) -> C
         spoken_note=values.get("CEDAR_SPOKEN_NOTE", SPOKEN_NOTE),
         new_conversation_minutes=number("CEDAR_NEW_CONVERSATION_MINUTES", Config.new_conversation_minutes),
         screen_off_seconds=number("CEDAR_SCREEN_OFF_SECONDS", Config.screen_off_seconds),
+        camera_rotation=int(rotation),
+        camera_countdown_seconds=number("CEDAR_CAMERA_COUNTDOWN_SECONDS", Config.camera_countdown_seconds),
         whisplay_dir=Path(values.get("WHISPLAY_DIR") or Config.whisplay_dir).expanduser(),
     )

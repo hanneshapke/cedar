@@ -10,6 +10,7 @@ import threading
 
 from . import config as settings
 from .audio import Audio, AudioError
+from .camera import Camera, CameraError
 from .client import CedarError, Client
 
 
@@ -28,7 +29,7 @@ def run(config: settings.Config) -> int:
     board = create_whisplay_hardware(app_id="cedar", display_name="Cedar", icon="C", use_daemon_default_log=True)
     try:
         screen = Screen(board, image_to_rgb565_bytes, config.whisplay_dir / "daemon" / "fonts")
-        app = App(config, Client(config.url, config.token), Audio(config.audio_device), screen)
+        app = App(config, Client(config.url, config.token), Audio(config.audio_device), screen, Camera())
         board.on_button_press(app.press)
         board.on_button_release(app.release)
         for name in ("on_exit_request", "on_focus_revoked"):
@@ -49,14 +50,15 @@ def check(config: settings.Config) -> int:
     audio = Audio(config.audio_device)
     ok = True
 
-    def step(what: str, test) -> None:
+    def step(what: str, test, optional: bool = False) -> None:
         nonlocal ok
         try:
             problem = test()
-        except (CedarError, AudioError) as e:
+        except (CedarError, AudioError, CameraError) as e:
             problem = str(e)
-        ok = ok and not problem
-        print(f"{'FAIL' if problem else 'ok  '}  {what}{f': {problem}' if problem else ''}", flush=True)
+        ok = ok and (optional or not problem)
+        mark = "ok  " if not problem else "none" if optional else "FAIL"
+        print(f"{mark}  {what}{f': {problem}' if problem else ''}", flush=True)
 
     def ready(status: dict, state: str, where: str) -> str:
         if status.get("mode") == "off":
@@ -85,6 +87,17 @@ def check(config: settings.Config) -> int:
         print(f"      heard: {text or '(nothing)'}")
         return "" if text else "no words were heard; speak during the test, and check the microphone"
 
+    def photo() -> str:
+        camera = Camera()
+        if not camera.available():
+            return "no camera found; the bridge works without one"
+        camera.open()
+        try:
+            camera.frame(None, 10)
+        finally:
+            camera.close()
+        return ""
+
     step(f"cedar-chat at {config.url}", lambda: "it is locked" if client.config().get("locked") else "")
     if ok:
         step("speech to text", voice)
@@ -93,6 +106,7 @@ def check(config: settings.Config) -> int:
         step("speaker (you should hear a sentence)", say)
         print("      say something now, for three seconds")
         step("microphone", hear)
+    step("camera", photo, optional=True)
     return 0 if ok else 1
 
 

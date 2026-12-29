@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import io
 import threading
+import time
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+from .camera import turned
 
 WIDTH, HEIGHT = 240, 280
 MARGIN = 16
@@ -20,7 +24,9 @@ STATES = {
     "thinking": ("Thinking", (240, 180, 70), (255, 120, 0)),
     "speaking": ("Cedar", (92, 190, 130), (0, 160, 60)),
     "asking": ("Your OK?", (170, 140, 250), (120, 0, 255)),
-    "error": ("Something's wrong", (240, 90, 80), (0, 0, 0)),
+    "camera": ("Camera", (235, 240, 236), (255, 255, 255)),
+    "photo": ("Photo", (92, 190, 130), (0, 0, 0)),
+    "error": ("Problem", (240, 90, 80), (0, 0, 0)),
 }
 
 
@@ -33,7 +39,10 @@ def font(size: int, folder: Path | None, bold: bool = False):
     for place in (folder, Path("/usr/share/fonts/truetype/dejavu")):
         if place and (place / name).exists():
             return ImageFont.truetype(str(place / name), size)
-    return ImageFont.load_default(size)
+    try:
+        return ImageFont.load_default(size)
+    except TypeError:  # Pillow before 10.1
+        return ImageFont.load_default()
 
 
 def wrap(text: str, face, width: int) -> list[str]:
@@ -85,16 +94,32 @@ class Screen:
                 self.board.set_rgb(0, 0, 0)
                 self._lit = False
 
-    def show(self, state: str, body: str = "", footer: str = "", at: float | None = None,
-             unless: threading.Event | None = None) -> None:
-        """Shows `body` from its start, or, with `at`, scrolled to where a voice reading it is, from
-        0 to 1. Nothing is drawn once `unless` is set."""
+    def showing(self, state: str) -> bool:
+        with self._lock:
+            return self._lit and self._page is not None and self._page.key[0] == state
+
+    def flash(self, unless: threading.Event | None = None) -> None:
+        """White for a moment: the photo was taken."""
         with self._lock:
             if unless and unless.is_set():
                 return
             self.wake()
-            if not self._page or self._page.key != (state, body, footer):
-                self._page = Page(self, state, body, footer)
+            self.board.fill_screen(0xFFFF)
+            self._drawn = None
+            time.sleep(0.08)
+
+    def show(self, state: str, body: str = "", footer: str = "", at: float | None = None,
+             unless: threading.Event | None = None, picture: bytes | None = None, turn: int = 0, badge: str = "") -> None:
+        """Shows `body` from its start, or, with `at`, scrolled to where a voice reading it is, from
+        0 to 1. A `picture` (a JPEG, turned by `turn` degrees) takes the text's place, and `badge`
+        is a word at the top right. Nothing is drawn once `unless` is set."""
+        with self._lock:
+            if unless and unless.is_set():
+                return
+            self.wake()
+            key = (state, body, footer, picture, turn, badge)
+            if not self._page or self._page.key != key:
+                self._page = Page(self, key)
                 self.board.set_rgb(*STATES[state][2])
             offset = None if at is None else self._page.offset(at)
             if self._drawn == (self._page.key, offset):
@@ -106,8 +131,9 @@ class Screen:
 class Page:
     """One text on the screen. The whole text is drawn once, and scrolling only moves it."""
 
-    def __init__(self, screen: Screen, state: str, body: str, footer: str):
-        self.key = (state, body, footer)
+    def __init__(self, screen: Screen, key: tuple):
+        self.key = key
+        state, body, footer, picture, turn, badge = key
         self._face = screen._body
         title, color, _ = STATES[state]
         self._frame = Image.new("RGB", (WIDTH, HEIGHT), BACKGROUND)
@@ -119,12 +145,23 @@ class Page:
             with Image.open(LOGO) as logo:
                 self._frame.paste(logo, ((WIDTH - logo.width) // 2, 42), logo)
             line = next(iter(wrap(body, self._face, WIDTH - 2 * MARGIN)), "")
-            draw.text(((WIDTH - self._face.getlength(line)) / 2, 226), line, font=self._face, fill=QUIET)
+            draw.text((WIDTH / 2, 222), line, font=self._face, fill=QUIET, anchor="ma")
+            draw.text((WIDTH / 2, 250), footer, font=screen._small, fill=QUIET, anchor="ma")
             return
         draw.ellipse((MARGIN, 25, MARGIN + 12, 37), fill=color)
         draw.text((MARGIN + 21, 18), title, font=screen._title, fill=color)
+        if badge:
+            draw.text((WIDTH - MARGIN, 18), badge, font=screen._title, fill=color, anchor="ra")
         if footer:
             draw.text((MARGIN, HEIGHT - 32), footer, font=screen._small, fill=QUIET)
+        if picture:
+            # As wide as the screen, between the heading and the footer.
+            box = (WIDTH, HEIGHT - TOP - 36)
+            with Image.open(io.BytesIO(picture)) as image:
+                image.draft("RGB", (box[1], box[0]) if turn in (90, 270) else box)
+                small = ImageOps.contain(turned(image.convert("RGB"), turn), box)
+            self._frame.paste(small, ((WIDTH - small.width) // 2, TOP + (box[1] - small.height) // 2))
+            return
         self._lines = wrap(body, self._face, WIDTH - 2 * MARGIN)
 
     def _draw_lines(self, lines: list[str]) -> Image.Image:

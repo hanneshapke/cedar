@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import http.client
 import json
 import time
@@ -91,12 +92,15 @@ class Client:
     def create_conversation(self) -> str:
         return self._json("POST", "/api/conversations", {})["id"]
 
-    def send(self, conversation: str, content: str) -> str:
-        """Sends a message; the answer is the id of the turn that answers it."""
+    def send(self, conversation: str, content: str, photo: bytes | None = None) -> str:
+        """Sends a message, with a JPEG photo if there is one; the answer is the id of the turn that answers it."""
         # Without a plan up front, which costs a model call before anything is said. Risky calls
         # still ask.
-        body = {"content": content, "plan": "off"}
-        return self._json("POST", f"/api/conversations/{conversation}/messages", body, timeout=60)["id"]
+        body: dict = {"content": content, "plan": "off"}
+        if photo:
+            name = time.strftime("photo-%Y%m%d-%H%M%S.jpg")
+            body["attachments"] = [{"name": name, "media_type": "image/jpeg", "data": base64.b64encode(photo).decode()}]
+        return self._json("POST", f"/api/conversations/{conversation}/messages", body, timeout=120)["id"]
 
     def seen(self, conversation: str) -> None:
         self._json("POST", f"/api/conversations/{conversation}/seen", {})

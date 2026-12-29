@@ -7,6 +7,7 @@ on a thread of its own: write the recording down, send it, follow the answer, sa
 from __future__ import annotations
 
 import logging
+import math
 import queue
 import threading
 import time
@@ -14,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Callable
 
 from .audio import AudioError
+from .camera import CameraError, upright
 from .client import TERMINAL, CedarError
 from .config import Config
 from .words import pieces, spoken, yes_or_no
@@ -21,7 +23,8 @@ from .words import pieces, spoken, yes_or_no
 log = logging.getLogger("cedar_pi")
 
 TAP_SECONDS = 0.35       # shorter than this is a tap, not talking
-DOUBLE_TAP_SECONDS = 0.7
+TAP_GAP_SECONDS = 0.4    # how soon the next tap of a double or triple tap follows
+CAMERA_START_SECONDS = 10
 HOME_SECONDS = 60
 STOP_SECONDS = 20        # how long a stopped answer gets to end
 
@@ -38,67 +41,92 @@ def doing(tool: str) -> str:
 
 
 class App:
-    def __init__(self, config: Config, client, audio, screen, clock=time.monotonic):
+    def __init__(self, config: Config, client, audio, screen, camera=None, clock=time.monotonic):
         self.config = config
         self.client = client
         self.audio = audio
         self.screen = screen
+        self.camera = camera
         self.clock = clock
         self.conversation: str | None = None
         self.last_used = 0.0
         self.current: Exchange | None = None
+        self.has_camera = False
+        self.photo: bytes | None = None      # taken, and waiting for the question it goes with
+        self.viewfinder: Viewfinder | None = None
         # A SimpleQueue, since a signal handler (`quit`) may put to it while the main thread waits on it.
-        self._buttons: queue.SimpleQueue = queue.SimpleQueue()
+        self._events: queue.SimpleQueue = queue.SimpleQueue()
         self._pressed_at: float | None = None
         self._recording = False
         self._tap = ""               # what a tap means, decided when the button goes down
         self._answers: str | None = None  # the approval that what is being said answers
-        self._last_tap = float("-inf")
+        self._taps = 0               # taps so far, while another may follow
+        self._taps_until = 0.0
+        self._home_line = ""
 
     # The board calls these from its own thread.
 
     def press(self) -> None:
-        self._buttons.put(("press", self.clock()))
+        self._events.put(("press", self.clock()))
 
     def release(self) -> None:
-        self._buttons.put(("release", self.clock()))
+        self._events.put(("release", self.clock()))
 
     def quit(self, *_) -> None:
-        self._buttons.put(("quit", 0.0))
+        self._events.put(("quit", None))
 
     def run(self) -> None:
         self.home()
+        if self.camera:
+            threading.Thread(target=lambda: self._events.put(("camera", self.camera.available())), daemon=True).start()
         idle_since = self.clock()
         while True:
             try:
-                what, at = self._buttons.get(timeout=1)
+                what, value = self._events.get(timeout=0.05 if self._taps else 1)
             except queue.Empty:
-                busy = self._pressed_at is not None or (self.current and not self.current.done.is_set())
+                if self._taps:
+                    idle_since = self.clock()
+                    if self._pressed_at is None and self.clock() >= self._taps_until:
+                        taps, self._taps = self._taps, 0
+                        self._tapped(taps)
+                    continue
+                busy = self._pressed_at is not None or self.viewfinder or (self.current and not self.current.done.is_set())
                 if busy:
                     idle_since = self.clock()
                 elif self.clock() - idle_since > (self.config.screen_off_seconds or HOME_SECONDS):
-                    # A screen that stays on goes back to the logo instead.
+                    # A photo nobody asked about is not kept. A screen that stays on goes back to the logo.
+                    self.photo = None
                     (self.screen.sleep if self.config.screen_off_seconds else self.home)()
                 continue
             idle_since = self.clock()
             if what == "quit":
                 break
             try:
-                (self._press if what == "press" else self._release)(at)
+                getattr(self, "_" + what)(value)
             except AudioError as e:
                 self._recording = False
                 self.screen.show("error", str(e))
         self.audio.drop_recording()
+        if self.viewfinder:
+            self.viewfinder.cancel()
+            self.viewfinder.join(timeout=5)
         if self.current:
             self.current.stop()
             self.current.join(timeout=5)
 
     def home(self, line: str = "Hold to talk") -> None:
-        self.screen.show("home", line)
+        self._home_line = line
+        self.screen.show("home", line, "Double tap for the camera" if self.has_camera else "")
+
+    def review(self, footer: str = "Hold to ask · Tap to discard") -> None:
+        self.screen.show("photo", "", footer, picture=self.photo)
 
     def _press(self, at: float) -> None:
         self._pressed_at = at
         self._answers = None
+        if self.viewfinder:
+            self._tap = "cancel"
+            return
         exchange = self.current if self.current and self.current.active() else None
         phase = exchange.phase if exchange else ""
         if phase == "thinking":
@@ -117,14 +145,22 @@ class App:
             self._tap = "nothing"
         self.audio.start_recording()
         self._recording = True
-        self.screen.show("listening", "Say yes or no." if self._answers else "", "Let go to send")
+        photo = self.photo if self._tap == "nothing" else None
+        self.screen.show("listening", "Say yes or no." if self._answers else "", "Let go to send", picture=photo)
 
     def _release(self, at: float) -> None:
         if self._pressed_at is None:
             return
         held, self._pressed_at = at - self._pressed_at, None
+        if self._tap == "cancel":
+            if self.viewfinder:
+                self.viewfinder.cancel()
+                self.viewfinder = None
+                self.home("Cancelled.")
+            return
         recorded, self._recording = self._recording, False
         if recorded and held >= TAP_SECONDS:
+            self._taps = 0
             recording = self.audio.stop_recording()
             if self._answers:
                 if self.current.approval == self._answers:
@@ -133,7 +169,7 @@ class App:
                     # Answered on the phone meanwhile, or too late.
                     self.current.settled()
             else:
-                self.current = Exchange(self, recording, self.current)
+                self.current, self.photo = Exchange(self, recording, self.current, self.photo), None
                 self.current.start()
             return
         self.audio.drop_recording()
@@ -141,42 +177,118 @@ class App:
             if self.current.active():
                 self.current.stop()
                 self.home("Stopped.")
-        elif self._tap == "nothing" and at - self._last_tap < DOUBLE_TAP_SECONDS:
-            self.conversation = None
-            self._last_tap = float("-inf")
-            self.home("New conversation.")
-        else:
-            self._last_tap = at if self._tap == "nothing" else float("-inf")
+        elif self._tap == "hush":
             self.home()
+        else:
+            # What it means is known once no other tap follows.
+            self._taps += 1
+            self._taps_until = at + TAP_GAP_SECONDS
+            self.review() if self.photo else self.home()
+
+    def _tapped(self, taps: int) -> None:
+        if taps == 1 and self.photo:
+            self.photo = None
+            self.home("Photo discarded.")
+        elif taps == 2 and self.camera:
+            self.photo = None
+            self.viewfinder = Viewfinder(self)
+            self.viewfinder.start()
+        elif taps == 3:
+            self.conversation = self.photo = None
+            self.home("New conversation.")
+
+    # What the other threads report.
+
+    def _camera(self, found: bool) -> None:
+        self.has_camera = found
+        if self.screen.showing("home"):
+            self.home(self._home_line)
+
+    def _photo(self, value: tuple) -> None:
+        viewfinder, photo = value
+        if viewfinder is self.viewfinder:
+            self.viewfinder, self.photo = None, photo
+            self.review()
+
+    def _camera_failed(self, value: tuple) -> None:
+        viewfinder, why = value
+        if viewfinder is self.viewfinder:
+            self.viewfinder = None
+            self.screen.show("error", why)
+
+    def _restore(self, value: tuple) -> None:
+        """A photo that did not go out is the next question's again."""
+        exchange, photo, footer = value
+        if exchange is self.current and not self.viewfinder and not exchange.stopped.is_set():
+            self.photo = photo
+            if footer:
+                self.review(footer)
 
     # Called by an exchange, one at a time.
 
-    def send(self, text: str) -> str:
+    def send(self, text: str, photo: bytes | None = None) -> str:
         """Sends what was said to the conversation, or to a new one, and returns the turn."""
         if self.conversation and self.clock() - self.last_used > self.config.new_conversation_minutes * 60:
             self.conversation = None
         if self.conversation:
             try:
-                return self.client.send(self.conversation, text)
+                return self.client.send(self.conversation, text, photo)
             except CedarError as e:
                 if e.status != 404:
                     raise
                 # It was deleted in the app meanwhile.
         conversation = self.client.create_conversation()
         note = self.config.spoken_note
-        turn = self.client.send(conversation, f"{text}\n\n{note}" if note else text)
+        turn = self.client.send(conversation, f"{text}\n\n{note}" if note else text, photo)
         self.conversation = conversation
         return turn
+
+
+class Viewfinder(threading.Thread):
+    """The camera's picture on the screen while a countdown runs, and the photo at its end."""
+
+    def __init__(self, app: App):
+        super().__init__(daemon=True)
+        self.app = app
+        self.cancelled = threading.Event()
+
+    def cancel(self) -> None:
+        self.cancelled.set()
+
+    def run(self) -> None:
+        app, camera, footer = self.app, self.app.camera, "Tap to cancel"
+        turn = app.config.camera_rotation
+        try:
+            app.screen.show("camera", "Starting…", footer, unless=self.cancelled)
+            camera.open()
+            try:
+                frame = camera.frame(None, CAMERA_START_SECONDS)
+                # From the first picture on, so that there is this long to aim. The camera sets its
+                # brightness and colors meanwhile.
+                end = time.monotonic() + app.config.camera_countdown_seconds
+                while (left := end - time.monotonic()) > 0 and not self.cancelled.is_set():
+                    app.screen.show("camera", "", footer, picture=frame, turn=turn, badge=str(math.ceil(left)), unless=self.cancelled)
+                    frame = camera.frame(frame, 2)
+            finally:
+                camera.close()
+            if self.cancelled.is_set():
+                return
+            app.screen.flash(unless=self.cancelled)
+            app._events.put(("photo", (self, upright(frame, turn))))
+        except (CameraError, OSError) as e:
+            log.warning("the camera: %s", e)
+            app._events.put(("camera_failed", (self, str(e))))
 
 
 class Exchange(threading.Thread):
     """One question and its answer."""
 
-    def __init__(self, app: App, recording: bytes, before: Exchange | None):
+    def __init__(self, app: App, recording: bytes, before: Exchange | None, photo: bytes | None = None):
         super().__init__(daemon=True)
         self.app = app
         self.recording = recording
         self.before = before
+        self.photo = photo               # goes with the message
         self.phase = "thinking"          # or "asking" (for an OK) or "speaking"
         self.approval: str | None = None
         self.reason = ""                 # what the approval is about
@@ -222,7 +334,11 @@ class Exchange(threading.Thread):
             self._run()
         except (CedarError, AudioError) as e:
             log.warning("%s", e)
-            self._show("error", str(e), "Hold to try again")
+            # A photo that did not go out is asked about again.
+            keep = bool(self.photo)
+            if keep:
+                self.app._events.put(("restore", (self, self.photo, "")))
+            self._show("error", str(e), "Photo kept · Hold to retry" if keep else "Hold to try again")
         except Exception:
             log.exception("the exchange failed")
             self._show("error", "The bridge failed. See its log.", "Hold to try again")
@@ -241,13 +357,25 @@ class Exchange(threading.Thread):
         self.recording = b""
         if self.stopped.is_set():
             return
+        if not text and self.photo:
+            self.app._events.put(("restore", (self, self.photo, "Nothing heard · Hold to ask")))
+            return
         if not text:
             self._show("ready", "I didn't hear anything.", "Hold the button while you speak")
             return
-        self._show("thinking", text, "Tap to stop")
-        turn = self.app.send(text)
+        shown = f"{text}\n\n+ your photo" if self.photo else text
+        self._show("thinking", shown, "Tap to stop")
+        try:
+            turn = self.app.send(text, self.photo)
+        except CedarError as e:
+            if e.status and 400 <= e.status < 500:
+                self.photo = None        # refused as it is: asking again would not help
+            if e.status == 400 and "accepts images" in str(e):
+                raise CedarError("Cedar's model can't see photos. Choose one that accepts images in the web chat's Settings.", 400) from None
+            raise
+        self.photo = None
         threading.Thread(target=self._follow, args=(turn,), daemon=True).start()
-        end, data = self._wait(turn, text)
+        end, data = self._wait(turn, shown)
         if self.stopped.is_set():
             return
         if end == "run.failed":
@@ -338,7 +466,7 @@ class Exchange(threading.Thread):
             "speaking", words, "Tap to stop", at=at / len(words), unless=self._quiet))
         if said:
             # Where the voice ended.
-            self.app.screen.show("ready", words, "Double tap: new conversation", at=1.0, unless=self.stopped)
+            self.app.screen.show("ready", words, "Triple tap: new conversation", at=1.0, unless=self.stopped)
         else:
             self._show("ready", words, "Couldn't read it aloud")
 

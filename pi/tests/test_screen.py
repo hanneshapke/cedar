@@ -1,8 +1,10 @@
+import io
 import threading
 import unittest
 
-from PIL import Image
+from PIL import Image, ImageChops
 
+from cedar_pi.camera import upright
 from cedar_pi.screen import BACKGROUND, HEIGHT, LOGO, STATES, WIDTH, Screen
 
 
@@ -14,6 +16,9 @@ class Board:
         self.light.append(brightness)
 
     def set_rgb(self, *color):
+        pass
+
+    def fill_screen(self, color):
         pass
 
     def draw_image(self, x, y, width, height, pixels):
@@ -42,6 +47,21 @@ class ScreenTest(unittest.TestCase):
         left = (WIDTH - logo.width) // 2
         shown = screen._page.draw(None).crop((left, 42, left + logo.width, 42 + logo.height))
         self.assertEqual(shown.tobytes(), alone.tobytes())
+
+    def test_a_picture_takes_the_place_of_the_text(self):
+        board = Board()
+        screen = Screen(board, lambda image: image.tobytes())
+        out = io.BytesIO()
+        Image.new("RGB", (1440, 1080), (200, 30, 30)).save(out, "JPEG")
+        for turn, (width, height) in [(0, (240, 180)), (90, (140, 186))]:
+            screen.show("camera", "", "Tap to cancel", picture=out.getvalue(), turn=turn, badge="3")
+            r, g, _ = screen._page.draw(None).split()
+            red = ImageChops.multiply(r.point(lambda v: 255 * (v > 150)), g.point(lambda v: 255 * (v < 90))).getbbox()
+            self.assertEqual((red[2] - red[0], red[3] - red[1]), (width, height), turn)
+        self.assertEqual(len(board.drawn), 2)
+        self.assertEqual(len(upright(out.getvalue(), 0)), len(out.getvalue()))
+        with Image.open(io.BytesIO(upright(out.getvalue(), 90))) as tall:
+            self.assertEqual(tall.size, (1080, 1440))
 
     def test_a_long_text_scrolls_to_its_end(self):
         board = Board()

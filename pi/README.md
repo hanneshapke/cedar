@@ -47,7 +47,26 @@ conversations are in the web chat and the phone apps like any other.
 | --- | --- |
 | Hold, talk, let go | Ask something, from the home screen with the logo or any other. While Cedar speaks, this interrupts it |
 | Tap | Stop the answer Cedar is working on or reading |
-| Tap twice | Start a new conversation. One also starts after 30 quiet minutes |
+| Tap twice | Take a photo, with a camera connected |
+| Tap three times | Start a new conversation. One also starts after 30 quiet minutes |
+
+### Photos
+
+With a Raspberry Pi camera connected (a Camera Module 3, for example; a Pi Zero takes the narrow
+22-pin cable), a double tap opens the camera. The screen shows what it sees while a countdown runs
+from 3, so there is time to aim; then it takes the photo and shows it.
+
+| With the photo on the screen | |
+| --- | --- |
+| Hold, talk, let go | Ask about it: the photo goes to the conversation with your question |
+| Tap | Discard it |
+| Tap twice | Take another in its place |
+
+A tap during the countdown cancels. A photo you don't ask about is dropped when the screen goes
+dark. If nothing was heard or Cedar could not be reached, the photo stays for another try.
+
+Cedar's model must accept images: an admin chooses that in the web chat under Settings, where the
+models are. The home screen mentions the camera only when one is found.
 
 When Cedar needs your OK (to send mail, for example), it says what for and waits. Hold the button
 and say *yes* or *no*, in English, German, French or Spanish. Only a plain yes counts; anything
@@ -72,6 +91,8 @@ words on the screen are in English; Cedar answers in the language you speak.
 | `CEDAR_SPOKEN_NOTE` | asks for short answers without tables or lists | Sent at the end of a conversation's first message, since Cedar writes for a screen otherwise; empty sends none |
 | `CEDAR_NEW_CONVERSATION_MINUTES` | `30` | How long after the last answer a question starts a new conversation |
 | `CEDAR_SCREEN_OFF_SECONDS` | `60` | When the screen goes dark; `0` leaves it on, and shows the logo after a minute |
+| `CEDAR_CAMERA_ROTATION` | `0` | `90`, `180` or `270` turns the picture clockwise, for a camera mounted on its side or upside down |
+| `CEDAR_CAMERA_COUNTDOWN_SECONDS` | `3` | How long the camera shows what it sees before it takes the photo |
 | `CEDAR_AUDIO_DEVICE` | `whisplaysound` | The ALSA device |
 | `WHISPLAY_DIR` | `~/Whisplay` | Where the Whisplay driver is |
 
@@ -83,12 +104,14 @@ Afterwards run `sudo systemctl restart cedar-pi` (or `whisplay-daemon`, where th
 cd ~/cedar/pi && python3 -m cedar_pi check   # each part, one line each
 journalctl -u cedar-pi -f                    # or: tail -f ~/.whisplay-daemon/daemon-app.log
 alsamixer -c whisplaysound                   # the volume of the speaker and the microphone
+rpicam-hello --list-cameras                  # the camera; none listed: check its cable, with the Pi off
 ```
 
 ## Privacy
 
 A recording is made only while the button is held. It is kept in memory, never on the SD card,
-and goes to your cedar-chat alone. Neither it nor your words are logged on the Pi. Whoever holds
+and goes to your cedar-chat alone. The camera is on only from a double tap until its photo is
+taken; a photo is kept in memory too, and goes to your cedar-chat only with a question. Neither it nor your words are logged on the Pi. Whoever holds
 the device can use your Cedar as you: if you lose it, change the access token.
 
 ## Development

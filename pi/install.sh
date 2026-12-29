@@ -20,6 +20,9 @@ die() { echo "error: $*" >&2; exit 1; }
 
 echo "==> Installing packages"
 sudo apt-get install -y python3-pil python3-spidev python3-libgpiod alsa-utils
+# For photos, if a camera is connected. Raspberry Pi OS usually has it already.
+command -v rpicam-vid > /dev/null || command -v libcamera-vid > /dev/null || sudo apt-get install -y rpicam-apps-lite ||
+    echo "The camera program could not be installed; everything but photos works without it."
 
 if [[ ! -f $CONFIG || ${1:-} == --link ]]; then
     echo

@@ -6,6 +6,7 @@ import time
 import unittest
 
 from cedar_pi.app import App
+from cedar_pi.camera import CameraError
 from cedar_pi.client import CedarError
 from cedar_pi.config import Config
 
@@ -17,6 +18,7 @@ class FakeCedar:
         self.calls = []
         self.conversations = 0
         self.gone = set()
+        self.down = False
 
     def transcribe(self, wav):
         text = self.heard.get(timeout=2)
@@ -28,10 +30,12 @@ class FakeCedar:
         self.conversations += 1
         return f"c{self.conversations}"
 
-    def send(self, conversation, content):
+    def send(self, conversation, content, photo=None):
         if conversation in self.gone:
             raise CedarError("conversation not found", 404)
-        self.calls.append(("send", conversation, content))
+        if self.down:
+            raise CedarError("Can't reach Cedar")
+        self.calls.append(("send", conversation, content) + ((photo,) if photo else ()))
         return "t1"
 
     def events(self, turn):
@@ -80,15 +84,49 @@ class FakeAudio:
             stop.wait(2)
 
 
+class FakeCamera:
+    def __init__(self):
+        self.frames = 0
+        self.opened = self.closed = 0
+        self.broken = False
+
+    def available(self):
+        return True
+
+    def open(self):
+        self.opened += 1
+
+    def frame(self, after, timeout):
+        if self.broken:
+            raise CameraError("No camera was found.")
+        time.sleep(0.01)
+        self.frames += 1
+        return b"frame %d" % self.frames
+
+    def close(self):
+        self.closed += 1
+
+
 class FakeScreen:
     def __init__(self):
         self.shown = []
         self.scrolled = []
+        self.pictures = []
+        self.footer = ''
         self.asleep = False
 
-    def show(self, state, body="", footer="", at=None, unless=None):
+    def showing(self, state):
+        return bool(self.shown) and self.shown[-1][0] == state
+
+    def flash(self, unless=None):
+        pass
+
+    def show(self, state, body="", footer="", at=None, unless=None, picture=None, turn=0, badge=""):
         if unless and unless.is_set():
             return
+        self.footer = footer
+        if picture:
+            self.pictures.append((state, picture, badge))
         if at is not None:
             self.scrolled.append((state, at))
         self.shown.append((state, body))
@@ -103,8 +141,9 @@ class FakeScreen:
 class AppTest(unittest.TestCase):
     def setUp(self):
         self.now = 1000.0
-        self.cedar, self.audio, self.screen = FakeCedar(), FakeAudio(), FakeScreen()
-        self.app = App(Config(url="http://cedar", spoken_note="(spoken)"), self.cedar, self.audio, self.screen, clock=lambda: self.now)
+        self.cedar, self.audio, self.screen, self.camera = FakeCedar(), FakeAudio(), FakeScreen(), FakeCamera()
+        config = Config(url="http://cedar", spoken_note="(spoken)", camera_countdown_seconds=0.1)
+        self.app = App(config, self.cedar, self.audio, self.screen, self.camera, clock=lambda: self.now)
         self.thread = threading.Thread(target=self.app.run, daemon=True)
         self.thread.start()
 
@@ -117,6 +156,17 @@ class AppTest(unittest.TestCase):
         self.app.press()
         self.now += seconds
         self.app.release()
+
+    def taps(self, count):
+        for _ in range(count):
+            self.button(0.1)
+        self.now += 1       # no other tap follows
+
+    def snap(self):
+        before = self.app.photo
+        self.taps(2)
+        self.until(lambda: self.app.photo not in (None, before) and self.screen.showing("photo"))
+        return self.app.photo
 
     def until(self, test, what=""):
         end = time.monotonic() + 3
@@ -136,7 +186,8 @@ class AppTest(unittest.TestCase):
             self.until(lambda: self.app.current and self.app.current.done.is_set() and len(self.cedar.calls) > sent)
 
     def test_it_starts_at_home(self):
-        self.until(lambda: self.screen.shown == [("home", "Hold to talk")])
+        self.until(lambda: self.screen.footer == "Double tap for the camera")
+        self.assertEqual(set(self.screen.shown), {("home", "Hold to talk")})
 
     def test_a_question_and_its_answer(self):
         self.ask("What's the time?", "# Time\nIt is **noon**.")
@@ -155,8 +206,7 @@ class AppTest(unittest.TestCase):
         self.ask("two")
         self.now += 31 * 60
         self.ask("three")
-        self.button(0.1)
-        self.button(0.1)
+        self.taps(3)
         self.until(lambda: self.screen.shown[-1] == ("home", "New conversation."))
         self.ask("four")
         self.cedar.gone.add("c3")
@@ -164,6 +214,61 @@ class AppTest(unittest.TestCase):
         sent = [c[1:] for c in self.cedar.calls if c[0] == "send"]
         self.assertEqual(sent, [("c1", "one\n\n(spoken)"), ("c1", "two"), ("c2", "three\n\n(spoken)"),
                                 ("c3", "four\n\n(spoken)"), ("c4", "five\n\n(spoken)")])
+
+    def test_a_double_tap_takes_a_photo_that_goes_with_the_question(self):
+        photo = self.snap()
+        self.assertEqual((self.camera.opened, self.camera.closed), (1, 1))
+        countdown = [p for p in self.screen.pictures if p[0] == "camera"]
+        self.assertTrue(countdown and all(badge == "1" for _, _, badge in countdown))
+        self.assertEqual((self.screen.pictures[-1], self.screen.footer), (("photo", photo, ""), "Hold to ask · Tap to discard"))
+        self.ask("What is this?", "A cat.")
+        self.assertEqual(self.screen.pictures[-1], ("listening", photo, ""))
+        self.assertIn(("send", "c1", "What is this?\n\n(spoken)", photo), self.cedar.calls)
+        self.assertIn(("thinking", "What is this?\n\n+ your photo"), self.screen.shown)
+        self.ask("And this?", "Still a cat.")
+        self.assertIn(("send", "c1", "And this?"), self.cedar.calls)     # the photo went once
+
+    def test_a_photo_is_discarded_retaken_or_forgotten(self):
+        first = self.snap()
+        self.taps(1)
+        self.until(lambda: self.screen.shown[-1] == ("home", "Photo discarded."))
+        self.assertIsNone(self.app.photo)
+        second = self.snap()
+        third = self.snap()
+        self.assertEqual(len({first, second, third}), 3)
+        self.now += 120
+        self.until(lambda: self.screen.asleep)
+        self.assertIsNone(self.app.photo)
+
+    def test_a_tap_cancels_the_camera(self):
+        self.app.config.camera_countdown_seconds = 30
+        self.taps(2)
+        self.until(lambda: self.screen.pictures and self.screen.pictures[-1][2] == "30")
+        self.button(0.1)
+        self.until(lambda: self.screen.shown[-1] == ("home", "Cancelled.") and self.camera.closed == 1)
+        self.assertIsNone(self.app.photo)
+        self.ask("still works", "Yes.")
+
+    def test_a_photo_is_kept_when_nothing_was_heard_or_cedar_is_away(self):
+        photo = self.snap()
+        self.cedar.heard.put("")
+        self.button(2)
+        self.until(lambda: self.screen.footer == "Nothing heard · Hold to ask")
+        self.assertEqual(self.app.photo, photo)
+        self.cedar.down = True
+        self.cedar.heard.put("What is this?")
+        self.button(2)
+        self.until(lambda: self.app.photo == photo and self.screen.footer == "Photo kept · Hold to retry")
+        self.cedar.down = False
+        self.ask("What is this?", "A cat.")
+        self.assertEqual([call[3] for call in self.cedar.calls if call[0] == "send"], [photo])
+        self.assertIsNone(self.app.photo)
+
+    def test_a_camera_that_fails_says_why(self):
+        self.camera.broken = True
+        self.taps(2)
+        self.until(lambda: self.screen.shown[-1] == ("error", "No camera was found."))
+        self.assertEqual((self.camera.closed, self.app.viewfinder), (1, None))
 
     def test_silence_is_not_sent(self):
         self.cedar.heard.put("")

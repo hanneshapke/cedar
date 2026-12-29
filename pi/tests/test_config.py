@@ -15,6 +15,9 @@ class ConfigTest(unittest.TestCase):
                              ("https://cedar.example.ts.net", "a=b", "M2", ""))
             with self.assertRaises(config.ConfigError):
                 config.load(path, {"CEDAR_SCREEN_OFF_SECONDS": "soon"})
+            self.assertEqual(config.load(path, {"CEDAR_CAMERA_ROTATION": "270"}).camera_rotation, 270)
+            with self.assertRaises(config.ConfigError):
+                config.load(path, {"CEDAR_CAMERA_ROTATION": "45"})
             with self.assertRaises(config.ConfigError):
                 config.load(Path(folder) / "none", {})
 
