@@ -14,6 +14,7 @@ BACKGROUND, TEXT, QUIET = (12, 20, 16), (235, 240, 236), (140, 155, 146)
 
 # The heading, its color, and the light's (off while nothing happens).
 STATES = {
+    "home": ("", TEXT, (0, 0, 0)),
     "ready": ("Hold to talk", (92, 190, 130), (0, 0, 0)),
     "listening": ("Listening", (240, 90, 80), (255, 0, 0)),
     "thinking": ("Thinking", (240, 180, 70), (255, 120, 0)),
@@ -21,6 +22,10 @@ STATES = {
     "asking": ("Your OK?", (170, 140, 250), (120, 0, 255)),
     "error": ("Something's wrong", (240, 90, 80), (0, 0, 0)),
 }
+
+
+# docs/assets/cedar-mark-on-dark.svg over the name in cedar-lockup-on-dark.svg, at the size it is shown.
+LOGO = Path(__file__).with_name("logo.png")
 
 
 def font(size: int, folder: Path | None, bold: bool = False):
@@ -107,13 +112,20 @@ class Page:
         title, color, _ = STATES[state]
         self._frame = Image.new("RGB", (WIDTH, HEIGHT), BACKGROUND)
         draw = ImageDraw.Draw(self._frame)
+        self._lines: list[str] = []
+        self._text: Image.Image | None = None
+        self._room = (HEIGHT - TOP - (36 if footer else 16)) // STEP
+        if state == "home":
+            with Image.open(LOGO) as logo:
+                self._frame.paste(logo, ((WIDTH - logo.width) // 2, 42), logo)
+            line = next(iter(wrap(body, self._face, WIDTH - 2 * MARGIN)), "")
+            draw.text(((WIDTH - self._face.getlength(line)) / 2, 226), line, font=self._face, fill=QUIET)
+            return
         draw.ellipse((MARGIN, 25, MARGIN + 12, 37), fill=color)
         draw.text((MARGIN + 21, 18), title, font=screen._title, fill=color)
         if footer:
             draw.text((MARGIN, HEIGHT - 32), footer, font=screen._small, fill=QUIET)
-        self._room = (HEIGHT - TOP - (36 if footer else 16)) // STEP
         self._lines = wrap(body, self._face, WIDTH - 2 * MARGIN)
-        self._text: Image.Image | None = None
 
     def _draw_lines(self, lines: list[str]) -> Image.Image:
         image = Image.new("RGB", (WIDTH, max(1, len(lines)) * STEP), BACKGROUND)
@@ -137,6 +149,8 @@ class Page:
 
     def draw(self, offset: int | None) -> Image.Image:
         image = self._frame.copy()
+        if not self._lines:
+            return image
         if offset is None and len(self._lines) > self._room:
             lines = self._lines[: self._room]
             lines[-1] = lines[-1][:-1].rstrip() + "…"

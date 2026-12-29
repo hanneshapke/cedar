@@ -22,6 +22,7 @@ log = logging.getLogger("cedar_pi")
 
 TAP_SECONDS = 0.35       # shorter than this is a tap, not talking
 DOUBLE_TAP_SECONDS = 0.7
+HOME_SECONDS = 60
 STOP_SECONDS = 20        # how long a stopped answer gets to end
 
 # What the screen says while a tool runs. A tool not listed is named by its own name.
@@ -66,7 +67,7 @@ class App:
         self._buttons.put(("quit", 0.0))
 
     def run(self) -> None:
-        self.ready()
+        self.home()
         idle_since = self.clock()
         while True:
             try:
@@ -75,8 +76,9 @@ class App:
                 busy = self._pressed_at is not None or (self.current and not self.current.done.is_set())
                 if busy:
                     idle_since = self.clock()
-                elif self.config.screen_off_seconds and self.clock() - idle_since > self.config.screen_off_seconds:
-                    self.screen.sleep()
+                elif self.clock() - idle_since > (self.config.screen_off_seconds or HOME_SECONDS):
+                    # A screen that stays on goes back to the logo instead.
+                    (self.screen.sleep if self.config.screen_off_seconds else self.home)()
                 continue
             idle_since = self.clock()
             if what == "quit":
@@ -91,8 +93,8 @@ class App:
             self.current.stop()
             self.current.join(timeout=5)
 
-    def ready(self, body: str = "") -> None:
-        self.screen.show("ready", body or "Hold the button and speak. Let go to send.", "Double tap: new conversation")
+    def home(self, line: str = "Hold to talk") -> None:
+        self.screen.show("home", line)
 
     def _press(self, at: float) -> None:
         self._pressed_at = at
@@ -138,14 +140,14 @@ class App:
         if self._tap == "stop":
             if self.current.active():
                 self.current.stop()
-                self.ready("Stopped.")
+                self.home("Stopped.")
         elif self._tap == "nothing" and at - self._last_tap < DOUBLE_TAP_SECONDS:
             self.conversation = None
             self._last_tap = float("-inf")
-            self.ready("New conversation.")
+            self.home("New conversation.")
         else:
             self._last_tap = at if self._tap == "nothing" else float("-inf")
-            self.ready()
+            self.home()
 
     # Called by an exchange, one at a time.
 

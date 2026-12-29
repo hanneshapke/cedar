@@ -135,6 +135,9 @@ class AppTest(unittest.TestCase):
             self.cedar.stream.put(("run.completed", {"final_text": answer}))
             self.until(lambda: self.app.current and self.app.current.done.is_set() and len(self.cedar.calls) > sent)
 
+    def test_it_starts_at_home(self):
+        self.until(lambda: self.screen.shown == [("home", "Hold to talk")])
+
     def test_a_question_and_its_answer(self):
         self.ask("What's the time?", "# Time\nIt is **noon**.")
         self.assertEqual(self.cedar.calls[0], ("send", "c1", "What's the time?\n\n(spoken)"))
@@ -154,7 +157,7 @@ class AppTest(unittest.TestCase):
         self.ask("three")
         self.button(0.1)
         self.button(0.1)
-        self.until(lambda: self.screen.shown[-1] == ("ready", "New conversation."))
+        self.until(lambda: self.screen.shown[-1] == ("home", "New conversation."))
         self.ask("four")
         self.cedar.gone.add("c3")
         self.ask("five")

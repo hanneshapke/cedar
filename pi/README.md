@@ -45,7 +45,7 @@ conversations are in the web chat and the phone apps like any other.
 
 | | |
 | --- | --- |
-| Hold, talk, let go | Ask something. While Cedar speaks, this interrupts it |
+| Hold, talk, let go | Ask something, from the home screen with the logo or any other. While Cedar speaks, this interrupts it |
 | Tap | Stop the answer Cedar is working on or reading |
 | Tap twice | Start a new conversation. One also starts after 30 quiet minutes |
 
@@ -71,7 +71,7 @@ words on the screen are in English; Cedar answers in the language you speak.
 | `CEDAR_VOICE` | the server's | A voice of the server's text to speech, such as `M2` |
 | `CEDAR_SPOKEN_NOTE` | asks for short answers without tables or lists | Sent at the end of a conversation's first message, since Cedar writes for a screen otherwise; empty sends none |
 | `CEDAR_NEW_CONVERSATION_MINUTES` | `30` | How long after the last answer a question starts a new conversation |
-| `CEDAR_SCREEN_OFF_SECONDS` | `60` | When the screen goes dark; `0` leaves it on |
+| `CEDAR_SCREEN_OFF_SECONDS` | `60` | When the screen goes dark; `0` leaves it on, and shows the logo after a minute |
 | `CEDAR_AUDIO_DEVICE` | `whisplaysound` | The ALSA device |
 | `WHISPLAY_DIR` | `~/Whisplay` | Where the Whisplay driver is |
 

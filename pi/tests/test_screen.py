@@ -1,7 +1,9 @@
 import threading
 import unittest
 
-from cedar_pi.screen import HEIGHT, WIDTH, STATES, Screen
+from PIL import Image
+
+from cedar_pi.screen import BACKGROUND, HEIGHT, LOGO, STATES, WIDTH, Screen
 
 
 class Board:
@@ -30,6 +32,16 @@ class ScreenTest(unittest.TestCase):
         screen.sleep()
         screen.show("ready")
         self.assertEqual(board.light, [70, 0, 70])
+
+    def test_nothing_covers_the_logo(self):
+        screen = Screen(Board(), lambda image: b"")
+        screen.show("home")
+        with Image.open(LOGO) as logo:
+            alone = Image.new("RGB", logo.size, BACKGROUND)
+            alone.paste(logo, (0, 0), logo)
+        left = (WIDTH - logo.width) // 2
+        shown = screen._page.draw(None).crop((left, 42, left + logo.width, 42 + logo.height))
+        self.assertEqual(shown.tobytes(), alone.tobytes())
 
     def test_a_long_text_scrolls_to_its_end(self):
         board = Board()
