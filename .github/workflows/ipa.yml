@@ -23,9 +23,11 @@ permissions:
 
 jobs:
   ipa:
-    # Xcode 27 (the iOS 27 SDK) comes on GitHub's xcode-27 image, which runs macOS 27; App Store
-    # Connect refuses builds made with an older SDK from April 2027 (ITMS-90725).
-    runs-on: xcode-27
+    # Xcode 26, not the 27 that testflight.yml needs: xcode-27 runners are scarce, and a job that
+    # waits about 15 minutes for one is cancelled ("not acquired by Runner"). App Store Connect's
+    # minimum SDK (ITMS-90725) doesn't apply here, as the IPA is never uploaded there. The app must
+    # keep compiling with the iOS 26 SDK for this.
+    runs-on: macos-26
     timeout-minutes: 45
     defaults:
       run:
@@ -38,7 +40,7 @@ jobs:
 
       - uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: '27'
+          xcode-version: '26.6'
 
       - name: Archive, unsigned
         run: |
