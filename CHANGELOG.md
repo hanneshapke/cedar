@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **No more wait after the answer.** Cedar kept showing *Thinking* after its answer was there, while one more model call noted what the conversation taught it. The response now ends with the answer, and the notes are taken afterwards. For API clients: `memory.updated` and the `usage` of that call now come after `run.completed`, so a stream that ends there doesn't carry them; `GET /v1/runs/{id}` says with `noting` whether they are still to come. That call also no longer resets the run's `turns` to 0.
 - **Several Google accounts at once.** *Add another account* connects a second one, such as your own beside the one from work, with a name and, where it needs one, an OAuth client of its own: a company's client often signs in only that company's accounts. Cedar then says which account each Google tool call is for, and what asks for your OK names it. Mail, calendar and Drive triggers watch the main account.
 - **Two Cedars can share a Docker.** A Cedar that started with a different database used to remove the containers and conversation workspaces of any other Cedar on the same Docker. Each now marks what it makes as its own, with an id kept in `<database>.instance`, and only cleans up that. Both have to be this version or newer.
 - **Presets for common MCP servers.** *Add a server* under Settings → MCP servers fills in the form for GitHub, Linear, Jira and Confluence, Stripe, Hugging Face and Context7: you paste a key and save. The page asks for the admin token itself instead of sending you to Settings → Server.

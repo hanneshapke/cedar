@@ -953,9 +953,11 @@ impl Store {
         Ok(())
     }
 
+    /// Count a model call. Calls outside the turns (the plan, the memory notes) are turn 0 and only
+    /// add their tokens.
     pub async fn record_turn(&self, id: Uuid, turns: u32, usage: Usage) -> Result<()> {
         sqlx::query(
-            "UPDATE runs SET turns = ?, input_tokens = input_tokens + ?, output_tokens = output_tokens + ? WHERE id = ?",
+            "UPDATE runs SET turns = MAX(turns, ?), input_tokens = input_tokens + ?, output_tokens = output_tokens + ? WHERE id = ?",
         )
         .bind(turns as i64)
         .bind(usage.input_tokens as i64)

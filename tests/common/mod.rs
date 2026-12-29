@@ -992,6 +992,18 @@ impl TestApp {
         panic!("run {id} never reached {want}; last seen: {last}");
     }
 
+    /// Poll until what the completed run learned has been noted, and return the run.
+    pub async fn wait_noted(&self, key: &str, id: &str) -> Value {
+        for _ in 0..500 {
+            let run = self.wait_status(key, id, "completed").await;
+            if run["noting"] == false {
+                return run;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("run {id} is still being noted");
+    }
+
     /// Read a run's SSE stream to its end. `last_event_id` is sent as the `Last-Event-ID` header.
     pub async fn events(&self, key: &str, id: &str, last_event_id: Option<i64>) -> Vec<SseEvent> {
         let mut req = Request::builder()
