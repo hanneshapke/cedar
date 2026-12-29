@@ -313,12 +313,20 @@ struct UserBubble: View {
                 if !attachments.isEmpty {
                     HStack(spacing: 6) {
                         ForEach(attachments, id: \.self) { file in
-                            Label(file.name, systemImage: file.mediaType == "application/pdf" ? "doc.richtext" : "photo")
-                                .font(.cedar(.caption))
-                                .lineLimit(1)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 3))
+                            HStack(spacing: 4) {
+                                Label(file.name, systemImage: file.kind.symbol)
+                                    .lineLimit(1)
+                                // A document says what it is (DOCX, XLSX, PDF…); a photo shows itself.
+                                if let format = file.kind.formatName {
+                                    Text(verbatim: format)
+                                        .foregroundStyle(Theme.ink2)
+                                }
+                            }
+                            .font(.cedar(.caption))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 3))
+                            .accessibilityElement(children: .combine)
                         }
                     }
                 }
@@ -415,7 +423,7 @@ private struct Composer: View {
             .ignoresSafeArea()
         }
         .fileImporter(isPresented: $showingFiles,
-                      allowedContentTypes: chat.acceptsImages ? [.pdf, .image] : [.pdf],
+                      allowedContentTypes: OutgoingAttachment.pickerTypes(imagesAllowed: chat.acceptsImages),
                       allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls):
@@ -477,7 +485,8 @@ private struct Composer: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
     }
 
-    /// The camera and the photo library (when the model takes images) and PDFs or images from Files.
+    /// The camera and the photo library (when the model takes images) and documents (PDFs, Word,
+    /// Excel and PowerPoint files) or images from Files.
     private var attachMenu: some View {
         Menu {
             if chat.acceptsImages {
@@ -497,7 +506,7 @@ private struct Composer: View {
             Button {
                 showingFiles = true
             } label: {
-                Label(chat.acceptsImages ? "Choose Files" : "Choose PDFs", systemImage: "folder")
+                Label(chat.acceptsImages ? "Choose Files" : "Choose Documents", systemImage: "folder")
             }
         } label: {
             Group {
@@ -513,7 +522,7 @@ private struct Composer: View {
             .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.chipRadius))
             .tapTarget()
         }
-        .accessibilityLabel(chat.acceptsImages ? "Attach images or PDFs" : "Attach PDFs")
+        .accessibilityLabel(chat.acceptsImages ? "Attach images or documents" : "Attach documents")
         .disabled(chat.isActive || chat.isAddingAttachments || chat.attachments.count >= OutgoingAttachment.maxFiles)
     }
 }
@@ -598,7 +607,7 @@ struct AttachmentChip: View {
                         .resizable()
                         .scaledToFill()
                 } else {
-                    Image(systemName: file.isImage ? "photo" : "doc.richtext")
+                    Image(systemName: file.kind.symbol)
                         .foregroundStyle(Theme.muted)
                 }
             }
@@ -608,7 +617,7 @@ struct AttachmentChip: View {
                 Text(file.name)
                     .font(.cedar(.caption))
                     .lineLimit(1)
-                Text(OutgoingAttachment.format(file.data.count))
+                Text(file.detail)
                     .font(.cedar(.caption2))
                     .foregroundStyle(Theme.muted)
             }

@@ -1149,7 +1149,8 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
 
     /**
      * Whether the model new messages go to takes images: the one picked in Settings, or the server's default; while the
-     * server picks the model, whether any model does (an image then goes to one that takes it). PDFs go with any model.
+     * server picks the model, whether any model does (an image then goes to one that takes it). Documents (PDF, Word,
+     * Excel, PowerPoint) go with any model.
      */
     val acceptsImages: Boolean
         get() {
@@ -1631,8 +1632,13 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
 
     // Chats
 
+    /** A new chat, or the one whose first message couldn't be sent: no list has that one. From that chat itself, a new one. */
     fun newChat() {
         showingAgent?.let { closeAgent() }
+        chats.entries.firstOrNull { it.key != selection && it.value.isUnsent }?.let {
+            selection = it.key
+            return
+        }
         val chat = ChatModel(this)
         chats[chat.key] = chat
         selection = chat.key
