@@ -358,7 +358,7 @@ data class AskBody(
     val locale: String? = null,
     /** The device's IANA time zone. */
     val timezone: String? = null,
-    /** Photos and PDFs; only an ask that runs now takes them. */
+    /** Photos and documents; only an ask that runs now takes them. */
     val attachments: List<ChatClient.SendMessage.Upload> = emptyList(),
 ) {
     /** Exactly what the server takes: it refuses fields it doesn't know, and a trigger with now. */
@@ -421,7 +421,7 @@ data class AskDraft(
      * how often clears it (see [edited]).
      */
     val kept: Trigger? = null,
-    /** Photos and PDFs to go with the sentence; only an ask that runs now takes them. */
+    /** Photos and documents to go with the sentence; only an ask that runs now takes them. */
     val attachments: List<OutgoingAttachment> = emptyList(),
 ) {
     /** The draft after the person changed Every's own fields: what was read no longer stands. */

@@ -158,7 +158,7 @@ const cedarUpdate = (() => {
     b.append(button(tr('update.dismiss'), () => {
       if (inDesktopApp) {
         // The app remembers it, for its setup page and the tray too, and pushes the new state.
-        window.location.href = '/__cedar-app/update/dismiss';
+        cedarAskApp('/__cedar-app/update/dismiss');
         return;
       }
       remember(localStorage, DISMISS_KEY, version);
@@ -201,7 +201,7 @@ const cedarUpdate = (() => {
     if (!ok) return;
     if (inDesktopApp) {
       // The app's window catches this address and installs; the page stays where it is.
-      window.location.href = '/__cedar-app/update/install';
+      cedarAskApp('/__cedar-app/update/install');
       return;
     }
     let admin = stored(sessionStorage, ADMIN_KEY);

@@ -365,7 +365,7 @@ const cedarSettings = (() => {
         try {
           if (window.__CEDAR_DESKTOP_APP__ === true) {
             const { url } = await deps.api('POST', '/google/connect?browser=1');
-            location.assign(`/__cedar-app/open?url=${encodeURIComponent(url)}`);
+            cedarAskApp(`/__cedar-app/open?url=${encodeURIComponent(url)}`);
             deps.toast(tr('settings.google.continueInBrowser'));
           } else {
             const { url } = await deps.api('POST', '/google/connect');
@@ -1492,7 +1492,7 @@ const cedarSettings = (() => {
       form.querySelector('select, input:not([hidden])')?.focus();
     };
     const llama = llamaOption(entries);
-    const llamaCard = card(tr('settings.add.llama'), llama.text, () => { window.location.href = SETUP_MODEL_PATH; });
+    const llamaCard = card(tr('settings.add.llama'), llama.text, () => cedarAskApp(SETUP_MODEL_PATH));
     llamaCard.disabled = !llama.available;
     card(tr('settings.add.hosted'), tr('settings.add.hostedText'), open('hosted'));
     card(tr('settings.add.own'), tr('settings.add.ownText'), open('own'));
@@ -1632,7 +1632,7 @@ const cedarSettings = (() => {
         row.append(form);
         form.querySelector('input').focus();
       }));
-      side.append(button(tr('settings.models.manage'), () => { window.location.href = SETUP_MODEL_PATH; }));
+      side.append(button(tr('settings.models.manage'), () => cedarAskApp(SETUP_MODEL_PATH)));
     } else {
       side.append(button(tr('settings.edit'), async () => {
         if (form) { form.remove(); form = null; return; }
@@ -2612,7 +2612,7 @@ const cedarSettings = (() => {
           // with Apple): the app opens the page in the default browser (desktop/src/window.rs),
           // and this page checks again when the window comes forward.
           const { url } = await adminApi('POST', '/integrations/google/connect?browser=1');
-          location.assign(`/__cedar-app/open?url=${encodeURIComponent(url)}`);
+          cedarAskApp(`/__cedar-app/open?url=${encodeURIComponent(url)}`);
           deps.toast(tr('settings.google.continueInBrowser'));
           awaitBrowserSignIn();
         } else {
@@ -2889,7 +2889,7 @@ const cedarSettings = (() => {
   /** What the desktop app can do about a model: download and run one itself, or nothing. */
   const appModel = () => {
     const option = llamaOption([]);
-    return { available: Boolean(option.available), text: option.text, open: () => { window.location.href = SETUP_MODEL_PATH; } };
+    return { available: Boolean(option.available), text: option.text, open: () => cedarAskApp(SETUP_MODEL_PATH) };
   };
 
   const setup = { canAddModels, servers: modelServers, modelsAt, suggestedAmong, addFirstModel, appModel };

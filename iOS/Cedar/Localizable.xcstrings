@@ -693,48 +693,48 @@
         }
       }
     },
-    "%@: only PNG, JPEG, GIF, WebP and PDF files can be attached" : {
+    "%@: only PNG, JPEG, GIF, WebP, PDF, DOCX, XLSX and PPTX files can be attached" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@: Nur PNG-, JPEG-, GIF-, WebP- und PDF-Dateien können angehängt werden"
+            "value" : "%@: Nur PNG-, JPEG-, GIF-, WebP-, PDF-, DOCX-, XLSX- und PPTX-Dateien können angehängt werden"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@: solo se pueden adjuntar archivos PNG, JPEG, GIF, WebP y PDF"
+            "value" : "%@: solo se pueden adjuntar archivos PNG, JPEG, GIF, WebP, PDF, DOCX, XLSX y PPTX"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ : seuls les fichiers PNG, JPEG, GIF, WebP et PDF peuvent être joints"
+            "value" : "%@ : seuls les fichiers PNG, JPEG, GIF, WebP, PDF, DOCX, XLSX et PPTX peuvent être joints"
           }
         }
       }
     },
-    "%@: this model takes PDFs but not images" : {
+    "%@: this model takes PDFs and Office documents but not images" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@: Dieses Modell nimmt PDFs an, aber keine Bilder"
+            "value" : "%@: Dieses Modell nimmt PDFs und Office-Dokumente an, aber keine Bilder"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@: este modelo acepta PDF, pero no imágenes"
+            "value" : "%@: este modelo acepta PDF y documentos de Office, pero no imágenes"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ : ce modèle accepte les PDF mais pas les images"
+            "value" : "%@ : ce modèle accepte les PDF et les documents Office, mais pas les images"
           }
         }
       }
@@ -2987,24 +2987,24 @@
         }
       }
     },
-    "Add PDFs" : {
+    "Add Documents" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PDFs hinzufügen"
+            "value" : "Dokumente hinzufügen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Añadir PDF"
+            "value" : "Añadir documentos"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajouter des PDF"
+            "value" : "Ajouter des documents"
           }
         }
       }
@@ -4257,46 +4257,46 @@
         }
       }
     },
-    "Attach images or PDFs" : {
+    "Attach documents" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bilder oder PDFs anhängen"
+            "value" : "Dokumente anhängen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adjuntar imágenes o PDF"
+            "value" : "Adjuntar documentos"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Joindre des images ou des PDF"
+            "value" : "Joindre des documents"
           }
         }
       }
     },
-    "Attach PDFs" : {
+    "Attach images or documents" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PDFs anhängen"
+            "value" : "Bilder oder Dokumente anhängen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adjuntar PDF"
+            "value" : "Adjuntar imágenes o documentos"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Joindre des PDF"
+            "value" : "Joindre des images ou des documents"
           }
         }
       }
@@ -5085,6 +5085,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cedar demande"
+          }
+        }
+      }
+    },
+    "Cedar can't read %@: remove its password if it has one, or save it again as DOCX, XLSX or PPTX" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar kann %@ nicht lesen: Entferne das Passwort, falls es eines hat, oder speichere es neu als DOCX, XLSX oder PPTX"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar no puede leer %@: quítale la contraseña si la tiene, o guárdalo de nuevo como DOCX, XLSX o PPTX"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cedar ne peut pas lire %@ : retirez son mot de passe s'il en a un, ou enregistrez-le à nouveau au format DOCX, XLSX ou PPTX"
           }
         }
       }
@@ -6241,6 +6264,28 @@
         }
       }
     },
+    "Choose Documents" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dokumente auswählen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir documentos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir des documents"
+          }
+        }
+      }
+    },
     "Choose Files" : {
       "localizations" : {
         "de" : {
@@ -6259,28 +6304,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisir des fichiers"
-          }
-        }
-      }
-    },
-    "Choose PDFs" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PDFs auswählen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elegir PDF"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisir des PDF"
           }
         }
       }

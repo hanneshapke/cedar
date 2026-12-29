@@ -2,7 +2,8 @@
 // Check that the web chat can be used with a keyboard and a screen reader (ACCESSIBILITY.md): axe
 // over every page in light and dark, and what axe can't see: that an answer is announced, that
 // focus stays in the drawer, that code and quotes show in what is written, that nothing falls off a
-// page zoomed to 400%, and that a double-click on the microphone leaves none open.
+// page zoomed to 400%, that a double-click on the microphone leaves none open, and that the Cedar
+// app hears all a page asks it for.
 //
 //   cd chat/a11y && npm install && npx playwright install chromium
 //   node check.js        with cedar and cedar-chat running (no model or Docker needed)
@@ -57,8 +58,12 @@ const APPROVAL = ['approval.required', { id: 'ap', tool: 'bash', input: { comman
 const DONE = ['run.completed', { final_text: 'done', stop_reason: 'end_turn' }];
 const SAID = 'What I said';
 
-/** A page whose conversation is the made-up one, with these events; without a last event the run goes on. */
-async function open(browser, path, { events = [...WORK, DONE], status = 'completed', prompt, setup = false, voice = false, ...options } = {}) {
+/**
+ * A page whose conversation is the made-up one, with these events; without a last event the run goes on.
+ * With `heard`, a list, the page is in the Cedar app, and the list gets what it asks the app for.
+ * With `hangs`, a picture on the page never comes.
+ */
+async function open(browser, path, { events = [...WORK, DONE], status = 'completed', prompt, setup = false, voice = false, heard = null, hangs = false, ...options } = {}) {
   const context = await browser.newContext({ viewport: WIDE, serviceWorkers: 'block', locale: 'en-US', ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
@@ -77,9 +82,29 @@ async function open(browser, path, { events = [...WORK, DONE], status = 'complet
     await page.route('**/api/voice', (r) => r.fulfill({ json: { enabled: true, state: 'ready', max_seconds: 120 } }));
     await page.route('**/api/voice/transcribe', (r) => r.fulfill({ json: { text: SAID } }));
   }
+  // The app's window catches these addresses and the page stays (desktop/src/window.rs), as it does
+  // on a 204. In a browser nothing catches them.
+  await page.route('**/__cedar-app/**', (r) => {
+    const request = r.request().url().split('/__cedar-app/')[1];
+    if (heard) heard.push(request);
+    else problems.push(`${path}: asks the Cedar app for ${request}, in a browser`);
+    return r.fulfill({ status: 204 });
+  });
+  if (heard) {
+    await page.addInitScript(() => { window.__CEDAR_DESKTOP_APP__ = window.__CEDAR_DESKTOP_GUIDE__ = true; });
+    await page.route('**/api/settings', async (r) => {
+      const response = await r.fetch();
+      const json = await response.json();
+      return r.fulfill({ response, json: { ...json, defaults: { ...json.defaults, guide: true } } });
+    });
+  }
   // Without a model every page leads to the setup, which is checked by itself.
   if (!setup) await page.route('**/api/models', (r) => r.fulfill({ json: { models: [MODEL], selection: true } }));
-  await page.goto(URL + path);
+  if (hangs) {
+    await page.route('**/never.png', () => {});
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => document.body.append(Object.assign(new Image(), { src: '/never.png' }))));
+  }
+  await page.goto(URL + path, { waitUntil: hangs ? 'domcontentloaded' : 'load' });
   if (setup) await page.locator('.cedar-setup').waitFor();
   else if (path.includes(CHAT)) await page.locator('.note.cedar').waitFor({ state: 'attached' });
   else if (path === '/today/') await page.locator('#now-list .card').first().waitFor();
@@ -177,6 +202,20 @@ async function keyboard(browser) {
 
   await page.locator('#more-btn').press('Enter');
   await scan(page, 'the More menu');
+}
+
+/** Files to send: the chip of a document with its button, and a refusal, announced as every notice is. */
+async function attachments(browser, colorScheme) {
+  const page = await open(browser, `/chat/#/c/${CHAT}`, { colorScheme });
+  const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  await page.locator('form input[type=file][multiple]').setInputFiles([
+    { name: 'contract.docx', mimeType: docx, buffer: Buffer.from('PK\x03\x04') },
+    { name: 'locked.docx', mimeType: docx, buffer: Buffer.from('not a ZIP archive') },
+  ]);
+  await page.getByRole('button', { name: 'Remove contract.docx' }).waitFor();
+  const refused = page.getByRole('status').filter({ hasText: "Cedar can't read locked.docx" });
+  check(await refused.waitFor().then(() => true, () => false), 'a document that is refused is not announced');
+  await scan(page, `${colorScheme} files to send`);
 }
 
 /** Code and quotes (prompt-format.js): in the box as they are typed, and in the sent message. */
@@ -279,6 +318,45 @@ async function microphone(browser) {
   check(left === 0, `after a double-click on the microphone and a stop, ${left} microphone(s) still open`);
 }
 
+/** Waits until the app has `heard` as many requests as `expected`: they are those, in that order. */
+async function hears(page, heard, expected, on) {
+  for (let i = 0; i < 80 && heard.length < expected.length; i++) await page.waitForTimeout(100);
+  check(heard.join() === expected.join(), `${on}: the app heard "${heard.join(', ')}", not "${expected.join(', ')}"`);
+}
+
+/** What a page asks the Cedar app for in one go gets there: all of it, in order, the first at once. */
+async function askingTheApp(browser) {
+  for (const { path, atOpen, clicks, asks } of [
+    // Dismisses an update and opens the menu of "Show me how", which looks for the displays.
+    { path: '/chat/', atOpen: ['guide/displays'], clicks: ['.cedar-update-close', '.cedar-guide-pick'], asks: ['update/dismiss', 'guide/displays'] },
+    { path: '/today/', atOpen: [], clicks: ['.cedar-update-close'], asks: ['update/dismiss'] },
+  ]) {
+    const heard = [];
+    const page = await open(browser, path, { heard });
+    await hears(page, heard, atOpen, path);
+    await page.evaluate(() => cedarUpdate.fromApp({ available: true, version: '2.0.0', current: '1.0.0' }));
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 1000); // what waits for a time now waits for good
+    heard.length = 0;
+    await page.evaluate((buttons) => buttons.forEach((b) => document.querySelector(b).click()), clicks);
+    await hears(page, heard, asks.slice(0, 1), path);
+    await page.clock.resume();
+    await hears(page, heard, asks, path);
+  }
+  // What the page asks by itself while it loads would cut that short, so it waits, but what a
+  // person clicks goes ahead of it. A picture that never comes stops nothing.
+  const heard = [];
+  const page = await open(browser, '/chat/', { heard, hangs: true });
+  await page.waitForTimeout(1000);
+  check(!heard.length, `the app hears "${heard.join(', ')}" from a page that is still loading`);
+  await page.evaluate(() => {
+    cedarUpdate.fromApp({ available: true, version: '2.0.0', current: '1.0.0' });
+    document.querySelector('.cedar-update-close').click();
+  });
+  await hears(page, heard, ['update/dismiss', 'guide/displays'], 'a page that never finishes loading');
+  await page.context().close();
+}
+
 async function zoomed(browser) {
   for (const path of ['/chat/', `/chat/#/c/${CHAT}`, '/chat/#/agents', '/chat/#/knows', '/chat/#/actions', '/today/']) {
     const page = await open(browser, path, { viewport: ZOOMED });
@@ -293,7 +371,7 @@ async function zoomed(browser) {
 (async () => {
   // With Chromium's fake microphone, which beeps, and without its question whether a page may use it.
   const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
-  await Promise.all([pages(browser, 'light'), pages(browser, 'dark'), settings(browser, 'light'), settings(browser, 'dark'), announcements(browser), keyboard(browser), formatting(browser), zoomed(browser)]);
+  await Promise.all([pages(browser, 'light'), pages(browser, 'dark'), settings(browser, 'light'), settings(browser, 'dark'), attachments(browser, 'light'), attachments(browser, 'dark'), announcements(browser), keyboard(browser), formatting(browser), askingTheApp(browser), zoomed(browser)]);
   await microphone(browser); // by itself: it records as time goes by
   await browser.close();
   if (problems.length) {

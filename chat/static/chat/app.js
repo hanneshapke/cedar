@@ -1257,7 +1257,7 @@ async function loadModels() {
   updateChrome();
 }
 
-/** The paperclip takes PDFs for any model, and images while the chosen one (or the default) does. */
+/** The paperclip takes documents for any model, and images while the chosen one (or the default) does. */
 function syncAttach() {
   cedarAttach.setImages(cedarModels.multimodal(els.model.value));
 }
@@ -1490,7 +1490,6 @@ async function sendMessage(answer, asked) {
       // A private chat (private.js) is in no list, here as on the server.
       conversation = await api('POST', '/conversations', cedarPrivate.wanted() ? { private: true } : {});
       state.current = conversation;
-      if (!conversation.private) state.conversations.unshift(conversation);
       await cedarSettings.beforeSend(conversation);
       history.pushState(null, '', `#/c/${conversation.id}`);
       route();   // pushState fires no hashchange, and the pages note here which chat "Back to chat" opens
@@ -1514,11 +1513,14 @@ async function sendMessage(answer, asked) {
     }
     const turn = await api('POST', `/conversations/${conversation.id}/messages`, body);
     if (typed) {
-      els.input.value = '';
-      cedarAttach.clear(); // only once sent: a failed send keeps the files, like the text
+      // Only once sent, so a failed send keeps the text and the files; and only what was sent, so
+      // what was typed or attached meanwhile stays for the next message.
+      cedarSkills.clearSent(els.input, content);
+      cedarAttach.clear(attachments);
       autosize();
     }
-    if (token !== state.loadToken) return true;
+    // Elsewhere by now: only the list has to know.
+    if (token !== state.loadToken) { loadConversations(); return true; }
     if (!conversation.title) conversation.title = turn.prompt.split('\n').find((l) => l.trim())?.trim().slice(0, 60);
     if (!conversation.private) state.conversations = [conversation, ...state.conversations.filter((c) => c.id !== conversation.id)];
     addTurn(turn);

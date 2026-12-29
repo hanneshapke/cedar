@@ -229,9 +229,9 @@ Every interface has all of these, except where noted:
   of the registered models with the levels each declares; an optional access token
 - [Tools and settings](#tools-and-settings): the tools, model, turn limit and system prompt every
   conversation gets, a Tools button to change the tools of one conversation, and (for admins)
-  [the models](#models) cedar can use, the engine its web search uses, its Best Buy and SerpApi keys, its Slack token and its Google account
-- [Attachments](#attachments): PDFs, CSV and JSON files go with a message to any model, and images to a model registered as
-  accepting them, by the paperclip button, by dropping them on the message box, or by pasting an image
+- [the models](#models) cedar can use, the engine its web search uses, its Best Buy and SerpApi keys, its Slack token and its Google account
+- [Attachments](#attachments): PDFs, Word, Excel and PowerPoint documents, CSV and JSON files go with a message to any model, and images to a model registered as
+  accepting them, by the paperclip button, by dropping them on the message box, or by pasting them
 - Starred conversations: the star button in the header stars the open conversation, a chat or a
   run of an agent alike, and a **Starred** list at the top of the sidebar (the drawer in the other
   styles) lists them, most recently starred first, with a clock on agents' runs. Stars are kept
@@ -1337,14 +1337,15 @@ script. The QR code and the Tailscale checks are shared with the desktop app's s
 ### Attachments
 
 A paperclip button by the message box attaches files to a message; they can also be dropped on
-the box or pasted (a screenshot, say). PDFs, CSV and JSON files go to any model: cedar saves them
-in the run's workspace under `attachments/` and tells the agent, which reads a PDF with its
-`read_document` tool; a CSV or JSON file is also imported into a [record set](#records) named
+the box or pasted (a screenshot, say). PDFs, Word, Excel and PowerPoint documents, CSV and JSON
+files go to any model: cedar saves them in the run's workspace under `attachments/` and tells the
+agent, which reads a PDF or an Office document with its `read_document` tool; a CSV or JSON file is also imported into a [record set](#records) named
 after the file, unless the cedar server has that off, and the agent is told where its rows went. Images go only to a model registered as accepting images (Cedar works that out when the model is added; see [Models](#models))), and only while the send button names it (the default model, until another is
 picked); such a model is also shown the first pages of each PDF as images. PNG, JPEG, GIF, WebP,
-PDF, CSV and JSON files are taken, and audio recordings (MP3, M4A, AAC, WAV, Ogg, Opus, WebM, FLAC) while [voice input](#voice-input) is on, which the agent writes down with its `transcribe_audio` tool; at most 10 per message, 20 MB each and 32 MB together; the chosen files
+PDF, DOCX, XLSX, PPTX, CSV and JSON files are taken, and audio recordings (MP3, M4A, AAC, WAV, Ogg, Opus, WebM, FLAC) while [voice input](#voice-input) is on, which the agent writes down with its `transcribe_audio` tool; at most 10 per message, 20 MB each and 32 MB together; the chosen files
 are shown as chips, with a thumbnail for images, until the message is sent, and a message still
-needs some text. Picking a model without the box drops chosen images and keeps the other files. The browser
+needs some text. An Office document the agent couldn't open, because it needs a password or is an
+older `.doc`, `.xls` or `.ppt` under a new name, is refused with what to do about it. Picking a model without the box drops chosen images and keeps the other files. The browser
 sends the files as base64 with the message, and cedar puts them in front of the prompt as
 [attachments](../README.md#attachments) of the run, so the agent sees them for the rest of the
 conversation. A sent message shows what went with it (name, type and size; the bytes stay in
@@ -1608,7 +1609,7 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/update` | The [update](#updates) banner's state: `{enabled, current, latest: {version, notes_url, published_at, tarball_url, checksums_url}, available, checked_at, error, can_install, install: {state, version, detail}, commands}`. `install.state` is `idle`, `requested`, `downloading`, `verifying`, `installing`, `restarting`, `done` or `failed` |
 | `POST /api/update/check` | Look the latest release up now (at most once a minute); answers like `GET` |
 | `POST /api/update` | Admin (`X-Admin-Token`): ask the `cedar-update` unit to install the latest release. 202, or 403 without `CHAT_UPDATE_DIR`, 409 when nothing newer is known or an update is running |
-| `GET /api/conversations` | Conversations, most recently active first, each with `unread` and `needs_answer` (see [Notifications](#notifications)). Conversations that are an agent's runs are left out |
+| `GET /api/conversations` | Conversations, most recently active first, each with `unread` and `needs_answer` (see [Notifications](#notifications)). Conversations that are an agent's runs are left out, and those without a title, which have no message yet |
 | `POST /api/conversations` | Create one. Body `{}` or `{"title": "...", "private": true}`; `private` makes it a [private chat](#private-chats), which no list, search or inbox shows |
 | `GET /api/conversations/{id}` | `{conversation, turns, agent?, followups, limitations}`. Unfinished turns are refreshed from cedar; each turn carries `stop_reason`, `finished_at` and `seen`. `agent` is `{id, title, trigger_kind}` when the conversation is an [agent](#agents)'s run; `followups` lists what was decided about the [follow-ups suggested](#follow-ups-the-agent-suggests) in its turns (one not listed is still open) |
 | `PATCH /api/conversations/{id}` | Rename: `{"title": "..."}` |
