@@ -1,0 +1,19 @@
+# The voice bridge at boot (pi/README.md). pi/install.sh fills in @USER@ and @DIR@.
+[Unit]
+Description=Talk to Cedar on the Whisplay HAT
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+SupplementaryGroups=audio gpio spi
+WorkingDirectory=@DIR@
+ExecStart=/usr/bin/python3 -m cedar_pi
+Restart=always
+RestartSec=5
+# Settings that can't work: trying again won't help.
+RestartPreventExitStatus=2
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
