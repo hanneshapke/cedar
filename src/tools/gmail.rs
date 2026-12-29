@@ -21,7 +21,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// The tools implemented here, in the order they are offered.
-const TOOLS: &[&str] = &[
+pub(super) const TOOLS: &[&str] = &[
     "search_threads",
     "get_thread",
     "get_message",
@@ -75,85 +75,11 @@ impl Tool for GmailTool {
     }
 
     fn description(&self) -> &str {
-        match self.op {
-            "search_threads" => {
-                "Search the user's Gmail and list matching threads, newest first, with subject, \
-                 sender, date, message count, and a snippet. `query` uses Gmail search syntax \
-                 (e.g. `from:alice@example.com is:unread newer_than:7d`, `subject:invoice \
-                 has:attachment`); convert natural-language requests into it. Read a thread with \
-                 get_thread."
-            }
-            "get_thread" => {
-                "Read a Gmail thread: every message's sender, recipients, date, subject, labels, \
-                 plain-text body, and attachment names. Get thread IDs from search_threads."
-            }
-            "get_message" => {
-                "Read one Gmail message: sender, recipients, date, subject, labels, plain-text \
-                 body, and attachment names."
-            }
-            "list_labels" => {
-                "List the user's Gmail labels (system and user-defined) with their IDs."
-            }
-            "list_drafts" => {
-                "List the user's Gmail drafts with recipients, subject, and a snippet. `query` \
-                 uses Gmail search syntax."
-            }
-            "get_draft" => "Read one Gmail draft in full. Get draft IDs from list_drafts.",
-            "create_draft" => {
-                "Save a new email as a draft in the user's Gmail. It is NOT sent: the user reviews \
-                 and sends it. Put plain text (no Markdown) in `body`; `htmlBody` optionally adds \
-                 a formatted version. To draft a reply, pass the original message's ID as \
-                 `replyToMessageId`: the draft joins its thread, is addressed to the sender unless \
-                 `to` is given, and gets a `Re:` subject unless `subject` is given."
-            }
-            _ => unreachable!("not a Gmail tool: {}", self.op),
-        }
+        description_of(self.op)
     }
 
     fn schema(&self) -> Value {
-        let page = |default: u64| {
-            json!({ "type": "integer", "minimum": 1, "maximum": 50,
-                    "description": format!("How many to return (default {default}, at most 50).") })
-        };
-        let page_token = json!({ "type": "string",
-            "description": "The nextPageToken of a previous call, to get the next page." });
-        let emails = |what: &str| {
-            json!({ "type": "array", "items": { "type": "string" },
-                    "description": format!("{what}, as plain email addresses (e.g. \"user@example.com\").") })
-        };
-        match self.op {
-            "search_threads" => json!({ "type": "object", "properties": {
-                "query": { "type": "string", "description": "A Gmail search query. Omit to list the latest threads." },
-                "pageSize": page(10),
-                "pageToken": page_token,
-                "includeTrash": { "type": "boolean", "description": "Include threads in Trash and Spam (default false)." },
-            } }),
-            "get_thread" => json!({ "type": "object", "properties": {
-                "threadId": { "type": "string", "description": "The thread's ID." },
-            }, "required": ["threadId"] }),
-            "get_message" => json!({ "type": "object", "properties": {
-                "messageId": { "type": "string", "description": "The message's ID." },
-            }, "required": ["messageId"] }),
-            "list_labels" => json!({ "type": "object", "properties": {} }),
-            "list_drafts" => json!({ "type": "object", "properties": {
-                "query": { "type": "string", "description": "A Gmail search query to filter drafts." },
-                "pageSize": page(20),
-                "pageToken": page_token,
-            } }),
-            "get_draft" => json!({ "type": "object", "properties": {
-                "draftId": { "type": "string", "description": "The draft's ID." },
-            }, "required": ["draftId"] }),
-            "create_draft" => json!({ "type": "object", "properties": {
-                "to": emails("Recipients"),
-                "cc": emails("Cc recipients"),
-                "bcc": emails("Bcc recipients"),
-                "subject": { "type": "string", "description": "The subject line." },
-                "body": { "type": "string", "description": "The plain-text body. No Markdown." },
-                "htmlBody": { "type": "string", "description": "Optional HTML version of the body." },
-                "replyToMessageId": { "type": "string", "description": "The ID of the message this draft replies to." },
-            } }),
-            _ => unreachable!("not a Gmail tool: {}", self.op),
-        }
+        schema_of(self.op)
     }
 
     async fn call(&self, ctx: &ToolContext, input: &Value) -> Result<String> {
@@ -186,6 +112,90 @@ impl Tool for GmailTool {
             &serde_json::to_string(&without_empty(out))?,
             ctx.max_output,
         ))
+    }
+}
+
+/// What the model is told a tool does, over either backend.
+pub(super) fn description_of(op: &str) -> &'static str {
+    match op {
+        "search_threads" => {
+            "Search the user's Gmail and list matching threads, newest first, with subject, \
+             sender, date, message count, and a snippet. `query` uses Gmail search syntax \
+             (e.g. `from:alice@example.com is:unread newer_than:7d`, `subject:invoice \
+             has:attachment`); convert natural-language requests into it. Read a thread with \
+             get_thread."
+        }
+        "get_thread" => {
+            "Read a Gmail thread: every message's sender, recipients, date, subject, labels, \
+             plain-text body, and attachment names. Get thread IDs from search_threads."
+        }
+        "get_message" => {
+            "Read one Gmail message: sender, recipients, date, subject, labels, plain-text \
+             body, and attachment names."
+        }
+        "list_labels" => {
+            "List the user's Gmail labels (system and user-defined) with their IDs."
+        }
+        "list_drafts" => {
+            "List the user's Gmail drafts with recipients, subject, and a snippet. `query` \
+             uses Gmail search syntax."
+        }
+        "get_draft" => "Read one Gmail draft in full. Get draft IDs from list_drafts.",
+        "create_draft" => {
+            "Save a new email as a draft in the user's Gmail. It is NOT sent: the user reviews \
+             and sends it. Put plain text (no Markdown) in `body`; `htmlBody` optionally adds \
+             a formatted version. To draft a reply, pass the original message's ID as \
+             `replyToMessageId`: the draft joins its thread, is addressed to the sender unless \
+             `to` is given, and gets a `Re:` subject unless `subject` is given."
+        }
+        _ => unreachable!("not a Gmail tool: {}", op),
+    }
+}
+
+/// What a tool takes, over either backend.
+pub(super) fn schema_of(op: &str) -> Value {
+    let page = |default: u64| {
+        json!({ "type": "integer", "minimum": 1, "maximum": 50,
+                "description": format!("How many to return (default {default}, at most 50).") })
+    };
+    let page_token = json!({ "type": "string",
+        "description": "The nextPageToken of a previous call, to get the next page." });
+    let emails = |what: &str| {
+        json!({ "type": "array", "items": { "type": "string" },
+                "description": format!("{what}, as plain email addresses (e.g. \"user@example.com\").") })
+    };
+    match op {
+        "search_threads" => json!({ "type": "object", "properties": {
+            "query": { "type": "string", "description": "A Gmail search query. Omit to list the latest threads." },
+            "pageSize": page(10),
+            "pageToken": page_token,
+            "includeTrash": { "type": "boolean", "description": "Include threads in Trash and Spam (default false)." },
+        } }),
+        "get_thread" => json!({ "type": "object", "properties": {
+            "threadId": { "type": "string", "description": "The thread's ID." },
+        }, "required": ["threadId"] }),
+        "get_message" => json!({ "type": "object", "properties": {
+            "messageId": { "type": "string", "description": "The message's ID." },
+        }, "required": ["messageId"] }),
+        "list_labels" => json!({ "type": "object", "properties": {} }),
+        "list_drafts" => json!({ "type": "object", "properties": {
+            "query": { "type": "string", "description": "A Gmail search query to filter drafts." },
+            "pageSize": page(20),
+            "pageToken": page_token,
+        } }),
+        "get_draft" => json!({ "type": "object", "properties": {
+            "draftId": { "type": "string", "description": "The draft's ID." },
+        }, "required": ["draftId"] }),
+        "create_draft" => json!({ "type": "object", "properties": {
+            "to": emails("Recipients"),
+            "cc": emails("Cc recipients"),
+            "bcc": emails("Bcc recipients"),
+            "subject": { "type": "string", "description": "The subject line." },
+            "body": { "type": "string", "description": "The plain-text body. No Markdown." },
+            "htmlBody": { "type": "string", "description": "Optional HTML version of the body." },
+            "replyToMessageId": { "type": "string", "description": "The ID of the message this draft replies to." },
+        } }),
+        _ => unreachable!("not a Gmail tool: {}", op),
     }
 }
 

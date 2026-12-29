@@ -828,6 +828,8 @@ pub fn test_config(extra: &[(&str, &str)]) -> Config {
         ("MEMORY_EXTRACT", "off"),
         ("MEMORY_EXPERIENCE", "off"),
         ("MEMORY_CONSOLIDATE", "off"),
+        // Google's MCP servers are not asked unless a test stands in for them (tests/mcp.rs).
+        ("GOOGLE_BACKEND", "api"),
     ]
     .iter()
     .map(|(k, v)| (k.to_string(), v.to_string()))

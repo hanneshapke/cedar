@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// The tools implemented here, in the order they are offered.
-const TOOLS: &[&str] = &["get_spreadsheet", "read_range"];
+pub(super) const TOOLS: &[&str] = &["get_spreadsheet", "read_range"];
 /// How many rows `read_range` returns unless asked otherwise, and at most.
 const DEFAULT_MAX_ROWS: u64 = 100;
 const MAX_ROWS: u64 = 1000;
@@ -51,42 +51,11 @@ impl Tool for SheetsTool {
     }
 
     fn description(&self) -> &str {
-        match self.op {
-            "get_spreadsheet" => {
-                "The tabs (sheets) of a Google Sheets spreadsheet with their names and sizes, \
-                 and its title, locale and link. Find spreadsheets with drive_search_files \
-                 (kind spreadsheet); the file's ID is the spreadsheet ID."
-            }
-            "read_range" => {
-                "Read cells from a Google Sheets spreadsheet as rows: a whole tab (by name) or \
-                 an A1 range like 'Budget'!A1:F40. Values come formatted as the sheet shows them \
-                 unless valueRender says otherwise. Large tabs come in parts: the result says \
-                 where to continue with startRow."
-            }
-            _ => unreachable!("not a Sheets tool: {}", self.op),
-        }
+        description_of(self.op)
     }
 
     fn schema(&self) -> Value {
-        let id = json!({ "type": "string",
-            "description": "The spreadsheet's ID (its Drive file ID, from drive_search_files)." });
-        match self.op {
-            "get_spreadsheet" => json!({ "type": "object", "properties": {
-                "spreadsheetId": id,
-            }, "required": ["spreadsheetId"] }),
-            "read_range" => json!({ "type": "object", "properties": {
-                "spreadsheetId": id,
-                "range": { "type": "string",
-                    "description": "A tab's name (e.g. Budget), or an A1 range (e.g. Budget!A1:F40, or A1:F40 on the first tab). Default: the first tab." },
-                "startRow": { "type": "integer", "minimum": 1,
-                    "description": "For a tab given by name: the first row to return (default 1), to read the next part of a long tab." },
-                "maxRows": { "type": "integer", "minimum": 1, "maximum": MAX_ROWS,
-                    "description": format!("How many rows to return (default {DEFAULT_MAX_ROWS}, at most {MAX_ROWS}).") },
-                "valueRender": { "type": "string", "enum": ["formatted", "raw", "formula"],
-                    "description": "formatted (default): values as shown in the sheet; raw: unformatted numbers and dates as serial numbers; formula: the formulas." },
-            }, "required": ["spreadsheetId"] }),
-            _ => unreachable!("not a Sheets tool: {}", self.op),
-        }
+        schema_of(self.op)
     }
 
     async fn call(&self, ctx: &ToolContext, input: &Value) -> Result<String> {
@@ -104,6 +73,47 @@ impl Tool for SheetsTool {
     }
 }
 
+/// What the model is told a tool does, over either backend.
+pub(super) fn description_of(op: &str) -> &'static str {
+    match op {
+        "get_spreadsheet" => {
+            "The tabs (sheets) of a Google Sheets spreadsheet with their names and sizes, \
+             and its title, locale and link. Find spreadsheets with drive_search_files \
+             (kind spreadsheet); the file's ID is the spreadsheet ID."
+        }
+        "read_range" => {
+            "Read cells from a Google Sheets spreadsheet as rows: a whole tab (by name) or \
+             an A1 range like 'Budget'!A1:F40. Values come formatted as the sheet shows them \
+             unless valueRender says otherwise. Large tabs come in parts: the result says \
+             where to continue with startRow."
+        }
+        _ => unreachable!("not a Sheets tool: {}", op),
+    }
+}
+
+/// What a tool takes, over either backend.
+pub(super) fn schema_of(op: &str) -> Value {
+    let id = json!({ "type": "string",
+        "description": "The spreadsheet's ID (its Drive file ID, from drive_search_files)." });
+    match op {
+        "get_spreadsheet" => json!({ "type": "object", "properties": {
+            "spreadsheetId": id,
+        }, "required": ["spreadsheetId"] }),
+        "read_range" => json!({ "type": "object", "properties": {
+            "spreadsheetId": id,
+            "range": { "type": "string",
+                "description": "A tab's name (e.g. Budget), or an A1 range (e.g. Budget!A1:F40, or A1:F40 on the first tab). Default: the first tab." },
+            "startRow": { "type": "integer", "minimum": 1,
+                "description": "For a tab given by name: the first row to return (default 1), to read the next part of a long tab." },
+            "maxRows": { "type": "integer", "minimum": 1, "maximum": MAX_ROWS,
+                "description": format!("How many rows to return (default {DEFAULT_MAX_ROWS}, at most {MAX_ROWS}).") },
+            "valueRender": { "type": "string", "enum": ["formatted", "raw", "formula"],
+                "description": "formatted (default): values as shown in the sheet; raw: unformatted numbers and dates as serial numbers; formula: the formulas." },
+        }, "required": ["spreadsheetId"] }),
+        _ => unreachable!("not a Sheets tool: {}", op),
+    }
+}
+
 impl SheetsTool {
     async fn spreadsheet(&self, id: &str, t: Duration) -> Result<Value> {
         self.api
@@ -112,11 +122,7 @@ impl SheetsTool {
     }
 
     async fn read_range(&self, id: &str, input: &Value, t: Duration) -> Result<Value> {
-        let max_rows = input["maxRows"]
-            .as_u64()
-            .unwrap_or(DEFAULT_MAX_ROWS)
-            .clamp(1, MAX_ROWS);
-        let start_row = input["startRow"].as_u64().unwrap_or(1).max(1);
+        let (start_row, max_rows) = row_window(input);
         let render = match str_arg(input, "valueRender").unwrap_or("formatted") {
             "formatted" => "FORMATTED_VALUE",
             "raw" => "UNFORMATTED_VALUE",
@@ -164,31 +170,39 @@ impl SheetsTool {
                 t,
             )
             .await?;
-        let mut rows: Vec<Value> = values["values"].as_array().cloned().unwrap_or_default();
-        let total = rows.len();
-        let truncated = total as u64 > max_rows;
-        rows.truncate(max_rows as usize);
-        // A window that came back full may have more below it.
-        let more = if windowed {
-            total as u64 == max_rows
-        } else {
-            truncated
-        };
-        Ok(json!({
-            "range": values["range"],
-            "rows": rows,
-            "rowCount": rows.len(),
-            "more": more,
-            "nextStartRow": (windowed && more).then_some(start_row + max_rows),
-            "note": (!windowed && truncated).then_some(format!(
-                "Only the first {max_rows} rows of the range are shown; read a smaller range, or the tab by name with startRow."
-            )),
-        }))
+        Ok(render_rows(&values, windowed.then_some(start_row), max_rows))
     }
 }
 
+/// The first row read_range's `input` asks for, and how many.
+pub(super) fn row_window(input: &Value) -> (u64, u64) {
+    let max_rows = input["maxRows"].as_u64().unwrap_or(DEFAULT_MAX_ROWS).clamp(1, MAX_ROWS);
+    (input["startRow"].as_u64().unwrap_or(1).max(1), max_rows)
+}
+
+/// The rows of a `ValueRange`, at most `max_rows`. `window`: the row a window of a tab started
+/// at, when a tab was read rather than an explicit range.
+pub(super) fn render_rows(values: &Value, window: Option<u64>, max_rows: u64) -> Value {
+    let mut rows: Vec<Value> = values["values"].as_array().cloned().unwrap_or_default();
+    let total = rows.len() as u64;
+    let truncated = total > max_rows;
+    rows.truncate(max_rows as usize);
+    // A window that came back full may have more below it.
+    let more = if window.is_some() { total == max_rows } else { truncated };
+    json!({
+        "range": values["range"],
+        "rows": rows,
+        "rowCount": rows.len(),
+        "more": more,
+        "nextStartRow": window.filter(|_| more).map(|start| start + max_rows),
+        "note": (window.is_none() && truncated).then(|| format!(
+            "Only the first {max_rows} rows of the range are shown; read a smaller range, or the tab by name with startRow."
+        )),
+    })
+}
+
 /// Whether `s` names cells (`A1:F40`, `Sheet!A1:F40`, `Sheet!3:10`) rather than just a tab.
-fn is_a1_range(s: &str) -> bool {
+pub(super) fn is_a1_range(s: &str) -> bool {
     match s.split_once('!') {
         Some((_, cells)) => !cells.is_empty(),
         None => {
@@ -200,11 +214,11 @@ fn is_a1_range(s: &str) -> bool {
 }
 
 /// A tab name in A1 notation: quoted, with quotes doubled.
-fn quote_tab(name: &str) -> String {
+pub(super) fn quote_tab(name: &str) -> String {
     format!("'{}'", name.trim_matches('\'').replace('\'', "''"))
 }
 
-fn render_spreadsheet(s: &Value) -> Value {
+pub(super) fn render_spreadsheet(s: &Value) -> Value {
     let sheets: Vec<Value> = s["sheets"]
         .as_array()
         .map(|a| {
