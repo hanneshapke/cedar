@@ -1018,6 +1018,9 @@ function applyEvent(view, event) {
         // A suggested follow-up is a card with the buttons that decide about it.
         const followUp = tool.name === 'suggest_follow_up' && !tool.is_error && cedarFollowUp.parse(tool.output);
         if (followUp) placeDecision(view, cedarFollowUp.element(followUp, { turnId: view.turn.id, callId: tool.id }), tr('followup.suggests'));
+        // A setting Cedar pointed to is a card with the button that opens it or turns it on.
+        const setup = tool.name === 'cedar_help' && !tool.is_error && cedarHelp.parse(tool.output);
+        if (setup) placeDecision(view, cedarHelp.element(setup), tr('help.heading'));
         // Something Cedar could not do offers to be sent as feedback; a call held for approval
         // instead of made shows what would go out, with the buttons that decide about it.
         const limitation = tool.name === 'report_limitation' && !tool.is_error && cedarHandover.limitation.parse(tool.output);
@@ -1642,6 +1645,7 @@ async function init() {
   cedarAgents.init({ api, toast, renderMarkdown });
   cedarActions.init({ api, toast });
   cedarFollowUp.init({ api, toast });
+  cedarHelp.init({ api, toast, authHeaders });
   cedarStar.init({ api, toast, onOpen: closeDrawer });
   cedarSearch.init({ api, onOpen: closeDrawer, reveal: openDrawer });
   cedarSettings.init({

@@ -1391,6 +1391,7 @@ impl Integrations {
                 },
             ),
             ("ask_user", off("ASK_USER")),
+            (crate::tools::HELP_GROUP, off("HELP")),
             ("memory", off("MEMORY")),
             ("records", off("RECORDS")),
             ("actions", off("ACTIONS")),

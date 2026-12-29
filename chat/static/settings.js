@@ -458,7 +458,7 @@ const cedarSettings = (() => {
   // MCP server's and personal tools land under the last one.
   const TOOL_SECTIONS = [
     { id: 'web', groups: ['web_search', 'web_fetch', 'weather', 'maps', 'recipes', 'transit', 'flights', 'stocks', 'products'] },
-    { id: 'assist', groups: ['ask_user', 'follow_up', 'feedback', 'memory', 'records', 'actions', 'skills'] },
+    { id: 'assist', groups: ['ask_user', 'follow_up', 'feedback', 'help', 'memory', 'records', 'actions', 'skills'] },
     { id: 'computer', groups: ['browser', 'computer', 'transcription', 'text_to_speech', 'image_generation'] },
     { id: 'google', groups: ['gmail', 'calendar', 'drive', 'sheets', 'slides', 'tasks'] },
     { id: 'services', groups: [] },

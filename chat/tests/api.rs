@@ -2097,6 +2097,9 @@ async fn the_ui_is_served() {
             assert!(page.contains("href=\"/clarify-view.css\""), "{uri} loads the question form styles");
             assert!(page.contains("<script src=\"/followup-view.js\">") && page.contains("href=\"/followup-view.css\""), "{uri} loads the follow-up card");
             assert!(page.contains("<script src=\"/handover-view.js\">") && page.contains("href=\"/handover-view.css\""), "{uri} loads the feedback and outbox cards");
+            if uri == "/chat/" {
+                assert!(page.contains("<script src=\"/help-view.js\">") && page.contains("href=\"/help-view.css\""), "{uri} loads the card of a setting Cedar points to");
+            }
             assert!(page.find("/handover-view.js") < page.find("src=\"/agents.js\""), "{uri} loads the outbox before the Agents page that shows it");
             assert!(page.find("/map-view.js") < page.find("/transit-view.js"), "{uri} loads the trip view after the map view it draws with");
             assert!(page.contains("href=\"/transit-view.css\""), "{uri} loads the trip styles");
@@ -2221,6 +2224,8 @@ async fn the_ui_is_served() {
         ("/clarify-view.css", "text/css; charset=utf-8", ".cedar-clarify"),
         ("/followup-view.js", "text/javascript; charset=utf-8", "cedarFollowUp"),
         ("/followup-view.css", "text/css; charset=utf-8", ".cedar-followup"),
+        ("/help-view.js", "text/javascript; charset=utf-8", "cedarHelp"),
+        ("/help-view.css", "text/css; charset=utf-8", ".cedar-help"),
         ("/handover-view.js", "text/javascript; charset=utf-8", "cedarHandover"),
         ("/handover-view.css", "text/css; charset=utf-8", ".cedar-handover"),
         ("/transit-view.js", "text/javascript; charset=utf-8", "cedarTransit"),
