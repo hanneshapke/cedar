@@ -242,7 +242,7 @@ pub(super) async fn create_agent(state: &AppState, body: AgentBody) -> Result<Va
         return Err(AppError::Conflict(format!("at most {MAX_SCHEDULES} agents; delete one first")));
     }
     let tools = match body.tools {
-        Some(tools) => clean_tools(&state, tools).await?,
+        Some(tools) => clean_tools(&state, tools, None).await?,
         None if trigger.by_event() => Some(careful_tools(&state).await?),
         None => match body.conversation_id {
             Some(cid) => state.store.get_conversation(cid).await?.and_then(|c| c.tools),
@@ -316,7 +316,7 @@ pub(super) async fn update(Scoped(state): Scoped, Path(id): Path<String>, ApiJso
         (schedule.model, schedule.reasoning) = clean_model_choice(&state, model, reasoning).await?;
     }
     if let Some(tools) = body.tools {
-        schedule.tools = clean_tools(&state, tools).await?;
+        schedule.tools = clean_tools(&state, tools, schedule.tools.as_deref()).await?;
     }
     if let Some(notify) = body.notify {
         schedule.notify = clean_notify(&state, notify).await?;
