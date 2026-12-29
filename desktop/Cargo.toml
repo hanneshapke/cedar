@@ -63,6 +63,8 @@ objc2-local-authentication = { version = "0.3", default-features = false, featur
 tauri-winrt-notification = "0.8"
 # Starting Cedar again (Start Menu, a toast clicked after its handler went) shows the running one.
 tauri-plugin-single-instance = "2"
+# The shortcut that summons Cedar, and the window in front (src/shortcut/windows.rs, src/front.rs).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 strip = true

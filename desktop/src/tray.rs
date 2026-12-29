@@ -93,7 +93,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     app.manage(TrayItems { labeled, update });
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     show_shortcut(app);
     Ok(())
 }
@@ -138,6 +138,20 @@ fn show_shortcut(app: &AppHandle) {
             queue: None::<&AnyObject>,
             usingBlock: &*opens,
         ];
+    }
+}
+
+/// Has the menu show the shortcut (see shortcut.rs) beside "Open Cedar", as it stands now: after a
+/// tab, which sets it to the right, as the keys of a menu are.
+#[cfg(windows)]
+pub fn show_shortcut(app: &AppHandle) {
+    let Some(items) = app.try_state::<TrayItems>() else {
+        return;
+    };
+    // One & would underline the character after it.
+    let keys = crate::shortcut::in_menu(app).map(|keys| format!("\t{}", keys.replace('&', "&&")));
+    if let Some((key, open)) = items.labeled.iter().find(|(key, _)| *key == "tray.open") {
+        let _ = open.set_text(t(key) + keys.as_deref().unwrap_or_default());
     }
 }
 
@@ -198,6 +212,8 @@ pub fn relabel(app: &AppHandle) {
     for (key, item) in &items.labeled {
         let _ = item.set_text(t(key));
     }
+    #[cfg(windows)]
+    show_shortcut(app);
     show_update(app, &app.state::<AppState>().update());
 }
 

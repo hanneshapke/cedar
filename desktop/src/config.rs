@@ -68,8 +68,8 @@ pub struct Config {
     /// Which experimental model, where several fit the GPU: its `catalog::Model::id`. Empty: the
     /// first that fits.
     pub llama_experimental_model: String,
-    /// The keys that summon Cedar on this Mac, as summon/keys.rs writes them. Empty: the ones it
-    /// comes with, Ctrl+Cmd+C.
+    /// The keys that summon Cedar on this computer, as summon/keys.rs writes them. Empty: the ones
+    /// it comes with, Ctrl+Cmd+C on a Mac and Win+Alt+C on Windows.
     pub shortcut: String,
     /// Nothing summons Cedar: the keys are the other applications'.
     pub shortcut_off: bool,

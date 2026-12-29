@@ -640,10 +640,10 @@ Settings → Notifications (see [iOS/README.md](../iOS/README.md#push-notificati
 
 ## Summoning Cedar with a shortcut
 
-On a Mac, **Ctrl+Cmd+C** brings Cedar up from any application, ready to type, whether its window
-is closed, minimized, behind another or on another desktop. Pressed again, it puts Cedar away as
-closing the window does, and gives the keyboard back to the application you were in. The menu
-shows the shortcut beside *Open Cedar*.
+**Ctrl+Cmd+C** on a Mac, **Win+Alt+C** on Windows, brings Cedar up from any application, ready to
+type, whether its window is closed, minimized, behind another or on another desktop. Pressed again,
+it puts Cedar away as closing the window does, and gives the keyboard back to the application you
+were in. The menu shows the shortcut beside *Open Cedar*.
 
 - Cedar shows the chat, or its lock screen. Until it is set up, or while it is stopped, that is
   the setup page; a form you began there stays, even once the chat answers.
@@ -657,15 +657,20 @@ shows the shortcut beside *Open Cedar*.
   what it would lose. A page that is still loading is told once it is ready, for ten seconds. The
   page of an older Cedar, on another computer, is not told: there the shortcut only brings the
   window up.
-- However you open it, the window comes up on the desktop you are on, over an application in full
-  screen too.
+- On a Mac, however you open it, the window comes up on the desktop you are on, over an application
+  in full screen too.
+- So it does on Windows, unless it is open on another desktop: Windows then takes you to that one,
+  and you stay there once Cedar is put away.
 - In full screen, macOS keeps Cedar's window on a desktop of its own: put away, it stays there,
   and the display goes back to the application you were in (`src/front.rs`).
-- macOS is asked for these keys alone (`src/shortcut.rs`), which needs no permission. While another
-  application has them to itself, Cedar hears nothing and the menu doesn't show the shortcut. Cedar
-  hears them again as soon as that application lets go of them.
-- What a press does is decided in `src/summon.rs`, which knows neither macOS nor the window, so
-  its tests run on any system.
+- On Windows, a dialog that is open, to choose a file say, goes with the window and comes back with
+  it: the window is then minimized rather than closed.
+- The system is asked for these keys alone (`src/shortcut.rs`), which needs no permission. While
+  another application has them to itself, Cedar hears nothing and the menu doesn't show the
+  shortcut. On a Mac, Cedar hears them again as soon as that application lets go of them; on
+  Windows it has to ask again, which it does when it starts and when the setting is on display.
+- What a press does is decided in `src/summon.rs`, which knows neither the system nor the window,
+  so its tests run on any system.
 
 **Settings → Shortcut**, in the chat, changes the keys or turns the shortcut off, which gives them
 back to the other applications. While it is on display, a press doesn't put Cedar away: the page
@@ -673,21 +678,24 @@ says that Cedar heard it. It is there in the app alone, also when the chat is on
 unless the Cedar there is older.
 
 - To change the keys, click *Change the keys* and press the new ones: at least two of Ctrl, Option
-  and Cmd, with a letter, a digit, a sign, a function key, an arrow or Space. With fewer, keys
-  write, or belong to the application in front. Which may be taken is decided in
-  `src/summon/keys.rs`, whose tests run on any system too. New keys work at once, and turn the
-  shortcut on where it was off.
+  and Cmd (on Windows, Ctrl, Alt and Win), with a letter, a digit, a sign, a function key, an arrow
+  or Space. With fewer, keys write, or belong to the application in front. Which may be taken is
+  decided in `src/summon/keys.rs`, whose tests run on any system too. New keys work at once, and
+  turn the shortcut on where it was off.
 - When macOS uses the keys itself, the setting says so, and *Use them anyway* takes them; it then
   says whether Cedar hears them. macOS lists its own keys, and `keys.rs` adds the two it leaves
   out, Lock Screen and Log Out.
-- Keys that another application has to itself are refused, and the old ones stay. When another
-  application uses the keys but leaves them to others too, Cedar can't tell: both hear them.
+- On Windows, Ctrl and Alt together are AltGr. When the keys write a character that way on one of
+  your keyboards, you could no longer type it: the setting says so, and *Use them anyway* takes
+  them.
+- Keys that another application has to itself are refused, and the old ones stay. Windows refuses
+  its own the same way, so the setting can't tell whose they are. On a Mac, another application may
+  use the keys but leave them to others too, and Cedar can't tell: both hear them.
 - A key goes by its place, and is shown with what it writes on the keyboard in use, in the setting
-  and in the menu.
-- The keys are kept in this computer's [`config.json`](#configjson). Another Mac that opens the same
+  and in the menu. Windows itself goes by the letter: after a switch to a keyboard that has it
+  elsewhere, the shortcut moves there with it until Cedar asks again.
+- The keys are kept in this computer's [`config.json`](#configjson). Another one that opens the same
   Cedar has its own.
-
-Only on a Mac so far.
 
 ## Recording the screen for Actions
 
@@ -867,9 +875,9 @@ decides. `llama` (`{"build": "macos-arm64", "model": "gemma-4-26b-a4b"}`, or `nu
 app installed when it runs a model with llama.cpp, on `llama_port` (18081) with the key in
 `secrets.llama_api_key`; `llama_stopped` is the page's *Stop*. It is separate from the `llm_*` fields, which may be empty beside it.
 
-`shortcut` is the keys that [summon Cedar](#summoning-cedar-with-a-shortcut) on a Mac, the last one
-named after its place on a US keyboard (`KeyC`, `Digit2`, `ArrowUp`); empty, they are
-`Ctrl+Cmd+KeyC`. `shortcut_off` turns them off.
+`shortcut` is the keys that [summon Cedar](#summoning-cedar-with-a-shortcut), the last one named
+after its place on a US keyboard (`KeyC`, `Digit2`, `ArrowUp`); empty, they are `Ctrl+Cmd+KeyC` on
+a Mac and `Win+Alt+KeyC` on Windows. `shortcut_off` turns them off.
 
 `locale` is the language picked on the setup page, which asks for it first on a first launch and
 has a Language menu at the top after that: `en`, `en-US`, `en-GB`, `de-DE`, `de-AT`, `de-CH`,
@@ -1096,6 +1104,7 @@ One-time setup:
 | "No docker command was found" | Docker Desktop or Rancher Desktop isn't installed, or its CLI isn't in `C:\Program Files\Docker\Docker\resources\bin`, Rancher Desktop's `resources\resources\win32\bin`, or on `PATH`. If you installed Docker while Cedar was running, quit Cedar and start it again so it sees the new `PATH`. |
 | The sandbox image won't start, or Docker says "image operating system "linux" cannot be used on this platform" | Docker Desktop is set to Windows containers. Right-click its tray icon and choose *Switch to Linux containers*; the WSL 2 backend is the default. |
 | No notification appears | Allow notifications for Cedar in Settings → System → Notifications, and check that Do Not Disturb is off. Toasts only show for the installed app (from the MSI), not for `cargo tauri dev`. |
+| Win+Alt+C does nothing | Settings → Shortcut, in the chat, says whether the shortcut is off, or Windows or another application has it to itself. Quit that application and come back to the setting, or choose other keys there. |
 | Cedar's tray icon is missing | Windows may hide it under the ^ arrow in the notification area; drag it onto the taskbar, or turn it on in Settings → Personalization → Taskbar → Other system tray icons. |
 | iPhone, iPad & Android: "Tailscale is not installed" | Click *Set up Tailscale for me*, or install it from tailscale.com/download/windows; the app looks for `C:\Program Files\Tailscale\tailscale.exe`. |
 | `cedar.exe` or `cedar-chat.exe` still running after Cedar is gone | They stop within a few seconds once Cedar ends, however it ends; if one stays, its log says why. End it in Task Manager and start Cedar again. |

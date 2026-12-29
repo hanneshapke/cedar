@@ -1,10 +1,13 @@
 //! Cedar among the other applications, for the shortcut that summons it (see shortcut.rs): whether
 //! it is in front, having its window come up on the desktop the person is on, and giving the
-//! keyboard back to the application they were in. All of it on the main thread, and only on a Mac.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+//! keyboard back to the application they were in. All of it on the main thread. Windows needs less
+//! of it than a Mac.
+#![cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub use system::in_front;
+#[cfg(windows)]
+pub use system::to_dialog;
 pub use system::{move_to_shown_desktop, stay, step_aside, watch};
 
 #[cfg(target_os = "macos")]
@@ -173,8 +176,67 @@ mod system {
     }
 }
 
-/// No shortcut summons Cedar here, and its windows come up where they should.
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+mod system {
+    use crate::window::main_window;
+    use anyhow::Result;
+    use tauri::{AppHandle, WebviewWindow};
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetAncestor, GetForegroundWindow, GetWindow, SetForegroundWindow, GA_ROOTOWNER, GW_ENABLEDPOPUP,
+    };
+
+    pub fn watch() {}
+
+    /// Whether Cedar is in front: its window is up, and the one that has the keyboard is that
+    /// window or a dialog it opened.
+    pub fn in_front(app: &AppHandle) -> bool {
+        // SAFETY: neither takes more than a window's number, or none.
+        let front = unsafe { GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) };
+        main_window(app).is_ok_and(|win| win.is_visible().unwrap_or(false) && win.hwnd().is_ok_and(|cedar| cedar.0 == front))
+    }
+
+    /// Puts the window away as closing it does. The keyboard goes to the window behind it, the one
+    /// the person was in before.
+    pub fn step_aside(app: &AppHandle) -> Result<()> {
+        let win = main_window(app)?;
+        if dialog(&win)?.is_some() {
+            // Were the window hidden, this would stay up and keep the keyboard.
+            return Ok(win.minimize()?);
+        }
+        Ok(win.hide()?)
+    }
+
+    /// Gives the keyboard to the dialog that the window has open, if there is one.
+    pub fn to_dialog(win: &WebviewWindow) -> Result<()> {
+        if let Some(dialog) = dialog(win)? {
+            // SAFETY: it takes no more than a window's number.
+            unsafe { SetForegroundWindow(dialog) };
+        }
+        Ok(())
+    }
+
+    /// The dialog that the window has open, to choose a file say: until that is closed, the window
+    /// itself hears nothing.
+    fn dialog(win: &WebviewWindow) -> Result<Option<HWND>> {
+        let cedar = win.hwnd()?.0;
+        // SAFETY: a live window of Tauri's; neither takes more than its number.
+        let dialog = unsafe { (IsWindowEnabled(cedar) == 0).then(|| GetWindow(cedar, GW_ENABLEDPOPUP)) };
+        Ok(dialog.filter(|dialog| !dialog.is_null()))
+    }
+
+    pub fn stay() {}
+
+    /// Windows does so by itself with a window that was put away. To one that is open on another
+    /// desktop, it takes the person instead.
+    pub fn move_to_shown_desktop(_: &WebviewWindow) -> Result<()> {
+        Ok(())
+    }
+}
+
+/// A system where no shortcut summons Cedar.
+#[cfg(not(any(target_os = "macos", windows)))]
 mod system {
     use anyhow::Result;
     use tauri::{AppHandle, WebviewWindow};
