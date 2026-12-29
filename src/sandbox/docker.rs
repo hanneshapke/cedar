@@ -226,6 +226,7 @@ pub struct DockerSandbox {
     workspace_id: Uuid,
     /// `docker pause` succeeded and no `docker unpause` has since.
     paused: AtomicBool,
+    owner: Instance,
 }
 
 impl DockerSandbox {
@@ -358,14 +359,14 @@ impl Sandbox for DockerSandbox {
     ) -> Result<ExecOutput> {
         ensure_tool_env(&self.docker, &self.cfg, call.name, false).await?;
         let container = format!("cedar-tool-{}", Uuid::new_v4());
-        let args = tool_run_args(
+        let args = self.owner.mark(tool_run_args(
             &self.cfg,
             self.run_id,
             self.workspace_id,
             &container,
             call,
             timeout.as_secs().max(1),
-        );
+        ));
         let mut cmd = Command::new(&self.docker);
         cmd.args(&args)
             .stdin(Stdio::piped())
@@ -464,7 +465,7 @@ impl Sandbox for DockerSandbox {
 }
 
 /// A workspace volume on disk, as without encryption. A no-op if it exists.
-async fn create_plain_volume(docker: &str, workspace_id: Uuid) -> Result<()> {
+async fn create_plain_volume(docker: &str, owner: &Instance, workspace_id: Uuid) -> Result<()> {
     let args = [
         "volume",
         "create",
@@ -473,7 +474,7 @@ async fn create_plain_volume(docker: &str, workspace_id: Uuid) -> Result<()> {
         &volume_name(workspace_id),
     ]
     .map(String::from);
-    docker_checked(docker, &args, DOCKER_CALL_TIMEOUT).await?;
+    docker_checked(docker, &owner.mark(args.to_vec()), DOCKER_CALL_TIMEOUT).await?;
     Ok(())
 }
 
@@ -482,6 +483,7 @@ pub struct DockerSandboxFactory {
     cfg: SandboxConfig,
     /// While encryption is on (see [`super::seal`]).
     seal: Option<Arc<Seal>>,
+    owner: Instance,
 }
 
 impl DockerSandboxFactory {
@@ -490,7 +492,14 @@ impl DockerSandboxFactory {
             docker: cfg.docker_bin.clone(),
             cfg,
             seal: None,
+            owner: Instance::default(),
         }
+    }
+
+    /// Whose the sandboxes and workspaces are: only those are cleaned up.
+    pub fn with_owner(mut self, owner: Instance) -> Self {
+        self.owner = owner;
+        self
     }
 
     /// Keep workspaces in memory and sealed between runs.
@@ -529,7 +538,7 @@ impl DockerSandboxFactory {
         }
         for &ws in &ids {
             workspaces.remove_volume(ws).await?;
-            create_plain_volume(&self.docker, ws).await?;
+            create_plain_volume(&self.docker, &self.owner, ws).await?;
             if seal.has(ws) {
                 let out = seal.restore(&self.docker, &self.cfg, ws, ":", &[]).await?;
                 if !out.status.success() {
@@ -550,6 +559,7 @@ impl DockerSandboxFactory {
             docker: &self.docker,
             cfg: &self.cfg,
             seal: self.seal.as_deref(),
+            owner: &self.owner,
         }
     }
 }
@@ -564,17 +574,18 @@ impl SandboxFactory for DockerSandboxFactory {
             run_id,
             workspace_id,
             paused: AtomicBool::new(false),
+            owner: self.owner.clone(),
         };
         let started: Result<()> = async {
             if self.seal.is_some() {
                 self.workspaces().prepare(workspace_id).await?;
             } else {
                 // Creating a volume that already exists is a no-op, which is what a continuation wants.
-                create_plain_volume(&self.docker, workspace_id).await?;
+                create_plain_volume(&self.docker, &self.owner, workspace_id).await?;
             }
             docker_checked(
                 &self.docker,
-                &run_args(&self.cfg, run_id, workspace_id),
+                &self.owner.mark(run_args(&self.cfg, run_id, workspace_id)),
                 DOCKER_CREATE_TIMEOUT,
             )
             .await?;
@@ -597,9 +608,7 @@ impl SandboxFactory for DockerSandboxFactory {
     }
 
     async fn cleanup_orphans(&self) -> Result<usize> {
-        let ps = ["ps", "-aq", "--filter", &Self::label_filter()].map(String::from);
-        let ids = docker_checked(&self.docker, &ps, DOCKER_CALL_TIMEOUT).await?;
-        let ids: Vec<String> = ids.split_whitespace().map(String::from).collect();
+        let ids = self.owner.containers(&self.docker, LABEL).await?;
         // Sandboxes kept paused for an idle conversation; unpaused first, as `destroy` does.
         let paused = [
             "ps",
@@ -611,7 +620,7 @@ impl SandboxFactory for DockerSandboxFactory {
         ]
         .map(String::from);
         let paused = docker_checked(&self.docker, &paused, DOCKER_CALL_TIMEOUT).await?;
-        let paused: Vec<String> = paused.split_whitespace().map(String::from).collect();
+        let paused: Vec<String> = paused.split_whitespace().map(String::from).filter(|id| ids.contains(id)).collect();
         if !paused.is_empty() {
             let mut args = vec!["unpause".to_string()];
             args.extend(paused);
@@ -626,9 +635,7 @@ impl SandboxFactory for DockerSandboxFactory {
         }
 
         // Volumes labelled per run come from before workspaces outlived their run.
-        let ls = ["volume", "ls", "-q", "--filter", &Self::label_filter()].map(String::from);
-        let volumes = docker_checked(&self.docker, &ls, DOCKER_CALL_TIMEOUT).await?;
-        let volumes: Vec<String> = volumes.split_whitespace().map(String::from).collect();
+        let volumes = self.owner.volumes(&self.docker, LABEL).await?;
         if !volumes.is_empty() {
             let mut args = vec!["volume".to_string(), "rm".into(), "-f".into()];
             args.extend(volumes);

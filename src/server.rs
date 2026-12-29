@@ -22,6 +22,7 @@
 
 use crate::api::{self, AppState};
 use crate::config::Config;
+use crate::instance::Instance;
 use crate::llm::LlmRouter;
 use crate::sandbox::Sandboxes;
 use crate::store::Store;
@@ -103,6 +104,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
             Err(e) => tracing::error!(error = %format!("{e:#}"), "an unfinished copy of the database is still there; remove it by hand"),
         }
     }
+    let owner = Instance::of_database(cedar_vault::db::db_path(&cfg.database_url)?.as_deref());
     let key_file = keys_path.as_deref().map(cedar_vault::Vault::load).transpose()?.flatten();
     let opened = match keys_path.as_deref().zip(key_file) {
         None => None,
@@ -115,7 +117,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
                     tokio::select! {
                         opened = crate::vault::serve_locked(&cfg, key_file.clone(), shutdown_signal()) => opened,
                         _ = async {
-                            crate::sandbox::leftovers::remove_while_locked(&cfg.sandbox.docker_bin).await;
+                            crate::sandbox::leftovers::remove_while_locked(&cfg.sandbox.docker_bin, &owner).await;
                             std::future::pending::<()>().await
                         } => unreachable!("pending"),
                     }
@@ -190,7 +192,8 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     // One client per registered model; Integrations fills it from the registry and keeps it
     // current as admins change it.
     let llm = Arc::new(LlmRouter::new());
-    let sandboxes = Sandboxes::new(cfg.sandbox.clone(), store.clone());
+    let owner = owner.with_store(store.clone());
+    let sandboxes = Sandboxes::new(cfg.sandbox.clone(), store.clone()).with_owner(owner.clone());
     let sandboxes = Arc::new(match seal {
         Some(seal) => sandboxes.with_seal(seal),
         None => sandboxes,
@@ -262,7 +265,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
         layers,
     } = ext;
 
-    let mut state = AppState::new(cfg, store, llm.clone(), sandboxes)?;
+    let mut state = AppState::with_owner(cfg, store, llm.clone(), sandboxes, owner.clone())?;
     state.vault = vault.clone();
     state.integrations.attach_router(llm);
     // Loads the model registry and adds the integrations saved through the admin API (keys) to
@@ -346,7 +349,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     // With encryption on, no plain files stay in memory once cedar is gone: a run that was still
     // finishing would leave its sandbox behind.
     if vault.enabled() {
-        match tokio::time::timeout(SHUTDOWN_GRACE, crate::sandbox::leftovers::remove(&docker_at_exit)).await {
+        match tokio::time::timeout(SHUTDOWN_GRACE, crate::sandbox::leftovers::remove(&docker_at_exit, &owner)).await {
             Ok(Ok(0)) => {}
             Ok(Ok(n)) => tracing::warn!(count = n, "removed containers that were still running"),
             Ok(Err(e)) => tracing::warn!(error = %format!("{e:#}"), "could not look for containers that are still running"),

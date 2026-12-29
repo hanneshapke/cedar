@@ -16,6 +16,7 @@
 //! old files can stay on the disk, as with the database). Turning it off writes them back to
 //! ordinary volumes before the key file goes.
 
+use crate::instance::Instance;
 use super::{docker_checked, docker_output, locked_down, volume_name, DOCKER_CALL_TIMEOUT, WORKSPACE_LABEL};
 use crate::config::SandboxConfig;
 use anyhow::{bail, Context, Result};
@@ -273,11 +274,11 @@ impl Seal {
     }
 
     /// Make a volume for `ws` that keeps its files in memory.
-    pub async fn create_volume(&self, docker: &str, ws: Uuid) -> Result<()> {
+    pub async fn create_volume(&self, docker: &str, owner: &Instance, ws: Uuid) -> Result<()> {
         let mut args = vec!["volume".to_string(), "create".into()];
         args.extend(self.volume_options());
         args.extend(["--label".to_string(), format!("{WORKSPACE_LABEL}={ws}"), volume_name(ws)]);
-        docker_checked(docker, &args, DOCKER_CALL_TIMEOUT).await?;
+        docker_checked(docker, &owner.mark(args), DOCKER_CALL_TIMEOUT).await?;
         Ok(())
     }
 }

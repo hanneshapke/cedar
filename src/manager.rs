@@ -279,8 +279,9 @@ impl RunManager {
         Ok(())
     }
 
-    /// Remove workspace volumes the database no longer considers live (expired or deleted while
-    /// docker was unreachable, or from a database that was reset).
+    /// Remove this cedar's workspace volumes that the database no longer considers live (expired or
+    /// deleted while docker was unreachable, or from a database that was reset). Another cedar's
+    /// on the same Docker stay (see [`crate::instance`]).
     async fn remove_stray_workspaces(&self) -> Result<()> {
         let live: std::collections::HashSet<Uuid> =
             self.0.store.live_workspaces().await?.into_iter().collect();

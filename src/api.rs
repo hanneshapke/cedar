@@ -11,6 +11,7 @@ use crate::config::Config;
 use crate::error::AppError;
 use crate::events::EventHub;
 use crate::images;
+use crate::instance::Instance;
 use crate::locale;
 use crate::timezone;
 use crate::integrations::{ApproveTool, Integrations, ModelSpec, ProbeServer, PutServer, ReviewTool, ServerModelsQuery};
@@ -126,8 +127,13 @@ impl AppState {
         llm: Arc<LlmRouter>,
         sandboxes: Arc<dyn SandboxFactory>,
     ) -> Result<Self> {
-        let browsers = Arc::new(DockerBrowserFactory::new(cfg.browser.clone()));
-        Self::with_browsers(cfg, store, llm, sandboxes, browsers)
+        Self::with_owner(cfg, store, llm, sandboxes, Instance::default())
+    }
+
+    /// Like [`Self::new`], for a server that knows which containers are its own.
+    pub fn with_owner(cfg: Config, store: Store, llm: Arc<LlmRouter>, sandboxes: Arc<dyn SandboxFactory>, owner: Instance) -> Result<Self> {
+        let browsers = Arc::new(DockerBrowserFactory::new(cfg.browser.clone()).with_owner(owner.clone()));
+        Self::with_docker_computers(cfg, store, llm, sandboxes, browsers, owner)
     }
 
     /// Like [`Self::new`], with the browser factory injected too. It is only used if the
@@ -139,9 +145,20 @@ impl AppState {
         sandboxes: Arc<dyn SandboxFactory>,
         browsers: Arc<dyn BrowserFactory>,
     ) -> Result<Self> {
+        Self::with_docker_computers(cfg, store, llm, sandboxes, browsers, Instance::default())
+    }
+
+    fn with_docker_computers(
+        cfg: Config,
+        store: Store,
+        llm: Arc<LlmRouter>,
+        sandboxes: Arc<dyn SandboxFactory>,
+        browsers: Arc<dyn BrowserFactory>,
+        owner: Instance,
+    ) -> Result<Self> {
         // A desktop in a container per run, and, where this cedar can drive it, the computer it
         // runs on; `COMPUTER_RUNTIME` and the `computer_runtime` setting pick between them.
-        let computers = Arc::new(DockerComputerFactory::new(cfg.computer.clone()));
+        let computers = Arc::new(DockerComputerFactory::new(cfg.computer.clone()).with_owner(owner));
         let own: Option<Arc<dyn ComputerFactory>> = if cfg!(feature = "native-computer") {
             Some(Arc::new(NativeComputerFactory::new()?))
         } else {

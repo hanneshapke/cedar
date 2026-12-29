@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Two Cedars can share a Docker.** A Cedar that started with a different database used to remove the containers and conversation workspaces of any other Cedar on the same Docker. Each now marks what it makes as its own, with an id kept in `<database>.instance`, and only cleans up that. Both have to be this version or newer.
 - **Presets for common MCP servers.** *Add a server* under Settings → MCP servers fills in the form for GitHub, Linear, Jira and Confluence, Stripe, Hugging Face and Context7: you paste a key and save. The page asks for the admin token itself instead of sending you to Settings → Server.
 - **Google is set up under Settings → MCP servers.** The Google OAuth client and account, and the Slack app people connect their own accounts through, moved there from Settings → Server. The setup steps are folded, and a connected Google account is one row. Existing connections stay.
 - **Your own Slack account.** Besides the Slack app's bot, each person can connect their own Slack account under Settings → Tools. Cedar then searches, reads and posts in Slack as them, through Slack's MCP server, in their own runs only; a message sent as you asks first in an interactive run. An admin sets up the Slack app it goes through once, in Settings → Server or with `SLACK_CLIENT_ID` and `SLACK_CLIENT_SECRET`. Only the permissions the tools need are asked for. The bot's `slack_*` tools stay as they were. See [Your own Slack account](README.md#your-own-slack-account).

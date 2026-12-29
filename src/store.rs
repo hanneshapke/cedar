@@ -1191,6 +1191,24 @@ impl Store {
 
     // -- workspaces -------------------------------------------------------------------------
 
+    /// Whether `id` is a run's or a workspace's here, expired or not (see [`crate::instance`]).
+    pub async fn knows_run_or_workspace(&self, id: Uuid) -> Result<bool> {
+        Ok(sqlx::query("SELECT 1 FROM runs WHERE id = ?1 UNION ALL SELECT 1 FROM workspaces WHERE id = ?1 LIMIT 1")
+            .bind(id.to_string())
+            .fetch_optional(&self.pool)
+            .await?
+            .is_some())
+    }
+
+    /// Whether a run's id, without its dashes, ends in the 16 hex digits `end`.
+    pub async fn knows_run_ending(&self, end: &str) -> Result<bool> {
+        Ok(sqlx::query("SELECT 1 FROM runs WHERE substr(replace(id, '-', ''), 17) = ? LIMIT 1")
+            .bind(end)
+            .fetch_optional(&self.pool)
+            .await?
+            .is_some())
+    }
+
     /// Forget a workspace no run refers to any more. Returns true if the caller should remove its
     /// volume. Once a workspace has no runs, nothing can continue into it, so this can't race.
     pub async fn release_workspace_if_unused(&self, workspace_id: Uuid) -> Result<bool> {
@@ -1647,7 +1665,7 @@ async fn insert_event(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Saving a model reads before it writes; another write in between must not fail it with
@@ -1688,7 +1706,7 @@ mod tests {
         writer.await.unwrap();
     }
 
-    fn new_run(owner: &str) -> NewRun {
+    pub(crate) fn new_run(owner: &str) -> NewRun {
         NewRun {
             owner: owner.into(),
             prompt: "hi".into(),

@@ -7,6 +7,7 @@
 //! container, so the page, its dialogs, and its history last from one call to the next.
 
 use crate::config::BrowserConfig;
+use crate::instance::Instance;
 use crate::sandbox::{docker_checked, docker_output_env, DOCKER_CALL_TIMEOUT, DOCKER_CREATE_TIMEOUT};
 use anyhow::{anyhow, bail, Context, Result};
 use async_trait::async_trait;
@@ -254,6 +255,7 @@ impl Browser for DockerBrowser {
 pub struct DockerBrowserFactory {
     docker: String,
     cfg: BrowserConfig,
+    owner: Instance,
 }
 
 impl DockerBrowserFactory {
@@ -261,7 +263,14 @@ impl DockerBrowserFactory {
         Self {
             docker: cfg.docker_bin.clone(),
             cfg,
+            owner: Instance::default(),
         }
+    }
+
+    /// Whose the browsers are: only those are cleaned up.
+    pub fn with_owner(mut self, owner: Instance) -> Self {
+        self.owner = owner;
+        self
     }
 }
 
@@ -270,7 +279,7 @@ impl BrowserFactory for DockerBrowserFactory {
     async fn create(&self, run_id: Uuid) -> Result<Arc<dyn Browser>> {
         if let Err(e) = docker_checked(
             &self.docker,
-            &run_args(&self.cfg, run_id),
+            &self.owner.mark(run_args(&self.cfg, run_id)),
             DOCKER_CREATE_TIMEOUT,
         )
         .await
@@ -296,9 +305,7 @@ impl BrowserFactory for DockerBrowserFactory {
     }
 
     async fn cleanup_orphans(&self) -> Result<usize> {
-        let ps = ["ps", "-aq", "--filter", &format!("label={LABEL}")].map(String::from);
-        let ids = docker_checked(&self.docker, &ps, DOCKER_CALL_TIMEOUT).await?;
-        let ids: Vec<String> = ids.split_whitespace().map(String::from).collect();
+        let ids = self.owner.containers(&self.docker, LABEL).await?;
         if !ids.is_empty() {
             let mut args = vec!["rm".to_string(), "-f".into()];
             args.extend(ids.iter().cloned());
