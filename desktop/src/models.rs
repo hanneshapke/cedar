@@ -279,6 +279,14 @@ fn admin_client() -> Result<reqwest::Client> {
     Ok(reqwest::Client::builder().timeout(Duration::from_secs(30)).build()?)
 }
 
+/// Whether cedar is encrypted and waits for its password (`GET /v1/vault`, which a locked cedar
+/// answers too). `None` when it doesn't say: it is restarting, for one.
+pub async fn locked(cedar_url: &str, cedar_api_key: &str) -> Option<bool> {
+    let resp = admin_client().ok()?.get(format!("{cedar_url}/v1/vault")).bearer_auth(cedar_api_key).send().await.ok()?;
+    let body: serde_json::Value = resp.json().await.ok()?;
+    body["locked"].as_bool()
+}
+
 /// Removes an entry from cedar's registry; one that is not there is fine.
 pub async fn unregister(cedar_url: &str, cedar_api_key: &str, id: &str) -> Result<()> {
     let resp = admin_client()?

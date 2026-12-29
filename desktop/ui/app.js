@@ -125,7 +125,10 @@ function render(s) {
     ? tr('model.using', { model: s.llm_model.trim(), url: s.llm_base_url.trim() })
     : tr(s.llama.stopped ? 'llama.installedStopped' : 'llama.running', { model: name, computer: p.text('computer') });
   $('model-detail').textContent = '';
-  if (m.state === 'registering') {
+  if (m.state === 'locked') {
+    dot($('model-dot'), 'warn');
+    $('model-text').textContent = tr('model.locked', { model: name });
+  } else if (m.state === 'registering') {
     dot($('model-dot'), 'busy');
     $('model-text').textContent = tr('model.registering', { model: name });
   } else if (m.state === 'registered') {
@@ -352,6 +355,7 @@ function activity(s, p) {
   if (l.model && l.server.state === 'crashed') return waiting(tr('activity.llamaCrashed'), 'model');
   if (m.state === 'registering') return busy(tr('activity.registering', { model: s.llm_model.trim() || l.model || '' }), 'model');
   if (sv.state !== 'running') return waiting(tr('activity.notRunning'), 'services');
+  if (m.state === 'locked') return waiting(tr('activity.locked'), 'services');
   if (m.state === 'failed') return waiting(tr('activity.modelFailed', { model: s.llm_model.trim() || l.model || '' }), 'model');
   // Sharing with the phone apps, only once it was asked for.
   if (ts.state === 'installed' && sh.state !== 'on') return waiting(tr('activity.tsLogin'), 'share');

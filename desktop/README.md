@@ -209,7 +209,11 @@ Running everything here, the setup window shows three steps:
   and each conversation picks its model. The one chosen last here is the model new chats use,
   until another is made the default in the chat's Settings.
 
-The window switches to the chat once both servers answer and the model is registered.
+The window switches to the chat once both servers answer and the model is registered. When Cedar is
+encrypted (see [Encryption at rest](../README.md#encryption-at-rest)) it starts locked, so the
+window shows the chat's lock screen as soon as the servers answer. The model is registered once the
+password was entered; one the app runs with llama.cpp is loaded meanwhile, and the chat can be open
+a moment before it answers.
 
 *Open in Browser* opens the same chat in your default browser; it asks for an access token once,
 which *Copy Access Token* puts on the clipboard. Only this computer can reach the servers: both
