@@ -22,6 +22,7 @@
 
 use crate::api::{self, AppState};
 use crate::config::Config;
+use crate::instance::Instance;
 use crate::llm::LlmRouter;
 use crate::sandbox::Sandboxes;
 use crate::store::Store;
@@ -103,6 +104,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
             Err(e) => tracing::error!(error = %format!("{e:#}"), "an unfinished copy of the database is still there; remove it by hand"),
         }
     }
+    let owner = Instance::of_database(cedar_vault::db::db_path(&cfg.database_url)?.as_deref());
     let key_file = keys_path.as_deref().map(cedar_vault::Vault::load).transpose()?.flatten();
     let opened = match keys_path.as_deref().zip(key_file) {
         None => None,
@@ -115,7 +117,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
                     tokio::select! {
                         opened = crate::vault::serve_locked(&cfg, key_file.clone(), shutdown_signal()) => opened,
                         _ = async {
-                            crate::sandbox::leftovers::remove_while_locked(&cfg.sandbox.docker_bin).await;
+                            crate::sandbox::leftovers::remove_while_locked(&cfg.sandbox.docker_bin, &owner).await;
                             std::future::pending::<()>().await
                         } => unreachable!("pending"),
                     }
@@ -190,7 +192,8 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     // One client per registered model; Integrations fills it from the registry and keeps it
     // current as admins change it.
     let llm = Arc::new(LlmRouter::new());
-    let sandboxes = Sandboxes::new(cfg.sandbox.clone(), store.clone());
+    let owner = owner.with_store(store.clone());
+    let sandboxes = Sandboxes::new(cfg.sandbox.clone(), store.clone()).with_owner(owner.clone());
     let sandboxes = Arc::new(match seal {
         Some(seal) => sandboxes.with_seal(seal),
         None => sandboxes,
@@ -206,15 +209,14 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
         browser = cfg.browser.enabled,
         computer = cfg.computer.enabled,
         weather = cfg.weather,
-        google_api = ?cfg.google_apis.iter().map(|s| s.prefix.as_str()).collect::<Vec<_>>(),
         mcp = ?cfg.mcp_servers.iter().map(|s| s.prefix.as_str()).collect::<Vec<_>>(),
         "tools configured"
     );
-    if !cfg.google_api_chosen.is_empty() {
+    if !cfg.google_api_ignored.is_empty() {
         tracing::warn!(
-            services = ?cfg.google_api_chosen,
-            "cedar's tools over Google's REST APIs (GOOGLE_BACKEND=api, <SERVICE>_BACKEND=api) are deprecated and will be removed: Google asks AI agents to \
-             use its MCP servers from February 1, 2027. See \"Gmail and Calendar\" in the README for moving to them"
+            variables = ?cfg.google_api_ignored,
+            "set to api, which does nothing any more: the Google tools go through Google's MCP servers only. \
+             See \"Gmail and Calendar\" in the README for what the Google Cloud project needs, and remove these variables"
         );
     }
     if cfg.browser.enabled {
@@ -256,7 +258,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
         layers,
     } = ext;
 
-    let mut state = AppState::new(cfg, store, llm.clone(), sandboxes)?;
+    let mut state = AppState::with_owner(cfg, store, llm.clone(), sandboxes, owner.clone())?;
     state.vault = vault.clone();
     state.integrations.attach_router(llm);
     // Loads the model registry and adds the integrations saved through the admin API (keys) to
@@ -348,7 +350,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     // With encryption on, no plain files stay in memory once cedar is gone: a run that was still
     // finishing would leave its sandbox behind.
     if vault.enabled() {
-        match tokio::time::timeout(SHUTDOWN_GRACE, crate::sandbox::leftovers::remove(&docker_at_exit)).await {
+        match tokio::time::timeout(SHUTDOWN_GRACE, crate::sandbox::leftovers::remove(&docker_at_exit, &owner)).await {
             Ok(Ok(0)) => {}
             Ok(Ok(n)) => tracing::warn!(count = n, "removed containers that were still running"),
             Ok(Err(e)) => tracing::warn!(error = %format!("{e:#}"), "could not look for containers that are still running"),

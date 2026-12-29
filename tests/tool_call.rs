@@ -1,5 +1,5 @@
 //! `POST /v1/tools/{name}/call`: one tool called outside a run, for clients that watch something
-//! and start a run only when it changed. Gmail and Calendar calls are in `tests/google_api.rs`,
+//! and start a run only when it changed. Gmail and Calendar calls are in `tests/mcp.rs`,
 //! which has the mock of Google's APIs.
 
 mod common;

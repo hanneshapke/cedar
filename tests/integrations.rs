@@ -986,6 +986,23 @@ struct GoogleMock {
     forms: Mutex<Vec<HashMap<String, String>>>,
 }
 
+/// Gmail's MCP server, for what lists its tools.
+async fn gmail_mcp(headers: HeaderMap, Json(body): Json<Value>) -> axum::response::Response {
+    assert_eq!(headers["authorization"], "Bearer at");
+    let result = match body["method"].as_str().unwrap() {
+        "initialize" => json!({ "protocolVersion": body["params"]["protocolVersion"], "capabilities": { "tools": {} },
+            "serverInfo": { "name": "gmail", "version": "1" } }),
+        "tools/list" => json!({ "tools": [
+            { "name": "search_threads", "inputSchema": { "type": "object" }, "annotations": { "readOnlyHint": true } },
+            { "name": "create_draft", "inputSchema": { "type": "object" } },
+        ] }),
+        "notifications/initialized" => return StatusCode::ACCEPTED.into_response(),
+        _ => return Json(json!({ "jsonrpc": "2.0", "id": body["id"], "error": { "code": -32601, "message": "no such method" } })).into_response(),
+    };
+    Json(json!({ "jsonrpc": "2.0", "id": body["id"], "result": result })).into_response()
+}
+
+/// Google's token endpoint, at the URL returned, and Gmail's MCP server at `/mcp` beside it.
 async fn start_google() -> (String, Arc<GoogleMock>) {
     async fn token(
         State(mock): State<Arc<GoogleMock>>,
@@ -999,6 +1016,9 @@ async fn start_google() -> (String, Arc<GoogleMock>) {
                     json!({ "error": "invalid_client", "error_description": "The OAuth client was not found." }),
                 ),
             );
+        }
+        if form.get("refresh_token").is_some_and(|t| t == "rt-secret") {
+            return (StatusCode::OK, Json(json!({ "access_token": "at", "expires_in": 3600 })));
         }
         if form.get("code").map(String::as_str) != Some("good-code") {
             return (
@@ -1020,6 +1040,7 @@ async fn start_google() -> (String, Arc<GoogleMock>) {
     let mock = Arc::new(GoogleMock::default());
     let app = Router::new()
         .route("/token", post(token))
+        .route("/mcp", post(gmail_mcp))
         .with_state(mock.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/token", listener.local_addr().unwrap());
@@ -1040,6 +1061,7 @@ fn state_param(url: &str) -> String {
 #[tokio::test]
 async fn connecting_google_stores_the_account_and_turns_gmail_on() {
     let (token_url, mock) = start_google().await;
+    let mcp_url: &'static str = Box::leak(token_url.replace("/token", "/mcp").into_boxed_str());
     let token_url: &'static str = Box::leak(token_url.into_boxed_str());
     let app = TestApp::with_env(
         vec![],
@@ -1049,6 +1071,7 @@ async fn connecting_google_stores_the_account_and_turns_gmail_on() {
             ("GOOGLE_CLIENT_ID", "client-1"),
             ("GOOGLE_CLIENT_SECRET", "client-secret"),
             ("GOOGLE_TOKEN_URL", token_url),
+            ("GMAIL_MCP_URL", mcp_url),
         ]),
     )
     .await;
@@ -2401,6 +2424,7 @@ async fn connect_google(app: &TestApp, user: Option<&str>) {
 #[tokio::test]
 async fn each_user_connects_a_google_account_of_their_own() {
     let (token_url, _mock) = start_google().await;
+    let mcp_url: &'static str = Box::leak(token_url.replace("/token", "/mcp").into_boxed_str());
     let token_url: &'static str = Box::leak(token_url.into_boxed_str());
     let app = TestApp::with_env(
         vec![Step::Reply(text("for alice")), Step::Reply(text("for bob"))],
@@ -2411,6 +2435,7 @@ async fn each_user_connects_a_google_account_of_their_own() {
             ("GOOGLE_CLIENT_ID", "client-1"),
             ("GOOGLE_CLIENT_SECRET", "client-secret"),
             ("GOOGLE_TOKEN_URL", token_url),
+            ("GMAIL_MCP_URL", mcp_url),
         ]),
     )
     .await;

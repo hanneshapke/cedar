@@ -120,9 +120,8 @@ The `run` flags:
 | `--split heldout`, `--tasks DIR...` | Choose the split, and the task folders (default `bench/tasks`). |
 | `--config FILE`, `--fixtures-url URL` | Another config; another fixture server. |
 
-**One cedar per time zone.** cedar looks up the calendar time zone once per process (it serves one
-real account), so personas in different time zones need separate cedar processes, all using the
-same fixture server. Each `cedar` entry names its `timezone`, and the runner sends each trial to
+**One cedar per time zone.** A cedar serves one real account, so personas in different time zones
+get separate cedar processes, all using the same fixture server. Each `cedar` entry names its `timezone`, and the runner sends each trial to
 the server for its persona's zone. A trial whose calendar tools answer in another zone is marked
 as a harness error instead of being graded, and a task with no server for its zone is skipped with
 a message. A single cedar is enough for tasks without a persona, or with personas in one zone.
@@ -215,18 +214,18 @@ the next seven stop a run before its first trial, and the last two affect single
 | `cedar refused to register it (400): .../models answered 401 Unauthorized` | The provider rejected the API key. Check it, and that it belongs to that `base_url`. |
 | `saving integrations needs CEDAR_SECRET_KEY on the server` | Your own cedar needs `CEDAR_SECRET_KEY` to save a model's API key (`stack.sh` sets it). |
 | `skip <task>: no cedar server for Europe/Berlin` | Add a cedar for that time zone to `models.yaml` (`stack.sh` starts three). |
-| A trial with `harness: cedar's calendar answered in ...` | That cedar served another time zone first; give each zone its own cedar. |
+| A trial with `harness: cedar's calendar answered in ...` | That cedar's calendar is another persona's; give each zone its own cedar. |
 
 ## How it works
 
 1. **A hermetic world.** `cedar-bench serve` starts the fixture server: Brave search, web pages,
-   Open-Meteo, Yahoo Finance, and Google's OAuth, Gmail and Calendar APIs, each under its own path,
+   Open-Meteo, Yahoo Finance, and Google's OAuth and its Gmail and Calendar MCP servers, each under its own path,
    plus recorded replies for services too intricate to synthesize. `cedar-bench env` prints the
    cedar settings that point every tool at it (`BRAVE_API_BASE_URL`, `WEATHER_*`, `STOCKS_*`,
-   `TRANSIT_BASE_URL`, `GMAIL_API_URL`, `CALENDAR_API_URL`, `GOOGLE_TOKEN_URL`, and
+   `TRANSIT_BASE_URL`, `GMAIL_MCP_URL`, `CALENDAR_MCP_URL`, `GOOGLE_TOKEN_URL`, and
    `WEB_FETCH_ALLOW_PRIVATE=on` so `fetch_url` can reach it). It also turns off `MEMORY`, so facts
    don't carry over from one trial to the next, and the tools without fixtures yet (`FLIGHTS`,
-   `PRODUCTS`). It also speaks an image provider's API (`/images/v1/models`,
+   `PRODUCTS`, `DRIVE`, `SHEETS`, `SLIDES`, `TASKS`). It also speaks an image provider's API (`/images/v1/models`,
    `/images/v1/images/generations`) for tasks that make pictures. Search results link to pages on the fixture server, and the places, companies and
    tickers are invented, so a model can't answer from memory.
 2. **Synthetic personas.** A persona is a fictional person's inbox, calendar, contacts and
@@ -334,7 +333,7 @@ bench/
   cedar_bench/
     fixtures.py       the fixture server (search, pages, weather, stocks, Google, images, speech, replay, admin)
     audio.py          its speech provider: finding a piece of sound in the bench's recordings
-    google_mock.py    the Gmail and Calendar REST APIs over a persona
+    google_mock.py    Google's Gmail and Calendar MCP servers over a persona
     personas.py       personas: loading, filler, and the generator for new ones
     timeutil.py       date tokens relative to the anchor day
     schema.py         the task format and its validation

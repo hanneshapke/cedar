@@ -24,6 +24,7 @@ pub mod openshell;
 pub mod seal;
 
 use crate::config::SandboxConfig;
+use crate::instance::Instance;
 use crate::openshell::Denial;
 use crate::policy::Endpoint;
 use crate::store::Store;
@@ -479,6 +480,8 @@ struct Workspaces<'a> {
     cfg: &'a SandboxConfig,
     /// Set while encryption is on: workspaces are in memory, and sealed between runs.
     seal: Option<&'a Seal>,
+    /// Whose workspaces [`Self::list`] and [`Self::volumes`] find.
+    owner: &'a Instance,
 }
 
 impl Workspaces<'_> {
@@ -536,10 +539,10 @@ impl Workspaces<'_> {
         let Some(seal) = self.seal else { return Ok(()) };
         match seal::backing(self.docker, workspace_id).await? {
             seal::Backing::Memory => Ok(()),
-            seal::Backing::Missing => seal.create_volume(self.docker, workspace_id).await,
+            seal::Backing::Missing => seal.create_volume(self.docker, self.owner, workspace_id).await,
             seal::Backing::Disk => {
                 self.seal_disk(seal, workspace_id).await?;
-                seal.create_volume(self.docker, workspace_id).await
+                seal.create_volume(self.docker, self.owner, workspace_id).await
             }
         }
     }
@@ -579,19 +582,7 @@ impl Workspaces<'_> {
     }
 
     async fn list(&self) -> Result<Vec<Uuid>> {
-        let ls = [
-            "volume",
-            "ls",
-            "-q",
-            "--filter",
-            &format!("label={WORKSPACE_LABEL}"),
-        ]
-        .map(String::from);
-        let names = docker_checked(self.docker, &ls, DOCKER_CALL_TIMEOUT).await?;
-        let mut ids: Vec<Uuid> = names
-            .split_whitespace()
-            .filter_map(|n| n.strip_prefix(VOLUME_PREFIX)?.parse().ok())
-            .collect();
+        let mut ids = self.volumes().await?;
         if let Some(seal) = self.seal {
             for id in seal.sealed()? {
                 if !ids.contains(&id) {
@@ -604,10 +595,9 @@ impl Workspaces<'_> {
 
     /// The workspaces that have a volume (sealed ones may have none).
     async fn volumes(&self) -> Result<Vec<Uuid>> {
-        let ls = ["volume", "ls", "-q", "--filter", &format!("label={WORKSPACE_LABEL}")].map(String::from);
-        let names = docker_checked(self.docker, &ls, DOCKER_CALL_TIMEOUT).await?;
+        let names = self.owner.volumes(self.docker, WORKSPACE_LABEL).await?;
         Ok(names
-            .split_whitespace()
+            .iter()
             .filter_map(|n| n.strip_prefix(VOLUME_PREFIX)?.parse().ok())
             .collect())
     }
@@ -864,6 +854,13 @@ impl Sandboxes {
     /// run on Docker, whatever `sandbox_runtime` says (see [`seal`]).
     pub fn with_seal(mut self, seal: Arc<Seal>) -> Self {
         self.docker = self.docker.with_seal(seal);
+        self
+    }
+
+    /// Whose the sandboxes and workspaces are (see [`crate::instance`]).
+    pub fn with_owner(mut self, owner: Instance) -> Self {
+        self.docker = self.docker.with_owner(owner.clone());
+        self.openshell = self.openshell.with_owner(owner);
         self
     }
 

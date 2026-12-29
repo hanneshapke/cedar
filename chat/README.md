@@ -403,12 +403,15 @@ traces, memories and records are filed under the user's id, so the Memory and Re
 theirs too. The primary user's stay where they always were, under this server's own key, which is
 why adding users changes nothing for a server that had one.
 
-The Google account under Settings → **Server** is the primary user's. Everyone else connects
+The Google account under Settings → **MCP servers** is the primary user's. Everyone else connects
 their own, without the admin token: Settings → **Tools** shows *Your Google account* with a
 **Connect Google** button, once an admin has saved the OAuth client. Until they do, their messages
 and agents have no Gmail, Calendar, Drive, Sheets, Slides or Tasks tools; nobody's runs can read another person's
 mail. If the OAuth client is still in *Testing* in the Google Cloud console, each person's address
 has to be on its list of test users.
+
+*Add another account* connects further ones beside it, each with a name and, if it needs one, an
+OAuth client of its own; see [Several Google accounts](../README.md#several-google-accounts).
 
 Shared by everyone on the server, for now: the models and the server settings (with the default
 `CHAT_MODELS_ACCESS=users`, any user can change them), the other integrations (the search keys,
@@ -1055,6 +1058,12 @@ leave no room where the characters are and set code in a monospaced font.
 cedar may use, through cedar's [`/v1/admin/mcp`](../README.md#mcp-servers): a server's URL, its
 headers (a saved value shows as its last four characters and is kept unless retyped), which of its
 tools to keep, and whether to ask before calls that change something or before every call.
+**Presets** over the form fill it in for GitHub, Linear, Jira and Confluence, Stripe, Hugging Face
+and Context7: paste the key, on its own or as the whole header value, and save (for Atlassian,
+`email:token`, which is sent as Basic authentication). Google and Slack aren't among them, since
+Cedar has its own connection to both at the top of the page: the Google OAuth client and account,
+and the Slack app people connect their own accounts through. While the page is locked, it asks for
+the admin token right there.
 **Test** connects without saving. Under each server, its tools wait for review: each shows how
 Cedar will see it, what the lint found, and, for a tool that changed since it was approved, the two
 definitions side by side. **Approve** approves the definition shown, and cedar refuses it if the
@@ -1496,7 +1505,9 @@ Choosing is for whoever may manage the models (`CHAT_MODELS_ACCESS`). See
 Settings → **Server** is where the API keys go. Without `CHAT_ADMIN_TOKEN` it only explains how
 to turn it on and which tool groups lack a key. With it, the page is unlocked with that token for
 the browser session and manages the engines cedar can search the web with (a SearXNG instance's address, a Linkup key and a Brave Search key, which also turns on product search), its Best Buy key, which adds Best Buy's catalog to it, and its SerpApi key, which turns on flight search (a key from serpapi.com, whose free plan includes a limited number of searches a month; it is checked against SerpApi's account page, which uses up no search), its Slack bot token, which turns on the Slack tools (the `xoxb-…` token of a Slack app installed to your workspace; it is checked with Slack, and the row then names the workspace and the app it posts as) (the others are each checked with one search before they are saved, then shown
-as its last four characters), its Google OAuth client (the ID and secret of a client made in your
+as its last four characters). With the same token, Settings → **MCP servers** has, at the top, the
+Slack app through which people connect [their own Slack accounts](../README.md#your-own-slack-account)
+under Settings → Tools, cedar's Google OAuth client (the ID and secret of a client made in your
 own Google Cloud project, or the JSON file the console downloads pasted into the form; the page
 walks through making one) and its Google account ("Connect Google" goes through Google's consent
 page and back to `CHAT_PUBLIC_URL/api/oauth/google/callback`, or, for a browser on the chat's own
@@ -1583,7 +1594,7 @@ all follow the list.
 ## API
 
 All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
-`Authorization: Bearer <token>` (except `/api/config`; `/api/hooks/{hook_id}`, which takes a [webhook](#webhooks)'s own secret; and the OAuth callbacks `/api/oauth/google/callback` and `/api/oauth/mcp/callback`, where the single-use `state` an admin's sign-in was issued is the check). Errors look like cedar's:
+`Authorization: Bearer <token>` (except `/api/config`; `/api/hooks/{hook_id}`, which takes a [webhook](#webhooks)'s own secret; and the OAuth callbacks `/api/oauth/google/callback`, `/api/oauth/slack/callback` and `/api/oauth/mcp/callback`, where the single-use `state` a sign-in was issued is the check). Errors look like cedar's:
 `{"error": {"code": ..., "message": ...}}`.
 
 | Method and path | Purpose |
@@ -1598,10 +1609,16 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `POST /api/users` | Admin: add a user, `{"name"}`. `201` with `{user, token}`; the token is not shown again. `409` when cedar doesn't let this server act for users |
 | `PATCH /api/users/{id}` | Admin: rename, `{"name"}` |
 | `POST /api/users/{id}/token` | Admin: a new token for the user, `{user, token}`; the old one stops working |
-| `DELETE /api/users/{id}` | Admin: remove a user with their conversations, agents, settings and devices here and their runs, memories, records and Google account in cedar. `409` for the primary user |
+| `DELETE /api/users/{id}` | Admin: remove a user with their conversations, agents, settings and devices here and their runs, memories, records, Google account and Slack account in cedar. `409` for the primary user |
 | `GET /api/google` | The caller's own Google account, as cedar's `GET /v1/google` gives it: `{available, reason, services, connected, account?, missing_scopes?, server}`; `server: true` for the primary user, whose account is the server's |
 | `POST /api/google/connect` | Start connecting the caller's own account: `{url}` to go to (`?browser=1` from the desktop app, as for the server's). `409` for the primary user |
 | `DELETE /api/google` | Disconnect the caller's own account |
+| `POST /api/google/accounts/connect` | Start connecting [another account](../README.md#several-google-accounts) of the caller's own: `{"label", "client_id"?, "client_secret"?}`, or `{"id"}` to sign in to one again → `{url}` (`?browser=1` from the desktop app) |
+| `DELETE /api/google/accounts/{id}` | Disconnect one of them |
+| `GET /api/slack-account` | The caller's [own Slack account](../README.md#your-own-slack-account), as cedar's `GET /v1/slack` gives it; the primary user connects theirs here too |
+| `POST /api/slack-account/connect` | Start connecting it: `{url}` to go to (`?browser=1` from the desktop app) |
+| `DELETE /api/slack-account` | Disconnect it |
+| `PUT` / `DELETE /api/integrations/slack/client` | Admin: save the Slack app those accounts are connected through, `{"client_id", "client_secret"}`, or remove it |
 | `GET /api/egress` | [What left the server](#external-requests) for the caller, cedar's records and this server's own merged, newest first: `{supported, calls: [{id, tool, tool_off, api, host, method, url, request, status, response, error, started_at, started_ms, duration_ms}], next_before, recording, keep_days}`. `?limit=` (50, at most 200), `?before=` the `next_before` of the page before. `supported` is `false` on a cedar from before the list; ids start with `c` (cedar's) or `s` (this server's) |
 | `DELETE /api/egress` | Forget both lists. `204` |
 | `PUT /api/tools/{name}/off` | `{"off": bool}`: switch a tool off, or back on, for the caller (cedar's `PUT /v1/tools/{name}/off`) |
@@ -1717,6 +1734,7 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `PUT` / `DELETE /api/integrations/google/client` | Admin: save (`{"client_id", "client_secret"}`) or remove cedar's Google OAuth client; the answer carries the `redirect_uri` like the status does |
 | `POST /api/integrations/google/connect` | Admin: `{url}` of Google's consent page |
 | `DELETE /api/integrations/google` | Admin: disconnect the Google account |
+| `POST /api/integrations/google/accounts/connect`, `DELETE /api/integrations/google/accounts/{id}` | Admin: the same as `/api/google/accounts/…`, for the server's further accounts |
 | `GET /api/oauth/google/callback` | Where Google sends the browser back. Needs no token: the single-use `state` cedar issued for the admin's "Connect Google" is the check. Redirects to `/?integrations=connected` or `/?integrations=error&message=…` |
 | `GET /api/integrations/mcp` | Admin: cedar's MCP servers (`GET /v1/admin/mcp`), relayed, with the `redirect_uri` to register at the authorization server of a server that asks to sign in |
 | `POST /api/integrations/mcp/{id}/connect` | Admin: `{url}` of the server's authorization server, to sign Cedar in (cedar's `POST /v1/admin/mcp/{id}/authorize`, with this server's callback as `redirect_uri`). With `?browser=1` (the desktop app), `browser` says whether the app opens it in the default browser: only an https page goes there |

@@ -29,9 +29,26 @@ pub const GOOGLE_USER_PREFIX: &str = "google_refresh_token:";
 pub fn google_refresh_token_of(user: &str) -> String {
     format!("{GOOGLE_USER_PREFIX}{user}")
 }
+/// A Google account besides someone's main one (see `integrations_google.rs`): the refresh token
+/// and, when it was connected through an OAuth client of its own, that client's secret, as JSON;
+/// the metadata has its name, address, granted scopes and that client's ID. The owner is empty for
+/// the server's.
+pub const GOOGLE_MORE_PREFIX: &str = "google_account:";
+pub fn google_more(id: &str, user: Option<&str>) -> String {
+    format!("{GOOGLE_MORE_PREFIX}{id}:{}", user.unwrap_or_default())
+}
 /// The Google OAuth client an admin saved: the value is the client secret, the metadata holds
 /// the client ID (which identifies the deployment and is not secret).
 pub const GOOGLE_CLIENT: &str = "google_client";
+/// The Slack app people connect their own Slack accounts through (see `integrations_slack.rs`):
+/// the value is its client secret, the metadata holds its client ID.
+pub const SLACK_CLIENT: &str = "slack_client";
+/// The tokens of the Slack account someone connected (see [`slack_account_of`]), as JSON; the
+/// metadata names the workspace and the account, and holds the granted scopes.
+pub const SLACK_ACCOUNT_PREFIX: &str = "slack_account:";
+pub fn slack_account_of(owner: &str) -> String {
+    format!("{SLACK_ACCOUNT_PREFIX}{owner}")
+}
 /// The single model server address, key and model name saved by versions before the model
 /// registry. Read once to migrate them into the registry's `default` entry, then removed.
 pub const LEGACY_LLM_BASE_URL: &str = "llm_base_url";

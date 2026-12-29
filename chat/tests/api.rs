@@ -98,6 +98,8 @@ struct FakeCedar {
     not_service: Mutex<bool>,
     /// Every query `GET /v1/events` was opened with.
     stream_queries: Mutex<Vec<String>>,
+    /// Who connected a Slack account of their own (`/v1/slack`): a user, or "key".
+    slack_accounts: Arc<Mutex<Vec<String>>>,
     /// The users who connected a Google account of their own (`/v1/google`).
     google_accounts: Mutex<Vec<String>>,
     /// Whose memories and records were deleted for good (`DELETE /v1/memory`, `/v1/records`).
@@ -1013,6 +1015,24 @@ async fn authorize_own(headers: HeaderMap, Json(body): Json<Value>) -> axum::res
     }
 }
 
+/// Another Google account, a user's own or the server's: whoever asked and what they sent are in
+/// the address, for the test to read.
+async fn authorize_more(uri: axum::http::Uri, headers: HeaderMap, Json(body): Json<Value>) -> Json<Value> {
+    let mut url = reqwest::Url::parse("https://accounts.example/auth").unwrap();
+    url.query_pairs_mut()
+        .append_pair("at", uri.path())
+        .append_pair("user", &user_of(&headers).unwrap_or_default())
+        .append_pair("sent", &body.to_string());
+    Json(json!({ "url": url.as_str() }))
+}
+
+async fn delete_more(axum::extract::Path(id): axum::extract::Path<String>) -> axum::response::Response {
+    match id.as_str() {
+        "a1" => StatusCode::NO_CONTENT.into_response(),
+        _ => cedar_error(StatusCode::NOT_FOUND, "not_found", "no such Google account"),
+    }
+}
+
 async fn delete_own_google(State(s): State<Shared>, headers: HeaderMap) -> axum::response::Response {
     let user = user_of(&headers).unwrap_or_default();
     let mut accounts = s.google_accounts.lock().unwrap();
@@ -1022,6 +1042,38 @@ async fn delete_own_google(State(s): State<Shared>, headers: HeaderMap) -> axum:
         return cedar_error(StatusCode::NOT_FOUND, "not_found", "no Google account is connected");
     }
     StatusCode::NO_CONTENT.into_response()
+}
+
+/// One's own Slack account (`/v1/slack`): the key can have one too.
+async fn own_slack(State(s): State<Shared>, headers: HeaderMap) -> Json<Value> {
+    let who = user_of(&headers).unwrap_or("key".into());
+    Json(json!({ "available": true, "connected": s.slack_accounts.lock().unwrap().contains(&who), "team": "Acme" }))
+}
+
+async fn authorize_slack(headers: HeaderMap, Json(body): Json<Value>) -> Json<Value> {
+    let who = user_of(&headers).unwrap_or("key".into());
+    Json(json!({ "url": format!("https://slack.example/auth?state={who}&redirect_uri={}", body["redirect_uri"].as_str().unwrap()) }))
+}
+
+async fn slack_callback(State(s): State<Shared>, Json(body): Json<Value>) -> axum::response::Response {
+    if body["code"] != "c" {
+        return cedar_error(StatusCode::BAD_REQUEST, "bad_request", "Slack did not finish the sign-in");
+    }
+    s.slack_accounts.lock().unwrap().push(body["state"].as_str().unwrap().into());
+    Json(json!({ "team": "Acme", "user": "ada" })).into_response()
+}
+
+async fn delete_own_slack(State(s): State<Shared>, headers: HeaderMap) -> StatusCode {
+    let who = user_of(&headers).unwrap_or("key".into());
+    s.slack_accounts.lock().unwrap().retain(|w| *w != who);
+    StatusCode::NO_CONTENT
+}
+
+async fn put_slack_client(State(s): State<Shared>, Json(body): Json<Value>) -> axum::response::Response {
+    if let Some(refused) = admin(&s, "slack-client", body.clone()).await {
+        return refused;
+    }
+    Json(json!({ "slack_accounts": { "enabled": true, "configured": true, "source": "ui", "client_id": body["client_id"] } })).into_response()
 }
 
 async fn callback(State(s): State<Shared>, Json(body): Json<Value>) -> axum::response::Response {
@@ -1298,7 +1350,15 @@ impl Harness {
             .route("/v1/admin/integrations/google/authorize", post(authorize))
             .route("/v1/admin/integrations/google/callback", post(callback))
             .route("/v1/google/callback", post(callback))
+            .route("/v1/slack", get(own_slack).delete(delete_own_slack))
+            .route("/v1/slack/authorize", post(authorize_slack))
+            .route("/v1/slack/callback", post(slack_callback))
+            .route("/v1/admin/integrations/slack/client", axum::routing::put(put_slack_client))
             .route("/v1/google/authorize", post(authorize_own))
+            .route("/v1/google/accounts/authorize", post(authorize_more))
+            .route("/v1/google/accounts/{id}", axum::routing::delete(delete_more))
+            .route("/v1/admin/integrations/google/accounts/authorize", post(authorize_more))
+            .route("/v1/admin/integrations/google/accounts/{id}", axum::routing::delete(delete_more))
             .route("/v1/google", get(own_google).delete(delete_own_google))
             .route(
                 "/v1/admin/marketplace/{name}/install",
@@ -5843,6 +5903,40 @@ async fn without_a_service_key_there_is_only_the_primary_user() {
     assert_eq!(as_user(&h, Method::GET, "/api/inbox", "access", false, None).await.1["unread"], 1);
 }
 
+/// Accounts besides the main one: a user's own need no admin token, the server's do.
+#[tokio::test]
+async fn further_google_accounts_are_relayed_to_whoever_they_belong_to() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin"), ("CHAT_PUBLIC_URL", "https://chat.example")]).await;
+    let (_, made) = as_user(&h, Method::POST, "/api/users", "access", true, Some(json!({ "name": "Ada" }))).await;
+    let ada = made["token"].as_str().unwrap().to_string();
+    let sent = |url: &Value| -> HashMap<String, String> {
+        reqwest::Url::parse(url["url"].as_str().unwrap()).unwrap().query_pairs().into_owned().collect()
+    };
+    let add = json!({ "label": "Personal", "client_id": "c", "client_secret": "s" });
+    let (status, url) = as_user(&h, Method::POST, "/api/google/accounts/connect", &ada, false, Some(add.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{url}");
+    let got = sent(&url);
+    assert_eq!(got["at"], "/v1/google/accounts/authorize");
+    assert!(!got["user"].is_empty());
+    let body: Value = serde_json::from_str(&got["sent"]).unwrap();
+    assert_eq!(body, json!({ "label": "Personal", "client_id": "c", "client_secret": "s", "redirect_uri": "https://chat.example/api/oauth/google/callback" }));
+
+    let server = "/api/integrations/google/accounts";
+    let connect = format!("{server}/connect");
+    assert_eq!(admin_call(&h, Method::POST, &connect, None, Some(add.clone())).await.0, StatusCode::FORBIDDEN);
+    let (status, url) = admin_call(&h, Method::POST, &connect, Some("admin"), Some(json!({ "id": "a1" }))).await;
+    assert_eq!(status, StatusCode::OK, "{url}");
+    let got = sent(&url);
+    assert_eq!((got["at"].as_str(), got["user"].as_str()), ("/v1/admin/integrations/google/accounts/authorize", ""));
+    assert!(got["sent"].contains("\"id\":\"a1\"") && !got["sent"].contains("label"), "{}", got["sent"]);
+
+    assert_eq!(admin_call(&h, Method::DELETE, &format!("{server}/a1"), None, None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(admin_call(&h, Method::DELETE, &format!("{server}/a1"), Some("admin"), None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(admin_call(&h, Method::DELETE, &format!("{server}/..%2Fclient"), Some("admin"), None).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(as_user(&h, Method::DELETE, "/api/google/accounts/a1", &ada, false, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(as_user(&h, Method::DELETE, "/api/google/accounts/gone", &ada, false, None).await.0, StatusCode::NOT_FOUND);
+}
+
 /// A user connects a Google account of their own, without the admin token; the primary user's
 /// is the server's.
 #[tokio::test]
@@ -5877,6 +5971,46 @@ async fn a_user_connects_their_own_google_account() {
     h.call_full(req).await;
     assert_eq!(as_user(&h, Method::DELETE, &format!("/api/users/{ada_id}"), "access", true, None).await.0, StatusCode::NO_CONTENT);
     assert!(h.cedar.google_accounts.lock().unwrap().is_empty());
+}
+
+/// Everyone connects their own Slack account, the primary user too, without the admin token; the
+/// app they connect through is an admin's to save.
+#[tokio::test]
+async fn everyone_connects_their_own_slack_account() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin"), ("CHAT_PUBLIC_URL", "https://chat.example")]).await;
+    let (_, made) = as_user(&h, Method::POST, "/api/users", "access", true, Some(json!({ "name": "Ada" }))).await;
+    let (ada, ada_id) = (made["token"].as_str().unwrap().to_string(), made["user"]["id"].as_str().unwrap().to_string());
+
+    let app = json!({ "client_id": "1.2", "client_secret": "s" });
+    assert_eq!(as_user(&h, Method::PUT, "/api/integrations/slack/client", &ada, false, Some(app.clone())).await.0, StatusCode::FORBIDDEN);
+    let (status, saved) = as_user(&h, Method::PUT, "/api/integrations/slack/client", "access", true, Some(app)).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["slack_accounts"]["redirect_uri"], "https://chat.example/api/oauth/slack/callback");
+
+    let callback = |query: String| Request::builder().uri(format!("/api/oauth/slack/callback?{query}")).body(Body::empty()).unwrap();
+    for (token, state) in [("access", "key"), (ada.as_str(), ada_id.as_str())] {
+        let (status, connect) = as_user(&h, Method::POST, "/api/slack-account/connect", token, false, None).await;
+        assert_eq!(status, StatusCode::OK, "{connect}");
+        let url = connect["url"].as_str().unwrap();
+        assert!(url.contains(&format!("state={state}&")) && url.ends_with("redirect_uri=https://chat.example/api/oauth/slack/callback"), "{url}");
+        assert_eq!(as_user(&h, Method::GET, "/api/slack-account", token, false, None).await.1["connected"], false);
+        let (status, headers, _) = h.call_full(callback(format!("state={state}&code=c"))).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert_eq!(headers["location"], "/?integrations=connected&own=1&service=Slack");
+        assert_eq!(as_user(&h, Method::GET, "/api/slack-account", token, false, None).await.1["connected"], true);
+    }
+    // Refused by Slack, or by the person.
+    for query in ["state=key&code=bad", "error=access_denied"] {
+        let (_, headers, _) = h.call_full(callback(query.into())).await;
+        let to = headers["location"].to_str().unwrap();
+        assert!(to.starts_with("/?integrations=error&") && to.ends_with("&service=Slack"), "{to}");
+    }
+
+    assert_eq!(as_user(&h, Method::DELETE, "/api/slack-account", "access", false, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(*h.cedar.slack_accounts.lock().unwrap(), std::slice::from_ref(&ada_id));
+    // Removing a user disconnects the account they had connected.
+    assert_eq!(as_user(&h, Method::DELETE, &format!("/api/users/{ada_id}"), "access", true, None).await.0, StatusCode::NO_CONTENT);
+    assert!(h.cedar.slack_accounts.lock().unwrap().is_empty());
 }
 
 // -- private conversations ------------------------------------------------------------------
