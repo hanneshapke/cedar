@@ -75,8 +75,8 @@ fn main() {
             app.manage(AppState::new(paths, cfg.clone(), exe_dir));
             app.manage(guide::Guide::default());
 
-            let shortcut = shortcut::start(&handle);
-            tray::build(&handle, shortcut)?;
+            shortcut::start(&handle);
+            tray::build(&handle)?;
             let win = window::create(&handle, &cfg)?;
             // Bring the window forward on launch: a menu bar app's window opens behind the
             // frontmost app, which left Mac users hunting for Open Cedar in the menu bar.

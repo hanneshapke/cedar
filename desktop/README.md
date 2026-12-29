@@ -651,10 +651,31 @@ shows the shortcut beside *Open Cedar*.
   screen too.
 - In full screen, macOS keeps Cedar's window on a desktop of its own: put away, it stays there,
   and the display goes back to the application you were in (`src/front.rs`).
-- macOS is asked for these keys alone (`src/shortcut.rs`), which needs no permission. When another
-  application has them to itself, Cedar starts without the shortcut and the menu doesn't show it.
+- macOS is asked for these keys alone (`src/shortcut.rs`), which needs no permission. While another
+  application has them to itself, Cedar hears nothing and the menu doesn't show the shortcut. Cedar
+  hears them again as soon as that application lets go of them.
 - What a press does is decided in `src/summon.rs`, which knows neither macOS nor the window, so
   its tests run on any system.
+
+**Settings → Shortcut**, in the chat, changes the keys or turns the shortcut off, which gives them
+back to the other applications. While it is on display, a press doesn't put Cedar away: the page
+says that Cedar heard it. It is there in the app alone, also when the chat is on another computer,
+unless the Cedar there is older.
+
+- To change the keys, click *Change the keys* and press the new ones: at least two of Ctrl, Option
+  and Cmd, with a letter, a digit, a sign, a function key, an arrow or Space. With fewer, keys
+  write, or belong to the application in front. Which may be taken is decided in
+  `src/summon/keys.rs`, whose tests run on any system too. New keys work at once, and turn the
+  shortcut on where it was off.
+- When macOS uses the keys itself, the setting says so, and *Use them anyway* takes them; it then
+  says whether Cedar hears them. macOS lists its own keys, and `keys.rs` adds the two it leaves
+  out, Lock Screen and Log Out.
+- Keys that another application has to itself are refused, and the old ones stay. When another
+  application uses the keys but leaves them to others too, Cedar can't tell: both hear them.
+- A key goes by its place, and is shown with what it writes on the keyboard in use, in the setting
+  and in the menu.
+- The keys are kept in this computer's [`config.json`](#configjson). Another Mac that opens the same
+  Cedar has its own.
 
 Only on a Mac so far.
 
@@ -810,6 +831,8 @@ Windows; the app sets no extra ACL on the file, unlike the 0600 mode it gives it
   "locale": "de-CH",
   "remote": null,
   "run_locally": true,
+  "shortcut": "Ctrl+Option+Space",
+  "shortcut_off": false,
   "cedar_env": { "SANDBOX_NETWORK": "bridge", "RUN_TIMEOUT_SECS": "1800" },
   "chat_env": {},
   "secrets": { "cedar_api_key": "…", "cedar_secret_key": "…", "chat_access_token": "…", "chat_admin_token": "…" }
@@ -833,6 +856,10 @@ or `hosted`; in a file from before the page had the options it is missing, and t
 decides. `llama` (`{"build": "macos-arm64", "model": "gemma-4-26b-a4b"}`, or `null`) names what the
 app installed when it runs a model with llama.cpp, on `llama_port` (18081) with the key in
 `secrets.llama_api_key`; `llama_stopped` is the page's *Stop*. It is separate from the `llm_*` fields, which may be empty beside it.
+
+`shortcut` is the keys that [summon Cedar](#summoning-cedar-with-a-shortcut) on a Mac, the last one
+named after its place on a US keyboard (`KeyC`, `Digit2`, `ArrowUp`); empty, they are
+`Ctrl+Cmd+KeyC`. `shortcut_off` turns them off.
 
 `locale` is the language picked on the setup page, which asks for it first on a first launch and
 has a Language menu at the top after that: `en`, `en-US`, `en-GB`, `de-DE`, `de-AT`, `de-CH`,
@@ -1044,7 +1071,7 @@ One-time setup:
 | --- | --- |
 | "No docker command was found" | Docker Desktop, OrbStack, Colima, or Rancher Desktop isn't installed, or its CLI isn't in `/usr/local/bin`, `/opt/homebrew/bin`, `~/.orbstack/bin`, `~/.rd/bin`, or `/Applications/Docker.app/Contents/Resources/bin`. |
 | No notification appears | Allow notifications for Cedar in System Settings → Notifications. |
-| Ctrl+Cmd+C does nothing | If the menu shows no shortcut beside *Open Cedar*, another application had it to itself when Cedar started: change it there, then quit Cedar and open it again. |
+| Ctrl+Cmd+C does nothing | Settings → Shortcut, in the chat, says whether the shortcut is off or another application has it to itself. Quit that application and come back to the setting, or choose other keys there. |
 | iPhone, iPad & Android: "Tailscale is not installed" | Click *Set up Tailscale for me*, or install it from tailscale.com or the Mac App Store. Running it from the menu bar is not enough if the CLI is somewhere else: choose *Install CLI* in Tailscale's settings to put `tailscale` in `/usr/local/bin`. |
 
 ### Windows

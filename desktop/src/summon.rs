@@ -4,6 +4,8 @@
 //! their tests run on any system. Only a Mac has the shortcut so far.
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
+pub mod keys;
+
 use std::time::{Duration, Instant};
 
 /// What happened to the keys of the shortcut, or to the page in the window.
@@ -16,6 +18,8 @@ pub enum Event {
     PageLoads,
     /// The page says that it can be told of a summons, with the window up or not.
     PageReady { up: bool },
+    /// The page shows the shortcut's setting from now on, or no longer.
+    Setting { shown: bool },
 }
 
 /// What the app does about it.
@@ -27,6 +31,8 @@ pub enum Action {
     TellPage,
     /// Put the window away, and give the keyboard back to the application it came from.
     Leave,
+    /// See whether another application has the keys to itself now, by asking for them anew.
+    Check,
 }
 
 /// A press this soon after another that has no end is that one, repeating: held keys can be set to
@@ -50,6 +56,8 @@ pub struct Rules {
     leaving: bool,
     /// The page can be told of a summons.
     page_ready: bool,
+    /// The page shows the shortcut's setting, where a press is tried: it never puts Cedar away.
+    setting: bool,
     /// The summons that the page, still loading then, is yet to be told of.
     untold: Option<Instant>,
 }
@@ -66,7 +74,7 @@ impl Rules {
                 if repeats {
                     return vec![];
                 }
-                self.leaving = in_front || within(self.came, ARRIVAL);
+                self.leaving = !self.setting && (in_front || within(self.came, ARRIVAL));
                 if self.leaving {
                     self.untold = None;
                     return vec![];
@@ -89,7 +97,16 @@ impl Rules {
             }
             Event::PageLoads => {
                 self.page_ready = false;
+                self.setting = false;
                 vec![]
+            }
+            Event::Setting { shown } => {
+                self.setting = shown;
+                if shown && !within(self.down, REPEAT) {
+                    vec![Action::Check]
+                } else {
+                    vec![]
+                }
             }
             Event::PageReady { up } => {
                 self.page_ready = true;
@@ -231,6 +248,44 @@ mod tests {
         assert_eq!(summon.at(90, Event::Released), []);
         assert_eq!(summon.at(3000, Event::PageReady { up: false }), []);
         assert_eq!(summon.at(5000, AWAY), [Action::Come, Action::TellPage], "of the next summons, it is");
+    }
+
+    #[test]
+    fn a_press_never_puts_cedar_away_while_the_page_shows_the_shortcuts_setting() {
+        let mut summon = Summon::new();
+        assert_eq!(summon.at(0, READY), []);
+        assert_eq!(summon.at(500, Event::Setting { shown: true }), [Action::Check]);
+        for ms in [1000, 1200, 5000] {
+            assert_eq!(summon.at(ms, IN_FRONT), [Action::Come, Action::TellPage], "it shows that one arrived");
+            assert_eq!(summon.at(ms + 90, Event::Released), []);
+        }
+        assert_eq!(summon.at(6000, Event::Setting { shown: false }), []);
+        assert_eq!(summon.at(7000, IN_FRONT), []);
+        assert_eq!(summon.at(7090, Event::Released), [Action::Leave]);
+    }
+
+    /// A check gives the keys back for a moment: macOS would never say that they are let go.
+    #[test]
+    fn the_setting_has_the_keys_checked_unless_they_are_down() {
+        let mut summon = Summon::new();
+        assert_eq!(summon.at(0, Event::Setting { shown: true }), [Action::Check]);
+        assert_eq!(summon.at(5000, AWAY), [Action::Come]);
+        assert_eq!(summon.at(5030, Event::Setting { shown: true }), [], "Cedar is in front again");
+        assert_eq!(summon.at(5090, Event::Released), []);
+        assert_eq!(summon.at(5500, IN_FRONT), [Action::Come], "the next press is one more");
+        assert_eq!(summon.at(5590, Event::Released), []);
+        assert_eq!(summon.at(9000, Event::Setting { shown: true }), [Action::Check]);
+    }
+
+    #[test]
+    fn a_page_loaded_anew_shows_no_setting() {
+        let mut summon = Summon::new();
+        assert_eq!(summon.at(0, READY), []);
+        assert_eq!(summon.at(500, Event::Setting { shown: true }), [Action::Check]);
+        assert_eq!(summon.at(1000, Event::PageLoads), []);
+        assert_eq!(summon.at(1500, READY), []);
+        assert_eq!(summon.at(3000, IN_FRONT), []);
+        assert_eq!(summon.at(3090, Event::Released), [Action::Leave]);
     }
 
     #[test]

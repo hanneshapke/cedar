@@ -81,6 +81,8 @@ messages from the server (they are for developers).
 | phone (the user's) | Handy | téléphone | celular (es-ES: móvil) |
 | access token | Zugriffstoken | jeton d'accès | token de acceso |
 | connect, pair (a phone) | verbinden, koppeln | connecter, associer | conectar, vincular |
+| summon (bring Cedar up from any application) | rufen | appeler | llamar |
+| keyboard shortcut | Tastenkürzel | raccourci clavier | atajo de teclado |
 | star, starred | markieren, Markiert | ajouter aux favoris, Favoris | destacar, Destacadas |
 | send | Senden | Envoyer | Enviar |
 | stop (a run) | Stoppen | Arrêter | Detener |

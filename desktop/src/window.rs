@@ -18,8 +18,8 @@ pub const MAIN: &str = "main";
 /// apps on (pairing.js), Settings' "Connect Google", whose sign-in page opens in the default
 /// browser (settings.js), the Actions page's screen recorder (actions.js, see recorder.rs),
 /// Settings → Skills' folder picker (skills.js, see skillsdir.rs), the steps of "Show me how"
-/// (guide.js, see guide.rs), and a page's word that it can be told of a summons (summon.js, see
-/// shortcut.rs).
+/// (guide.js, see guide.rs), a page's word that it can be told of a summons (summon.js), and the
+/// shortcut's setting (summon-settings.js; see shortcut.rs for both).
 /// Never loaded, the window catches it (see [`create`]). The chat page has
 /// no other way to reach the app.
 const APP_PATH: &str = "/__cedar-app/";
@@ -242,6 +242,12 @@ enum PageAction {
     GuideEnd,
     /// The page can be told of a summons from now on, and is, if one is still waiting for it.
     SummonReady,
+    /// Settings → Shortcut is on display from now on, or no longer.
+    ShortcutSetting(bool),
+    /// Its switch: the shortcut summons Cedar, or nothing does.
+    ShortcutTurn(bool),
+    /// These keys, pressed there, are to be the shortcut; `true`: even though macOS uses them.
+    ShortcutKeys(String, bool),
     /// A request caught but not acted on.
     Ignore,
 }
@@ -301,8 +307,24 @@ fn page_action(url: &Url, chat: &str, remote: bool) -> Option<PageAction> {
         "guide/wait" => Some(PageAction::GuideWait),
         "guide/end" => Some(PageAction::GuideEnd),
         // The shortcut brings the window up whichever computer the chat is on; nowhere but on a Mac.
-        "summon/ready" if !crate::shortcut::available() => Some(PageAction::Ignore),
+        "summon/ready" | "shortcut/show" | "shortcut/hide" | "shortcut/on" | "shortcut/off" | "shortcut/keys"
+            if !crate::shortcut::available() =>
+        {
+            Some(PageAction::Ignore)
+        }
         "summon/ready" => Some(PageAction::SummonReady),
+        "shortcut/show" => Some(PageAction::ShortcutSetting(true)),
+        "shortcut/hide" => Some(PageAction::ShortcutSetting(false)),
+        "shortcut/on" => Some(PageAction::ShortcutTurn(true)),
+        "shortcut/off" => Some(PageAction::ShortcutTurn(false)),
+        "shortcut/keys" => {
+            let anyway = url.query_pairs().any(|(k, v)| k == "anyway" && v == "1");
+            Some(
+                url.query_pairs()
+                    .find(|(k, _)| k == "value")
+                    .map_or(PageAction::Ignore, |(_, v)| PageAction::ShortcutKeys(v.into_owned(), anyway)),
+            )
+        }
         "open" => url
             .query_pairs()
             .find(|(k, _)| k == "url")
@@ -356,6 +378,9 @@ fn run_page_action(app: &AppHandle, action: PageAction) {
         PageAction::GuideWait => crate::guide::wait(app),
         PageAction::GuideEnd => crate::guide::end(app),
         PageAction::SummonReady => crate::shortcut::page_ready(app),
+        PageAction::ShortcutSetting(shown) => crate::shortcut::setting(app, shown),
+        PageAction::ShortcutTurn(on) => crate::shortcut::turn(app, on),
+        PageAction::ShortcutKeys(keys, anyway) => crate::shortcut::change(app, &keys, anyway),
         // Handled in `create`, which needs no app handle for it.
         PageAction::OpenInBrowser(_) => {}
         PageAction::Ignore => {}
@@ -754,10 +779,29 @@ mod tests {
         assert_eq!(at("https://spark.t.ts.net/__cedar-app/passphrase/save"), Some(PageAction::Ignore));
         assert_eq!(at("https://spark.t.ts.net/__cedar-app/passphrase/forget"), on_mac(PageAction::PassphraseForget));
         assert_eq!(at("https://elsewhere.example/__cedar-app/passphrase/get"), None);
-        // A page that can be told of a summons says so, wherever the chat is.
-        let ready = if crate::shortcut::available() { PageAction::SummonReady } else { PageAction::Ignore };
-        assert_eq!(at("https://spark.t.ts.net/__cedar-app/summon/ready"), Some(ready));
-        assert_eq!(at("https://elsewhere.example/__cedar-app/summon/ready"), None);
+    }
+
+    /// The page says that it can be told of a summons, and changes the shortcut, which is this
+    /// computer's. Without one, the request is caught and nothing happens.
+    #[test]
+    fn a_page_is_summoned_and_sets_the_shortcut_wherever_the_chat_is() {
+        let at = |u: &str| page_action(&Url::parse(u).unwrap(), "https://spark.t.ts.net", true);
+        let keys = |anyway| PageAction::ShortcutKeys("Ctrl+Option+Space".into(), anyway);
+        for (path, action) in [
+            ("summon/ready", PageAction::SummonReady),
+            ("shortcut/show", PageAction::ShortcutSetting(true)),
+            ("shortcut/hide", PageAction::ShortcutSetting(false)),
+            ("shortcut/on", PageAction::ShortcutTurn(true)),
+            ("shortcut/off", PageAction::ShortcutTurn(false)),
+            ("shortcut/keys?value=Ctrl%2BOption%2BSpace", keys(false)),
+            ("shortcut/keys?value=Ctrl%2BOption%2BSpace&anyway=1", keys(true)),
+            ("shortcut/keys", PageAction::Ignore),
+        ] {
+            let expected = if crate::shortcut::available() { action } else { PageAction::Ignore };
+            assert_eq!(at(&format!("https://spark.t.ts.net/__cedar-app/{path}")), Some(expected), "{path}");
+            assert_eq!(at(&format!("https://elsewhere.example/__cedar-app/{path}")), None, "{path}");
+        }
+        assert_eq!(at("https://spark.t.ts.net/__cedar-app/shortcut/other"), None);
     }
 
     fn urlencoding(s: &str) -> String {

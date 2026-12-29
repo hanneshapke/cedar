@@ -64,8 +64,8 @@ saved on the server, and Settings → Language changes it.
 
 The dialog's pages are grouped by where a person would look, not by subsystem: **What Cedar can
 do** (Tools, Skills, MCP servers, Slack), **What Cedar knows** (Memory, Records, Contribute; also linked
-beside Agents and Actions), **Your setup** (Models, Voice, Pictures, Phone, Notifications, Language, Expert mode), **Privacy & activity**
-(Encryption, External requests, Feedback) and, for
+beside Agents and Actions), **Your setup** (Models, Voice, Pictures, Phone, Shortcut in the Mac app,
+Notifications, Language, Expert mode), **Privacy & activity** (Encryption, External requests, Feedback) and, for
 whoever runs the server, **Running Cedar** (Advanced settings, Server). While Cedar has no model
 the dialog opens on Models. A page with changes that aren't saved yet says so in the nav, and
 closing the dialog then asks whether to save or discard them. On a phone the dialog shows the
@@ -104,6 +104,7 @@ Every interface has all of these, except where noted:
   (see [the app's README](../desktop/README.md#show-me-how))
 - **Do it for me**, the other choice there: Cedar does the steps itself on your screen while you watch. It
   asks once, marks each action before it makes it, and pauses when you move the pointer
+- [A keyboard shortcut](#the-keyboard-shortcut), in the Mac app, brings Cedar up from any application
 - [Actions](#actions): show Cedar how to do what it couldn't, by recording your screen while you do
   it; a model writes the steps, you correct and save them, and Cedar follows them from then on,
   with a password it can type but never sees, if you store one
@@ -1367,6 +1368,15 @@ in, MagicDNS, HTTPS Certificates, the chat served), with how to serve it on this
 steps and apps on the phone. It only reports: serving the chat is up to the desktop app or the
 script. The QR code and the Tailscale checks are shared with the desktop app's setup page
 (`../pairing`).
+
+### The keyboard shortcut
+
+In the Mac app, Ctrl+Cmd+C summons Cedar from any application: it comes to the front on a new chat,
+with the cursor in the message box. Pressed again, it puts Cedar away. A private chat, one with
+files attached and a form you began stay as they are. **Settings → Shortcut** changes the keys,
+turns the shortcut off, and says each time Cedar hears it. Only the app has that page, since a page
+in a browser can't listen for keys pressed in another application (see
+[its README](../desktop/README.md#summoning-cedar-with-a-shortcut)).
 
 ### Attachments
 

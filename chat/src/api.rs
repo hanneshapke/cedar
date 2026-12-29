@@ -189,6 +189,7 @@ const I18N_CATALOGS: &[(&str, &str)] = &[
     ("voice.js", include_str!("../static/i18n/voice.js")),
     ("pictures.js", include_str!("../static/i18n/pictures.js")),
     ("tts.js", include_str!("../static/i18n/tts.js")),
+    ("summon.js", include_str!("../static/i18n/summon.js")),
     ("lock.js", include_str!("../static/i18n/lock.js")),
     ("skills.js", include_str!("../static/i18n/skills.js")),
     ("egress.js", include_str!("../static/i18n/egress.js")),
@@ -202,6 +203,8 @@ const LOCK_CSS: &str = include_str!("../static/lock.css");
 const PICTURES_JS: &str = include_str!("../static/pictures.js");
 /// The Text to speech half of Settings' Voice page: where the agent has text read aloud.
 const TTS_JS: &str = include_str!("../static/tts.js");
+/// The Shortcut page of Settings: the keys that summon the desktop app.
+const SUMMON_SETTINGS_JS: &str = include_str!("../static/summon-settings.js");
 /// Read aloud under an answer, and the samples of the voices in Settings.
 const READ_ALOUD_JS: &str = include_str!("../static/read-aloud.js");
 /// Voice input: the microphone button of the message boxes and the Voice page of Settings;
@@ -673,6 +676,7 @@ pub(crate) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/voice.js", get(|| async { asset(JS, VOICE_JS) }))
         .route("/pictures.js", get(|| async { asset(JS, PICTURES_JS) }))
         .route("/tts.js", get(|| async { asset(JS, TTS_JS) }))
+        .route("/summon-settings.js", get(|| async { asset(JS, SUMMON_SETTINGS_JS) }))
         .route("/read-aloud.js", get(|| async { asset(JS, READ_ALOUD_JS) }))
         .route("/voice.css", get(|| async { asset(CSS, VOICE_CSS) }))
         .route("/agents.js", get(|| async { asset(JS, AGENTS_JS) }))
