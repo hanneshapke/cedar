@@ -1260,19 +1260,24 @@ fn chunks(text: &str, max: usize) -> Vec<String> {
     let mut current = String::new();
     let mut in_code = false;
     for line in text.split('\n') {
+        let fence = line.trim_start().starts_with("```");
         let mut line = line.to_string();
         loop {
-            let need = current.chars().count() + line.chars().count() + 1;
-            if need <= max || current.is_empty() && line.chars().count() <= max {
+            // A piece that ends inside a code block, after this line, still has to close it.
+            let closing = if in_code != fence { "\n```".len() } else { 0 };
+            let taken = current.chars().count() + usize::from(!current.is_empty()) + closing;
+            if taken + line.chars().count() <= max {
                 break;
             }
-            if current.is_empty() {
-                // One line longer than a message: cut it.
-                let cut: String = line.chars().take(max - 4).collect();
-                let rest: String = line.chars().skip(max - 4).collect();
-                out.push(if in_code { format!("{cut}\n```") } else { cut });
-                line = if in_code { format!("```\n{rest}") } else { rest };
-                continue;
+            // With nothing before it but the opening of its block, one line is longer than a
+            // message: cut it. Otherwise it goes in the next piece.
+            if current.is_empty() || in_code && current == "```" {
+                if !current.is_empty() {
+                    current.push('\n');
+                }
+                let room = max.saturating_sub(taken).max(1);
+                current.extend(line.chars().take(room));
+                line = line.chars().skip(room).collect();
             }
             if in_code {
                 current.push_str("\n```");
@@ -1282,7 +1287,7 @@ fn chunks(text: &str, max: usize) -> Vec<String> {
                 current.push_str("```");
             }
         }
-        if line.trim_start().starts_with("```") {
+        if fence {
             in_code = !in_code;
         }
         if !current.is_empty() {
@@ -1503,6 +1508,11 @@ mod tests {
         let parts = chunks(&long, 70);
         assert!(parts.iter().all(|p| p.chars().count() <= 70));
         assert_eq!(parts.concat(), long);
+        // A line of code longer than a message, as minified JSON is, is cut inside its block.
+        let parts = chunks(&format!("```\n{long}\n```\nend"), 70);
+        assert!(parts.iter().all(|p| p.chars().count() <= 70 && p.matches("```").count() == 2), "{parts:?}");
+        assert_eq!(parts.concat().matches('x').count(), 200);
+        assert!(parts.last().unwrap().ends_with("\n```\nend"), "{parts:?}");
         assert!(chunks("", 70).is_empty());
     }
 
