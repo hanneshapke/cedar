@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Summon Cedar with a shortcut, on a Mac.** Ctrl+Cmd+C brings Cedar up from any application, on a new chat with the cursor in the message box. Where that would lose something, such as a private chat, attached files or a form you began, Cedar comes up as you left it. Pressed again, the shortcut puts Cedar away and gives the keyboard back to the application you were in. macOS asks for no permission, and the menu shows the shortcut beside *Open Cedar*. However you open it, the window now comes up on the desktop you are on.
+- **What you began on the desktop app's setup page stays.** *Open Cedar*, in the menu, could load that page again and empty the fields you had filled in.
+
 ## 0.19.0
 
 - **The desktop app asks for the password first.** With encryption on, opening the app stopped on the setup page with *Cedar could not register* your model, though the model server was fine: Cedar was only locked, and you had to find *Open chat* to get to the password. The app now shows the lock screen as soon as Cedar has started, and registers the model once it is unlocked.

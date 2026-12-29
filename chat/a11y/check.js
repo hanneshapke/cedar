@@ -2,8 +2,9 @@
 // Check that the web chat can be used with a keyboard and a screen reader (ACCESSIBILITY.md): axe
 // over every page in light and dark, and what axe can't see: that an answer is announced, that
 // focus stays in the drawer, that code and quotes show in what is written, that the tools chosen are
-// the ones saved, that nothing falls off a page zoomed to 400%, and that a double-click on the
-// microphone leaves none open.
+// the ones saved, that nothing falls off a page zoomed to 400%, that a double-click on the
+// microphone leaves none open, that the Cedar app hears all a page asks it for, and that a page the
+// app summons is ready to type in, with nothing lost.
 //
 //   cd chat/a11y && npm install && npx playwright install chromium
 //   node check.js        with cedar and cedar-chat running (no model or Docker needed)
@@ -55,22 +56,40 @@ const TODAY = {
   ],
 };
 const APPROVAL = ['approval.required', { id: 'ap', tool: 'bash', input: { command: 'rm total.csv' }, reason: 'It deletes a file.' }];
+const STEPS = [
+  ['run.started', { guide: true }],
+  ['assistant.text', { text: 'It takes two clicks.' }],
+  ['guide.step', { id: 's', number: 1, text: 'Click Format' }],
+];
+const PLAN = [
+  ['run.started', {}],
+  ['assistant.text', { text: 'Here is how I would do it.' }],
+  ['plan', { steps: [{ id: '1', title: 'Add up March' }, { id: '2', title: 'Write a report' }] }],
+];
+const ACTION = { id: TURN, name: 'format_a_page', title: 'Format a page', steps: ['Click Format'], runs_on: 'browser', uses: 0, secrets: [{ name: 'password', label: 'The site', saved: true }] };
+const QUESTION = [
+  ['run.started', {}],
+  ['assistant.text', { text: 'I need to know one thing.' }],
+  ['tool.call', { id: 'q', name: 'ask_user', input: {} }],
+  ['tool.result', { id: 'q', output: JSON.stringify({ questions: [{ question: 'Which month?' }] }) }],
+  ['run.completed', { stop_reason: 'ask_user' }],
+];
 const DONE = ['run.completed', { final_text: 'done', stop_reason: 'end_turn' }];
 const SAID = 'What I said';
 
 /**
  * A page whose conversation is the made-up one, with these events; without a last event the run goes on.
- * With `heard`, a list, the page is in the Cedar app, and the list gets what it asks the app for.
- * With `hangs`, a picture on the page never comes.
+ * With `heard`, a list, the page is in the Cedar app, and the list gets what it asks the app for:
+ * only what the app says it `can` do. With `hangs`, a picture on the page never comes.
  */
-async function open(browser, path, { events = [...WORK, DONE], status = 'completed', prompt, setup = false, voice = false, heard = null, hangs = false, ...options } = {}) {
+async function open(browser, path, { events = [...WORK, DONE], status = 'completed', prompt, setup = false, voice = false, heard = null, can = 'GUIDE', isPrivate = false, hangs = false, ...options } = {}) {
   const context = await browser.newContext({ viewport: WIDE, serviceWorkers: 'block', locale: 'en-US', ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => problems.push(`${path}: ${e.message}`));
   await page.route('**/api/conversations', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { conversations: [conversation] } }) : r.continue()));
-  await page.route(`**/api/conversations/${CHAT}`, (r) => r.fulfill({ json: { conversation, turns: [{ ...turn(status), ...(prompt && { prompt }) }], followups: [], limitations: [], agent: null } }));
-  await page.route('**/api/timeline?*', (r) => r.fulfill({ json: TODAY }));
+  await page.route(`**/api/conversations/${CHAT}`, (r) => r.fulfill({ json: { conversation: { ...conversation, private: isPrivate }, turns: [{ ...turn(status), ...(prompt && { prompt }) }], followups: [], limitations: [], agent: null } }));
+  await page.route('**/api/timeline?*', (r) => r.fulfill({ json: { ...TODAY, today: !r.request().url().includes('day=') } }));
   let served = false;
   await page.route('**/api/turns/*/events*', (r) => {
     if (served) return undefined; // the run goes on: nothing more to say, and the request stays open
@@ -91,7 +110,7 @@ async function open(browser, path, { events = [...WORK, DONE], status = 'complet
     return r.fulfill({ status: 204 });
   });
   if (heard) {
-    await page.addInitScript(() => { window.__CEDAR_DESKTOP_APP__ = window.__CEDAR_DESKTOP_GUIDE__ = true; });
+    await page.addInitScript((what) => { window.__CEDAR_DESKTOP_APP__ = window[`__CEDAR_DESKTOP_${what}__`] = true; }, can);
     await page.route('**/api/settings', async (r) => {
       const response = await r.fetch();
       const json = await response.json();
@@ -110,6 +129,18 @@ async function open(browser, path, { events = [...WORK, DONE], status = 'complet
   else if (path === '/today/') await page.locator('#now-list .card').first().waitFor();
   await page.waitForTimeout(400);
   return page;
+}
+
+/** Closes a page of the app's, whose settings `open` may still be passing on from the server. */
+async function close(page) {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.context().close();
+}
+
+/** Settings is in the More menu. */
+async function openSettings(page) {
+  await page.click('#more-btn');
+  await page.click('#settings-btn');
 }
 
 async function scan(page, name) {
@@ -131,8 +162,7 @@ async function pages(browser, colorScheme) {
 
 async function settings(browser, colorScheme) {
   const page = await open(browser, '/chat/', { colorScheme });
-  await page.click('#more-btn'); // Settings is in the More menu
-  await page.click('#settings-btn');
+  await openSettings(page);
   const items = page.locator('#settings-nav button');
   await items.first().waitFor();
   const n = await items.count();
@@ -409,16 +439,121 @@ async function askingTheApp(browser) {
   }
   // What the page asks by itself while it loads would cut that short, so it waits, but what a
   // person clicks goes ahead of it. A picture that never comes stops nothing.
+  for (const { can, byItself } of [{ can: 'GUIDE', byItself: 'guide/displays' }, { can: 'SUMMON', byItself: 'summon/ready' }]) {
+    const heard = [];
+    const page = await open(browser, '/chat/', { heard, can, hangs: true });
+    await page.waitForTimeout(1000);
+    check(!heard.length, `the app hears "${heard.join(', ')}" from a page that is still loading`);
+    await page.evaluate(() => {
+      cedarUpdate.fromApp({ available: true, version: '2.0.0', current: '1.0.0' });
+      document.querySelector('.cedar-update-close').click();
+    });
+    await hears(page, heard, ['update/dismiss', byItself], 'a page that never finishes loading');
+    await close(page);
+  }
+}
+
+/**
+ * Cedar is summoned with its shortcut, and the app tells the page: one can type at once, in a new
+ * chat, or in this one where a new one would lose something. With more to lose, nothing moves.
+ */
+async function summoned(browser) {
+  const attach = (page) => page.setInputFiles('#composer input[type=file]', { name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from('1') });
+  const agents = (page) => page.evaluate(() => { location.hash = '#/agents'; });
+  const steps = async (page) => {
+    await page.evaluate(() => cedarActions.fromSteps({ title: 'Format a page', steps: ['Click Format'], runs_on: 'own_computer' }));
+    await page.locator('.cedar-act-stage form').waitFor();
+  };
+  const agentFromChat = async (page) => {
+    await page.route('**/compact', (r) => r.fulfill({ json: { prompt: 'Add up what I spent.' } }));
+    await page.evaluate((id) => { location.hash = `#/agents/new?from=${id}`; }, CHAT);
+    await page.locator('.cedar-ag-form').waitFor();
+  };
+  const agentByHand = async (page) => {
+    await page.route('**/compact', (r) => r.fulfill({ status: 500, json: {} }));
+    await page.evaluate((id) => { location.hash = `#/agents/new?from=${id}`; }, CHAT);
+    await page.getByRole('button', { name: 'Write it myself' }).click();
+  };
+  const actionChanged = async (page) => {
+    await page.route(`**/api/actions/${ACTION.id}`, (r) => r.fulfill({ json: ACTION }));
+    await page.evaluate((id) => { location.hash = `#/actions/${id}`; }, ACTION.id);
+    await page.locator('.cedar-act-secret').getByRole('button', { name: 'Remove' }).click();
+  };
+  const noRecording = async (page) => {
+    await page.locator('.cedar-act-stage input[type=file]').setInputFiles({ name: 'a.webm', mimeType: 'video/webm', buffer: Buffer.from('1') });
+    await page.locator('.cedar-act-stage .cedar-ag-error').waitFor();
+  };
+  const lock = async (page) => {
+    await page.route('**/api/config', (r) => r.fulfill({ json: { locked: true } }));
+    await page.route('**/api/conversations', (r) => r.fulfill({ status: 423, json: {} }));
+    await page.evaluate(() => fetch('/api/conversations'));
+    await page.locator('.cedar-lock[open]').waitFor();
+  };
+  const answer = (page) => page.fill('.cedar-clarify-own', 'March');
+  const sendAnswer = async (page) => {
+    await page.route('**/messages', (r) => r.fulfill({ json: { ...turn('completed'), id: CHAT, seq: 2, prompt: 'Which month? March' } }));
+    await answer(page);
+    await page.click('.cedar-clarify-send');
+    await page.getByRole('article', { name: /^You/ }).nth(1).waitFor();
+  };
+  // Where one can type then: at one of these addresses, or right here.
+  const [NEW_CHAT, TODAY_BOX, HERE] = ['/chat/#/', '/today/', 'here'];
+  for (const { on, path = `/chat/#/c/${CHAT}`, first = async () => {}, typesIn, ...options } of [
+    { on: 'a conversation', typesIn: NEW_CHAT },
+    { on: 'a new chat', path: '/chat/#/', typesIn: HERE },
+    { on: 'the list of conversations', path: '/chat/#/', first: (page) => page.click('#chats-btn'), typesIn: HERE },
+    { on: 'a private chat', isPrivate: true, typesIn: HERE },
+    { on: 'a chat with files chosen for it', first: attach, typesIn: HERE },
+    { on: 'a chat that shows steps on the screen', events: STEPS, status: 'running', typesIn: HERE },
+    { on: 'a chat still being answered', events: WORK, status: 'running', typesIn: NEW_CHAT },
+    { on: 'a question being answered', events: QUESTION, status: 'running', first: answer, typesIn: null },
+    { on: 'a question just answered', events: QUESTION, status: 'running', first: sendAnswer, typesIn: NEW_CHAT },
+    { on: 'the agents, over a chat', first: agents, typesIn: NEW_CHAT },
+    { on: 'the agents, over a private chat', isPrivate: true, first: agents, typesIn: `/chat/#/c/${CHAT}` },
+    { on: 'a chat with the settings open', first: openSettings, typesIn: null },
+    { on: 'a chat behind the setup', setup: true, typesIn: null },
+    { on: 'the lock screen', first: lock, typesIn: null },
+    { on: 'an empty form', path: '/chat/#/agents/new', typesIn: NEW_CHAT },
+    { on: 'a form being filled in', path: '/chat/#/agents/new', first: (page) => page.fill('.cedar-ag-form textarea', 'Every morning'), typesIn: null },
+    { on: 'steps to be saved as an action', first: steps, typesIn: null },
+    { on: 'an agent Cedar wrote the prompt of', first: agentFromChat, typesIn: null },
+    { on: 'an agent Cedar could not write the prompt of', first: agentByHand, typesIn: NEW_CHAT },
+    { on: 'a form with a choice made', path: '/chat/#/agents/new', first: (page) => page.selectOption('.cedar-ag-form select', { index: 1 }), typesIn: null },
+    { on: 'an action with a password taken out', first: actionChanged, typesIn: null },
+    { on: 'a video that shows nothing', path: '/chat/#/actions/new', first: noRecording, typesIn: NEW_CHAT },
+    { on: 'a plan with a step taken out', events: PLAN, status: 'running', first: (page) => page.locator('.cedar-plan-remove').first().click(), typesIn: null },
+    { on: 'Today', path: '/today/', typesIn: HERE },
+    { on: 'a question being answered on Today', path: '/today/', first: (page) => page.fill('#now-list .answer input', 'March'), typesIn: null },
+    { on: 'a search on Today', path: '/today/#/q/bank', typesIn: TODAY_BOX },
+    { on: 'another day', path: '/today/#2026-01-02', typesIn: TODAY_BOX },
+    { on: 'a conversation opened through Today', path: `/today/#/c/${CHAT}`, typesIn: NEW_CHAT },
+  ]) {
+    const heard = [];
+    const page = await open(browser, path, { heard, can: 'SUMMON', ...options });
+    const box = page.url().includes('/today/') ? '#ask-input' : '#input';
+    await hears(page, heard, ['summon/ready'], on);
+    if (await page.isVisible(box)) await page.fill(box, 'a draft');
+    await page.evaluate(() => document.activeElement.blur());
+    await first(page);
+    const at = () => page.evaluate(() => location.pathname + location.hash);
+    const [was, draft, focus] = [await at(), await page.inputValue(box), await page.evaluateHandle(() => document.activeElement)];
+    page.on('request', (r) => check(r.method() === 'GET', `summoned on ${on}, the page sends ${r.method()} ${r.url()}`));
+    // The window comes up, which a page can tell, and the app says why.
+    await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('cedar-summon')); });
+    if (typesIn) await page.keyboard.type('!'); // at once
+    await page.waitForTimeout(200);
+    if (!typesIn) check(await page.evaluate((e) => e === document.activeElement, focus), `summoned on ${on}, the cursor moves`);
+    check(await at() === (typesIn && typesIn !== HERE ? typesIn : was), `summoned on ${on}, the page goes to ${await at()}`);
+    const typed = await page.inputValue(box);
+    check(typed === draft + (typesIn ? '!' : ''), `summoned on ${on}, the message box has "${typed}"`);
+    await close(page);
+  }
+  // Back on a page, the Mac's web view shows it as it was left, and its scripts don't run again.
   const heard = [];
-  const page = await open(browser, '/chat/', { heard, hangs: true });
-  await page.waitForTimeout(1000);
-  check(!heard.length, `the app hears "${heard.join(', ')}" from a page that is still loading`);
-  await page.evaluate(() => {
-    cedarUpdate.fromApp({ available: true, version: '2.0.0', current: '1.0.0' });
-    document.querySelector('.cedar-update-close').click();
-  });
-  await hears(page, heard, ['update/dismiss', 'guide/displays'], 'a page that never finishes loading');
-  await page.context().close();
+  const page = await open(browser, '/chat/', { heard, can: 'SUMMON' });
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await hears(page, heard, ['summon/ready', 'summon/ready'], 'back on a page');
+  await close(page);
 }
 
 async function zoomed(browser) {
@@ -435,7 +570,7 @@ async function zoomed(browser) {
 (async () => {
   // With Chromium's fake microphone, which beeps, and without its question whether a page may use it.
   const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
-  await Promise.all([pages(browser, 'light'), pages(browser, 'dark'), settings(browser, 'light'), settings(browser, 'dark'), tools(browser), attachments(browser, 'light'), attachments(browser, 'dark'), announcements(browser), keyboard(browser), formatting(browser), askingTheApp(browser), zoomed(browser)]);
+  await Promise.all([pages(browser, 'light'), pages(browser, 'dark'), settings(browser, 'light'), settings(browser, 'dark'), tools(browser), attachments(browser, 'light'), attachments(browser, 'dark'), announcements(browser), keyboard(browser), formatting(browser), askingTheApp(browser), summoned(browser), zoomed(browser)]);
   await microphone(browser); // by itself: it records as time goes by
   await browser.close();
   if (problems.length) {

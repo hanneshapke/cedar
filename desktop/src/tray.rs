@@ -27,7 +27,9 @@ struct TrayItems {
     update: MenuItem<tauri::Wry>,
 }
 
-pub fn build(app: &AppHandle) -> tauri::Result<()> {
+/// `shortcut` is what summons Cedar from any application, shown beside "Open Cedar"; `None` where
+/// nothing does.
+pub fn build(app: &AppHandle, shortcut: Option<&str>) -> tauri::Result<()> {
     let mut labeled = Vec::new();
     let mut item = |id: &str, key: &'static str| -> tauri::Result<MenuItem<tauri::Wry>> {
         let it = MenuItem::with_id(app, id, t(key), true, None::<&str>)?;
@@ -35,6 +37,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         Ok(it)
     };
     let open = item(OPEN, "tray.open")?;
+    open.set_accelerator(shortcut)?;
     let browser = item(BROWSER, "tray.browser")?;
     let copy_token = item(COPY_TOKEN, "tray.copy_token")?;
     let iphone = item(IPHONE, "tray.phone")?;

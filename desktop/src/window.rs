@@ -17,8 +17,9 @@ pub const MAIN: &str = "main";
 /// Update and Dismiss (update.js), the Phone page's button that turns sharing with the phone
 /// apps on (pairing.js), Settings' "Connect Google", whose sign-in page opens in the default
 /// browser (settings.js), the Actions page's screen recorder (actions.js, see recorder.rs),
-/// Settings → Skills' folder picker (skills.js, see skillsdir.rs), and the steps of "Show me how"
-/// (guide.js, see guide.rs).
+/// Settings → Skills' folder picker (skills.js, see skillsdir.rs), the steps of "Show me how"
+/// (guide.js, see guide.rs), and a page's word that it can be told of a summons (summon.js, see
+/// shortcut.rs).
 /// Never loaded, the window catches it (see [`create`]). The chat page has
 /// no other way to reach the app.
 const APP_PATH: &str = "/__cedar-app/";
@@ -101,8 +102,9 @@ pub fn create(app: &AppHandle, cfg: &Config) -> Result<WebviewWindow> {
                 true // saved where the web view would anyway: the Downloads folder
             }
         })
-        .on_page_load(|webview, payload| {
-            if payload.event() == PageLoadEvent::Finished {
+        .on_page_load(|webview, payload| match payload.event() {
+            PageLoadEvent::Started => crate::shortcut::page_loads(webview.app_handle()),
+            PageLoadEvent::Finished => {
                 let status = webview.app_handle().state::<AppState>().update();
                 push_update(webview.app_handle(), &status);
                 push_llama(webview.app_handle());
@@ -111,6 +113,7 @@ pub fn create(app: &AppHandle, cfg: &Config) -> Result<WebviewWindow> {
         })
         .build()
         .context("creating the window")?;
+    crate::front::move_to_shown_desktop(&win)?;
     Ok(win)
 }
 
@@ -151,7 +154,8 @@ fn tell_downloaded<R: Runtime>(webview: &Webview<R>, saved: &Path, ok: bool) {
 /// else it does nothing. Without an admin token (a chat on another computer) the page keeps the
 /// one its Settings asked for. Where the app can record the screen for the page (see
 /// recorder.rs) it says that too, since the page can't find it out, and likewise where it can
-/// keep the passphrase of memory exports in the Keychain (see keychain.rs).
+/// keep the passphrase of memory exports in the Keychain (see keychain.rs), and where it has a
+/// shortcut to summon it (see shortcut.rs).
 fn token_script(chat_url: &str, token: &str, admin_token: &str, guide: bool) -> String {
     let origin = serde_json::to_string(chat_url).unwrap_or_default();
     let token = serde_json::to_string(token).unwrap_or_default();
@@ -171,11 +175,16 @@ fn token_script(chat_url: &str, token: &str, admin_token: &str, guide: bool) -> 
     } else {
         ""
     };
+    let summon = if crate::shortcut::available() {
+        "\n      window.__CEDAR_DESKTOP_SUMMON__ = true;"
+    } else {
+        ""
+    };
     let guide = if guide { "\n      window.__CEDAR_DESKTOP_GUIDE__ = true;" } else { "" };
     format!(
         "(function () {{\n  try {{\n    if (window.location.origin === {origin}) {{\n      \
          window.localStorage.setItem('cedar-chat-token', {token});\n      \
-         {admin}window.__CEDAR_DESKTOP_APP__ = true;{recorder}{keychain}{guide}\n    }}\n  }} catch (e) {{}}\n}})();"
+         {admin}window.__CEDAR_DESKTOP_APP__ = true;{recorder}{keychain}{summon}{guide}\n    }}\n  }} catch (e) {{}}\n}})();"
     )
 }
 
@@ -231,6 +240,8 @@ enum PageAction {
     GuideWait,
     /// The response is over: take the guide down and bring the window back.
     GuideEnd,
+    /// The page can be told of a summons from now on, and is, if one is still waiting for it.
+    SummonReady,
     /// A request caught but not acted on.
     Ignore,
 }
@@ -289,6 +300,9 @@ fn page_action(url: &Url, chat: &str, remote: bool) -> Option<PageAction> {
         "guide/show" => Some(json_query(url, "step").map_or(PageAction::Ignore, PageAction::GuideShow)),
         "guide/wait" => Some(PageAction::GuideWait),
         "guide/end" => Some(PageAction::GuideEnd),
+        // The shortcut brings the window up whichever computer the chat is on; nowhere but on a Mac.
+        "summon/ready" if !crate::shortcut::available() => Some(PageAction::Ignore),
+        "summon/ready" => Some(PageAction::SummonReady),
         "open" => url
             .query_pairs()
             .find(|(k, _)| k == "url")
@@ -341,6 +355,7 @@ fn run_page_action(app: &AppHandle, action: PageAction) {
         PageAction::GuideShow(step) => crate::guide::show(app, step),
         PageAction::GuideWait => crate::guide::wait(app),
         PageAction::GuideEnd => crate::guide::end(app),
+        PageAction::SummonReady => crate::shortcut::page_ready(app),
         // Handled in `create`, which needs no app handle for it.
         PageAction::OpenInBrowser(_) => {}
         PageAction::Ignore => {}
@@ -410,6 +425,7 @@ pub(crate) fn main_window(app: &AppHandle) -> Result<WebviewWindow> {
 /// a Dock icon and a Command-Tab entry (a taskbar button on Windows); closing it (see main.rs)
 /// makes it a menu bar (tray) app again.
 pub fn present(win: &WebviewWindow) -> Result<()> {
+    crate::front::stay();
     #[cfg(target_os = "macos")]
     win.app_handle()
         .set_activation_policy(tauri::ActivationPolicy::Regular)
@@ -441,6 +457,31 @@ pub fn hide_and_wait(app: &AppHandle) {
     }
 }
 
+/// Brings the window up for a summons (see shortcut.rs). As "Open Cedar" does, but without taking
+/// the setup page away from someone who began something on it.
+pub fn come_forward(app: &AppHandle) -> Result<()> {
+    let win = main_window(app)?;
+    if !on_setup(&win) || !app.state::<AppState>().chat_ready() {
+        return show(app);
+    }
+    present(&win)?;
+    let handle = app.clone();
+    // A top-level function of the setup page's app.js. Should it not answer, the page stays.
+    win.eval_with_callback("setupBegun()", move |begun| {
+        if begun == "false" {
+            if let Err(e) = main_window(&handle).and_then(|win| load_chat(&handle, &win)) {
+                eprintln!("opening the chat: {e:#}");
+            }
+        }
+    })?;
+    Ok(())
+}
+
+/// Tells the page that Cedar was summoned. What it does about it is its own affair (summon.js).
+pub fn tell_summoned(app: &AppHandle) -> Result<()> {
+    Ok(main_window(app)?.eval("window.dispatchEvent(new Event('cedar-summon'));")?)
+}
+
 /// Brings the window back as it is, on whatever page it shows.
 pub fn reveal(app: &AppHandle) {
     let handle = app.clone();
@@ -454,6 +495,12 @@ pub fn reveal(app: &AppHandle) {
 /// Loads the chat (unless it is already open) and brings the window forward.
 pub fn show_chat(app: &AppHandle) -> Result<()> {
     let win = main_window(app)?;
+    load_chat(app, &win)?;
+    present(&win)
+}
+
+/// Loads the chat, unless it is already open.
+fn load_chat(app: &AppHandle, win: &WebviewWindow) -> Result<()> {
     let chat = app.state::<AppState>().config().chat_url();
     let on_chat = win
         .url()
@@ -462,7 +509,7 @@ pub fn show_chat(app: &AppHandle) -> Result<()> {
     if !on_chat {
         win.navigate(chat_address(&chat, &app.state::<AppState>().config().locale, "")?)?;
     }
-    present(&win)
+    Ok(())
 }
 
 /// Opens a conversation in the chat (`None`: just the chat) and brings the window forward. On
@@ -535,12 +582,23 @@ fn chat_address(chat: &str, locale: &str, hash: &str) -> Result<Url> {
 /// Loads the setup page (unless it is already open) and brings the window forward.
 pub fn show_setup(app: &AppHandle) -> Result<()> {
     let win = main_window(app)?;
-    let setup = setup_url();
-    let on_setup = win.url().map(|u| u == setup).unwrap_or(false);
-    if !on_setup {
-        win.navigate(setup)?;
+    if !on_setup(&win) {
+        win.navigate(setup_url())?;
     }
     present(&win)
+}
+
+/// Whether the window shows the setup page.
+fn on_setup(win: &WebviewWindow) -> bool {
+    win.url().is_ok_and(|url| is_setup(&url))
+}
+
+/// Whether this is the setup page, whatever part of it (`#llama`) the window was sent to. The
+/// window opens on it by an address without a path.
+fn is_setup(url: &Url) -> bool {
+    let setup = setup_url();
+    (url.scheme(), url.host_str()) == (setup.scheme(), setup.host_str())
+        && ["", "/", setup.path()].contains(&url.path())
 }
 
 /// What "Open Cedar" shows: the chat while it runs (or answers, on another computer), the setup
@@ -559,6 +617,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_setup_page_is_known_by_each_of_its_addresses() {
+        let setup = |rest: &str| {
+            let base = if cfg!(windows) { "http://tauri.localhost" } else { "tauri://localhost" };
+            is_setup(&Url::parse(&format!("{base}{rest}")).unwrap())
+        };
+        // As the window opens, and as the tray sends it there.
+        assert!(setup("") && setup("/"));
+        assert!(setup("/index.html") && setup("/index.html#llama"));
+        assert!(!is_setup(&Url::parse("http://127.0.0.1:3000/chat/").unwrap()));
+    }
+
+    #[test]
     fn the_token_script_only_touches_the_chat_origin() {
         let s = token_script("http://127.0.0.1:13000", "abc\"def", "adm", true);
         assert!(s.contains(r#"window.location.origin === "http://127.0.0.1:13000""#));
@@ -573,6 +643,8 @@ mod tests {
         assert!(!s.contains("cedar-chat-admin"));
         assert!(s.contains("window.__CEDAR_DESKTOP_APP__ = true;"));
         assert!(!s.contains("__CEDAR_DESKTOP_GUIDE__"));
+        // The shortcut brings Cedar up wherever the chat is.
+        assert_eq!(s.contains("window.__CEDAR_DESKTOP_SUMMON__ = true;"), crate::shortcut::available());
     }
 
     #[test]
@@ -682,6 +754,10 @@ mod tests {
         assert_eq!(at("https://spark.t.ts.net/__cedar-app/passphrase/save"), Some(PageAction::Ignore));
         assert_eq!(at("https://spark.t.ts.net/__cedar-app/passphrase/forget"), on_mac(PageAction::PassphraseForget));
         assert_eq!(at("https://elsewhere.example/__cedar-app/passphrase/get"), None);
+        // A page that can be told of a summons says so, wherever the chat is.
+        let ready = if crate::shortcut::available() { PageAction::SummonReady } else { PageAction::Ignore };
+        assert_eq!(at("https://spark.t.ts.net/__cedar-app/summon/ready"), Some(ready));
+        assert_eq!(at("https://elsewhere.example/__cedar-app/summon/ready"), None);
     }
 
     fn urlencoding(s: &str) -> String {

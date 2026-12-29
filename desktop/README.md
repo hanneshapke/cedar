@@ -628,6 +628,36 @@ For push notifications on the phone, set up **iPhone push** or **Android push** 
 Settings → Notifications (see [iOS/README.md](../iOS/README.md#push-notifications) and
 [chat/README.md](../chat/README.md#out-of-the-app)) and choose it as the default method; the app chooses *Desktop notification* on its first start.
 
+## Summoning Cedar with a shortcut
+
+On a Mac, **Ctrl+Cmd+C** brings Cedar up from any application, ready to type, whether its window
+is closed, minimized, behind another or on another desktop. Pressed again, it puts Cedar away as
+closing the window does, and gives the keyboard back to the application you were in. The menu
+shows the shortcut beside *Open Cedar*.
+
+- Cedar shows the chat, or its lock screen. Until it is set up, or while it is stopped, that is
+  the setup page; a form you began there stays, even once the chat answers.
+- The chat opens a new conversation, with the cursor in the message box and what was already
+  written there. An answer still being written in the one you leave goes on, and is in the list.
+  Today has a box of its own, and goes back to it from a search or another day.
+- A summons loses nothing. A private chat, one with files attached and one in which Cedar shows
+  you how stay: only the cursor moves, to the message box. With a dialog open, the lock screen up
+  or a form begun, nothing moves, not even the cursor.
+- The app only tells the page that Cedar was summoned; the page (`chat/static/summon.js`) knows
+  what it would lose. A page that is still loading is told once it is ready, for ten seconds. The
+  page of an older Cedar, on another computer, is not told: there the shortcut only brings the
+  window up.
+- However you open it, the window comes up on the desktop you are on, over an application in full
+  screen too.
+- In full screen, macOS keeps Cedar's window on a desktop of its own: put away, it stays there,
+  and the display goes back to the application you were in (`src/front.rs`).
+- macOS is asked for these keys alone (`src/shortcut.rs`), which needs no permission. When another
+  application has them to itself, Cedar starts without the shortcut and the menu doesn't show it.
+- What a press does is decided in `src/summon.rs`, which knows neither macOS nor the window, so
+  its tests run on any system.
+
+Only on a Mac so far.
+
 ## Recording the screen for Actions
 
 The chat's [Actions](../chat/README.md#actions) page turns a screen recording into steps Cedar
@@ -1014,6 +1044,7 @@ One-time setup:
 | --- | --- |
 | "No docker command was found" | Docker Desktop, OrbStack, Colima, or Rancher Desktop isn't installed, or its CLI isn't in `/usr/local/bin`, `/opt/homebrew/bin`, `~/.orbstack/bin`, `~/.rd/bin`, or `/Applications/Docker.app/Contents/Resources/bin`. |
 | No notification appears | Allow notifications for Cedar in System Settings → Notifications. |
+| Ctrl+Cmd+C does nothing | If the menu shows no shortcut beside *Open Cedar*, another application had it to itself when Cedar started: change it there, then quit Cedar and open it again. |
 | iPhone, iPad & Android: "Tailscale is not installed" | Click *Set up Tailscale for me*, or install it from tailscale.com or the Mac App Store. Running it from the menu bar is not enough if the CLI is somewhere else: choose *Install CLI* in Tailscale's settings to put `tailscale` in `/usr/local/bin`. |
 
 ### Windows

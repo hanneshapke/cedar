@@ -2263,6 +2263,7 @@ async fn the_ui_is_served() {
         ("/skills.js", "text/javascript; charset=utf-8", "cedarSkills"),
         ("/skills.css", "text/css; charset=utf-8", ".cedar-skill-menu"),
         ("/ask-app.js", "text/javascript; charset=utf-8", "cedarAskApp"),
+        ("/summon.js", "text/javascript; charset=utf-8", "cedarSummon"),
         ("/egress.js", "text/javascript; charset=utf-8", "cedarEgress"),
         ("/i18n/egress.js", "text/javascript; charset=utf-8", "egress.title"),
         ("/i18n/skills.js", "text/javascript; charset=utf-8", "skills.title"),

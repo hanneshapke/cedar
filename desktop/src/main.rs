@@ -10,6 +10,7 @@ mod app;
 mod commands;
 mod config;
 mod docker;
+mod front;
 mod guide;
 mod i18n;
 mod installer;
@@ -24,7 +25,9 @@ mod proc;
 mod pull;
 mod recorder;
 mod remote;
+mod shortcut;
 mod skillsdir;
+mod summon;
 mod supervisor;
 mod tailscale;
 mod tray;
@@ -72,7 +75,8 @@ fn main() {
             app.manage(AppState::new(paths, cfg.clone(), exe_dir));
             app.manage(guide::Guide::default());
 
-            tray::build(&handle)?;
+            let shortcut = shortcut::start(&handle);
+            tray::build(&handle, shortcut)?;
             let win = window::create(&handle, &cfg)?;
             // Bring the window forward on launch: a menu bar app's window opens behind the
             // frontmost app, which left Mac users hunting for Open Cedar in the menu bar.

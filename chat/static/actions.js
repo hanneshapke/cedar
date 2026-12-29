@@ -682,6 +682,7 @@ const cedarActions = (() => {
     let url = null;
 
     const fail = (message, retry) => {
+      if (!retry) delete stage.dataset.unsaved; // nothing came of it
       const box = el('div', 'cedar-ag-error', message);
       const actions = el('div', 'cedar-ag-form-actions');
       actions.append(button(tr('actions.new.startOver'), () => setup()), ...(retry ? [button(tr('actions.new.tryAgain'), retry, 'primary')] : []));
@@ -692,6 +693,7 @@ const cedarActions = (() => {
     function setup(notice) {
       if (url?.startsWith('blob:')) URL.revokeObjectURL(url); url = null;
       recording = null;
+      delete stage.dataset.unsaved;
       const what = el('textarea', 'cedar-act-goal');
       what.rows = 2;
       what.maxLength = 1000;
@@ -763,6 +765,7 @@ const cedarActions = (() => {
 
     // 2. Recording.
     async function record(surface, display) {
+      stage.dataset.unsaved = ''; // from here on the page has something to lose (summon.js)
       let release;
       const stopped = new Promise((resolve) => { release = resolve; });
       const time = el('span', 'cedar-act-time', '0:00');
@@ -813,6 +816,7 @@ const cedarActions = (() => {
 
     // 3. Making it small: the frames in which something changed.
     async function reduce(blob, durationMs) {
+      stage.dataset.unsaved = '';
       const bar = el('progress', 'cedar-act-progress');
       bar.max = 1;
       const box = el('div', 'cedar-ag-box');
@@ -928,6 +932,7 @@ const cedarActions = (() => {
 
     // 6. The person reads, corrects and saves.
     function edit(action, extra, written) {
+      stage.dataset.unsaved = '';
       stage.replaceChildren(form(action, {
         ...extra,
         // Steps that came without a recording have none to go back to.
@@ -1023,6 +1028,7 @@ const cedarActions = (() => {
         fig.append(img, el('figcaption', '', p.shows || ''), button(tr('actions.form.removePicture'), () => {
           kept.splice(kept.indexOf(p), 1);
           changed = true;
+          f.dataset.unsaved = '';
           drawPictures();
         }));
         gallery.append(fig);
@@ -1060,7 +1066,7 @@ const cedarActions = (() => {
       const row = el('div', 'cedar-act-secret');
       const head = el('div', 'cedar-act-secret-head');
       head.append(icon('lock'), el('code', '', entry.name), el('span', entry.saved ? 'cedar-ag-chip ok' : 'cedar-ag-chip', tr(entry.saved ? 'actions.secret.stored' : 'actions.secret.notStored')));
-      head.append(button(tr('actions.secret.remove'), () => { entries.splice(entries.indexOf(entry), 1); row.remove(); }));
+      head.append(button(tr('actions.secret.remove'), () => { entries.splice(entries.indexOf(entry), 1); row.remove(); f.dataset.unsaved = ''; }));
       const pair = el('div', 'cedar-ag-row');
       pair.append(field(tr('actions.secret.label'), label), field(tr('actions.secret.password'), value));
       row.append(head, pair);

@@ -926,6 +926,15 @@ function llamaCommand(command, args) {
 }
 $('llama-start').addEventListener('click', () => llamaCommand('set_llama_stopped', { stopped: false }));
 $('llama-stop').addEventListener('click', () => llamaCommand('set_llama_stopped', { stopped: true }));
+/**
+ * Whether leaving the page would lose something: an answer it waits for, or a form begun. The app
+ * asks before it goes to the chat by itself (see come_forward in window.rs).
+ */
+function setupBegun() {
+  return shown !== 'panel' || formTouched || hostedTouched
+    || ['remote-link', 'remote-server', 'remote-token', 'remote-secret'].some((id) => $(id).value !== '');
+}
+
 // "Remove" asks on the page and not with confirm(): the Mac's webview shows no such dialog and
 // answers it with "no", so the button did nothing there. The first click asks, a second one
 // removes, and a click anywhere else or Escape takes the question back.
