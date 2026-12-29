@@ -1989,8 +1989,10 @@ impl RunSettings {
 }
 
 /// A tool selection from the client, checked against what cedar offers so a typo can't break
-/// every later message. Groups are accepted even when cedar has no tools in them right now.
-async fn clean_tools(state: &AppState, tools: Option<Vec<String>>) -> Result<Option<Vec<String>>, AppError> {
+/// every later message. Groups are accepted even when cedar has no tools in them right now, and so
+/// is what `saved`, the selection this one replaces, already names: an MCP server removed since, or
+/// a tool of an account disconnected since.
+async fn clean_tools(state: &AppState, tools: Option<Vec<String>>, saved: Option<&[String]>) -> Result<Option<Vec<String>>, AppError> {
     let Some(mut tools) = tools else { return Ok(None) };
     if tools.len() > MAX_TOOLS {
         return Err(AppError::BadRequest(format!("tools may name at most {MAX_TOOLS} entries")));
@@ -2001,6 +2003,7 @@ async fn clean_tools(state: &AppState, tools: Option<Vec<String>>) -> Result<Opt
     let groups = catalog["groups"].as_array().cloned().unwrap_or_default();
     let known = |name: &str| {
         name == "*"
+            || saved.is_some_and(|s| s.iter().any(|t| t == name))
             || groups.iter().any(|g| {
                 g["id"] == name
                     || g["tools"].as_array().is_some_and(|ts| ts.iter().any(|t| t["name"] == name))
@@ -2046,7 +2049,7 @@ async fn put_settings(Scoped(state): Scoped, ApiJson(body): ApiJson<SettingsBody
     let saved = state.store.preferences().await?;
     let (locale, timezone) = (saved.locale, saved.timezone);
     let prefs = Preferences {
-        tools: clean_tools(&state, body.tools).await?,
+        tools: clean_tools(&state, body.tools, saved.tools.as_deref()).await?,
         model,
         system,
         max_turns: body.max_turns,
@@ -2476,7 +2479,7 @@ async fn set_conversation_tools(
     ApiJson(body): ApiJson<ToolsBody>,
 ) -> Result<Json<Conversation>, AppError> {
     let conversation = find_conversation(&state, &id).await?;
-    let tools = clean_tools(&state, body.tools).await?;
+    let tools = clean_tools(&state, body.tools, conversation.tools.as_deref()).await?;
     state.store.set_conversation_tools(conversation.id, tools.as_deref()).await?;
     Ok(Json(Conversation { tools, ..conversation }))
 }
@@ -3473,7 +3476,7 @@ async fn create_schedule(
         return Err(AppError::Conflict(format!("at most {MAX_SCHEDULES} schedules; delete one first")));
     }
     let tools = match body.tools {
-        Some(tools) => clean_tools(&state, tools).await?,
+        Some(tools) => clean_tools(&state, tools, None).await?,
         None => match body.conversation_id {
             Some(cid) => state.store.get_conversation(cid).await?.and_then(|c| c.tools),
             None => None,
@@ -3531,7 +3534,7 @@ async fn update_schedule(
         (schedule.model, schedule.reasoning) = clean_model_choice(&state, model, reasoning).await?;
     }
     if let Some(tools) = body.tools {
-        schedule.tools = clean_tools(&state, tools).await?;
+        schedule.tools = clean_tools(&state, tools, schedule.tools.as_deref()).await?;
     }
     if let Some(notify) = body.notify {
         schedule.notify = clean_notify(&state, notify).await?;
