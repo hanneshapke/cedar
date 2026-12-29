@@ -4,7 +4,7 @@
 //! cedar process,
 //! because the sandbox has no network; so does `ask_user`, which only checks its questions;
 //! `browser` drives the run's browser container; `remember` and `forget` change the owner's memory
-//! (see [`crate::memory`]). The Gmail and Calendar tools, through Google's REST APIs or remote MCP servers, run
+//! (see [`crate::memory`]). The Gmail and Calendar tools, through Google's MCP servers, run
 //! in the cedar process too, and so do the Slack tools, through Slack's Web API. Personal tools written in Python (`custom`) run in the sandbox like
 //! `run_python`.
 
@@ -67,7 +67,8 @@ pub use document::ReadDocument;
 pub use fetch::{DownloadFile, FetchUrl, WebClient};
 pub use files::{ReadFile, WriteFile};
 pub use flights::SearchFlights;
-pub(crate) use google_mcp::{rest_only as google_rest_only, rest_tools as google_rest_tools};
+pub(crate) use drive::DOWNLOAD as DRIVE_DOWNLOAD;
+pub(crate) use google_mcp::own_tools as google_own_tools;
 pub use image::{GenerateImage, NAME as GENERATE_IMAGE};
 pub use map::ShowMap;
 pub use mcp::{McpServer, McpTool, Origin, ServerOrigin};
@@ -324,8 +325,8 @@ pub trait Tool: Send + Sync {
     }
 }
 
-/// The tools that act for the accounts of whoever a run is for. Google's are Gmail, Calendar, Drive, Sheets and Slides through the REST
-/// APIs, or the MCP servers that stand in for them. They share one [`GoogleOAuth`], and so one
+/// The tools that act for the accounts of whoever a run is for. Google's are Gmail, Calendar, Drive,
+/// Sheets, Slides and Tasks. They share one [`GoogleOAuth`], and so one
 /// cached access token.
 pub struct AccountTools {
     tools: Vec<Arc<dyn Tool>>,
@@ -406,21 +407,12 @@ fn google_servers(cfg: &Config) -> impl Iterator<Item = &crate::config::McpServe
 /// The Google tools cedar has itself, for one account.
 fn google_tools(cfg: &Config, auth: &Arc<GoogleOAuth>) -> Result<Vec<Arc<dyn Tool>>> {
     let mut tools: Vec<Arc<dyn Tool>> = Vec::new();
-    for api in &cfg.google_apis {
-        let made = match api.prefix.as_str() {
-            "gmail" => gmail::tools(api, auth.clone())?,
-            "calendar" => calendar::tools(api, auth.clone())?,
-            "drive" => drive::tools(api, auth.clone())?,
-            "sheets" => sheets::tools(api, auth.clone())?,
-            "slides" => slides::tools(api, auth.clone())?,
-            "tasks" => tasks::tools(api, auth.clone())?,
-            other => anyhow::bail!("no REST API tools for {other}"),
-        };
-        tools.extend(made.into_iter().map(Arc::from));
+    if let Some(url) = &cfg.google_drive_download {
+        tools.push(Arc::new(drive::DownloadDriveFile::new(url, auth.clone())?));
     }
     // cedar lays the slides out itself, so its tools aren't the server's.
     for server in cfg.mcp_servers.iter().filter(|s| s.prefix == "slides") {
-        let made = slides::mcp_tools(server, &cfg.google_drive_mcp_url, auth.clone())?;
+        let made = slides::tools(server, &cfg.google_drive_mcp_url, auth.clone())?;
         tools.extend(made.into_iter().map(Arc::from));
     }
     Ok(tools)
@@ -491,7 +483,7 @@ impl ToolSet {
     /// `remember` and `forget` unless `MEMORY` is off, the `records_*` tools unless `RECORDS` is off,
     /// `saved_actions` unless `ACTIONS` is off,
     /// `browser` if `BROWSER` is on, `computer` if `COMPUTER` is on, the Gmail and Calendar tools if `GMAIL` or `CALENDAR`
-    /// is on (through the REST APIs, or MCP servers whose tools are discovered later), the Slack
+    /// is on (through Google's MCP servers, whose tools are discovered later), the Slack
     /// tools if a Slack bot token is configured or saved (and `SLACK` isn't off), and the
     /// personal Python tools in `TOOLS_DIR`, if set.
     pub fn from_config(cfg: &Config) -> Result<Self> {
@@ -2265,7 +2257,6 @@ mod tests {
     fn effects_default_to_the_name_heuristic() {
         let set = ToolSet::from_config(&cfg(&[
             ("CEDAR_API_KEYS", "a"),
-            ("GOOGLE_BACKEND", "api"),
             ("SLACK_BOT_TOKEN", "xoxb-1"),
             ("GOOGLE_CLIENT_ID", "id"),
             ("GOOGLE_CLIENT_SECRET", "secret"),
@@ -2274,7 +2265,7 @@ mod tests {
         .unwrap();
         let view = set.select(None);
         let names: Vec<&str> = view.all().map(|t| t.name()).collect();
-        assert!(names.contains(&"gmail_create_draft") && names.contains(&"slack_send_message"), "{names:?}");
+        assert!(names.contains(&"slides_create_presentation") && names.contains(&"slack_send_message"), "{names:?}");
         for t in view.all() {
             assert_eq!(t.effects().is_write(), writes(t.name()), "{}", t.name());
         }

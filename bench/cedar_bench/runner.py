@@ -6,7 +6,7 @@ sweep resumes where it stopped (`--resume`).
 The run config (see bench/models.example.yaml):
 
     cedar: {url: http://127.0.0.1:8080, key_env: CEDAR_BENCH_KEY, admin_key_env: CEDAR_BENCH_ADMIN_KEY}
-    # or several servers: cedar looks up the calendar time zone once per process, so personas in
+    # or several servers: a cedar serves one account, so personas in
     # different time zones need different cedar processes (all pointed at the same fixtures).
     # A server with a `timezone` takes only personas in it; one without takes the first it gets.
     # cedar:

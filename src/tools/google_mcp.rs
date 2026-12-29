@@ -1,10 +1,10 @@
-//! cedar's own Google tools, answered by Google's MCP servers instead of the REST APIs.
+//! cedar's own Google tools, answered by Google's MCP servers.
 //!
-//! A tool keeps its name, input and result whichever backend it uses, so what refers to one keeps
-//! working when a server moves to MCP: an agent's selection, a tool somebody switched off, a call
-//! held in the outbox, a saved check, and the chat's mail, calendar and Drive triggers, which read
-//! the results. An [`Adapter`] is what differs: the server's name for the tool, its arguments and
-//! its answer. What a server offers beyond these is passed on as the server describes it.
+//! These tools keep the names, inputs and results they had before cedar used those servers, so what
+//! refers to one keeps working: an agent's selection, a tool somebody switched off, a call held in
+//! the outbox, a saved check, and the chat's mail, calendar and Drive triggers, which read the
+//! results. An [`Adapter`] is what differs: the server's name for the tool, its arguments and its
+//! answer. What a server offers beyond these is passed on as the server describes it.
 
 use super::calendar::{self, created_note, date_only, parse_time, parse_zone, recurrence, render_event};
 use super::google::{page_size, required_str, str_arg, without_empty};
@@ -48,7 +48,7 @@ const ADAPTERS: &[Adapter] = &[
 
 /// The most events or threads Google's servers return at once.
 const SEARCH_PAGE_MAX: u64 = 50;
-/// The ID Google's Tasks server gives everybody's default list, `@default` over REST.
+/// The ID Google's Tasks server gives everybody's default list. cedar also takes `@default`.
 const DEFAULT_TASK_LIST: &str = "~default";
 const SPREADSHEET_FIELDS: &[&str] = &[
     "spreadsheetId",
@@ -64,8 +64,9 @@ const SPREADSHEET_FIELDS: &[&str] = &[
     "sheets.properties.gridProperties.columnCount",
 ];
 
-/// The tools cedar has for a service over the REST API.
-pub fn rest_tools(prefix: &str) -> &'static [&'static str] {
+/// The tools `*` stands for, unless the environment asks for all the server has: none of them sends
+/// or deletes.
+pub fn own_tools(prefix: &str) -> &'static [&'static str] {
     match prefix {
         "gmail" => gmail::TOOLS,
         "calendar" => calendar::TOOLS,
@@ -73,16 +74,6 @@ pub fn rest_tools(prefix: &str) -> &'static [&'static str] {
         "sheets" => sheets::TOOLS,
         "slides" => slides::TOOLS,
         "tasks" => tasks::TOOLS,
-        _ => &[],
-    }
-}
-
-/// The tools of a service that stay on the REST API whatever the backend. `drive_download_file`
-/// puts files of up to 25 MB in the workspace; the MCP server sends a file as base64 text, more
-/// than cedar takes of an answer.
-pub fn rest_only(prefix: &str) -> &'static [&'static str] {
-    match prefix {
-        "drive" => &["download_file"],
         _ => &[],
     }
 }
@@ -97,7 +88,7 @@ impl Adapter {
         self.op
     }
 
-    /// Whether the tool may be called outside a run, as over REST.
+    /// Whether the tool may be called outside a run.
     pub fn pollable(&self) -> bool {
         matches!(
             (self.prefix, self.op),
@@ -110,57 +101,14 @@ impl Adapter {
 
     /// The tool's description and input schema, or `None` to offer the server's own.
     pub fn definition(&self) -> Option<(&'static str, Value)> {
-        let (description, mut schema) = match self.prefix {
-            "gmail" => (gmail::description_of(self.op), gmail::schema_of(self.op)),
+        Some(match self.prefix {
+            "gmail" => (gmail::SEARCH_DESCRIPTION, gmail::search_schema()),
             "calendar" if self.op == "suggest_time" => return None,
             "calendar" => (calendar::description_of(self.op), calendar::schema_of(self.op)),
             "drive" => (drive::description_of(self.op), drive::schema_of(self.op)),
             "sheets" => (sheets::description_of(self.op), sheets::schema_of(self.op)),
             _ => (tasks::description_of(self.op), tasks::schema_of(self.op)),
-        };
-        // Where Google's server can't do what the REST API does, or does more.
-        let mut drop = |key: &str| {
-            if let Some(properties) = schema["properties"].as_object_mut() {
-                properties.remove(key);
-            }
-        };
-        let description = match (self.prefix, self.op) {
-            ("calendar", "list_events") => {
-                schema["properties"]["endTime"]["description"] = json!(
-                    "The end of the range (default: 7 days after the start), ISO 8601 (e.g. \
-                     2026-04-30T09:00:00). Without a UTC offset it is in the user's time zone."
-                );
-                description
-            }
-            ("calendar", "get_event") => {
-                drop("timeZone");
-                description
-            }
-            ("calendar", "search_events") => {
-                "Search the user's Google Calendar for events about something: words or a short \
-                 description. With calendarId, startTime or endTime, only events that contain the \
-                 words, from 180 days ago onward unless startTime is given."
-            }
-            ("drive", "read_document") => {
-                drop("format");
-                "Read a file in the user's Google Drive as text: a Google Doc, Sheet or Slides \
-                 file, a PDF, a Word, Excel or PowerPoint file, or a text file. Use \
-                 sheets_get_spreadsheet and sheets_read_range for a spreadsheet's tabs and cells. \
-                 Long documents come in parts: the result says where to continue with offset."
-            }
-            ("sheets", "read_range") => {
-                drop("valueRender");
-                "Read cells from a Google Sheets spreadsheet as rows: a whole tab (by name) or an \
-                 A1 range like 'Budget'!A1:F40. Large tabs come in parts: the result says where \
-                 to continue with startRow."
-            }
-            ("tasks", "list_task_lists") => {
-                drop("pageToken");
-                description
-            }
-            _ => description,
-        };
-        Some((description, schema))
+        })
     }
 
     /// The server's tool to call for `input`, and its arguments. `zone`: the run's time zone.
@@ -214,7 +162,7 @@ impl Adapter {
                 return Ok((remote, args));
             }
             ("drive", "search_files") => {
-                let terms = drive::search_terms(input, "title", |folder| format!("parentId = '{folder}'"))?;
+                let terms = drive::search_terms(input)?;
                 json!({
                     "query": terms.join(" and "),
                     "pageSize": page_size(input, 20, 100),
@@ -280,7 +228,7 @@ impl Adapter {
         Ok((remote, args))
     }
 
-    /// The server's answer in the form the tool gives over REST. `result` is a JSON object;
+    /// The server's answer in the form cedar's tool gives. `result` is a JSON object;
     /// `Err` when it says the call could not be answered.
     pub fn reply(&self, input: &Value, result: &Value, zone: Option<&str>, now: DateTime<Utc>, max_output: usize) -> Result<Value> {
         let list = |key: &str, f: &dyn Fn(&Value) -> Value| -> Vec<Value> {
@@ -448,7 +396,7 @@ fn day(s: &str) -> Result<NaiveDate> {
         .ok_or_else(|| anyhow!("invalid date {s:?}: use ISO 8601, e.g. 2026-04-30"))
 }
 
-/// An event of the MCP server's with the REST API's names, for [`render_event`].
+/// An event of the server's with the names of Google's REST API, for [`render_event`].
 fn event(e: &Value) -> Value {
     let mut out = e.clone();
     if !out.is_object() {
@@ -470,7 +418,7 @@ fn event(e: &Value) -> Value {
     out
 }
 
-/// A thread as `gmail_search_threads` lists it over REST: described by its first message's
+/// A thread as `gmail_search_threads` lists it: described by its first message's
 /// subject and sender and its last message's date. The server gives up to five of its messages.
 fn thread(t: &Value) -> Value {
     let mut messages: Vec<&Value> = t["messages"].as_array().into_iter().flatten().collect();
@@ -504,7 +452,7 @@ fn thread(t: &Value) -> Value {
     })
 }
 
-/// A file of the MCP server's with the REST API's names, for [`drive::render_file`].
+/// A file of the server's with the names of Google's REST API, for [`drive::render_file`].
 fn file(f: &Value) -> Value {
     json!({
         "id": f["id"],
@@ -575,22 +523,22 @@ mod tests {
     #[test]
     fn every_adapter_is_of_a_tool_cedar_has() {
         for a in ADAPTERS {
-            assert!(rest_tools(a.prefix).contains(&a.op), "{a:?}");
+            assert!(own_tools(a.prefix).contains(&a.op), "{a:?}");
             if let Some((description, schema)) = a.definition() {
                 assert!(!description.is_empty());
                 assert_eq!(schema["type"], "object", "{a:?}");
             }
         }
-        // Every tool of a service whose names differ is adapted, or stays on REST.
+        // Every tool of a service whose names differ is adapted, or cedar's alone.
         for prefix in ["calendar", "drive", "sheets", "tasks"] {
-            for op in rest_tools(prefix) {
-                assert!(rest_only(prefix).contains(op) || adapters(prefix).any(|a| a.op == *op), "{prefix}_{op}");
+            for op in own_tools(prefix) {
+                assert!(*op == drive::DOWNLOAD || adapters(prefix).any(|a| a.op == *op), "{prefix}_{op}");
             }
         }
     }
 
     #[test]
-    fn threads_look_as_they_do_over_rest() {
+    fn threads_are_summarized() {
         let result = json!({ "threads": [{ "id": "t1", "messageCount": 7, "messages": [
             { "id": "m7", "date": "2026-10-12T09:00:00Z", "sender": "bo@x.org", "subject": "Re: Lunch", "snippet": "Yes", "labelIds": ["INBOX", "UNREAD"] },
             { "id": "m1", "date": "2026-10-11T09:00:00Z", "sender": "ana@x.org", "subject": "Lunch", "snippet": "Lunch?",
@@ -609,7 +557,7 @@ mod tests {
     }
 
     #[test]
-    fn events_are_asked_for_and_shown_as_over_rest() {
+    fn events_are_asked_for_and_shown() {
         let (remote, args) = request("calendar", "list_events", json!({ "startTime": "2026-10-13", "endTime": "2026-10-14T00:00:00+02:00" }));
         assert_eq!(remote, "list_events");
         assert_eq!(args, json!({ "startTime": "2026-10-13T00:00:00", "endTime": "2026-10-14T00:00:00+02:00", "pageSize": 50, "orderBy": "startTime" }));
@@ -644,7 +592,7 @@ mod tests {
     }
 
     #[test]
-    fn an_event_is_made_as_over_rest() {
+    fn an_event_is_made() {
         let (_, args) = request("calendar", "create_event", json!({ "summary": "Sync", "startTime": "2026-10-13T09:00", "attendeeEmails": ["bo@x.org"], "recurrence": "RRULE:FREQ=WEEKLY;BYDAY=MO,WE" }));
         assert_eq!(args, json!({ "summary": "Sync", "startTime": "2026-10-13T09:00:00", "endTime": "2026-10-13T10:00:00",
             "attendees": [{ "email": "bo@x.org" }], "notificationLevel": "ALL", "recurrenceData": ["RRULE:FREQ=WEEKLY;BYDAY=MO,WE"] }));

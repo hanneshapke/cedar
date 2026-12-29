@@ -1,23 +1,22 @@
-//! What the Gmail and Calendar tools share when they use Google's REST APIs (`GOOGLE_BACKEND=api`):
-//! an authorized HTTP client and the choice of which tools to offer.
-//!
-//! The tools are named like those of Google's Gmail and Calendar MCP servers, so `GMAIL_TOOLS` and
-//! `CALENDAR_TOOLS` mean the same with either backend. Unlike the MCP servers, the REST APIs serve
-//! any Google account, personal Gmail included.
+//! What cedar's Google tools share: reading their arguments, and the authorized client for Drive's
+//! REST API that `drive_download_file` uses.
 
 use crate::mcp::{cut, http_client, without_url, GoogleOAuth};
 use anyhow::{anyhow, bail, Result};
-use reqwest::{Method, StatusCode, Url};
+use reqwest::{StatusCode, Url};
 use serde_json::Value;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// One Google REST API (Gmail or Calendar) acting for the configured account.
+/// Largest JSON answer taken.
+const MAX_JSON_BYTES: usize = 1024 * 1024;
+
+/// A Google REST API acting for one account.
 pub struct GoogleApi {
     http: reqwest::Client,
     base: Url,
     auth: Arc<GoogleOAuth>,
-    /// "Gmail" or "Calendar", for error messages.
+    /// Its name ("Drive"), for error messages.
     service: &'static str,
 }
 
@@ -47,33 +46,14 @@ impl GoogleApi {
         url
     }
 
-    pub async fn get(
-        &self,
-        segments: &[&str],
-        query: &[(&str, String)],
-        timeout: Duration,
-    ) -> Result<Value> {
-        self.send(Method::GET, segments, query, None, timeout).await
+    pub async fn get(&self, segments: &[&str], query: &[(&str, String)], timeout: Duration) -> Result<Value> {
+        let (bytes, _) = self.get_bytes(segments, query, MAX_JSON_BYTES, timeout).await?;
+        serde_json::from_slice(&bytes)
+            .map_err(|e| anyhow!("{} API: the reply is not JSON ({e}): {}", self.service, cut(&String::from_utf8_lossy(&bytes))))
     }
 
-    pub async fn post(&self, segments: &[&str], body: &Value, timeout: Duration) -> Result<Value> {
-        self.post_query(segments, &[], body, timeout).await
-    }
-
-    /// POST with query parameters, which is where Calendar takes an insert's options.
-    pub async fn post_query(
-        &self,
-        segments: &[&str],
-        query: &[(&str, String)],
-        body: &Value,
-        timeout: Duration,
-    ) -> Result<Value> {
-        self.send(Method::POST, segments, query, Some(body), timeout)
-            .await
-    }
-
-    /// GET a file's bytes (a Drive download or export) rather than JSON, refusing more than
-    /// `max_bytes`. Returns the bytes and the response's content type.
+    /// GET a file's bytes (a download or export) and their content type, refusing more than
+    /// `max_bytes`. A rejected access token is refreshed once.
     pub async fn get_bytes(
         &self,
         segments: &[&str],
@@ -81,61 +61,11 @@ impl GoogleApi {
         max_bytes: usize,
         timeout: Duration,
     ) -> Result<(Vec<u8>, String)> {
-        let (bytes, content_type) = self
-            .send_raw(Method::GET, segments, query, None, Some(max_bytes), timeout)
-            .await?;
-        Ok((bytes, content_type))
-    }
-
-    /// Send one request and return its JSON body. A rejected access token is refreshed once.
-    async fn send(
-        &self,
-        method: Method,
-        segments: &[&str],
-        query: &[(&str, String)],
-        body: Option<&Value>,
-        timeout: Duration,
-    ) -> Result<Value> {
-        let (bytes, _) = self
-            .send_raw(method, segments, query, body, None, timeout)
-            .await?;
-        let text = String::from_utf8_lossy(&bytes);
-        if text.trim().is_empty() {
-            return Ok(Value::Null);
-        }
-        serde_json::from_str(&text).map_err(|e| {
-            anyhow!(
-                "{} API: the reply is not JSON ({e}): {}",
-                self.service,
-                cut(&text)
-            )
-        })
-    }
-
-    /// Send one request and return its body and content type. A rejected access token is
-    /// refreshed once; a body over `max_bytes` (when given) is refused.
-    async fn send_raw(
-        &self,
-        method: Method,
-        segments: &[&str],
-        query: &[(&str, String)],
-        body: Option<&Value>,
-        max_bytes: Option<usize>,
-        timeout: Duration,
-    ) -> Result<(Vec<u8>, String)> {
         let url = self.url(segments);
         let mut retried = false;
         loop {
             let token = self.auth.token(timeout).await?;
-            let mut req = self
-                .http
-                .request(method.clone(), url.clone())
-                .bearer_auth(&token)
-                .query(query)
-                .timeout(timeout);
-            if let Some(body) = body {
-                req = req.json(body);
-            }
+            let req = self.http.get(url.clone()).bearer_auth(&token).query(query).timeout(timeout);
             let resp = cedar_egress::send(self.service, req)
                 .await
                 .map_err(|e| anyhow!("{} API: {}", self.service, without_url(e)))?;
@@ -150,13 +80,11 @@ impl GoogleApi {
                 anyhow!(
                     "{} API: the file is larger than the {} MB limit ({len} bytes)",
                     self.service,
-                    max_bytes.unwrap_or(0) / (1024 * 1024)
+                    max_bytes / (1024 * 1024)
                 )
             };
-            if let (Some(max), Some(len)) = (max_bytes, resp.content_length()) {
-                if status.is_success() && len as usize > max {
-                    return Err(too_large(len as usize));
-                }
+            if let Some(len) = resp.content_length().filter(|len| status.is_success() && *len as usize > max_bytes) {
+                return Err(too_large(len as usize));
             }
             let bytes = resp.bytes().await.map_err(|e| {
                 anyhow!(
@@ -181,7 +109,7 @@ impl GoogleApi {
                 }
                 bail!("{} API error ({status}): {message}", self.service);
             }
-            if max_bytes.is_some_and(|max| bytes.len() > max) {
+            if bytes.len() > max_bytes {
                 return Err(too_large(bytes.len()));
             }
             return Ok((bytes.to_vec(), content_type));
@@ -203,7 +131,7 @@ pub fn select<'a>(prefix: &str, allowed: &[String], implemented: &[&'a str]) -> 
     let all = allowed.iter().any(|t| t == "*");
     for name in allowed {
         if name != "*" && !implemented.contains(&name.as_str()) {
-            tracing::warn!(service = %prefix, tool = %name, "allowed tool is not implemented for Google's REST API; it is left out");
+            tracing::warn!(service = %prefix, tool = %name, "allowed tool is not one of cedar's; it is left out");
         }
     }
     implemented

@@ -1171,12 +1171,13 @@ Settings come from environment variables. The important ones:
 | `CEDAR_SERVICE_KEYS` | empty (comma-separated subset of `CEDAR_API_KEYS` that may [act for users](#acting-for-users) with `X-Cedar-User`) |
 | `CEDAR_SECRET_KEY` | empty (64 hex characters, `openssl rand -hex 32`; encrypts integration credentials saved through the API, which can't be saved without it) |
 | `GOOGLE_SCOPES` | `openid email` plus `gmail.readonly`, `gmail.compose`, `calendar.readonly`, `calendar.events`, `tasks`, `drive.readonly`, `drive.file` (what "Connect Google" asks for; space- or comma-separated full scope URLs) |
-| `GMAIL_TOOLS` | `search_threads,get_thread,list_labels,list_drafts,get_draft,create_draft` (`*` for every tool cedar has, or with `GMAIL_BACKEND=mcp` or `GOOGLE_BACKEND=mcp` set, every tool Google's server lists, sending and deleting included) |
+| `GMAIL_TOOLS` | `search_threads,get_thread,list_labels,list_drafts,get_draft,create_draft` (`*` for these and `get_message`; with `GOOGLE_BACKEND=mcp`, for every tool Google's server lists, sending and deleting included) |
 | `CALENDAR_TOOLS` | `list_calendars,list_events,get_event,search_events,suggest_time,create_event` |
-| `TASKS` / `TASKS_TOOLS` / `TASKS_API_URL` | `on` / `list_task_lists,list_tasks,create_task` / `https://tasks.googleapis.com/tasks/v1` (see [Google Tasks](#google-tasks)) |
-| `GOOGLE_BACKEND` | `mcp` (Google's MCP servers; `api`, deprecated, for its REST APIs; see [Gmail and Calendar](#gmail-and-calendar)) |
-| `GMAIL_BACKEND` / `CALENDAR_BACKEND` / `DRIVE_BACKEND` / `SHEETS_BACKEND` / `SLIDES_BACKEND` / `TASKS_BACKEND` | what `GOOGLE_BACKEND` says (`mcp` or `api`, for one service) |
+| `TASKS` / `TASKS_TOOLS` | `on` / `list_task_lists,list_tasks,create_task` (see [Google Tasks](#google-tasks)) |
+| `GOOGLE_BACKEND` | empty (`mcp` makes `*` in `GMAIL_TOOLS` and the like mean every tool Google's server lists; see [Gmail and Calendar](#gmail-and-calendar)) |
+| `GMAIL_BACKEND` / `CALENDAR_BACKEND` / `DRIVE_BACKEND` / `SHEETS_BACKEND` / `SLIDES_BACKEND` / `TASKS_BACKEND` | empty (`mcp`: the same for one service) |
 | `GMAIL_MCP_URL` / `CALENDAR_MCP_URL` / `DRIVE_MCP_URL` / `SHEETS_MCP_URL` / `SLIDES_MCP_URL` / `TASKS_MCP_URL` | `https://gmailmcp.googleapis.com/mcp/v1`, and the same with `calendarmcp`, `drivemcp`, `sheetsmcp`, `slidesmcp` and `tasksmcp` |
+| `DRIVE_API_URL` | `https://www.googleapis.com/drive/v3` (Drive's REST API, which `drive_download_file` uses) |
 | `DOCKER_BIN` | `docker` (the Docker CLI, as a name on `PATH` or an absolute path; the desktop app sets it) |
 | `CEDAR_EXIT_ON_STDIN_EOF` | `off` (set `1` to shut down when stdin reaches end-of-file: a launcher holding a pipe to cedar then takes it down with itself) |
 | `SANDBOX_IMAGE` / `SANDBOX_NETWORK` | `cedar-sandbox:latest` / `none` (set `bridge` to let the agent `pip install` packages on Docker, where the container then reaches all of that network; on OpenShell a network means `SANDBOX_POLICY=packages`, and `none` means `offline`) |
@@ -1544,41 +1545,32 @@ cedar offers tools for one Google account's mail and calendar (and its files in 
 [Google Drive, Docs and Sheets](#google-drive-docs-and-sheets), presentations, see
 [Google Slides](#google-slides), and to-dos, see [Google Tasks](#google-tasks)) once a Google OAuth client is set
 up and an account connected through it; `GMAIL=off` or `CALENDAR=off` removes the tools. They run
-in the cedar process (the sandbox has no network, and the Google tokens stay out of it) and use
-one of two backends:
-
-- `mcp` (the default): cedar is the MCP client of
-  [Google's MCP servers](https://developers.google.com/workspace/guides/configure-mcp-servers),
-  the way Google wants AI agents to use Workspace from February 1, 2027. The Cloud project needs
-  the services' MCP servers enabled, and its OAuth client the *Use this client for an AI-powered
-  agent* setting (both in the steps below).
-- `api` (**deprecated**): cedar calls Google's REST APIs itself. cedar logs a warning at startup
-  when it is chosen, and a later release will remove it.
-
-`GOOGLE_BACKEND` chooses for every service, and `GMAIL_BACKEND`, `CALENDAR_BACKEND`,
-`DRIVE_BACKEND`, `SHEETS_BACKEND`, `SLIDES_BACKEND` and `TASKS_BACKEND` for one. One tool uses the
-REST API with either: `drive_download_file`, since the MCP server puts a file in its answer, and
-cedar takes at most 8 MiB of one.
+in the cedar process (the sandbox has no network, and the Google tokens stay out of it). cedar is
+the MCP client of
+[Google's MCP servers](https://developers.google.com/workspace/guides/configure-mcp-servers), the
+way Google wants AI agents to use Workspace from February 1, 2027. They serve personal Google
+accounts and Workspace ones. The Cloud project needs the services' MCP servers enabled, and its
+OAuth client the *Use this client for an AI-powered agent* setting (both in the steps below). One
+tool asks Google's REST API instead: `drive_download_file`, since the MCP server puts a file in its
+answer, and cedar takes at most 8 MiB of one.
 
 **Upgrading from 0.18.1 or earlier:** enable the MCP servers and tick the OAuth client's setting
 (steps 1 and 3), then connect Google again. Until then the Google tools fail with an error that
-says so; `GOOGLE_BACKEND=api` keeps things as they were.
-
-The tools have the same names, inputs and results with either backend (`gmail_search_threads`,
-`calendar_list_events`, ...), so `GMAIL_TOOLS`, `CALENDAR_TOOLS`, agents' tool selections and the
-chat's triggers mean the same. What differs with `mcp`:
+says so. The tools keep their names, so `GMAIL_TOOLS`, `CALENDAR_TOOLS`, agents' tool selections
+and the chat's triggers mean the same. `GOOGLE_BACKEND=api`, which chose the REST APIs, does nothing
+any more (nor does it for one service): cedar logs a warning at startup, and uses the MCP servers.
+What is different from the REST APIs:
 
 - `gmail_get_thread`, the Gmail draft and label tools and `calendar_suggest_time` take and return
   what Google's server does, and Google leaves out mail it takes for spam or an attack on the agent.
 - `calendar_search_events` without a calendar or dates searches the primary calendar only.
 - `drive_read_document` always reads as Google's server converts the file (no `format`), which
   includes PDFs and Office files; `sheets_read_range` has no `valueRender` (raw values, formulas).
-- `tasks_list_task_lists` gives different IDs than the REST API, so an ID saved from one backend
-  doesn't work with the other.
+- `tasks_list_task_lists` gives different IDs, so a list's or task's ID saved before doesn't work.
 - `slides_create_presentation` makes the file through Drive's MCP server, so that one has to be
   enabled for Slides too, even with `DRIVE=off`.
 
-Both backends act for one Google account, through an OAuth client of your own (Google has no
+cedar acts for a Google account through an OAuth client of your own (Google has no
 client that any cedar could ship: one for Gmail's scopes needs Google's app verification) and a
 refresh token for the account. The usual way is the chat UI, which the desktop app sets up for
 you; the environment works too, for a server without a chat or one you configure by hand.
@@ -1649,15 +1641,10 @@ your OK under the `email` [approval rule](#plans-and-approvals) (as does a call 
 deletes or answers an existing event, if you allow those tools), and a run with `hold_writes` keeps every
 new event in [the outbox](#the-outbox).
 
-With the `api` backend the tools cedar implements are `search_threads`, `get_thread`,
-`get_message`, `list_labels`, `list_drafts`, `get_draft`, and `create_draft` for Gmail, and
-`list_calendars`, `list_events`, `get_event`, `search_events`, `suggest_time`, and `create_event`
-for Calendar.
-Allowed names it doesn't implement are logged and skipped. Calendar times without a UTC offset
-are read in the calendar's time zone, and every Calendar result includes the current date and
-time, which the model otherwise doesn't know.
+Calendar times without a UTC offset are read in the user's time zone, and every Calendar result
+includes the current date and time, which the model otherwise doesn't know.
 
-With the `mcp` backend the tools are discovered when they are first needed (a run, a trigger's
+The tools are discovered when they are first needed (a run, a trigger's
 check, the tool list), not at startup, so a server that is down delays nothing: a run that can't
 reach it goes ahead without its tools (and cedar logs a warning), and the next one tries again.
 Once discovered, the list is kept until cedar restarts, and cedar runs the MCP `initialize`
@@ -1665,8 +1652,9 @@ handshake once, starting over if the server drops the session. Any tool the serv
 allowed by its name, including ones that send mail or change events; allowed names the server
 doesn't list are logged and skipped. A tool counts as one that only reads, and so needs no
 approval, only if Google's server marks it `readOnlyHint` and its name doesn't say otherwise.
-`*` allows every tool only where you set the backend to `mcp` yourself: with the default it
-stands for the tools cedar also has over REST, none of which send or delete.
+`*` stands for the tools cedar offers by default, and `gmail_get_message`: none of them send or
+delete. With `GOOGLE_BACKEND=mcp`, or `GMAIL_BACKEND=mcp` and so on for one service, it stands for
+every tool the server lists.
 
 ### Several Google accounts
 
@@ -1692,11 +1680,10 @@ turn the Google tools' writing off where that must not happen.
 
 With the same account, cedar reads the user's files in Google Drive. The `drive` and `sheets` tool
 groups are on by default and need nothing beyond the Google client and account above (plus the
-Drive and Sheets APIs enabled in the Cloud project, and the `drive.readonly` scope, which
+Drive and Sheets APIs and their MCP servers enabled in the Cloud project, and the `drive.readonly` scope, which
 "Connect Google" asks for); `DRIVE=off` or `SHEETS=off` removes them, `DRIVE_TOOLS` and
 `SHEETS_TOOLS` choose single ones. They go through Google's MCP servers
-unless `DRIVE_BACKEND`, `SHEETS_BACKEND` or `GOOGLE_BACKEND` is `api`, which is deprecated (see
-[Gmail and Calendar](#gmail-and-calendar) for what differs).
+(see [Gmail and Calendar](#gmail-and-calendar)).
 
 - `drive_search_files` finds files (the user's own and ones shared with them) by words in the
   content or the name, kind (Google Doc, Sheet, Slides, folder, PDF, image), folder and
@@ -1704,19 +1691,14 @@ unless `DRIVE_BACKEND`, `SHEETS_BACKEND` or `GOOGLE_BACKEND` is `api`, which is 
 - `drive_get_file` is one file's details.
 - `drive_read_document` reads a file as Google's MCP server converts it to text, PDFs and Word,
   Excel and PowerPoint files included, in parts of 40,000 characters (`offset` and `maxChars` page
-  through them). With `DRIVE_BACKEND=api` it reads a Google Doc as Markdown (headings, lists and tables kept), Google
-  Slides as the text of every slide, and plain text, Markdown, CSV and JSON files as they are; a
-  Google Sheet gives its first tab as CSV and points to the Sheets tools. Long documents come in
-  parts of 40,000 characters (`offset` and `maxChars` page through them). PDFs, Word and Excel
-  files aren't read then: the tool says to save them first.
+  through them).
 - `drive_download_file` saves a file into the workspace (a Google Doc as docx, PDF, Markdown,
   text or HTML; a Sheet as xlsx, CSV, ODS or PDF; Slides as pptx, PDF or text; any other file as
   it is, up to 25 MB), where `read_document`, `run_python` and the other sandbox tools can work
   on it.
 - `sheets_get_spreadsheet` lists a spreadsheet's tabs with their sizes.
 - `sheets_read_range` reads a tab by name in windows of rows (`startRow`, `maxRows`, 100 by
-  default and at most 1000) or an A1 range as given, with the values as the server gives them
-  (with `SHEETS_BACKEND=api`: formatted as the sheet shows them, or raw, or as formulas).
+  default and at most 1000) or an A1 range as given, with the values as the server gives them.
 
 ### Google Tasks
 

@@ -1,5 +1,5 @@
 //! Several Google accounts for one person, each through an OAuth client of its own, against a mock
-//! of Google's token endpoint, its Gmail MCP server and the Tasks REST API.
+//! of Google's token endpoint, its Gmail and Tasks MCP servers and Drive's REST API.
 
 mod common;
 
@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 const ALICE: &str = "0190a7c0-0000-7000-8000-00000000000a";
 const BOB: &str = "0190a7c0-0000-7000-8000-00000000000b";
 
-/// The access token each call to Gmail or Tasks came with, and what it asked for.
+/// The access token each call came with, and what it asked for.
 type Seen = Arc<Mutex<Vec<(String, Value)>>>;
 
 /// `company` signs in ana@corp.example only and `private` ana@home.example only, as a company's
@@ -67,9 +67,24 @@ async fn gmail(State(seen): State<Seen>, headers: HeaderMap, Json(body): Json<Va
     Json(json!({ "jsonrpc": "2.0", "id": body["id"], "result": result })).into_response()
 }
 
-async fn task_lists(State(seen): State<Seen>, headers: HeaderMap) -> Json<Value> {
-    seen.lock().unwrap().push((bearer(&headers), json!("task lists")));
-    Json(json!({ "items": [{ "id": "l1", "title": bearer(&headers) }] }))
+async fn tasks(State(seen): State<Seen>, headers: HeaderMap, Json(body): Json<Value>) -> Response {
+    let result = match body["method"].as_str().unwrap() {
+        "initialize" => json!({ "protocolVersion": body["params"]["protocolVersion"], "capabilities": { "tools": {} },
+            "serverInfo": { "name": "tasks", "version": "1" } }),
+        "tools/list" => json!({ "tools": [{ "name": "list_task_lists", "inputSchema": { "type": "object" }, "annotations": { "readOnlyHint": true } }] }),
+        "tools/call" => {
+            seen.lock().unwrap().push((bearer(&headers), body["params"].clone()));
+            json!({ "structuredContent": { "taskLists": [{ "id": "l1", "title": bearer(&headers) }] }, "content": [] })
+        }
+        "notifications/initialized" => return StatusCode::ACCEPTED.into_response(),
+        _ => return Json(json!({ "jsonrpc": "2.0", "id": body["id"], "error": { "code": -32601, "message": "no such method" } })).into_response(),
+    };
+    Json(json!({ "jsonrpc": "2.0", "id": body["id"], "result": result })).into_response()
+}
+
+async fn drive_file(State(seen): State<Seen>, headers: HeaderMap) -> Json<Value> {
+    seen.lock().unwrap().push((bearer(&headers), json!("a file")));
+    Json(json!({ "name": "Plans", "mimeType": "application/vnd.google-apps.folder" }))
 }
 
 async fn start() -> (String, Seen) {
@@ -77,7 +92,8 @@ async fn start() -> (String, Seen) {
     let app = Router::new()
         .route("/token", post(token))
         .route("/mcp", post(gmail))
-        .route("/tasks/users/@me/lists", get(task_lists))
+        .route("/tasks", post(tasks))
+        .route("/drive/files/{id}", get(drive_file))
         .with_state(seen.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -85,24 +101,24 @@ async fn start() -> (String, Seen) {
     (base, seen)
 }
 
-/// A cedar whose saved client is the company's, with Gmail over MCP and Tasks over REST.
+/// A cedar whose saved client is the company's, with Gmail, Tasks and saving Drive files.
 async fn app(script: Vec<Step>, base: &str) -> TestApp {
-    let (token, mcp, tasks) = (format!("{base}/token"), format!("{base}/mcp"), format!("{base}/tasks"));
+    let (token, mcp, tasks, drive) = (format!("{base}/token"), format!("{base}/mcp"), format!("{base}/tasks"), format!("{base}/drive"));
     let key = "ab".repeat(32);
     let env = [
         ("CEDAR_ADMIN_KEYS", KEY_B),
         ("CEDAR_SERVICE_KEYS", KEY_A),
         ("CEDAR_SECRET_KEY", key.as_str()),
         ("GMAIL", "on"),
-        ("GMAIL_BACKEND", "mcp"),
         ("GMAIL_MCP_URL", &mcp),
         ("GMAIL_TOOLS", "search_threads,send_message"),
         ("CALENDAR", "off"),
-        ("DRIVE", "off"),
+        ("DRIVE_TOOLS", "download_file"),
+        ("DRIVE_API_URL", &drive),
         ("SHEETS", "off"),
         ("SLIDES", "off"),
-        ("TASKS_BACKEND", "api"),
-        ("TASKS_API_URL", &tasks),
+        ("TASKS_MCP_URL", &tasks),
+        ("TASKS_TOOLS", "list_task_lists"),
         ("GOOGLE_TOKEN_URL", &token),
     ];
     let app = TestApp::with_env(script, &env).await;
@@ -176,6 +192,7 @@ async fn a_run_reads_from_the_account_it_names() {
             step("gmail_search_threads", json!({ "query": "invoice", "account": "Personal" })),
             step("gmail_search_threads", json!({ "query": "invoice", "account": "ana@corp.example" })),
             step("tasks_list_task_lists", json!({ "account": "Personal" })),
+            step("drive_download_file", json!({ "fileId": "f1", "path": "f", "account": "ana@corp.example" })),
             step("gmail_send_message", json!({ "to": "a@b.c" })),
             step("gmail_search_threads", json!({ "query": "x", "account": "Work" })),
             Step::Reply(text("done")),
@@ -197,7 +214,7 @@ async fn a_run_reads_from_the_account_it_names() {
     let run = app.create_run(KEY_A, "find the invoice").await;
     app.wait_status(KEY_A, run["id"].as_str().unwrap(), "completed").await;
     let requests = app.llm.requests();
-    for name in ["gmail_search_threads", "gmail_send_message", "tasks_list_task_lists"] {
+    for name in ["gmail_search_threads", "gmail_send_message", "tasks_list_task_lists", "drive_download_file"] {
         let schema = &tool(&requests[0], name)["input_schema"];
         assert_eq!(schema["properties"]["account"]["enum"], json!(["ana@corp.example", "Personal"]), "{name}");
         assert!(schema["required"].as_array().unwrap().contains(&json!("account")), "{name}");
@@ -207,13 +224,13 @@ async fn a_run_reads_from_the_account_it_names() {
 
     // Each call went with its account's token, without the name cedar gives the account.
     let seen = seen.lock().unwrap().clone();
-    assert_eq!(seen.iter().map(|(who, _)| who.as_str()).collect::<Vec<_>>(), ["at-home", "at-corp", "at-home"]);
+    assert_eq!(seen.iter().map(|(who, _)| who.as_str()).collect::<Vec<_>>(), ["at-home", "at-corp", "at-home", "at-corp"]);
     for (_, call) in &seen[..2] {
         assert_eq!((&call["arguments"]["query"], call["arguments"].get("account")), (&json!("invoice"), None));
     }
     assert!(result(&app, 3)["content"].as_str().unwrap().contains("at-home"));
     // Sending without saying from where, or from an account that isn't there, goes nowhere.
-    for (request, says) in [(4, "which Google account"), (5, "\"Personal\" (ana@home.example)")] {
+    for (request, says) in [(5, "which Google account"), (6, "\"Personal\" (ana@home.example)")] {
         let said = result(&app, request);
         assert_eq!(said["is_error"], true);
         assert!(said["content"].as_str().unwrap().contains(says), "{said}");

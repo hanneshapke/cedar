@@ -25,8 +25,7 @@ PYTHON=$(py -c 'import sys; print(sys.executable)')  # the server runs on it dir
 "$PYTHON" $BENCH/scripts/fake_llm.py --port "$LLM_PORT" >"$WORK/llm.log" 2>&1 &
 
 KEY=$(py -c 'import secrets; print(secrets.token_hex(24))')
-# cedar looks up the calendar time zone once per process, so each persona time zone gets its own
-# cedar, all pointed at the same fixture server.
+# A cedar serves one account, so each persona time zone gets its own cedar, all pointed at the same fixture server.
 ZONES=(America/Los_Angeles Europe/Berlin America/Chicago)
 {
   echo "cedar:"

@@ -1355,9 +1355,7 @@ impl Integrations {
         let off = |flag: &str| format!("Turned off on the server ({flag}=off)");
         let has_client = self.google_client.load().is_some();
         let google = |prefix: &str, flag: &str| {
-            let on = cfg.google_apis.iter().any(|a| a.prefix == prefix)
-                || cfg.mcp_servers.iter().any(|s| s.prefix == prefix);
-            if !on {
+            if !cfg.google_on(prefix) {
                 off(flag)
             } else if !has_client {
                 "Needs a Google OAuth client".to_string()
@@ -1560,9 +1558,7 @@ impl Integrations {
     }
 
     fn google_services(&self) -> Vec<&str> {
-        let cfg = &self.cfg;
-        let on = |g: &str| cfg.google_apis.iter().any(|a| a.prefix == g) || cfg.mcp_servers.iter().any(|s| s.prefix == g);
-        crate::tools::GOOGLE_GROUPS.iter().copied().filter(|g| on(g)).collect()
+        crate::tools::GOOGLE_GROUPS.iter().copied().filter(|g| self.cfg.google_on(g)).collect()
     }
 
     fn writable(&self, in_env: bool) -> Result<&SecretStore, AppError> {

@@ -108,7 +108,7 @@ impl McpServer {
     }
 
     /// The listed tools the configuration allows, in the server's order, as cedar tools: under
-    /// cedar's names and with its inputs where cedar has the same tool over REST (see
+    /// cedar's names and with its inputs where cedar has a tool for the same (see
     /// [`google_mcp`]), else as the server describes them. `*` gives each tool once.
     fn select(&self, listed: Vec<RemoteTool>) -> Vec<McpTool> {
         let all = self.allowed.iter().any(|t| t == "*");
@@ -141,7 +141,7 @@ pub enum Origin {
     Account {
         prefix: String,
         effects: Effects,
-        /// For a tool cedar also has over REST: how the server's differs.
+        /// For a tool of cedar's own: how the server's differs.
         adapter: Option<Adapter>,
     },
     /// A server an admin added.
@@ -397,7 +397,7 @@ impl McpTool {
             Err(e) => {
                 match &self.origin {
                     Origin::Account { prefix, .. } if prefix == slack::PREFIX => Err(slack_error(e, remote)),
-                    Origin::Account { prefix, .. } => Err(google_error(e, prefix, prefix, remote)),
+                    Origin::Account { prefix, .. } => Err(google_error(e, prefix, remote)),
                     Origin::Server(_) => Err(anyhow::Error::new(e).context(format!("MCP tools/call {remote}"))),
                 }
             }
@@ -444,22 +444,20 @@ fn slack_error(e: McpError, remote: &str) -> anyhow::Error {
 }
 
 /// What to do about one of Google's servers refusing the account's token: nearly always the Cloud
-/// project isn't set up for MCP, as one made for the REST APIs isn't.
-/// `service`: whose server it is; `backend`: the service whose tool called it.
-fn refused_hint(service: &str, backend: &str) -> String {
+/// project isn't set up for MCP, as one made for an earlier cedar isn't.
+/// `service`: whose server it is.
+fn refused_hint(service: &str) -> String {
     format!(
         "Google refused cedar's sign-in to its MCP server. Tell the user to enable \
          {service}mcp.googleapis.com in their Google Cloud project, select \"Use this client for an \
-         AI-powered agent\" on its OAuth client, and reconnect Google under Settings → MCP servers; \
-         {}_BACKEND=api on the server goes back to Google's REST API for now",
-        backend.to_ascii_uppercase()
+         AI-powered agent\" on its OAuth client, and reconnect Google under Settings → MCP servers"
     )
 }
 
 /// Why a call to one of Google's servers failed, with what to do about it where cedar knows.
-fn google_error(e: McpError, service: &str, backend: &str, remote: &str) -> anyhow::Error {
+fn google_error(e: McpError, service: &str, remote: &str) -> anyhow::Error {
     let hint = match &e {
-        McpError::Unauthorized => Some(refused_hint(service, backend)),
+        McpError::Unauthorized => Some(refused_hint(service)),
         McpError::InsufficientScope(_) => Some(
             "the connected Google account didn't grant this; tell the user to reconnect it under \
              Settings → MCP servers to grant the current scopes"
@@ -481,13 +479,12 @@ fn google_transport(url: &str, auth: Arc<GoogleOAuth>) -> Result<Arc<dyn McpTran
 /// One of Google's servers for a tool that cedar runs itself, with several calls to it.
 pub(super) struct GoogleServer {
     service: &'static str,
-    backend: &'static str,
     transport: Arc<dyn McpTransport>,
 }
 
 impl GoogleServer {
-    pub fn new(service: &'static str, backend: &'static str, url: &str, auth: Arc<GoogleOAuth>) -> Result<Self> {
-        Ok(Self { service, backend, transport: google_transport(url, auth)? })
+    pub fn new(service: &'static str, url: &str, auth: Arc<GoogleOAuth>) -> Result<Self> {
+        Ok(Self { service, transport: google_transport(url, auth)? })
     }
 
     /// Call the server's tool `remote` and return the JSON object it answers with.
@@ -496,7 +493,7 @@ impl GoogleServer {
         let r = match self.transport.call_tool(remote, &args, timeout).await {
             Ok(CallOutcome::Complete(r)) => r,
             Ok(CallOutcome::InputRequired) => bail!(MSG_INPUT_REQUIRED),
-            Err(e) => return Err(google_error(e, self.service, self.backend, remote)),
+            Err(e) => return Err(google_error(e, self.service, remote)),
         };
         if r.is_error {
             let said: Vec<&str> = r

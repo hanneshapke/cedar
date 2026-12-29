@@ -209,15 +209,14 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
         browser = cfg.browser.enabled,
         computer = cfg.computer.enabled,
         weather = cfg.weather,
-        google_api = ?cfg.google_apis.iter().map(|s| s.prefix.as_str()).collect::<Vec<_>>(),
         mcp = ?cfg.mcp_servers.iter().map(|s| s.prefix.as_str()).collect::<Vec<_>>(),
         "tools configured"
     );
-    if !cfg.google_api_chosen.is_empty() {
+    if !cfg.google_api_ignored.is_empty() {
         tracing::warn!(
-            services = ?cfg.google_api_chosen,
-            "cedar's tools over Google's REST APIs (GOOGLE_BACKEND=api, <SERVICE>_BACKEND=api) are deprecated and will be removed: Google asks AI agents to \
-             use its MCP servers from February 1, 2027. See \"Gmail and Calendar\" in the README for moving to them"
+            variables = ?cfg.google_api_ignored,
+            "set to api, which does nothing any more: the Google tools go through Google's MCP servers only. \
+             See \"Gmail and Calendar\" in the README for what the Google Cloud project needs, and remove these variables"
         );
     }
     if cfg.browser.enabled {
