@@ -501,7 +501,13 @@ data class AttachmentInfo(
     val name: String,
     @SerialName("media_type") val mediaType: String,
     val size: Int = 0,
-)
+) {
+    /** Only an image type is an image: a PDF, an Office document or a CSV the web chat sent is not. */
+    val isImage: Boolean get() = OutgoingAttachment.isImageType(mediaType)
+
+    /** What its chip calls the file: PDF, DOCX, XLSX or PPTX; nothing for an image or a type the app has no name for. */
+    val kind: String? get() = OutgoingAttachment.kindOf(mediaType)
+}
 
 /** One message and the cedar run that answers it. */
 @Serializable

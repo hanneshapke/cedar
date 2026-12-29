@@ -158,7 +158,7 @@ async fn create_run(State(s): State<Shared>, headers: HeaderMap, Json(body): Jso
             return cedar_error(StatusCode::BAD_REQUEST, "bad_request", &format!("reasoning {level:?} is not offered by model {model:?}"));
         }
     }
-    let images = body["attachments"].as_array().is_some_and(|a| a.iter().any(|f| f["media_type"] != "application/pdf"));
+    let images = body["attachments"].as_array().is_some_and(|a| a.iter().any(|f| f["media_type"].as_str().unwrap().starts_with("image/")));
     if images && entry["multimodal"] != true {
         return cedar_error(StatusCode::BAD_REQUEST, "bad_request", &format!("model {model:?} does not accept images"));
     }
@@ -625,7 +625,7 @@ async fn models(State(s): State<Shared>) -> Json<Value> {
 
 async fn tools(State(s): State<Shared>) -> Json<Value> {
     let mut catalog = json!({ "groups": [
-        { "id": "web_search", "label": "Web search", "available": false, "reason": "Needs a Brave Search API key", "tools": [] },
+        { "id": "web_search", "label": "Web search", "available": false, "reason": "Needs a SearXNG instance, or a Linkup or Brave Search API key", "tools": [] },
         { "id": "weather", "label": "Weather", "available": true, "tools": [{ "name": "weather_forecast", "description": "d", "writes": false, "pollable": true }] },
         { "id": "web_fetch", "label": "Read web pages", "available": true, "tools": [{ "name": "fetch_url", "description": "d", "writes": false, "pollable": false }] },
         { "id": "gmail", "label": "Gmail", "available": true, "discovered": false, "tools": [] },
@@ -951,8 +951,8 @@ async fn put_slack(State(s): State<Shared>, Json(body): Json<Value>) -> axum::re
     Json(json!({ "slack": { "configured": true, "source": "ui", "last4": "4321", "team": "Acme", "user": "cedar", "enabled": true } })).into_response()
 }
 
-/// Any call under /v1/admin/mcp: recorded as "METHOD /path" with its body, answered with them.
-async fn mcp_admin(State(s): State<Shared>, method: Method, uri: axum::http::Uri, body: axum::body::Bytes) -> axum::response::Response {
+/// Any admin call routed here: recorded as "METHOD /path" with its body, answered with them.
+async fn any_admin(State(s): State<Shared>, method: Method, uri: axum::http::Uri, body: axum::body::Bytes) -> axum::response::Response {
     let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     let route = format!("{method} {}", uri.path());
     if let Some(refused) = admin(&s, &route, body.clone()).await {
@@ -1273,8 +1273,11 @@ impl Harness {
                 }),
             )
             .route("/v1/admin/integrations", get(integrations))
-            .route("/v1/admin/mcp", axum::routing::any(mcp_admin))
-            .route("/v1/admin/mcp/{*rest}", axum::routing::any(mcp_admin))
+            .route("/v1/admin/mcp", axum::routing::any(any_admin))
+            .route("/v1/admin/mcp/{*rest}", axum::routing::any(any_admin))
+            .route("/v1/admin/integrations/web-search", axum::routing::any(any_admin))
+            .route("/v1/admin/integrations/searxng", axum::routing::any(any_admin))
+            .route("/v1/admin/integrations/linkup", axum::routing::any(any_admin))
             .route(
                 "/v1/admin/integrations/brave",
                 axum::routing::put(put_brave).delete(|State(s): State<Shared>| delete_integration(s, "brave")),
@@ -1539,6 +1542,27 @@ async fn follow_up_messages_continue_the_previous_run() {
 }
 
 #[tokio::test]
+async fn a_conversation_is_listed_once_a_message_is_accepted_in_it() {
+    let h = Harness::new(&[]).await;
+    // The clients create the conversation, then send the first message in it.
+    let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
+    let msgs = format!("/api/conversations/{}/messages", conv["id"].as_str().unwrap());
+    *h.cedar.refuse_runs.lock().unwrap() = Some((StatusCode::SERVICE_UNAVAILABLE, "down"));
+    let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "What is 2+2?" }))).await;
+    assert!(!status.is_success());
+    let (_, list) = h.json(Method::GET, "/api/conversations", None).await;
+    assert_eq!(list["conversations"], json!([]), "a refused message leaves an empty conversation in the list");
+
+    // They keep it, and the next try goes in it.
+    *h.cedar.refuse_runs.lock().unwrap() = None;
+    let (status, turn) = h.json(Method::POST, &msgs, Some(json!({ "content": "What is 2+2?" }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    let (_, list) = h.json(Method::GET, "/api/conversations", None).await;
+    let listed: Vec<_> = list["conversations"].as_array().unwrap().iter().map(|c| &c["id"]).collect();
+    assert_eq!(listed, [&conv["id"]]);
+}
+
+#[tokio::test]
 async fn history_is_resent_as_text_when_the_previous_run_is_gone() {
     let h = Harness::new(&[]).await;
     let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
@@ -1700,6 +1724,25 @@ async fn images_are_refused_by_cedar_for_a_model_that_takes_none() {
 }
 
 #[tokio::test]
+async fn office_documents_go_to_any_model() {
+    let h = Harness::new(&[]).await;
+    let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
+    let msgs = format!("/api/conversations/{}/messages", conv["id"].as_str().unwrap());
+    let document = |name: &str, kind: &str| json!({ "name": name, "media_type": format!("application/vnd.openxmlformats-officedocument.{kind}"), "data": "UEsDBA==" });
+    let documents = json!([
+        document("contract.docx", "wordprocessingml.document"),
+        document("budget.xlsx", "spreadsheetml.sheet"),
+        document("talk.pptx", "presentationml.presentation"),
+    ]);
+    // model-b is registered without "accepts images".
+    let (status, turn) = h.json(Method::POST, &msgs, Some(json!({ "content": "compare", "model": "model-b", "attachments": documents }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    assert_eq!(h.cedar.bodies.lock().unwrap().last().unwrap()["attachments"], documents);
+    let names: Vec<_> = turn["attachments"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["contract.docx", "budget.xlsx", "talk.pptx"]);
+}
+
+#[tokio::test]
 async fn attachment_messages_are_validated() {
     let h = Harness::new(&[]).await;
     let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
@@ -1709,6 +1752,7 @@ async fn attachment_messages_are_validated() {
         (json!(vec![png(); 11]), "at most 10"),
         (json!([file("  ", "image/png", "aGk=")]), "name must not be empty"),
         (json!([file("a.txt", "text/plain", "aGk=")]), "audio recordings can be attached"),
+        (json!([file("a.doc", "application/msword", "aGk=")]), "Word (.docx), Excel (.xlsx) and PowerPoint (.pptx)"),
         (json!([file("a.png", "image/png", "")]), "empty"),
         (json!([file("a.png", "image/png", "aGk")]), "not valid base64"),
         (json!([file("a.png", "image/png", "a Gk=")]), "not valid base64"),
@@ -3099,6 +3143,35 @@ async fn integrations_need_the_admin_token() {
     let (status, err) = admin_call(&h, Method::GET, "/api/integrations", Some("admin"), None).await;
     assert_eq!(status, StatusCode::BAD_GATEWAY);
     assert!(err["error"]["message"].as_str().unwrap().contains("CEDAR_ADMIN_KEYS"));
+}
+
+#[tokio::test]
+async fn an_admin_sets_up_the_engines_of_web_search_and_chooses_one_through_the_chat() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin")]).await;
+    let calls = [
+        (Method::PUT, "searxng", json!({ "url": "http://localhost:8888" })),
+        (Method::PUT, "linkup", json!({ "api_key": "k-1234" })),
+        (Method::PUT, "web-search", json!({ "engine": "linkup" })),
+        (Method::DELETE, "searxng", Value::Null),
+        (Method::DELETE, "linkup", Value::Null),
+    ];
+    for (method, integration, body) in &calls {
+        let uri = format!("/api/integrations/{integration}");
+        let sent = (!body.is_null()).then(|| body.clone());
+        let (status, _) = admin_call(&h, method.clone(), &uri, None, sent.clone()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
+        let (status, answer) = admin_call(&h, method.clone(), &uri, Some("admin"), sent).await;
+        if *method == Method::PUT {
+            assert_eq!(status, StatusCode::OK, "{method} {uri}: {answer}");
+            assert_eq!(answer["body"], *body, "cedar's answer comes back");
+        } else {
+            assert_eq!(status, StatusCode::NO_CONTENT, "{method} {uri}: {answer}");
+        }
+    }
+    // Only what the admin sent reached cedar, as it was.
+    let reached = h.cedar.admin_calls.lock().unwrap().clone();
+    let expected = calls.map(|(method, name, body)| (format!("{method} /v1/admin/integrations/{name}"), body));
+    assert_eq!(reached, expected);
 }
 
 #[tokio::test]
