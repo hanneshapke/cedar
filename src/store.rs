@@ -3,7 +3,7 @@
 //! Uses runtime-checked queries (not the `query!` macros) so building doesn't need a database.
 
 use crate::models::{
-    event, Attachment, Event, HeldCall, ModelEntry, NewRun, Notification, PlanMode, Rating, Run,
+    event, Attachment, Event, HeldCall, ModelEntry, NewRun, Notification, PlanConfirm, PlanMode, Rating, Run,
     RunStatus, StoredMessage, Usage,
 };
 use crate::trace::{LlmCall, NewCall};
@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 const RUN_COLS: &str = "id, owner, status, prompt, system, model_id, model, reasoning, max_turns, \
     turns, final_text, stop_reason, error, input_tokens, output_tokens, parent_id, workspace_id, \
-    workspace_reused, tools, skills, plan, interactive, hold_writes, guide, guide_display, operate, locale, timezone, callback_url, rating, import_attachments, model_auto, private, created_at, started_at, finished_at";
+    workspace_reused, tools, skills, plan, plan_confirm, interactive, hold_writes, guide, guide_display, operate, locale, timezone, callback_url, rating, import_attachments, model_auto, private, created_at, started_at, finished_at";
 
 /// What `GET /v1/events` and the webhook worker read for a notification: the row joined with
 /// its run's final state.
@@ -83,6 +83,7 @@ fn run_from_row(r: &SqliteRow) -> Result<Run> {
             .unwrap_or_default(),
         callback_url: r.try_get("callback_url")?,
         plan: PlanMode::parse(r.try_get("plan")?).unwrap_or_default(),
+        plan_confirm: PlanConfirm::parse(r.try_get("plan_confirm")?).unwrap_or_default(),
         interactive: r.try_get("interactive")?,
         hold_writes: r.try_get::<i64, _>("hold_writes")? != 0,
         guide: r.try_get::<i64, _>("guide")? != 0,
@@ -293,7 +294,11 @@ impl Store {
     /// Close every connection. Whatever still holds this store gets errors from then on; for a
     /// server that is about to restart itself.
     pub async fn close(&self) {
-        self.pool.close().await;
+        // Longer than a statement waits for another one's lock (see `busy_timeout`).
+        let open = cedar_vault::db::close(&self.pool, Duration::from_secs(10)).await;
+        if open > 0 {
+            tracing::warn!(connections = open, "the database is still in use at the restart");
+        }
     }
 
     /// A private in-memory database (one connection, since each connection would get its own).
@@ -446,8 +451,8 @@ impl Store {
 
         sqlx::query(
             "INSERT INTO runs (id, owner, status, prompt, system, model_id, model, reasoning, max_turns, \
-             parent_id, workspace_id, workspace_reused, tools, skills, callback_url, callback_secret, plan, interactive, hold_writes, guide, guide_display, operate, locale, timezone, import_attachments, model_auto, private, created_at) \
-             VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             parent_id, workspace_id, workspace_reused, tools, skills, callback_url, callback_secret, plan, plan_confirm, interactive, hold_writes, guide, guide_display, operate, locale, timezone, import_attachments, model_auto, private, created_at) \
+             VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(id.to_string())
         .bind(&new.owner)
@@ -465,6 +470,7 @@ impl Store {
         .bind(&callback.0)
         .bind(&callback.1)
         .bind(new.plan.as_str())
+        .bind(new.plan_confirm.as_str())
         .bind(new.interactive)
         .bind(new.hold_writes as i64)
         .bind(new.guide as i64)
@@ -947,9 +953,11 @@ impl Store {
         Ok(())
     }
 
+    /// Count a model call. Calls outside the turns (the plan, the memory notes) are turn 0 and only
+    /// add their tokens.
     pub async fn record_turn(&self, id: Uuid, turns: u32, usage: Usage) -> Result<()> {
         sqlx::query(
-            "UPDATE runs SET turns = ?, input_tokens = input_tokens + ?, output_tokens = output_tokens + ? WHERE id = ?",
+            "UPDATE runs SET turns = MAX(turns, ?), input_tokens = input_tokens + ?, output_tokens = output_tokens + ? WHERE id = ?",
         )
         .bind(turns as i64)
         .bind(usage.input_tokens as i64)
@@ -1184,6 +1192,24 @@ impl Store {
     }
 
     // -- workspaces -------------------------------------------------------------------------
+
+    /// Whether `id` is a run's or a workspace's here, expired or not (see [`crate::instance`]).
+    pub async fn knows_run_or_workspace(&self, id: Uuid) -> Result<bool> {
+        Ok(sqlx::query("SELECT 1 FROM runs WHERE id = ?1 UNION ALL SELECT 1 FROM workspaces WHERE id = ?1 LIMIT 1")
+            .bind(id.to_string())
+            .fetch_optional(&self.pool)
+            .await?
+            .is_some())
+    }
+
+    /// Whether a run's id, without its dashes, ends in the 16 hex digits `end`.
+    pub async fn knows_run_ending(&self, end: &str) -> Result<bool> {
+        Ok(sqlx::query("SELECT 1 FROM runs WHERE substr(replace(id, '-', ''), 17) = ? LIMIT 1")
+            .bind(end)
+            .fetch_optional(&self.pool)
+            .await?
+            .is_some())
+    }
 
     /// Forget a workspace no run refers to any more. Returns true if the caller should remove its
     /// volume. Once a workspace has no runs, nothing can continue into it, so this can't race.
@@ -1641,7 +1667,7 @@ async fn insert_event(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Saving a model reads before it writes; another write in between must not fail it with
@@ -1682,7 +1708,7 @@ mod tests {
         writer.await.unwrap();
     }
 
-    fn new_run(owner: &str) -> NewRun {
+    pub(crate) fn new_run(owner: &str) -> NewRun {
         NewRun {
             owner: owner.into(),
             prompt: "hi".into(),
@@ -1698,6 +1724,7 @@ mod tests {
             callback_url: None,
             callback_secret: None,
             plan: PlanMode::Off,
+            plan_confirm: PlanConfirm::Auto,
             interactive: false,
             hold_writes: false,
             guide: false,
@@ -2076,6 +2103,7 @@ mod tests {
         let new = NewRun {
             attachments: files.clone(),
             plan: PlanMode::Off,
+            plan_confirm: PlanConfirm::Auto,
             interactive: false,
             hold_writes: false,
             guide: false,

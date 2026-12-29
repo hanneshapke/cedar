@@ -297,6 +297,25 @@ async fn destroy_removes_the_container_but_keeps_the_workspace_and_is_idempotent
 
 #[tokio::test]
 #[ignore = "needs Docker and the cedar-sandbox image"]
+async fn another_cedars_sandboxes_and_workspaces_are_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let cedar = |name: &str| {
+        let owner = cedar::instance::Instance::of_database(Some(&dir.path().join(name)));
+        DockerSandboxFactory::new(config("none")).with_owner(owner)
+    };
+    let (first, second) = (cedar("first.db"), cedar("second.db"));
+    let id = Uuid::now_v7();
+    let sandbox = first.create(id, id).await.unwrap();
+    assert_eq!(second.cleanup_orphans().await.unwrap(), 0);
+    assert_eq!(second.list_workspaces().await.unwrap(), Vec::<Uuid>::new());
+    assert_eq!(sandbox.exec("echo here", 10 * SECOND, 100).await.unwrap().exit_code, Some(0));
+    assert_eq!(first.list_workspaces().await.unwrap(), [id]);
+    assert_eq!(first.cleanup_orphans().await.unwrap(), 1);
+    first.remove_workspace(id).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs Docker and the cedar-sandbox image"]
 async fn orphaned_sandboxes_are_swept_and_health_checks_pass() {
     let (factory, id, sb) = sandbox().await;
     factory

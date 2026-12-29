@@ -274,10 +274,12 @@ data class TurnTranscript(
                 if (text.isNullOrEmpty()) next else next.copy(items = items + TranscriptItem.Text(event.seq, text))
             }
             "plan" -> {
+                // One the run doesn't wait on leaves the person nothing to do, so it isn't shown.
+                if (data["awaiting"].bool != true) return next
                 val plan = Plan(
                     Plan.parseSteps(data["steps"]),
                     data["editable"].bool ?: false,
-                    data["awaiting"].bool ?: false,
+                    awaiting = true,
                     origin = data["origin"].str,
                 )
                 next.copy(items = items + TranscriptItem.PlanItem(event.seq, plan))

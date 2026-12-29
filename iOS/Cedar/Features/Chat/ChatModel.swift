@@ -39,6 +39,9 @@ final class ChatModel {
     /// `FeedbackDecision.key`; a report without one is still open.
     private(set) var feedbackDecisions: [String: FeedbackDecision] = [:]
 
+    /// Its conversation was created by sending from here, not opened from a list.
+    @ObservationIgnored private var startedHere = false
+
     @ObservationIgnored private weak var app: AppModel?
     @ObservationIgnored private var followers: [String: Task<Void, Never>] = [:]
     /// The first load, owned here rather than by the view: SwiftUI can rebuild a chat's view
@@ -52,6 +55,11 @@ final class ChatModel {
 
     var client: ChatClient? { app?.client }
     var isActive: Bool { pendingPrompt != nil || turns.contains { $0.isActive } }
+    /// The first message was refused. No list has the conversation, as it is still empty, but the
+    /// text and files are back in the message box: `AppModel.newChat` leads back to them.
+    var isUnsent: Bool {
+        startedHere && !isPrivate && !isActive && turns.isEmpty && (!draft.isEmpty || !attachments.isEmpty)
+    }
     /// The skills the draft names further on than its start (`/name` after other text), each once
     /// and not already a token, up to what one message may invoke: they stay in the text and are
     /// sent along, as on the web.
@@ -126,7 +134,7 @@ final class ChatModel {
 
     /// Whether the model new messages go to takes images: the one picked in Settings, or the
     /// server's default; while the server picks the model, whether any model does (an image then
-    /// goes to one that takes it). PDFs go with any model.
+    /// goes to one that takes it). PDFs and Office files go with any model.
     var acceptsImages: Bool { app?.acceptsImages ?? false }
 
     /// The questions the last turn asked, until a later turn answers them.
@@ -337,7 +345,7 @@ final class ChatModel {
         attachments = []
         skillCommands = []
         if !(await send(text: SlashCommands.content(commands: commands, text: text), attachments: files, skills: skills)) {
-            draft = text
+            draft = MessageDraft.putBack(text, before: SlashCommands.content(commands: skillCommands, text: draft))
             attachments = files
             skillCommands = commands
         }
@@ -367,6 +375,7 @@ final class ChatModel {
                 let created = try await client.createConversation(isPrivate: isPrivate)
                 id = created.id
                 conversationId = id
+                startedHere = true
                 if created.isPrivate { app.remember(created) }
                 app.chatDidStart(self, conversationId: id)
             }
@@ -381,7 +390,8 @@ final class ChatModel {
                 locale: LanguageStore.shared.effectiveTag,
                 // "Today" and "tomorrow" are the user's.
                 timezone: TimeZone.current.identifier,
-                skills: skills.isEmpty ? nil : skills
+                skills: skills.isEmpty ? nil : skills,
+                planConfirm: settings.planConfirm.isEmpty ? nil : settings.planConfirm
             ))
             turns.append(TurnTranscript(turn: turn))
             follow(turnId: turn.id)

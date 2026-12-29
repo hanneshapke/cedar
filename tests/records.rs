@@ -27,8 +27,7 @@ async fn tool_results(app: &TestApp, key: &str, id: &str) -> Vec<(String, bool)>
 /// Run `prompt` to completion and return the run.
 async fn run(app: &TestApp, key: &str, body: Value) -> Value {
     let run = app.create_run_with(key, body).await;
-    app.wait_status(key, run["id"].as_str().unwrap(), "completed")
-        .await
+    app.wait_noted(key, run["id"].as_str().unwrap()).await
 }
 
 async fn sets(app: &TestApp, key: &str) -> Vec<Value> {

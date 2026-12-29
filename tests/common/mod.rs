@@ -857,6 +857,9 @@ pub struct SseEvent {
     pub data: Value,
 }
 
+/// A server nobody runs: connections are refused at once.
+const NOBODY: &str = "http://127.0.0.1:1/mcp";
+
 pub fn test_config(extra: &[(&str, &str)]) -> Config {
     let mut env: HashMap<String, String> = [
         ("CEDAR_API_KEYS", "key-a,key-b"),
@@ -868,6 +871,13 @@ pub fn test_config(extra: &[(&str, &str)]) -> Config {
         ("MEMORY_EXTRACT", "off"),
         ("MEMORY_EXPERIENCE", "off"),
         ("MEMORY_CONSOLIDATE", "off"),
+        // Google's MCP servers are down unless a test stands in for them (tests/mcp.rs).
+        ("GMAIL_MCP_URL", NOBODY),
+        ("CALENDAR_MCP_URL", NOBODY),
+        ("DRIVE_MCP_URL", NOBODY),
+        ("SHEETS_MCP_URL", NOBODY),
+        ("SLIDES_MCP_URL", NOBODY),
+        ("TASKS_MCP_URL", NOBODY),
     ]
     .iter()
     .map(|(k, v)| (k.to_string(), v.to_string()))
@@ -1020,6 +1030,18 @@ impl TestApp {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         panic!("run {id} never reached {want}; last seen: {last}");
+    }
+
+    /// Poll until what the completed run learned has been noted, and return the run.
+    pub async fn wait_noted(&self, key: &str, id: &str) -> Value {
+        for _ in 0..500 {
+            let run = self.wait_status(key, id, "completed").await;
+            if run["noting"] == false {
+                return run;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("run {id} is still being noted");
     }
 
     /// Read a run's SSE stream to its end. `last_event_id` is sent as the `Last-Event-ID` header.

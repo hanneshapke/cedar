@@ -8,7 +8,9 @@ mod common;
 use axum::http::{Method, StatusCode};
 use common::*;
 use serde_json::{json, Value};
+use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Semaphore;
 
 /// The tool results of a run, in order: `(output, is_error)`.
 async fn tool_results(app: &TestApp, key: &str, id: &str) -> Vec<(String, bool)> {
@@ -26,11 +28,10 @@ async fn tool_results(app: &TestApp, key: &str, id: &str) -> Vec<(String, bool)>
         .collect()
 }
 
-/// Run `prompt` to completion and return the run.
+/// Run `prompt` to completion, with what it learned noted, and return the run.
 async fn run(app: &TestApp, key: &str, body: Value) -> Value {
     let run = app.create_run_with(key, body).await;
-    app.wait_status(key, run["id"].as_str().unwrap(), "completed")
-        .await
+    app.wait_noted(key, run["id"].as_str().unwrap()).await
 }
 
 async fn memories(app: &TestApp, key: &str) -> Vec<Value> {
@@ -795,7 +796,7 @@ async fn an_interactive_run_notes_the_facts_the_user_stated() {
     let usage = events_of(&app, KEY_A, id, "usage").await;
     assert_eq!(usage.len(), 2);
     assert_eq!(usage[1]["purpose"], "memory");
-    // The event comes after the answer and before the end.
+    // The event comes after the end, so nobody waits for it.
     let kinds: Vec<String> = app
         .events(KEY_A, id, None)
         .await
@@ -803,8 +804,10 @@ async fn an_interactive_run_notes_the_facts_the_user_stated() {
         .map(|e| e.data["type"].as_str().unwrap().to_string())
         .collect();
     let at = |k: &str| kinds.iter().position(|x| x == k).unwrap();
-    assert!(at("assistant.text") < at("memory.updated"));
-    assert!(at("memory.updated") < at("run.completed"));
+    assert!(at("assistant.text") < at("run.completed"));
+    assert!(at("run.completed") < at("memory.updated"));
+    // The call's tokens count toward the run, but it is no turn.
+    assert_eq!(first["turns"], 1);
 
     // The trace keeps the call, in full, as it does the planning call.
     let (status, trace) = app.get(&format!("/v1/runs/{id}/trace"), KEY_A).await;
@@ -896,6 +899,51 @@ async fn the_memory_call_supersedes_keyed_facts_and_survives_failing() {
             .is_empty()
     );
     assert_eq!(app.llm.call_count(), 6);
+}
+
+#[tokio::test]
+async fn a_run_completes_without_waiting_for_its_notes() {
+    let gate = Arc::new(Semaphore::new(0));
+    let app = TestApp::with_env(
+        vec![
+            Step::Reply(text("Rainy.")),
+            Step::Gate(gate.clone(), text("{\"remember\": [{\"text\": \"Lives in Bern\", \"support\": \"I live in Bern\", \"subject\": \"user\", \"relation\": \"home city\"}]}")),
+            Step::Reply(text("Noted.")),
+            Step::Reply(text("{\"remember\": [{\"text\": \"Lives in Zurich\", \"support\": \"I moved to Zurich\", \"subject\": \"user\", \"relation\": \"home city\"}]}")),
+        ],
+        &[("MEMORY_EXTRACT", "on")],
+    )
+    .await;
+    let first = app.create_run_with(KEY_A, json!({ "prompt": "I live in Bern. Weather?", "interactive": true })).await;
+    let id = first["id"].as_str().unwrap();
+    // The memory call hasn't answered: the run is over all the same, and its stream ends.
+    let done = app.wait_status(KEY_A, id, "completed").await;
+    assert_eq!(done["final_text"], "Rainy.");
+    assert_eq!(done["noting"], true);
+    assert_eq!(app.events(KEY_A, id, None).await.last().unwrap().data["type"], "run.completed");
+    for _ in 0..300 {
+        if app.llm.call_count() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    // The conversation goes on meanwhile; that run's notes wait for the first one's.
+    let next = app
+        .create_run_with(KEY_A, json!({ "prompt": "I moved to Zurich", "interactive": true, "parent_id": id }))
+        .await;
+    let next_id = next["id"].as_str().unwrap();
+    let done = app.wait_status(KEY_A, next_id, "completed").await;
+    assert_eq!(done["noting"], true);
+    assert_eq!(app.llm.call_count(), 3);
+    assert!(memories(&app, KEY_A).await.is_empty());
+
+    gate.add_permits(1);
+    app.wait_noted(KEY_A, id).await;
+    app.wait_noted(KEY_A, next_id).await;
+    let items = memories(&app, KEY_A).await;
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(items[0]["text"], "Lives in Zurich");
 }
 
 #[tokio::test]

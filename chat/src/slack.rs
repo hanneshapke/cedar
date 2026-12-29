@@ -680,7 +680,8 @@ async fn on_message(state: &AppState, slack: &Arc<Slack>, me: &Me, msg: Incoming
             return Ok(());
         }
         None => {
-            let conversation = state.store.create_conversation(Some(&crate::store::title_from(&content))).await?;
+            // Without a title, so in no list, until a message is accepted in it and names it.
+            let conversation = state.store.create_conversation(None).await?;
             state.store.add_slack_thread(&msg.channel, &root, conversation.id, &msg.team, &msg.user).await?;
             conversation.id
         }

@@ -97,8 +97,8 @@ pub(super) async fn rotate_user_token(Scoped(state): Scoped, headers: HeaderMap,
     Ok(Json(json!({ "user": user, "token": token })))
 }
 
-/// Remove a user with everything of theirs: here, and their runs, memories, records and Google
-/// account in cedar
+/// Remove a user with everything of theirs: here, and their runs, memories, records, Google
+/// account and Slack account in cedar
 /// (best effort: what cedar can't be asked to delete now stays there, out of anyone's reach).
 pub(super) async fn delete_user(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<StatusCode, AppError> {
     require_users_admin(&state, &headers)?;
@@ -115,10 +115,21 @@ pub(super) async fn delete_user(Scoped(state): Scoped, headers: HeaderMap, Path(
     if let Err(e) = theirs.cedar.delete_all_memory().await {
         tracing::warn!(user_id = %user.id, error = %e, "could not delete the user's memories in cedar");
     }
-    // Their Google account, if they connected one (404 when they didn't).
+    // Their further Google accounts, then the main one, if they connected any (404 when they didn't).
+    let google = theirs.cedar.own_google().await.unwrap_or_default();
+    for id in google["accounts"].as_array().into_iter().flatten().filter_map(|a| a["id"].as_str()) {
+        if let Err(e) = theirs.cedar.remove_more_google(false, id).await {
+            tracing::warn!(user_id = %user.id, error = %e, "could not disconnect one of the user's Google accounts in cedar");
+        }
+    }
     match theirs.cedar.remove_own_google().await {
         Ok(()) | Err(AppError::Upstream { status: StatusCode::NOT_FOUND, .. }) => {}
         Err(e) => tracing::warn!(user_id = %user.id, error = %e, "could not disconnect the user's Google account in cedar"),
+    }
+    // Their own Slack account, likewise.
+    match theirs.cedar.remove_own_slack().await {
+        Ok(()) | Err(AppError::Upstream { status: StatusCode::NOT_FOUND, .. }) => {}
+        Err(e) => tracing::warn!(user_id = %user.id, error = %e, "could not disconnect the user's Slack account in cedar"),
     }
     if let Err(e) = theirs.cedar.delete_all_records().await {
         tracing::warn!(user_id = %user.id, error = %e, "could not delete the user's records in cedar");

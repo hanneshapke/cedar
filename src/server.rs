@@ -22,6 +22,7 @@
 
 use crate::api::{self, AppState};
 use crate::config::Config;
+use crate::instance::Instance;
 use crate::llm::LlmRouter;
 use crate::sandbox::Sandboxes;
 use crate::store::Store;
@@ -103,6 +104,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
             Err(e) => tracing::error!(error = %format!("{e:#}"), "an unfinished copy of the database is still there; remove it by hand"),
         }
     }
+    let owner = Instance::of_database(cedar_vault::db::db_path(&cfg.database_url)?.as_deref());
     let key_file = keys_path.as_deref().map(cedar_vault::Vault::load).transpose()?.flatten();
     let opened = match keys_path.as_deref().zip(key_file) {
         None => None,
@@ -115,7 +117,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
                     tokio::select! {
                         opened = crate::vault::serve_locked(&cfg, key_file.clone(), shutdown_signal()) => opened,
                         _ = async {
-                            crate::sandbox::leftovers::remove_while_locked(&cfg.sandbox.docker_bin).await;
+                            crate::sandbox::leftovers::remove_while_locked(&cfg.sandbox.docker_bin, &owner).await;
                             std::future::pending::<()>().await
                         } => unreachable!("pending"),
                     }
@@ -190,7 +192,8 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     // One client per registered model; Integrations fills it from the registry and keeps it
     // current as admins change it.
     let llm = Arc::new(LlmRouter::new());
-    let sandboxes = Sandboxes::new(cfg.sandbox.clone(), store.clone());
+    let owner = owner.with_store(store.clone());
+    let sandboxes = Sandboxes::new(cfg.sandbox.clone(), store.clone()).with_owner(owner.clone());
     let sandboxes = Arc::new(match seal {
         Some(seal) => sandboxes.with_seal(seal),
         None => sandboxes,
@@ -202,15 +205,20 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     let workspace_ttl = cfg.workspace_ttl;
 
     tracing::info!(
-        web_search = cfg.brave_api_key.is_some(),
         web_fetch = cfg.web_fetch,
         browser = cfg.browser.enabled,
         computer = cfg.computer.enabled,
         weather = cfg.weather,
-        google_api = ?cfg.google_apis.iter().map(|s| s.prefix.as_str()).collect::<Vec<_>>(),
         mcp = ?cfg.mcp_servers.iter().map(|s| s.prefix.as_str()).collect::<Vec<_>>(),
         "tools configured"
     );
+    if !cfg.google_api_ignored.is_empty() {
+        tracing::warn!(
+            variables = ?cfg.google_api_ignored,
+            "set to api, which does nothing any more: the Google tools go through Google's MCP servers only. \
+             See \"Gmail and Calendar\" in the README for what the Google Cloud project needs, and remove these variables"
+        );
+    }
     if cfg.browser.enabled {
         tracing::warn!(
             network = %cfg.browser.network,
@@ -242,11 +250,6 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
             "WEB_FETCH_ALLOW_PRIVATE is on: fetch_url and download_file can reach this host and its internal network"
         );
     }
-    if cfg.brave_api_key.is_none() && cfg.secret_key.is_none() {
-        tracing::warn!(
-            "BRAVE_API_KEY is not set: web_search is disabled and the model cannot search the web"
-        );
-    }
 
     let Extensions {
         v1_routes,
@@ -255,12 +258,20 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
         layers,
     } = ext;
 
-    let mut state = AppState::new(cfg, store, llm.clone(), sandboxes)?;
+    let mut state = AppState::with_owner(cfg, store, llm.clone(), sandboxes, owner.clone())?;
     state.vault = vault.clone();
     state.integrations.attach_router(llm);
     // Loads the model registry and adds the integrations saved through the admin API (keys) to
     // what the environment configures.
     state.integrations.reload().await?;
+    let engine = state.integrations.tools().load().search_engine();
+    tracing::info!(engine = engine.map_or("none", |e| e.name()), "web_search configured");
+    if engine.is_none() && state.cfg.secret_key.is_none() {
+        tracing::warn!(
+            "none of SEARXNG_URL, LINKUP_API_KEY and BRAVE_API_KEY is set: web_search is disabled \
+             and the model cannot search the web"
+        );
+    }
     if state.cfg.skills {
         // A folder an admin chose (the desktop app's folder picker) wins over SKILLS_DIR.
         match crate::skills::saved_dir(&state.store).await {
@@ -339,7 +350,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     // With encryption on, no plain files stay in memory once cedar is gone: a run that was still
     // finishing would leave its sandbox behind.
     if vault.enabled() {
-        match tokio::time::timeout(SHUTDOWN_GRACE, crate::sandbox::leftovers::remove(&docker_at_exit)).await {
+        match tokio::time::timeout(SHUTDOWN_GRACE, crate::sandbox::leftovers::remove(&docker_at_exit, &owner)).await {
             Ok(Ok(0)) => {}
             Ok(Ok(n)) => tracing::warn!(count = n, "removed containers that were still running"),
             Ok(Err(e)) => tracing::warn!(error = %format!("{e:#}"), "could not look for containers that are still running"),

@@ -6,8 +6,8 @@ import SwiftUI
 /// changes make an agent of the sentence, with the trigger the choices describe; anything a
 /// trigger needs beyond that is in the agent form. Work Out the When has Cedar read the When
 /// out of the sentence: it fills the choices in (or keeps a trigger they can't show, as read),
-/// and nothing is sent until the person sends it. An ask that runs now can take photos and PDFs,
-/// as a message does.
+/// and nothing is sent until the person sends it. An ask that runs now can take photos, PDFs and
+/// Word, Excel and PowerPoint files, as a message does.
 struct AskView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -116,7 +116,7 @@ struct AskView: View {
                 .ignoresSafeArea()
             }
             .fileImporter(isPresented: $showingFiles,
-                          allowedContentTypes: app.acceptsImages ? [.pdf, .image] : [.pdf],
+                          allowedContentTypes: OutgoingAttachment.pickerTypes(imagesAllowed: app.acceptsImages),
                           allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls):
@@ -153,8 +153,8 @@ struct AskView: View {
         }
     }
 
-    /// The camera and the photo library (when the model takes images) and PDFs or images from
-    /// Files, as in a conversation's composer.
+    /// The camera and the photo library (when the model takes images) and documents or images
+    /// from Files, as in a conversation's composer.
     private var attachMenu: some View {
         Menu {
             if app.acceptsImages {
@@ -174,18 +174,18 @@ struct AskView: View {
             Button {
                 showingFiles = true
             } label: {
-                Label(app.acceptsImages ? "Choose Files" : "Choose PDFs", systemImage: "folder")
+                Label(app.acceptsImages ? "Choose Files" : "Choose Documents", systemImage: "folder")
             }
         } label: {
             HStack(spacing: 8) {
-                Label(app.acceptsImages ? "Add Photos or Files" : "Add PDFs", systemImage: "paperclip")
+                Label(app.acceptsImages ? "Add Photos or Files" : "Add Documents", systemImage: "paperclip")
                 if addingFiles {
                     Spacer(minLength: 4)
                     ProgressView().controlSize(.small)
                 }
             }
         }
-        .accessibilityLabel(app.acceptsImages ? "Attach images or PDFs" : "Attach PDFs")
+        .accessibilityLabel(app.acceptsImages ? "Attach images or documents" : "Attach documents")
         .disabled(busy || addingFiles || draft.attachments.count >= OutgoingAttachment.maxFiles)
     }
 

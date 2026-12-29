@@ -164,6 +164,9 @@
 .cedar-set-connect { margin: 0 0 4px 58px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper, transparent); }
 .cedar-set-connect > .cedar-set-note { margin-top: 0; }
 .cedar-set-connect .cedar-set-integration { border: 0; padding: 0; }
+/* Several ways to set the same thing up, one under the other, at times below a note. */
+.cedar-set-connect > .cedar-set-note + .cedar-set-integration { margin-top: 12px; }
+.cedar-set-connect .cedar-set-integration + .cedar-set-integration { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); border-radius: 0; }
 .cedar-set-row-main { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .cedar-set-row-name { font-weight: 500; font-size: 14px; white-space: nowrap; }
 .cedar-set-row-sub { font: 12px var(--sans); color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -175,8 +178,6 @@
 .cedar-set-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 2px; background: var(--switch-knob, var(--sheet)); transition: left .15s, background .15s; }
 .cedar-set-switch[aria-checked="true"] { background: var(--signal); }
 .cedar-set-switch[aria-checked="true"]::after { left: 25px; background: var(--on-signal); }
-.cedar-set-switch[aria-checked="mixed"] { background: var(--warn-line); }
-.cedar-set-switch[aria-checked="mixed"]::after { left: 14px; background: var(--on-signal); }
 .cedar-set-switch:disabled { cursor: default; }
 .cedar-set-integration.unavailable .cedar-set-switch:disabled { opacity: .4; cursor: not-allowed; }
 .cedar-set-integration.unavailable .cedar-set-integration-side .cedar-set-badge { opacity: .6; }
@@ -235,6 +236,9 @@
 .cedar-set-integration-main small.cedar-set-stats { font-variant-numeric: tabular-nums; }
 .cedar-set-integration-main code { font-size: 12px; font-family: var(--mono); overflow-wrap: anywhere; }
 .cedar-set-hint { margin-top: 4px; }
+.cedar-set-fold { margin-top: 4px; font-size: 13px; color: var(--muted); }
+.cedar-set-fold > summary { cursor: pointer; }
+.cedar-set-fold > .cedar-set-integration { margin-top: 8px; }
 .cedar-set-steps { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); line-height: 1.5; }
 .cedar-set-steps a { color: var(--accent); }
 .cedar-set-integration-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
@@ -388,6 +392,13 @@
 /* The filled button, the height of the bordered ones beside it. */
 .settings-page .primary.cedar-mcp-btn { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: 4px; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .settings-page .primary.cedar-mcp-btn:disabled { opacity: .5; cursor: default; }
+.cedar-set-accounts { display: flex; flex: 1 1 100%; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; font-size: 14px; }
+.cedar-set-accounts small { color: var(--muted); font-size: 13px; }
+.cedar-set-accounts code { font-size: 12px; font-family: var(--mono); overflow-wrap: anywhere; }
+.cedar-set-account { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; width: 100%; padding-top: 8px; border-top: 1px solid var(--line); }
+.cedar-set-account-who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.cedar-set-account-form { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.cedar-set-account-form[hidden] { display: none; }
 .cedar-mcp-unlock { align-self: flex-start; }
 
 .cedar-mcp-form { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }

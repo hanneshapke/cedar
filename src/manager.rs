@@ -9,7 +9,7 @@
 //! files); the next run resumes it. It is destroyed with its workspace, when the server stops, or when a run that
 //! used it doesn't complete.
 
-use crate::agent::{run_agent, AgentEnv, AgentError, Completion};
+use crate::agent::{note_memory, run_agent, AgentEnv, AgentError, Completion};
 use crate::browser::{BrowserFactory, BrowserSession};
 use crate::computer::{ComputerSession, Computers};
 use crate::events::{Emitter, EventHub};
@@ -163,6 +163,11 @@ struct Inner {
     parked: Mutex<HashMap<Uuid, Parked>>,
     /// Owners whose memory is being consolidated right now (see [`RunManager::consolidate_memory`]).
     consolidating: Mutex<std::collections::HashSet<String>>,
+    /// Per owner, the turn to note what a run learned (see [`Inner::note`]). Entries are dropped
+    /// once nobody holds or waits for them.
+    noting: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// Completed runs whose notes are not in yet (see [`RunManager::is_noting`]).
+    noting_runs: Mutex<std::collections::HashSet<Uuid>>,
 }
 
 impl RunManager {
@@ -212,6 +217,8 @@ impl RunManager {
             stop: CancellationToken::new(),
             parked: Mutex::new(HashMap::new()),
             consolidating: Mutex::new(Default::default()),
+            noting: Mutex::new(HashMap::new()),
+            noting_runs: Mutex::new(Default::default()),
         }))
     }
 
@@ -279,8 +286,9 @@ impl RunManager {
         Ok(())
     }
 
-    /// Remove workspace volumes the database no longer considers live (expired or deleted while
-    /// docker was unreachable, or from a database that was reset).
+    /// Remove this cedar's workspace volumes that the database no longer considers live (expired or
+    /// deleted while docker was unreachable, or from a database that was reset). Another cedar's
+    /// on the same Docker stay (see [`crate::instance`]).
     async fn remove_stray_workspaces(&self) -> Result<()> {
         let live: std::collections::HashSet<Uuid> =
             self.0.store.live_workspaces().await?.into_iter().collect();
@@ -362,6 +370,11 @@ impl RunManager {
             }
             None => false,
         }
+    }
+
+    /// Whether what the completed run `id` learned is still being noted.
+    pub fn is_noting(&self, id: Uuid) -> bool {
+        self.0.noting_runs.lock().unwrap().contains(&id)
     }
 
     /// Cancelled when the server begins to shut down ([`Self::begin_shutdown`]).
@@ -604,7 +617,6 @@ impl Inner {
         }
     }
 
-    /// Record the terminal state exactly once and release the run's in-memory bookkeeping.
     /// Count the run for its owner's memory, note an episode for a run that failed or was
     /// cancelled (a completed one noted its own, see [`crate::agent`]), and start the
     /// consolidation pass when enough runs have finished.
@@ -681,6 +693,8 @@ impl Inner {
         });
     }
 
+    /// Record the terminal state exactly once and release the run's in-memory bookkeeping, then
+    /// see to what the run leaves in memory.
     async fn finalize(self: &Arc<Self>, run: &Run, outcome: Result<Completion, AgentError>) {
         let finish = match &outcome {
             Ok(done) => Finish {
@@ -711,6 +725,10 @@ impl Inner {
             },
         };
 
+        // Said before the run shows as completed, so nobody sees it completed without.
+        if outcome.as_ref().is_ok_and(|done| done.learned.is_some()) {
+            self.noting_runs.lock().unwrap().insert(run.id);
+        }
         match self.store.finish_run(run.id, finish).await {
             Ok(Some(done)) => {
                 self.hub.notify(run.id, done.seq);
@@ -723,11 +741,43 @@ impl Inner {
                 tracing::error!(run_id = %run.id, error = ?e, "could not record the run's final state")
             }
         }
-        self.memory_bookkeeping(run).await;
         // Dropping the hub entry wakes any stream one last time so it can drain and close.
         self.hub.remove(run.id);
         self.env.waits.forget(run.id);
         self.active.lock().unwrap().remove(&run.id);
         tracing::info!(run_id = %run.id, "run finished");
+        // The run is over for everyone who follows it; what it leaves in memory comes after.
+        if let Ok(done) = &outcome {
+            self.note(run, done).await;
+            self.noting_runs.lock().unwrap().remove(&run.id);
+        }
+        self.memory_bookkeeping(run).await;
+    }
+
+    /// Note what a completed run learned (see [`note_memory`]), one run of an owner at a time and
+    /// in the order they ended, so an earlier run's facts never supersede a later one's. Shutdown
+    /// skips it, and a failure is only logged: the run has already completed.
+    async fn note(&self, run: &Run, done: &Completion) {
+        if done.learned.is_none() {
+            return;
+        }
+        let turn = self.noting.lock().unwrap().entry(run.owner.clone()).or_default().clone();
+        {
+            let _turn = turn.lock().await;
+            let events = Emitter::new(self.store.clone(), self.hub.clone(), run.id);
+            // The model call is recorded as its owner's, as the run's own were.
+            let scope = crate::egress::scope_for(&self.env.egress, &run.owner).map(|s| s.run(run.id.to_string()));
+            let noting = cedar_egress::scope_opt(scope, note_memory(&self.env, done, &events, &self.stop));
+            match tokio::time::timeout(self.run_timeout, noting).await {
+                Ok(Ok(()) | Err(AgentError::Cancelled)) => {}
+                Ok(Err(AgentError::Failed(e))) => tracing::warn!(run_id = %run.id, error = %e, "could not note what the run learned"),
+                Err(_) => tracing::warn!(run_id = %run.id, "noting what the run learned took too long"),
+            }
+        }
+        let mut noting = self.noting.lock().unwrap();
+        // This one and the map's: nobody else is waiting for it.
+        if Arc::strong_count(&turn) == 2 {
+            noting.remove(&run.owner);
+        }
     }
 }

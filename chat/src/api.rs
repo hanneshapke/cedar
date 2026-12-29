@@ -82,12 +82,17 @@ const MAX_ATTACHMENT_NAME_CHARS: usize = 200;
 pub const WAITING: [&str; 2] = ["pending", "unknown"];
 /// What a message may come with. cedar decides about the recordings among them: it takes one
 /// only while the agent can write it down (speech to text is turned on), and says so otherwise.
-const ATTACHMENT_TYPES: [&str; 17] = [
+const ATTACHMENT_TYPES: [&str; 20] = [
     "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/csv", "application/json",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/ogg", "audio/webm", "audio/flac", "audio/opus",
 ];
 /// Where Google sends the browser back after "Connect Google" (under `CHAT_PUBLIC_URL`).
 pub const GOOGLE_CALLBACK_PATH: &str = "/api/oauth/google/callback";
+/// Where Slack sends the browser back after "Connect Slack", likewise.
+pub const SLACK_CALLBACK_PATH: &str = "/api/oauth/slack/callback";
 /// Where an MCP server's authorization server sends the browser back after an admin signed cedar
 /// in to it (Settings → MCP servers), under `CHAT_PUBLIC_URL` too.
 pub const MCP_CALLBACK_PATH: &str = "/api/oauth/mcp/callback";
@@ -98,6 +103,8 @@ const SETUP_JS: &str = include_str!("../static/setup.js");
 const SETUP_CSS: &str = include_str!("../static/setup.css");
 /// `cedarConfirm`, asking in the page because the macOS app's webview has no `confirm()`; every UI loads it.
 const CONFIRM_JS: &str = include_str!("../static/confirm.js");
+/// `cedarAskApp`, what a page asks the desktop app for, one request after the other; every UI loads it.
+const ASK_APP_JS: &str = include_str!("../static/ask-app.js");
 /// The hosted providers and the presets of model servers people run themselves, for Settings'
 /// "Add a model". The desktop app compiles the same file in for its setup page.
 const MODEL_SERVERS_JSON: &str = include_str!("../static/model-servers.json");
@@ -123,6 +130,8 @@ const CLARIFY_VIEW_CSS: &str = include_str!("../static/clarify-view.css");
 /// The card for a follow-up the model suggested, with the buttons that decide about it; every UI loads it.
 const FOLLOWUP_VIEW_JS: &str = include_str!("../static/followup-view.js");
 const FOLLOWUP_VIEW_CSS: &str = include_str!("../static/followup-view.css");
+const HELP_VIEW_JS: &str = include_str!("../static/help-view.js");
+const HELP_VIEW_CSS: &str = include_str!("../static/help-view.css");
 /// The cards for what Cedar could not do and for a call that waits for approval, the outbox on the
 /// Agents page and the Feedback page of Settings; every UI loads it.
 const HANDOVER_VIEW_JS: &str = include_str!("../static/handover-view.js");
@@ -532,10 +541,14 @@ pub fn router(state: AppState) -> Router {
         .route("/records", get(list_records).delete(delete_all_records))
         .route("/records/{name}", get(get_record_set).delete(delete_record_set))
         .route("/integrations", get(get_integrations))
+        .route("/integrations/web-search", put(put_search_engine))
+        .route("/integrations/searxng", put(put_searxng_url).delete(delete_searxng_url))
+        .route("/integrations/linkup", put(put_linkup_key).delete(delete_linkup_key))
         .route("/integrations/brave", put(put_brave_key).delete(delete_brave_key))
         .route("/integrations/bestbuy", put(put_bestbuy_key).delete(delete_bestbuy_key))
         .route("/integrations/serpapi", put(put_serpapi_key).delete(delete_serpapi_key))
         .route("/integrations/slack", put(put_slack_token).delete(delete_slack_token))
+        .route("/integrations/slack/client", put(put_slack_client).delete(delete_slack_client))
         .route("/integrations/mcp", get(get_mcp_servers))
         .route("/integrations/mcp/probe", post(probe_mcp_server))
         .route("/integrations/mcp/{id}", put(put_mcp_server).delete(delete_mcp_server))
@@ -552,9 +565,16 @@ pub fn router(state: AppState) -> Router {
         .route("/integrations/model-selection", put(put_model_selection))
         .route("/google", get(get_own_google).delete(delete_own_google))
         .route("/google/connect", post(connect_own_google))
+        .route("/google/accounts/connect", post(connect_more_google))
+        .route("/google/accounts/{id}", axum::routing::delete(delete_more_google))
+        // Not `/slack`, which is about talking to Cedar from Slack.
+        .route("/slack-account", get(get_own_slack).delete(delete_own_slack))
+        .route("/slack-account/connect", post(connect_own_slack))
         .route("/integrations/google", axum::routing::delete(delete_google))
         .route("/integrations/google/client", put(put_google_client).delete(delete_google_client))
         .route("/integrations/google/connect", post(connect_google))
+        .route("/integrations/google/accounts/connect", post(connect_server_google))
+        .route("/integrations/google/accounts/{id}", axum::routing::delete(delete_server_google))
         .route("/integrations/tools", get(get_personal_tools))
         .route("/integrations/tools/{name}/setup", post(setup_tool))
         .route("/integrations/tools/{name}/secrets/{secret}", put(put_tool_secret).delete(delete_tool_secret))
@@ -568,6 +588,8 @@ pub fn router(state: AppState) -> Router {
         // Public too: Google redirects the browser here, which can't add the token. The single-use
         // `state` cedar issued for an admin's "Connect Google" is what authorizes it.
         .route("/oauth/google/callback", get(google_callback))
+        // As for Google; the state was issued to whoever is connecting their own Slack account.
+        .route("/oauth/slack/callback", get(slack_account_callback))
         // The same for signing cedar in to an MCP server: the state, which names the server, is
         // single-use and was issued for an admin's "Sign in".
         .route("/oauth/mcp/callback", get(mcp_oauth_callback))
@@ -594,6 +616,7 @@ pub(crate) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/language.js", get(|| async { asset(JS, LANGUAGE_JS) }))
         .route("/language.css", get(|| async { asset(CSS, LANGUAGE_CSS) }))
         .route("/confirm.js", get(|| async { asset(JS, CONFIRM_JS) }))
+        .route("/ask-app.js", get(|| async { asset(JS, ASK_APP_JS) }))
         .route("/model-servers.json", get(|| async { asset(JSON, MODEL_SERVERS_JSON) }))
         .route("/suggested-models.json", get(|| async { asset(JSON, SUGGESTED_MODELS_JSON) }))
         .route("/image-view.js", get(|| async { asset(JS, IMAGE_VIEW_JS) }))
@@ -609,6 +632,8 @@ pub(crate) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/clarify-view.css", get(|| async { asset(CSS, CLARIFY_VIEW_CSS) }))
         .route("/followup-view.js", get(|| async { asset(JS, FOLLOWUP_VIEW_JS) }))
         .route("/followup-view.css", get(|| async { asset(CSS, FOLLOWUP_VIEW_CSS) }))
+        .route("/help-view.js", get(|| async { asset(JS, HELP_VIEW_JS) }))
+        .route("/help-view.css", get(|| async { asset(CSS, HELP_VIEW_CSS) }))
         .route("/handover-view.js", get(|| async { asset(JS, HANDOVER_VIEW_JS) }))
         .route("/handover-view.css", get(|| async { asset(CSS, HANDOVER_VIEW_CSS) }))
         .route("/transit-view.js", get(|| async { asset(JS, TRANSIT_VIEW_JS) }))
@@ -1569,10 +1594,14 @@ struct MessageBody {
     model: Option<String>,
     /// One of the model's reasoning levels. Absent: the model's default.
     reasoning: Option<String>,
-    /// PDFs for any model; images for one registered as accepting them.
+    /// PDFs, Office documents, CSV and JSON files for any model; images for one registered as
+    /// accepting them; recordings when cedar can write them down.
     attachments: Option<Vec<Attachment>>,
     /// Whether the run plans: `off`, `on`, `auto` or `tool`. Absent: the plan setting from Settings.
     plan: Option<String>,
+    /// Which plans the run waits on for the user's OK: `auto` or `always`. Absent: the one from
+    /// Settings.
+    plan_confirm: Option<String>,
     /// The language the page or app is shown in (a BCP 47 tag). Absent: the one from Settings.
     locale: Option<String>,
     /// The device's time zone (an IANA name such as `America/Los_Angeles`). Absent: the one a
@@ -1638,7 +1667,7 @@ fn clean_attachments(attachments: Vec<Attachment>) -> Result<(Vec<Attachment>, V
             return Err(which("name is malformed"));
         }
         if !ATTACHMENT_TYPES.contains(&a.media_type.as_str()) {
-            return Err(which("only images (PNG, JPEG, GIF, WebP), PDF, CSV and JSON files and audio recordings can be attached"));
+            return Err(which("only images (PNG, JPEG, GIF, WebP), PDF, CSV and JSON files, Word (.docx), Excel (.xlsx) and PowerPoint (.pptx) documents and audio recordings can be attached"));
         }
         let data = a.data.as_bytes();
         if data.is_empty() {
@@ -1756,6 +1785,7 @@ async fn send_message(
     let requested = blank_is_none(body.model.as_deref());
     let reasoning = blank_is_none(body.reasoning.as_deref());
     let plan = clean_plan(body.plan)?;
+    let plan_confirm = clean_plan_confirm(body.plan_confirm)?;
     let locale = i18n::clean_locale(body.locale.as_deref()).map_err(AppError::BadRequest)?;
     let timezone = agents::clean_zone(body.timezone.as_deref())?;
     // Whether the model takes them is cedar's call (its registry says), relayed as it answers.
@@ -1767,7 +1797,7 @@ async fn send_message(
         (false, true) => Some((crate::cedar::OnScreen::Operate, body.guide_display)),
         (false, false) => None,
     };
-    let message = NewMessage { content: &content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills, guide };
+    let message = NewMessage { content: &content, model: requested, reasoning, plan, plan_confirm, locale, timezone, attachments, infos, skills, guide };
     let turn = post_message(&state, ConversationRef::Id(&id), message).await?;
     // Should the response wait for an OK while nobody looks at the page, they are told. Not
     // about a private conversation, though: nothing of it leaves the app.
@@ -1785,6 +1815,7 @@ pub(crate) struct NewMessage<'a> {
     pub model: Option<String>,
     pub reasoning: Option<String>,
     pub plan: Option<String>,
+    pub plan_confirm: Option<String>,
     pub locale: Option<String>,
     pub timezone: Option<String>,
     pub attachments: Vec<Attachment>,
@@ -1807,7 +1838,7 @@ pub(crate) enum ConversationRef<'a> {
 /// plan to be agreed to and risky calls to be approved). The page and Slack (`slack`) both send
 /// messages this way. `409` while the conversation's last response is still going.
 pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef<'_>, message: NewMessage<'_>) -> Result<Turn, AppError> {
-    let NewMessage { content, model: requested, reasoning, plan, locale, timezone, attachments, infos, skills, guide } = message;
+    let NewMessage { content, model: requested, reasoning, plan, plan_confirm, locale, timezone, attachments, infos, skills, guide } = message;
     let mut prefs = state.store.preferences().await?;
     // The device's zone is kept for the runs nobody sends a message for (agents, Slack), so
     // their "today" is the user's too.
@@ -1834,6 +1865,7 @@ pub(crate) async fn post_message(state: &AppState, conversation: ConversationRef
     let options = |parent| RunOptions {
         attachments: Some(&attachments),
         plan: Some(if guide.is_some() { "off" } else { plan.as_deref().or(settings.plan.as_deref()).unwrap_or(DEFAULT_PLAN) }),
+        plan_confirm: plan_confirm.as_deref().or(settings.plan_confirm.as_deref()),
         interactive: true,
         on_screen: guide,
         tools: Some(if guide.is_some() { &guide_tools } else { &settings.tools }),
@@ -1882,6 +1914,8 @@ pub struct RunSettings {
     pub tools: Vec<String>,
     /// Whether a message's run plans first; only messages use it, not schedules.
     pub plan: Option<String>,
+    /// Which plans a message's run waits on for the user's OK; `None` leaves it to cedar.
+    pub plan_confirm: Option<String>,
     /// The language from Settings; a message may name its own (the page's or app's language).
     pub locale: Option<String>,
     /// The time zone a message last sent; a message may name its own (the device's).
@@ -1899,6 +1933,16 @@ fn clean_plan(plan: Option<String>) -> Result<Option<String>, AppError> {
         return Err(AppError::BadRequest("plan must be off, on, auto or tool".into()));
     }
     Ok(plan)
+}
+
+/// Which plans wait for the user's OK, as cedar takes it: `auto` (those that leave them something
+/// to decide) or `always`. Blank is `None`.
+fn clean_plan_confirm(confirm: Option<String>) -> Result<Option<String>, AppError> {
+    let confirm = confirm.map(|p| p.trim().to_ascii_lowercase()).filter(|p| !p.is_empty());
+    if confirm.as_deref().is_some_and(|p| !matches!(p, "auto" | "always")) {
+        return Err(AppError::BadRequest("plan_confirm must be auto or always".into()));
+    }
+    Ok(confirm)
 }
 
 impl RunSettings {
@@ -1932,6 +1976,7 @@ impl RunSettings {
             max_turns: prefs.max_turns,
             tools,
             plan: prefs.plan.clone(),
+            plan_confirm: prefs.plan_confirm.clone(),
             locale: prefs.locale.clone(),
             timezone: prefs.timezone.clone(),
         }
@@ -1947,6 +1992,7 @@ impl RunSettings {
             parent,
             attachments: None,
             plan: None,
+            plan_confirm: None,
             interactive: false,
             hold_writes: false,
             on_screen: None,
@@ -1959,8 +2005,10 @@ impl RunSettings {
 }
 
 /// A tool selection from the client, checked against what cedar offers so a typo can't break
-/// every later message. Groups are accepted even when cedar has no tools in them right now.
-async fn clean_tools(state: &AppState, tools: Option<Vec<String>>) -> Result<Option<Vec<String>>, AppError> {
+/// every later message. Groups are accepted even when cedar has no tools in them right now, and so
+/// is what `saved`, the selection this one replaces, already names: an MCP server removed since, or
+/// a tool of an account disconnected since.
+async fn clean_tools(state: &AppState, tools: Option<Vec<String>>, saved: Option<&[String]>) -> Result<Option<Vec<String>>, AppError> {
     let Some(mut tools) = tools else { return Ok(None) };
     if tools.len() > MAX_TOOLS {
         return Err(AppError::BadRequest(format!("tools may name at most {MAX_TOOLS} entries")));
@@ -1971,6 +2019,7 @@ async fn clean_tools(state: &AppState, tools: Option<Vec<String>>) -> Result<Opt
     let groups = catalog["groups"].as_array().cloned().unwrap_or_default();
     let known = |name: &str| {
         name == "*"
+            || saved.is_some_and(|s| s.iter().any(|t| t == name))
             || groups.iter().any(|g| {
                 g["id"] == name
                     || g["tools"].as_array().is_some_and(|ts| ts.iter().any(|t| t["name"] == name))
@@ -2010,16 +2059,18 @@ async fn put_settings(Scoped(state): Scoped, ApiJson(body): ApiJson<SettingsBody
     }
     let (model, _) = clean_model_choice(&state, body.model.as_deref(), None).await?;
     let plan = clean_plan(body.plan)?;
+    let plan_confirm = clean_plan_confirm(body.plan_confirm)?;
     // The language is saved on its own (`PUT /api/settings/locale`) and the time zone comes with
     // messages, so both are kept here.
     let saved = state.store.preferences().await?;
     let (locale, timezone) = (saved.locale, saved.timezone);
     let prefs = Preferences {
-        tools: clean_tools(&state, body.tools).await?,
+        tools: clean_tools(&state, body.tools, saved.tools.as_deref()).await?,
         model,
         system,
         max_turns: body.max_turns,
         plan,
+        plan_confirm,
         locale,
         timezone,
     };
@@ -2052,6 +2103,7 @@ struct SettingsBody {
     system: Option<String>,
     max_turns: Option<u32>,
     plan: Option<String>,
+    plan_confirm: Option<String>,
 }
 
 /// cedar's tool groups, for the Tools settings and the composer's tools menu.
@@ -2443,7 +2495,7 @@ async fn set_conversation_tools(
     ApiJson(body): ApiJson<ToolsBody>,
 ) -> Result<Json<Conversation>, AppError> {
     let conversation = find_conversation(&state, &id).await?;
-    let tools = clean_tools(&state, body.tools).await?;
+    let tools = clean_tools(&state, body.tools, conversation.tools.as_deref()).await?;
     state.store.set_conversation_tools(conversation.id, tools.as_deref()).await?;
     Ok(Json(Conversation { tools, ..conversation }))
 }
@@ -2515,12 +2567,31 @@ async fn get_integrations(Scoped(state): Scoped, headers: HeaderMap) -> Result<J
     let mut status = state.cedar.integrations().await?;
     // To register with the Google OAuth client.
     status["google"]["redirect_uri"] = json!(redirect_uri(&state, &headers));
+    // And with the Slack app people connect their own accounts through.
+    status["slack_accounts"]["redirect_uri"] = json!(callback_uri(&state, &headers, SLACK_CALLBACK_PATH));
     Ok(Json(status))
+}
+
+async fn put_slack_client(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<OAuthClientBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    let mut status = state.cedar.set_slack_client(&body.client_id, &body.client_secret).await?;
+    status["slack_accounts"]["redirect_uri"] = json!(callback_uri(&state, &headers, SLACK_CALLBACK_PATH));
+    Ok(Json(status))
+}
+
+async fn delete_slack_client(Scoped(state): Scoped, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&state, &headers)?;
+    state.cedar.remove_slack_client().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct GoogleClientBody {
+struct OAuthClientBody {
     client_id: String,
     client_secret: String,
 }
@@ -2528,7 +2599,7 @@ struct GoogleClientBody {
 async fn put_google_client(
     Scoped(state): Scoped,
     headers: HeaderMap,
-    ApiJson(body): ApiJson<GoogleClientBody>,
+    ApiJson(body): ApiJson<OAuthClientBody>,
 ) -> Result<Json<Value>, AppError> {
     require_admin(&state, &headers)?;
     let mut status = state.cedar.set_google_client(&body.client_id, &body.client_secret).await?;
@@ -2539,6 +2610,57 @@ async fn put_google_client(
 async fn delete_google_client(Scoped(state): Scoped, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&state, &headers)?;
     state.cedar.remove_google_client().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearchEngineBody {
+    engine: String,
+}
+
+async fn put_search_engine(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<SearchEngineBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    Ok(Json(state.cedar.set_search_engine(&body.engine).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearxngBody {
+    url: String,
+}
+
+async fn put_searxng_url(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<SearxngBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    Ok(Json(state.cedar.set_searxng_url(&body.url).await?))
+}
+
+async fn delete_searxng_url(Scoped(state): Scoped, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&state, &headers)?;
+    state.cedar.remove_searxng_url().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn put_linkup_key(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<BraveKeyBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    Ok(Json(state.cedar.set_linkup_key(&body.api_key).await?))
+}
+
+async fn delete_linkup_key(Scoped(state): Scoped, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&state, &headers)?;
+    state.cedar.remove_linkup_key().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -2944,8 +3066,64 @@ async fn uninstall_tool(Scoped(state): Scoped, headers: HeaderMap, Path(name): P
 /// The Google account the caller connected themselves, which their own runs act for. The
 /// primary user has none of their own (`server: true`): theirs is the server's, under
 /// Settings -> Server.
-async fn get_own_google(Scoped(state): Scoped) -> Result<Json<Value>, AppError> {
-    Ok(Json(state.cedar.own_google().await?))
+async fn get_own_google(Scoped(state): Scoped, headers: HeaderMap) -> Result<Json<Value>, AppError> {
+    let mut status = state.cedar.own_google().await?;
+    // To register with an OAuth client of their own.
+    status["redirect_uri"] = json!(redirect_uri(&state, &headers));
+    Ok(Json(status))
+}
+
+/// Another Google account to connect, beside the main one: a new one, by its name and, if it has
+/// one of its own, the OAuth client it is connected through, or the `id` of one to sign in to again.
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct MoreGoogleBody {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_secret: Option<String>,
+}
+
+async fn start_more_google(state: &AppState, headers: &HeaderMap, params: &HashMap<String, String>, server: bool, body: MoreGoogleBody) -> Result<Json<Value>, AppError> {
+    let url = state.cedar.google_authorize_more(server, json!(body), &redirect_uri(state, headers)).await?;
+    remember_browser_sign_in(state, params, &url);
+    Ok(Json(json!({ "url": url })))
+}
+
+/// Start connecting another account of the caller's own; it ends at the same callback.
+async fn connect_more_google(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Query(params): Query<HashMap<String, String>>,
+    ApiJson(body): ApiJson<MoreGoogleBody>,
+) -> Result<Json<Value>, AppError> {
+    start_more_google(&state, &headers, &params, false, body).await
+}
+
+async fn delete_more_google(Scoped(state): Scoped, Path(id): Path<String>) -> Result<StatusCode, AppError> {
+    state.cedar.remove_more_google(false, path_name(&id, false)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The same for the server's, which the primary user's messages act for.
+async fn connect_server_google(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Query(params): Query<HashMap<String, String>>,
+    ApiJson(body): ApiJson<MoreGoogleBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    start_more_google(&state, &headers, &params, true, body).await
+}
+
+async fn delete_server_google(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<StatusCode, AppError> {
+    require_admin(&state, &headers)?;
+    state.cedar.remove_more_google(true, path_name(&id, false)?).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Start connecting the caller's own Google account; no admin token needed. Google comes back
@@ -2959,6 +3137,35 @@ async fn connect_own_google(Scoped(state): Scoped, headers: HeaderMap, Query(par
 async fn delete_own_google(Scoped(state): Scoped) -> Result<StatusCode, AppError> {
     state.cedar.remove_own_google().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The Slack account the caller connected themselves, which their own runs act for. The primary
+/// user connects theirs here too: the server has none.
+async fn get_own_slack(Scoped(state): Scoped) -> Result<Json<Value>, AppError> {
+    Ok(Json(state.cedar.own_slack().await?))
+}
+
+/// Start connecting the caller's own Slack account; no admin token needed.
+async fn connect_own_slack(Scoped(state): Scoped, headers: HeaderMap, Query(params): Query<HashMap<String, String>>) -> Result<Json<Value>, AppError> {
+    let url = state.cedar.own_slack_authorize(&callback_uri(&state, &headers, SLACK_CALLBACK_PATH)).await?;
+    remember_browser_sign_in(&state, &params, &url);
+    Ok(Json(json!({ "url": url })))
+}
+
+async fn delete_own_slack(Scoped(state): Scoped) -> Result<StatusCode, AppError> {
+    state.cedar.remove_own_slack().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Slack sends the browser here after "Connect Slack"; the rest is as for Google.
+async fn slack_account_callback(State(state): State<AppState>, Query(params): Query<HashMap<String, String>>) -> Response {
+    let in_browser = sent_to_browser(&state, &params);
+    let outcome = match (params.get("state"), params.get("code"), params.get("error")) {
+        (_, _, Some(error)) => Err(format!("Slack sign-in was not completed ({error})")),
+        (Some(s), Some(code), None) => state.cedar.slack_callback(s, code).await.map(|_| true).map_err(|e| e.to_string()),
+        _ => Err("the sign-in response from Slack is incomplete".to_string()),
+    };
+    account_connected("Slack", in_browser, outcome)
 }
 
 async fn connect_google(Scoped(state): Scoped, headers: HeaderMap, Query(params): Query<HashMap<String, String>>) -> Result<Json<Value>, AppError> {
@@ -3012,11 +3219,18 @@ async fn google_callback(State(state): State<AppState>, Query(params): Query<Has
         (Some(s), Some(code), None) => state.cedar.google_callback(s, code).await.map(|done| done["own"] == true).map_err(|e| e.to_string()),
         _ => Err("the sign-in response from Google is incomplete".to_string()),
     };
+    account_connected("Google", in_browser, outcome)
+}
+
+/// Where the browser goes after connecting an account of `service`, or failing to: `outcome` says
+/// whether the account is the user's own.
+fn account_connected(service: &str, in_browser: bool, outcome: Result<bool, String>) -> Response {
     if let Err(message) = &outcome {
-        tracing::warn!(error = %message, "Connect Google failed");
+        // `?`: the message may carry the `error` the query string came with.
+        tracing::warn!(service, error = ?message, "connecting an account failed");
     }
     if in_browser {
-        return google_done_page(&outcome);
+        return account_done_page(service, &outcome);
     }
     let mut url = reqwest::Url::parse("http://local/").expect("static URL");
     match outcome {
@@ -3026,14 +3240,17 @@ async fn google_callback(State(state): State<AppState>, Query(params): Query<Has
         Ok(false) => url.query_pairs_mut().append_pair("integrations", "connected"),
         Err(message) => url.query_pairs_mut().append_pair("integrations", "error").append_pair("message", &message),
     };
+    if service != "Google" {
+        url.query_pairs_mut().append_pair("service", service);
+    }
     Redirect::to(&format!("/?{}", url.query().unwrap_or_default())).into_response()
 }
 
-/// What the browser shows after a "Connect Google" the desktop app started there.
-fn google_done_page(outcome: &Result<bool, String>) -> Response {
+/// What the browser shows after a "Connect Google" or "Connect Slack" the desktop app started there.
+fn account_done_page(service: &str, outcome: &Result<bool, String>) -> Response {
     let (title, detail) = match outcome {
-        Ok(_) => ("Google account connected".to_string(), "You can close this tab and go back to Cedar.".to_string()),
-        Err(message) => ("Google was not connected".to_string(), format!("{}. Close this tab and try again in Cedar.", html_escape(message))),
+        Ok(_) => (format!("{service} account connected"), "You can close this tab and go back to Cedar.".to_string()),
+        Err(message) => (format!("{service} was not connected"), format!("{}. Close this tab and try again in Cedar.", html_escape(message))),
     };
     done_page(&title, &detail)
 }
@@ -3389,7 +3606,7 @@ async fn create_schedule(
         return Err(AppError::Conflict(format!("at most {MAX_SCHEDULES} schedules; delete one first")));
     }
     let tools = match body.tools {
-        Some(tools) => clean_tools(&state, tools).await?,
+        Some(tools) => clean_tools(&state, tools, None).await?,
         None => match body.conversation_id {
             Some(cid) => state.store.get_conversation(cid).await?.and_then(|c| c.tools),
             None => None,
@@ -3447,7 +3664,7 @@ async fn update_schedule(
         (schedule.model, schedule.reasoning) = clean_model_choice(&state, model, reasoning).await?;
     }
     if let Some(tools) = body.tools {
-        schedule.tools = clean_tools(&state, tools).await?;
+        schedule.tools = clean_tools(&state, tools, schedule.tools.as_deref()).await?;
     }
     if let Some(notify) = body.notify {
         schedule.notify = clean_notify(&state, notify).await?;

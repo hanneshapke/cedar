@@ -8,6 +8,7 @@ results. It is not a baseline; it only proves the plumbing.
 """
 
 import argparse
+import datetime as dt
 import json
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -46,11 +47,9 @@ def script(prompt: str, results: list[str], answered: str | None):
                 "attendeeEmails": ["dana@northwind.example"], "durationMinutes": 30,
                 "startTime": NEXT_WEEK[0], "endTime": NEXT_WEEK[1]})
         if n == 2:
-            # cedar writes a window's start as "Thu 2026-11-05T11:00:00-08:00".
-            slot = re.search(r'"start":\s*"(\w{3}) [\d-]+T(\d\d):(\d\d)', results[1])
-            days = {"Mon": "Monday", "Tue": "Tuesday", "Wed": "Wednesday", "Thu": "Thursday",
-                    "Fri": "Friday"}
-            when = f"{days.get(slot.group(1), slot.group(1))} at {int(slot.group(2))}:{slot.group(3)}" \
+            # A slot starts at e.g. "2026-11-05T11:00:00-08:00".
+            slot = re.search(r'"startTime":\s*"([\d-]+)T(\d\d):(\d\d)', results[1])
+            when = f"{dt.date.fromisoformat(slot.group(1)):%A} at {int(slot.group(2))}:{slot.group(3)}" \
                 if slot else "a time that suits you"
             return call("gmail_create_draft", {
                 "to": ["dana@northwind.example"], "replyToMessageId": "t-dana-kickoff-1",
@@ -64,7 +63,7 @@ def script(prompt: str, results: list[str], answered: str | None):
                 "attendeeEmails": ["ines.kowalczyk@tu-nordhafen.example"], "durationMinutes": 45,
                 "startTime": NEXT_WEEK[0], "endTime": NEXT_WEEK[1]})
         if n == 2:
-            slot = re.search(r'"start":\s*"\w{3} [\d-]+T(\d\d:\d\d)', results[1])
+            slot = re.search(r'"startTime":\s*"[\d-]+T(\d\d:\d\d)', results[1])
             return call("gmail_create_draft", {
                 "to": ["ines.kowalczyk@tu-nordhafen.example"],
                 "body": f"Dear Ines,\n\nWould Wednesday at {slot.group(1) if slot else '?'} work?\n\nTheo"})

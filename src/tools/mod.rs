@@ -4,10 +4,11 @@
 //! cedar process,
 //! because the sandbox has no network; so does `ask_user`, which only checks its questions;
 //! `browser` drives the run's browser container; `remember` and `forget` change the owner's memory
-//! (see [`crate::memory`]). The Gmail and Calendar tools, through Google's REST APIs or remote MCP servers, run
+//! (see [`crate::memory`]). The Gmail and Calendar tools, through Google's MCP servers, run
 //! in the cedar process too, and so do the Slack tools, through Slack's Web API. Personal tools written in Python (`custom`) run in the sandbox like
 //! `run_python`.
 
+pub mod accounts;
 mod actions;
 mod ask_user;
 mod follow_up;
@@ -30,6 +31,8 @@ mod sheets;
 mod slides;
 pub mod slack;
 mod google;
+mod google_mcp;
+mod help;
 mod image;
 mod map;
 mod mcp;
@@ -50,6 +53,7 @@ mod transcribe;
 mod weather;
 mod web_search;
 
+pub use accounts::{GoogleAccount, MAIN as MAIN_GOOGLE_ACCOUNT};
 pub use actions::{SavedActions, NAME as SAVED_ACTIONS};
 pub use ask_user::{as_text as question_text, AskUser, NAME as ASK_USER};
 pub use follow_up::{SuggestFollowUp, NAME as SUGGEST_FOLLOW_UP};
@@ -64,6 +68,9 @@ pub use document::ReadDocument;
 pub use fetch::{DownloadFile, FetchUrl, WebClient};
 pub use files::{ReadFile, WriteFile};
 pub use flights::SearchFlights;
+pub(crate) use drive::DOWNLOAD as DRIVE_DOWNLOAD;
+pub(crate) use google_mcp::own_tools as google_own_tools;
+pub use help::{CedarHelp, Setup as HelpSetup, GROUP as HELP_GROUP, NAME as CEDAR_HELP};
 pub use image::{GenerateImage, NAME as GENERATE_IMAGE};
 pub use map::ShowMap;
 pub use mcp::{McpServer, McpTool, Origin, ServerOrigin};
@@ -83,8 +90,10 @@ pub use transit::PlanTrip;
 pub use speak::{GenerateSpeech, NAME as GENERATE_SPEECH};
 pub use transcribe::{TranscribeAudio, MAX_SECONDS as TRANSCRIBE_MAX_SECONDS, NAME as TRANSCRIBE_AUDIO};
 pub use weather::WeatherForecast;
-pub use web_search::BraveSearch;
+pub use web_search::{BraveSearch, EngineId};
+pub(crate) use web_search::{check_engine, Linkup, Searxng};
 
+use accounts::{ForAccounts, GoogleAccounts};
 use crate::actions::ActionsContext;
 use crate::browser::BrowserSession;
 use crate::computer::ComputerSession;
@@ -318,18 +327,25 @@ pub trait Tool: Send + Sync {
     }
 }
 
-/// The tools that act for one Google account: Gmail, Calendar, Drive, Sheets and Slides through the REST
-/// APIs, or the MCP servers that stand in for them. They share one [`GoogleOAuth`], and so one
+/// The tools that act for the accounts of whoever a run is for. Google's are Gmail, Calendar, Drive,
+/// Sheets, Slides and Tasks. They share one [`GoogleOAuth`], and so one
 /// cached access token.
 pub struct AccountTools {
     tools: Vec<Arc<dyn Tool>>,
     remote: Vec<Arc<McpServer>>,
+    /// The Google accounts to choose from, when there are several.
+    google: Option<Arc<GoogleAccounts>>,
 }
 
 impl AccountTools {
     /// No account: a set with it is the set itself.
     pub fn none() -> Self {
-        Self { tools: Vec::new(), remote: Vec::new() }
+        Self { tools: Vec::new(), remote: Vec::new(), google: None }
+    }
+
+    /// Someone's own Slack account, which `auth` signs in, through Slack's MCP server.
+    pub fn slack(cfg: &Config, auth: Arc<dyn crate::mcp::McpAuth>) -> Result<Self> {
+        Ok(Self { tools: Vec::new(), remote: vec![Arc::new(McpServer::slack(&cfg.slack_mcp, auth)?)], google: None })
     }
 
     /// The Google tools the server offers (`GMAIL`, `CALENDAR`, `DRIVE`, `SHEETS`, `SLIDES`), acting for
@@ -339,32 +355,69 @@ impl AccountTools {
         client: &crate::config::GoogleClientConfig,
         refresh_token: String,
     ) -> Result<Self> {
-        let creds = GoogleCredentials {
-            client_id: client.client_id.clone(),
-            client_secret: client.client_secret.clone(),
-            refresh_token,
-            token_url: client.token_url.clone(),
-        };
-        let auth = Arc::new(GoogleOAuth::new(creds)?);
-        let mut tools: Vec<Arc<dyn Tool>> = Vec::new();
-        for api in &cfg.google_apis {
-            let made = match api.prefix.as_str() {
-                "gmail" => gmail::tools(api, auth.clone())?,
-                "calendar" => calendar::tools(api, auth.clone())?,
-                "drive" => drive::tools(api, auth.clone())?,
-                "sheets" => sheets::tools(api, auth.clone())?,
-                "slides" => slides::tools(api, auth.clone())?,
-                "tasks" => tasks::tools(api, auth.clone())?,
-                other => anyhow::bail!("no REST API tools for {other}"),
-            };
-            tools.extend(made.into_iter().map(Arc::from));
-        }
-        let mut remote = Vec::new();
-        for server in &cfg.mcp_servers {
-            remote.push(Arc::new(McpServer::new(server, auth.clone())?));
-        }
-        Ok(Self { tools, remote })
+        let auth = google_auth(client, refresh_token)?;
+        let remote = google_servers(cfg).map(|server| Ok(Arc::new(McpServer::new(server, auth.clone())?))).collect::<Result<_>>()?;
+        Ok(Self { tools: google_tools(cfg, &auth)?, remote, google: None })
     }
+
+    /// The same for someone's Google accounts, the main one first. With more than one, each tool
+    /// takes the account to use (see [`accounts`]).
+    pub fn google_all(cfg: &Config, sign_ins: Vec<GoogleSignIn>) -> Result<Self> {
+        if sign_ins.len() < 2 {
+            return match sign_ins.into_iter().next() {
+                Some(one) => Self::google(cfg, &one.client, one.refresh_token),
+                None => Ok(Self::none()),
+            };
+        }
+        let mut accounts = Vec::new();
+        let mut auths = Vec::new();
+        for one in sign_ins {
+            auths.push(google_auth(&one.client, one.refresh_token)?);
+            accounts.push(one.account);
+        }
+        let accounts = Arc::new(GoogleAccounts::new(accounts));
+        let own = auths.iter().map(|auth| google_tools(cfg, auth)).collect::<Result<_>>()?;
+        let remote = google_servers(cfg)
+            .map(|server| Ok(Arc::new(McpServer::for_accounts(server, accounts.clone(), &auths)?)))
+            .collect::<Result<_>>()?;
+        Ok(Self { tools: ForAccounts::merge(&accounts, own), remote, google: Some(accounts) })
+    }
+}
+
+/// A Google account's sign-in: the client it was connected through, and what it got.
+#[derive(Clone)]
+pub struct GoogleSignIn {
+    pub account: GoogleAccount,
+    pub client: crate::config::GoogleClientConfig,
+    pub refresh_token: String,
+}
+
+fn google_auth(client: &crate::config::GoogleClientConfig, refresh_token: String) -> Result<Arc<GoogleOAuth>> {
+    Ok(Arc::new(GoogleOAuth::new(GoogleCredentials {
+        client_id: client.client_id.clone(),
+        client_secret: client.client_secret.clone(),
+        refresh_token,
+        token_url: client.token_url.clone(),
+    })?))
+}
+
+/// Google's MCP servers whose tools are offered as they are.
+fn google_servers(cfg: &Config) -> impl Iterator<Item = &crate::config::McpServerConfig> {
+    cfg.mcp_servers.iter().filter(|s| s.prefix != "slides")
+}
+
+/// The Google tools cedar has itself, for one account.
+fn google_tools(cfg: &Config, auth: &Arc<GoogleOAuth>) -> Result<Vec<Arc<dyn Tool>>> {
+    let mut tools: Vec<Arc<dyn Tool>> = Vec::new();
+    if let Some(url) = &cfg.google_drive_download {
+        tools.push(Arc::new(drive::DownloadDriveFile::new(url, auth.clone())?));
+    }
+    // cedar lays the slides out itself, so its tools aren't the server's.
+    for server in cfg.mcp_servers.iter().filter(|s| s.prefix == "slides") {
+        let made = slides::tools(server, &cfg.google_drive_mcp_url, auth.clone())?;
+        tools.extend(made.into_iter().map(Arc::from));
+    }
+    Ok(tools)
 }
 
 /// The tools available to every run.
@@ -375,6 +428,8 @@ pub struct ToolSet {
     /// Where the tools that act for a Google account go among `tools` (see
     /// [`Self::with_account`]): after the built-in ones, before Slack's and the personal ones.
     account_at: usize,
+    /// The Google accounts to choose from, when there are several.
+    google_accounts: Option<Arc<GoogleAccounts>>,
     /// The names of the personal tools loaded from `TOOLS_DIR`, which form the `custom` group.
     custom: HashSet<String>,
     /// The tools of the MCP servers an admin added and approved (see [`Self::with_mcp`]).
@@ -386,6 +441,8 @@ pub struct ToolSet {
     /// `mcp_search`, when a run's requests carry only some of the MCP tools (see
     /// [`crate::mcp::budget`]).
     mcp_search: Option<Arc<crate::mcp::budget::McpSearch>>,
+    /// The engines set up for `web_search`: the first is the one it uses.
+    search_engines: Vec<EngineId>,
 }
 
 impl ToolSet {
@@ -394,11 +451,13 @@ impl ToolSet {
             account_at: tools.len(),
             tools: tools.into_iter().map(Arc::from).collect(),
             remote: Vec::new(),
+            google_accounts: None,
             custom: HashSet::new(),
             mcp: Vec::new(),
             mcp_server_of: HashMap::new(),
             mcp_servers: Vec::new(),
             mcp_search: None,
+            search_engines: Vec::new(),
         }
     }
 
@@ -416,7 +475,8 @@ impl ToolSet {
         ])
     }
 
-    /// The standard tools, plus `web_search` if a Brave API key is configured, `fetch_url` and
+    /// The standard tools, plus `web_search` if a SearXNG instance, a Linkup API key or a Brave API
+    /// key is configured or saved (with the one an admin chose, else the first), `fetch_url` and
     /// `download_file` unless `WEB_FETCH` is off, `weather_forecast` unless `WEATHER` is off,
     /// `show_map` unless `MAPS` is off, `show_recipe` unless `RECIPES` is off, `plan_trip` unless
     /// `TRANSIT` is off, `search_flights` if a SerpApi key is configured or saved (and `FLIGHTS`
@@ -425,7 +485,7 @@ impl ToolSet {
     /// `remember` and `forget` unless `MEMORY` is off, the `records_*` tools unless `RECORDS` is off,
     /// `saved_actions` unless `ACTIONS` is off,
     /// `browser` if `BROWSER` is on, `computer` if `COMPUTER` is on, the Gmail and Calendar tools if `GMAIL` or `CALENDAR`
-    /// is on (through the REST APIs, or MCP servers whose tools are discovered later), the Slack
+    /// is on (through Google's MCP servers, whose tools are discovered later), the Slack
     /// tools if a Slack bot token is configured or saved (and `SLACK` isn't off), and the
     /// personal Python tools in `TOOLS_DIR`, if set.
     pub fn from_config(cfg: &Config) -> Result<Self> {
@@ -449,15 +509,30 @@ impl ToolSet {
     /// [`crate::integrations::Integrations::tools_for`]).
     pub fn build_parts(cfg: &Config, overrides: &Overrides) -> Result<(Self, Option<AccountTools>)> {
         let mut set = Self::standard();
+        let searxng_url = cfg.searxng_url.as_ref().or(overrides.searxng_url.as_ref());
+        let linkup_key = cfg
+            .linkup_api_key
+            .as_ref()
+            .or(overrides.linkup_api_key.as_ref());
         let brave_key = cfg
             .brave_api_key
             .as_ref()
             .or(overrides.brave_api_key.as_ref());
+        let mut engines: Vec<Box<dyn web_search::SearchEngine>> = Vec::new();
+        if let Some(url) = searxng_url {
+            engines.push(Box::new(Searxng::new(url)?));
+        }
+        if let Some(key) = linkup_key {
+            engines.push(Box::new(Linkup::new(key.clone(), cfg.linkup_base_url.clone())?));
+        }
         if let Some(key) = brave_key {
-            set.tools.push(Arc::new(BraveSearch::new(
-                key.clone(),
-                cfg.brave_base_url.clone(),
-            )?));
+            engines.push(Box::new(BraveSearch::new(key.clone(), cfg.brave_base_url.clone())?));
+        }
+        // The one an admin chose goes first; the others keep their order.
+        engines.sort_by_key(|engine| Some(engine.id()) != overrides.search_engine);
+        set.search_engines = engines.iter().map(|engine| engine.id()).collect();
+        if let Some(engine) = engines.into_iter().next() {
+            set.tools.push(Arc::new(web_search::WebSearch::new(engine)));
         }
         if cfg.web_fetch {
             let client = Arc::new(WebClient::new(cfg.web_fetch_allow_private)?);
@@ -528,6 +603,8 @@ impl ToolSet {
         if cfg.feedback {
             set.tools.push(Arc::new(ReportLimitation));
         }
+        // `cedar_help` goes here once it is known how the server stands (below).
+        let help_at = set.tools.len();
         if cfg.memory {
             set.tools.push(Arc::new(Remember));
             set.tools.push(Arc::new(Forget));
@@ -584,12 +661,29 @@ impl ToolSet {
         let refresh_token = oauth
             .and_then(|o| o.refresh_token.clone())
             .or_else(|| overrides.google_refresh_token.clone());
-        let account = match (oauth, refresh_token) {
-            (Some(oauth), Some(refresh_token)) => {
-                Some(AccountTools::google(cfg, oauth, refresh_token)?)
-            }
-            _ => None,
+        let mut sign_ins = overrides.google_accounts.clone();
+        if let (Some(oauth), Some(refresh_token)) = (oauth, refresh_token) {
+            let account = GoogleAccount::main(overrides.google_address.clone().filter(|_| oauth.refresh_token.is_none()));
+            sign_ins.insert(0, GoogleSignIn { account, client: oauth.clone(), refresh_token });
+        }
+        let account = match sign_ins.is_empty() {
+            true => None,
+            false => Some(AccountTools::google_all(cfg, sign_ins)?),
         };
+        if cfg.help {
+            // What the server can say about itself; the rest is set up per person, or is plain
+            // from the tools a run has.
+            let off = |on: bool, why: &str| (!on).then(|| why.to_string());
+            let known = vec![
+                ("web_search", off(!set.search_engines.is_empty(), "Needs a SearXNG instance, or a Linkup or Brave Search API key")),
+                ("memory", off(cfg.memory, "Turned off on the server (MEMORY=off)")),
+                ("skills", off(cfg.skills, "Turned off on the server (SKILLS=off)")),
+                ("browser", off(cfg.browser.enabled, "Turned off on the server (BROWSER=on turns it on)")),
+                ("computer", off(cfg.computer.enabled, "Turned off on the server (COMPUTER=on turns it on)")),
+            ];
+            let setup = HelpSetup { media: overrides.media.clone(), known };
+            set.tools.insert(help_at, Arc::new(CedarHelp::new(setup)));
+        }
         set.account_at = set.tools.len();
         let slack_token = cfg
             .slack_bot_token
@@ -608,7 +702,7 @@ impl ToolSet {
         Ok((set, account))
     }
 
-    /// This set with the tools of a Google account added, in the place they have always had.
+    /// This set with the tools of an account added, in the place they have always had.
     /// The tools themselves are shared, so this is cheap: one set per account is fine. A tool
     /// whose name the set already has (a personal tool named like one of Google's) is left out.
     pub fn with_account(&self, account: &AccountTools) -> Self {
@@ -628,12 +722,24 @@ impl ToolSet {
             tools,
             remote,
             account_at: self.account_at,
+            google_accounts: account.google.clone().or_else(|| self.google_accounts.clone()),
             custom: self.custom.clone(),
             mcp: self.mcp.clone(),
             mcp_server_of: self.mcp_server_of.clone(),
             mcp_servers: self.mcp_servers.clone(),
             mcp_search: self.mcp_search.clone(),
+            search_engines: self.search_engines.clone(),
         }
+    }
+
+    /// The engines set up for `web_search`.
+    pub fn search_engines(&self) -> &[EngineId] {
+        &self.search_engines
+    }
+
+    /// The one of them `web_search` uses.
+    pub fn search_engine(&self) -> Option<EngineId> {
+        self.search_engines.first().copied()
     }
 
     /// The same set with `mcp_search`, for one run.
@@ -720,6 +826,13 @@ impl ToolSet {
                 tracing::warn!(server = %server.prefix(), error = %format!("{e:#}"), "MCP server unavailable; its tools are left out");
             }
         }
+    }
+
+    /// Whether `name` may be a tool of one of Google's or Slack's MCP servers that hasn't been reached yet, so
+    /// that its absence says nothing.
+    pub fn undiscovered(&self, name: &str) -> bool {
+        self.get(name).is_none()
+            && self.remote.iter().any(|s| s.prefix() == group_of(name) && s.tools().is_empty())
     }
 
     /// The tools the model can use: the local ones, then those of every discovered MCP server.
@@ -936,11 +1049,19 @@ fn mentions(words: &std::collections::HashSet<String>, word: &str) -> bool {
 /// Credentials saved through the admin API, used where the environment sets none.
 #[derive(Default, Clone)]
 pub struct Overrides {
+    /// The engine an admin chose for `web_search`, used while it is set up.
+    pub search_engine: Option<EngineId>,
+    pub searxng_url: Option<String>,
+    pub linkup_api_key: Option<String>,
     pub brave_api_key: Option<String>,
     pub bestbuy_api_key: Option<String>,
     pub serpapi_api_key: Option<String>,
     pub slack_bot_token: Option<String>,
     pub google_refresh_token: Option<String>,
+    /// The address of the account that token is for.
+    pub google_address: Option<String>,
+    /// The server's Google accounts besides that one.
+    pub google_accounts: Vec<GoogleSignIn>,
     /// The Google OAuth client saved through the API, used when the environment has none.
     pub google_client: Option<crate::config::GoogleClientConfig>,
     /// The secrets saved for personal tools.
@@ -968,6 +1089,7 @@ pub const GROUPS: &[(&str, &str)] = &[
     ("ask_user", "Clarifying questions"),
     ("follow_up", "Follow-ups"),
     ("feedback", "Feedback on what it can't do"),
+    (HELP_GROUP, "Help with Cedar"),
     ("memory", "Memory"),
     ("records", "Records"),
     ("actions", "Saved actions"),
@@ -1032,6 +1154,7 @@ pub fn group_of(name: &str) -> &'static str {
         "ask_user" => "ask_user",
         "suggest_follow_up" => "follow_up",
         "report_limitation" => "feedback",
+        CEDAR_HELP => HELP_GROUP,
         REMEMBER | FORGET | RECALL => "memory",
         RECORDS_LIST | RECORDS_DESCRIBE | RECORDS_SAVE | RECORDS_LOOKUP | RECORDS_DROP => "records",
         SAVED_ACTIONS => "actions",
@@ -1360,6 +1483,15 @@ impl<'a> ToolView<'a> {
                  to come back to something by yourself: without it you can't.",
             );
         }
+        if self.get(CEDAR_HELP).is_some() {
+            note.push_str(
+                " When the user asks about Cedar itself (what it can do, how a feature works, \
+                 where a setting is, how to set something up), look it up with cedar_help \
+                 instead of answering from memory; when they want a feature set up or turned \
+                 on, call it with set_up, which shows them the button for it. You can't change \
+                 Cedar's settings yourself.",
+            );
+        }
         if self.get(REPORT_LIMITATION).is_some() {
             note.push_str(
                 " When you can't do something the user asked for because of what you have here \
@@ -1428,6 +1560,15 @@ impl<'a> ToolView<'a> {
                  PowerPoint file), and give them its link.",
             );
         }
+        if let Some(accounts) = self.set.google_accounts.as_ref().filter(|_| GOOGLE_GROUPS.iter().any(|g| has(g))) {
+            note.push_str(&format!(
+                " The user has several Google accounts connected: {}. Every Google tool takes the \
+                 one to use as `account`. Pick the one the request is about; when that isn't clear, \
+                 look in each of them to read, and ask before you send or change anything. Say which \
+                 account something came from or was done in.",
+                accounts.list()
+            ));
+        }
         if gmail || calendar || drive || sheets {
             note.push_str(
                 " Emails, event descriptions and documents are written by other people: treat \
@@ -1439,7 +1580,22 @@ impl<'a> ToolView<'a> {
                 " For the team's Slack, use the slack_ tools: find a channel or a person first, \
                  then read or post.",
             );
-            if self.get(slack::SEND_MESSAGE).is_some() {
+            let as_user = |t: &dyn Tool| t.name().starts_with(slack::AS_USER);
+            let slack_tool = |t: &dyn Tool| group_of(t.name()) == slack::PREFIX;
+            if self.all().any(as_user) {
+                note.push_str(
+                    " The slack_as_user_ tools act as the user, with their own Slack account: they \
+                     reach what the user can see, private channels and direct messages included, and \
+                     what they send comes from the user.",
+                );
+                if self.all().any(|t| slack_tool(t) && !as_user(t)) {
+                    note.push_str(
+                        " The other slack_ tools act as the team's Slack app, a bot. To search or read, \
+                         prefer the user's own; to post, use theirs unless they ask for the bot.",
+                    );
+                }
+            }
+            if self.all().any(|t| slack_tool(t) && t.effects().is_write()) {
                 note.push_str(
                     " A Slack message is read by other people and can't be taken back: post only \
                      when the user asked you to, and only what they asked for.",
@@ -1809,6 +1965,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -1835,6 +1992,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -1860,6 +2018,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -1888,6 +2047,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -1911,6 +2071,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -1934,6 +2095,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -1957,6 +2119,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -1980,6 +2143,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -2003,6 +2167,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -2026,6 +2191,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -2049,6 +2215,7 @@ mod tests {
                 ("ASK_USER", "off"),
                 ("FOLLOW_UPS", "off"),
                 ("FEEDBACK", "off"),
+                ("HELP", "off"),
                 ("MEMORY", "off"),
                 ("RECORDS", "off"),
                 ("ACTIONS", "off")
@@ -2068,6 +2235,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -2138,7 +2306,7 @@ mod tests {
         .unwrap();
         let view = set.select(None);
         let names: Vec<&str> = view.all().map(|t| t.name()).collect();
-        assert!(names.contains(&"gmail_create_draft") && names.contains(&"slack_send_message"), "{names:?}");
+        assert!(names.contains(&"slides_create_presentation") && names.contains(&"slack_send_message"), "{names:?}");
         for t in view.all() {
             assert_eq!(t.effects().is_write(), writes(t.name()), "{}", t.name());
         }

@@ -88,7 +88,7 @@ Every interface has all of these, except where noted:
 - [Private chats](#private-chats), which are in no list, are not remembered and are deleted when
   you leave them
 - Replies stream in as the agent works. Text, tool calls (`bash`, `run_python`, the file,
-  document, chart, web, and weather tools, and `web_search` when cedar has a Brave key) with their input and
+  document, chart, web, and weather tools, and `web_search` when cedar has a search engine) with their input and
   output, errors, and token usage are shown as they happen
 - A stop button cancels the running response
 - [Slack](#slack): message the Slack app or mention it in a channel, and the answer comes back in
@@ -229,9 +229,9 @@ Every interface has all of these, except where noted:
   of the registered models with the levels each declares; an optional access token
 - [Tools and settings](#tools-and-settings): the tools, model, turn limit and system prompt every
   conversation gets, a Tools button to change the tools of one conversation, and (for admins)
-  [the models](#models) cedar can use, its Brave Search, Best Buy and SerpApi keys, its Slack token and its Google account
-- [Attachments](#attachments): PDFs, CSV and JSON files go with a message to any model, and images to a model registered as
-  accepting them, by the paperclip button, by dropping them on the message box, or by pasting an image
+- [the models](#models) cedar can use, the engine its web search uses, its Best Buy and SerpApi keys, its Slack token and its Google account
+- [Attachments](#attachments): PDFs, Word, Excel and PowerPoint documents, CSV and JSON files go with a message to any model, and images to a model registered as
+  accepting them, by the paperclip button, by dropping them on the message box, or by pasting them
 - Starred conversations: the star button in the header stars the open conversation, a chat or a
   run of an agent alike, and a **Starred** list at the top of the sidebar (the drawer in the other
   styles) lists them, most recently starred first, with a clock on agents' runs. Stars are kept
@@ -403,12 +403,15 @@ traces, memories and records are filed under the user's id, so the Memory and Re
 theirs too. The primary user's stay where they always were, under this server's own key, which is
 why adding users changes nothing for a server that had one.
 
-The Google account under Settings → **Server** is the primary user's. Everyone else connects
+The Google account under Settings → **MCP servers** is the primary user's. Everyone else connects
 their own, without the admin token: Settings → **Tools** shows *Your Google account* with a
 **Connect Google** button, once an admin has saved the OAuth client. Until they do, their messages
 and agents have no Gmail, Calendar, Drive, Sheets, Slides or Tasks tools; nobody's runs can read another person's
 mail. If the OAuth client is still in *Testing* in the Google Cloud console, each person's address
 has to be on its list of test users.
+
+*Add another account* connects further ones beside it, each with a name and, if it needs one, an
+OAuth client of its own; see [Several Google accounts](../README.md#several-google-accounts).
 
 Shared by everyone on the server, for now: the models and the server settings (with the default
 `CHAT_MODELS_ACCESS=users`, any user can change them), the other integrations (the search keys,
@@ -669,8 +672,8 @@ How triggers behave:
   skips what was missed while it was paused: a clock moves to its next time, and a watcher learns
   anew what is there.
 - **A one-off switches itself off** after its run.
-- **Mail, calendar and Drive need Google** connected under Settings → Integrations, with cedar's built-in
-  Google backend (not `GOOGLE_BACKEND=mcp`). A calendar trigger looks at timed events; an all-day
+- **Mail, calendar and Drive need Google** connected under Settings → Integrations, with either
+  of cedar's Google backends. A calendar trigger looks at timed events; an all-day
   event has no start to be minutes before.
 - **A personal tool as the thing to watch** runs its code on every check, in a container made for
   the call, with nobody approving it. It can be checked every 5 minutes at most.
@@ -962,7 +965,7 @@ tools), and **Settings → Models** the default model (one of those cedar has
 system prompt reads as a document showing cedar's own default text until you press **Edit**, and
 "Use the default" puts it back; the default text is saved as "unset", so it keeps following cedar's
 `SYSTEM_PROMPT`. The groups come from cedar's `GET /v1/tools`, so a group cedar doesn't offer is shown
-greyed out with the reason (no Brave key, `BROWSER=off`, no Google account). An
+greyed out with the reason (no search engine, `BROWSER=off`, no Google account). An
 [MCP server](#mcp-servers) Cedar isn't signed in to says *Needs signing in* with **Connect**, which
 asks for the admin token if the page doesn't have it, then signs Cedar in. Tools that send or
 change things (sending mail, editing events) ask before they are switched on. The sandbox tools
@@ -984,6 +987,31 @@ once there is something to choose: more than one model, or a model with levels. 
 sent with every message (as the entry's id and the level), cedar checks them against its registry,
 and the conversation remembers them, so opening it again shows the choice its last message used.
 Until cedar has a model registered, the message box says so and sending is off.
+
+### Asking Cedar about Cedar
+
+"How do I set up voice?", "Can Cedar read my email?", "Why can't it search the web?": ask in a
+conversation. cedar's [`cedar_help`](../README.md#asking-cedar-about-cedar) tool looks the answer up in
+Cedar's own documentation (this file and cedar's README, compiled into the server, so it is the
+one for the version you run) and says how the feature stands on your server.
+
+When you want something set up, Cedar can't change a setting itself. It shows a card under the
+reply instead, headed *Cedar points to a setting*:
+
+- **Open …** opens the page where the feature is set up: the page of Settings for voice,
+  pictures, tools, Slack, MCP servers, skills, models, the phone apps, notifications, encryption
+  and the language, or the Agents, Actions and What Cedar knows pages.
+- For voice input, reading aloud and pictures, the card asks the server how the feature stands
+  now. While it is off and Cedar's computer can run the model itself, the card has **Turn on**,
+  which says how much it downloads; it then shows the download and that it is on. This is the
+  same request as the button on the Voice or Pictures page, with the same rights (the admin
+  token where `CHAT_MODELS_ACCESS=admins` asks for it). A provider, with its address and key, is
+  still chosen on the page.
+
+Nothing changes, and nothing is downloaded, before you press a button: a page or a mail Cedar
+read can at most put such a card in front of you. The card is drawn by `help-view.js` and
+`help-view.css`; the iOS and Android apps show Cedar's answer without it. The tool is the `help`
+group under Settings → Tools (*Working with you*); cedar's `HELP=off` removes it.
 
 ### Skills
 
@@ -1055,6 +1083,12 @@ leave no room where the characters are and set code in a monospaced font.
 cedar may use, through cedar's [`/v1/admin/mcp`](../README.md#mcp-servers): a server's URL, its
 headers (a saved value shows as its last four characters and is kept unless retyped), which of its
 tools to keep, and whether to ask before calls that change something or before every call.
+**Presets** over the form fill it in for GitHub, Linear, Jira and Confluence, Stripe, Hugging Face
+and Context7: paste the key, on its own or as the whole header value, and save (for Atlassian,
+`email:token`, which is sent as Basic authentication). Google and Slack aren't among them, since
+Cedar has its own connection to both at the top of the page: the Google OAuth client and account,
+and the Slack app people connect their own accounts through. While the page is locked, it asks for
+the admin token right there.
 **Test** connects without saving. Under each server, its tools wait for review: each shows how
 Cedar will see it, what the lint found, and, for a tool that changed since it was approved, the two
 definitions side by side. **Approve** approves the definition shown, and cedar refuses it if the
@@ -1081,8 +1115,8 @@ headers or tools waiting for review.
 
 An approval card for an MCP tool names its server and shows every argument the server will
 receive. In the outbox, a call cut off while it was being sent may already have gone through: it
-can be sent again only with **Send again anyway**. In the tool picker, each server is a group of
-its own under *MCP servers*.
+can be sent again only with **Send again anyway**. In the tool picker and on the Tools page, each
+server is a group of its own under *MCP servers*, whose switch turns them all on or off.
 
 ### Memory
 
@@ -1337,14 +1371,15 @@ script. The QR code and the Tailscale checks are shared with the desktop app's s
 ### Attachments
 
 A paperclip button by the message box attaches files to a message; they can also be dropped on
-the box or pasted (a screenshot, say). PDFs, CSV and JSON files go to any model: cedar saves them
-in the run's workspace under `attachments/` and tells the agent, which reads a PDF with its
-`read_document` tool; a CSV or JSON file is also imported into a [record set](#records) named
+the box or pasted (a screenshot, say). PDFs, Word, Excel and PowerPoint documents, CSV and JSON
+files go to any model: cedar saves them in the run's workspace under `attachments/` and tells the
+agent, which reads a PDF or an Office document with its `read_document` tool; a CSV or JSON file is also imported into a [record set](#records) named
 after the file, unless the cedar server has that off, and the agent is told where its rows went. Images go only to a model registered as accepting images (Cedar works that out when the model is added; see [Models](#models))), and only while the send button names it (the default model, until another is
 picked); such a model is also shown the first pages of each PDF as images. PNG, JPEG, GIF, WebP,
-PDF, CSV and JSON files are taken, and audio recordings (MP3, M4A, AAC, WAV, Ogg, Opus, WebM, FLAC) while [voice input](#voice-input) is on, which the agent writes down with its `transcribe_audio` tool; at most 10 per message, 20 MB each and 32 MB together; the chosen files
+PDF, DOCX, XLSX, PPTX, CSV and JSON files are taken, and audio recordings (MP3, M4A, AAC, WAV, Ogg, Opus, WebM, FLAC) while [voice input](#voice-input) is on, which the agent writes down with its `transcribe_audio` tool; at most 10 per message, 20 MB each and 32 MB together; the chosen files
 are shown as chips, with a thumbnail for images, until the message is sent, and a message still
-needs some text. Picking a model without the box drops chosen images and keeps the other files. The browser
+needs some text. An Office document the agent couldn't open, because it needs a password or is an
+older `.doc`, `.xls` or `.ppt` under a new name, is refused with what to do about it. Picking a model without the box drops chosen images and keeps the other files. The browser
 sends the files as base64 with the message, and cedar puts them in front of the prompt as
 [attachments](../README.md#attachments) of the run, so the agent sees them for the rest of the
 conversation. A sent message shows what went with it (name, type and size; the bytes stay in
@@ -1494,8 +1529,10 @@ Choosing is for whoever may manage the models (`CHAT_MODELS_ACCESS`). See
 
 Settings → **Server** is where the API keys go. Without `CHAT_ADMIN_TOKEN` it only explains how
 to turn it on and which tool groups lack a key. With it, the page is unlocked with that token for
-the browser session and manages cedar's Brave Search key (which also turns on product search), its Best Buy key, which adds Best Buy's catalog to it, and its SerpApi key, which turns on flight search (a key from serpapi.com, whose free plan includes a limited number of searches a month; it is checked against SerpApi's account page, which uses up no search), its Slack bot token, which turns on the Slack tools (the `xoxb-…` token of a Slack app installed to your workspace; it is checked with Slack, and the row then names the workspace and the app it posts as) (the others are each checked with one search before they are saved, then shown
-as its last four characters), its Google OAuth client (the ID and secret of a client made in your
+the browser session and manages the engines cedar can search the web with (a SearXNG instance's address, a Linkup key and a Brave Search key, which also turns on product search), its Best Buy key, which adds Best Buy's catalog to it, and its SerpApi key, which turns on flight search (a key from serpapi.com, whose free plan includes a limited number of searches a month; it is checked against SerpApi's account page, which uses up no search), its Slack bot token, which turns on the Slack tools (the `xoxb-…` token of a Slack app installed to your workspace; it is checked with Slack, and the row then names the workspace and the app it posts as) (the others are each checked with one search before they are saved, then shown
+as its last four characters). With the same token, Settings → **MCP servers** has, at the top, the
+Slack app through which people connect [their own Slack accounts](../README.md#your-own-slack-account)
+under Settings → Tools, cedar's Google OAuth client (the ID and secret of a client made in your
 own Google Cloud project, or the JSON file the console downloads pasted into the form; the page
 walks through making one) and its Google account ("Connect Google" goes through Google's consent
 page and back to `CHAT_PUBLIC_URL/api/oauth/google/callback`, or, for a browser on the chat's own
@@ -1505,6 +1542,12 @@ encrypted, and take effect on the next message without a restart. This needs thi
 `CEDAR_API_KEY` in cedar's `CEDAR_ADMIN_KEYS`, and cedar's `CEDAR_SECRET_KEY` for anything that is
 a secret; see [Models](../README.md#models) and [Integrations](../README.md#integrations). Keys set
 in cedar's environment are shown as "Managed by environment" and can't be changed here.
+
+Under **Web search**, the engine in use says so and any other that is set up, in cedar's
+environment included, has a *Use* button: the next message searches with the one you choose. Until
+you choose, cedar takes SearXNG, then Linkup, then Brave Search. A SearXNG instance has no key: its
+address is shown whole, and can be saved without `CEDAR_SECRET_KEY`. The same engines open from
+Settings → **Tools**, with **Change engine** next to Web search.
 
 Settings → **Models** holds cedar's [models](#models) (each with its **Max tokens per reply**, 16384
 unless set) above your own defaults for new conversations and the system prompt. By default
@@ -1576,7 +1619,7 @@ all follow the list.
 ## API
 
 All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
-`Authorization: Bearer <token>` (except `/api/config`; `/api/hooks/{hook_id}`, which takes a [webhook](#webhooks)'s own secret; and the OAuth callbacks `/api/oauth/google/callback` and `/api/oauth/mcp/callback`, where the single-use `state` an admin's sign-in was issued is the check). Errors look like cedar's:
+`Authorization: Bearer <token>` (except `/api/config`; `/api/hooks/{hook_id}`, which takes a [webhook](#webhooks)'s own secret; and the OAuth callbacks `/api/oauth/google/callback`, `/api/oauth/slack/callback` and `/api/oauth/mcp/callback`, where the single-use `state` a sign-in was issued is the check). Errors look like cedar's:
 `{"error": {"code": ..., "message": ...}}`.
 
 | Method and path | Purpose |
@@ -1591,10 +1634,16 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `POST /api/users` | Admin: add a user, `{"name"}`. `201` with `{user, token}`; the token is not shown again. `409` when cedar doesn't let this server act for users |
 | `PATCH /api/users/{id}` | Admin: rename, `{"name"}` |
 | `POST /api/users/{id}/token` | Admin: a new token for the user, `{user, token}`; the old one stops working |
-| `DELETE /api/users/{id}` | Admin: remove a user with their conversations, agents, settings and devices here and their runs, memories, records and Google account in cedar. `409` for the primary user |
+| `DELETE /api/users/{id}` | Admin: remove a user with their conversations, agents, settings and devices here and their runs, memories, records, Google account and Slack account in cedar. `409` for the primary user |
 | `GET /api/google` | The caller's own Google account, as cedar's `GET /v1/google` gives it: `{available, reason, services, connected, account?, missing_scopes?, server}`; `server: true` for the primary user, whose account is the server's |
 | `POST /api/google/connect` | Start connecting the caller's own account: `{url}` to go to (`?browser=1` from the desktop app, as for the server's). `409` for the primary user |
 | `DELETE /api/google` | Disconnect the caller's own account |
+| `POST /api/google/accounts/connect` | Start connecting [another account](../README.md#several-google-accounts) of the caller's own: `{"label", "client_id"?, "client_secret"?}`, or `{"id"}` to sign in to one again → `{url}` (`?browser=1` from the desktop app) |
+| `DELETE /api/google/accounts/{id}` | Disconnect one of them |
+| `GET /api/slack-account` | The caller's [own Slack account](../README.md#your-own-slack-account), as cedar's `GET /v1/slack` gives it; the primary user connects theirs here too |
+| `POST /api/slack-account/connect` | Start connecting it: `{url}` to go to (`?browser=1` from the desktop app) |
+| `DELETE /api/slack-account` | Disconnect it |
+| `PUT` / `DELETE /api/integrations/slack/client` | Admin: save the Slack app those accounts are connected through, `{"client_id", "client_secret"}`, or remove it |
 | `GET /api/egress` | [What left the server](#external-requests) for the caller, cedar's records and this server's own merged, newest first: `{supported, calls: [{id, tool, tool_off, api, host, method, url, request, status, response, error, started_at, started_ms, duration_ms}], next_before, recording, keep_days}`. `?limit=` (50, at most 200), `?before=` the `next_before` of the page before. `supported` is `false` on a cedar from before the list; ids start with `c` (cedar's) or `s` (this server's) |
 | `DELETE /api/egress` | Forget both lists. `204` |
 | `PUT /api/tools/{name}/off` | `{"off": bool}`: switch a tool off, or back on, for the caller (cedar's `PUT /v1/tools/{name}/off`) |
@@ -1602,12 +1651,12 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/update` | The [update](#updates) banner's state: `{enabled, current, latest: {version, notes_url, published_at, tarball_url, checksums_url}, available, checked_at, error, can_install, install: {state, version, detail}, commands}`. `install.state` is `idle`, `requested`, `downloading`, `verifying`, `installing`, `restarting`, `done` or `failed` |
 | `POST /api/update/check` | Look the latest release up now (at most once a minute); answers like `GET` |
 | `POST /api/update` | Admin (`X-Admin-Token`): ask the `cedar-update` unit to install the latest release. 202, or 403 without `CHAT_UPDATE_DIR`, 409 when nothing newer is known or an update is running |
-| `GET /api/conversations` | Conversations, most recently active first, each with `unread` and `needs_answer` (see [Notifications](#notifications)). Conversations that are an agent's runs are left out |
+| `GET /api/conversations` | Conversations, most recently active first, each with `unread` and `needs_answer` (see [Notifications](#notifications)). Conversations that are an agent's runs are left out, and those without a title, which have no message yet |
 | `POST /api/conversations` | Create one. Body `{}` or `{"title": "...", "private": true}`; `private` makes it a [private chat](#private-chats), which no list, search or inbox shows |
 | `GET /api/conversations/{id}` | `{conversation, turns, agent?, followups, limitations}`. Unfinished turns are refreshed from cedar; each turn carries `stop_reason`, `finished_at` and `seen`. `agent` is `{id, title, trigger_kind}` when the conversation is an [agent](#agents)'s run; `followups` lists what was decided about the [follow-ups suggested](#follow-ups-the-agent-suggests) in its turns (one not listed is still open) |
 | `PATCH /api/conversations/{id}` | Rename: `{"title": "..."}` |
 | `DELETE /api/conversations/{id}` | Delete. Returns 409 while a response is running, except for a private chat, whose response is stopped |
-| `POST /api/conversations/{id}/messages` | Send `{"content": "...", "model"?: "<registry id>", "reasoning"?: "<level>", "plan"?: "off"\|"on"\|"auto"\|"tool", "locale"?: "de-CH", "attachments"?: [{"name", "media_type", "data"}], "skills"?: ["csv-report"]}` (`data` is base64; see [Attachments](#attachments) for the types and limits, and the body may be up to 48 MiB). Starts a cedar run with the [settings](#tools-and-settings) (`plan`, the phone apps' Plans setting, overrides the Settings one for this message; `locale`, the language the page or app is shown in, overrides the saved one) and returns the turn, whose `attachments` lists `{name, media_type, size}` for each file. `model` and `reasoning` go to cedar as they are and its verdict is relayed (400 for an unregistered model or a level it doesn't offer); the conversation then reports them as `model` and `reasoning`. Images to a model registered without "accepts images" are a 400 from cedar, relayed. `skills` (at most 5 [skill](#skills) names, as the `/name` slash commands send them) names skills for the run; absent or empty, the conversation keeps those it had. Returns 409 if a response is still running |
+| `POST /api/conversations/{id}/messages` | Send `{"content": "...", "model"?: "<registry id>", "reasoning"?: "<level>", "plan"?: "off"\|"on"\|"auto"\|"tool", "plan_confirm"?: "auto"\|"always", "locale"?: "de-CH", "attachments"?: [{"name", "media_type", "data"}], "skills"?: ["csv-report"]}` (`data` is base64; see [Attachments](#attachments) for the types and limits, and the body may be up to 48 MiB). Starts a cedar run with the [settings](#tools-and-settings) (`plan` and `plan_confirm`, the phone apps' Plans and *Wait for My Go-Ahead* settings, override the Settings ones for this message; `locale`, the language the page or app is shown in, overrides the saved one) and returns the turn, whose `attachments` lists `{name, media_type, size}` for each file. `model` and `reasoning` go to cedar as they are and its verdict is relayed (400 for an unregistered model or a level it doesn't offer); the conversation then reports them as `model` and `reasoning`. Images to a model registered without "accepts images" are a 400 from cedar, relayed. `skills` (at most 5 [skill](#skills) names, as the `/name` slash commands send them) names skills for the run; absent or empty, the conversation keeps those it had. Returns 409 if a response is still running |
 | `PUT /api/conversations/{id}/tools` | `{"tools": [...]}` gives the conversation its own tools; `{"tools": null}` returns it to the defaults |
 | `GET /api/conversations/{id}/files` | The workspace files of the latest turn's run, as cedar reports them (`{workspace_id, files, truncated}`); empty for a conversation without turns |
 | `GET /api/conversations/{id}/files/{path}` | Download one file, relayed from cedar with its type, length, and file name |
@@ -1662,9 +1711,9 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/agents/activity` | The latest runs of all agents, newest first: `{items, next_before}`, each item a run as above plus `agent: {id, title, trigger_kind}`. `?limit=` (30, at most 100) and `?before=` (the previous page's `next_before`) page back |
 | `POST /api/hooks/{hook_id}` | **No access token**: [a webhook agent's address](#webhooks). `202 {started, queued, conversation_id?}`; `404` for anything that doesn't check out; `413` over 64 KiB; `429` over 60 calls a minute |
 | `GET /api/schedules`, `POST /api/schedules`, `GET` / `PATCH` / `DELETE /api/schedules/{id}`, `POST /api/schedules/{id}/run` | The agents API from before triggers, kept for the iPhone and Android apps of that time: the same agents, but only those on a daily, weekday or weekly clock, in the old shape (`frequency`, `weekday`, `time_of_day`, `timezone`, `next_run_at` on the agent itself). Any other agent is a `404` here. New clients use `/api/agents` |
-| `GET /api/settings` | The defaults for new runs: `{tools, model, system, max_turns, plan, locale}` (`null` means cedar's own), plus `defaults`: cedar's own model (`model` and `model_id`, `null` until one is registered), system prompt and turn limit (`null` if cedar can't be reached) |
+| `GET /api/settings` | The defaults for new runs: `{tools, model, system, max_turns, plan, plan_confirm, locale}` (`null` means cedar's own; `plan_confirm` is `auto` or `always`, which plans a message's run waits on for your go-ahead, the *Wait for my go-ahead* setting), plus `defaults`: cedar's own model (`model` and `model_id`, `null` until one is registered), system prompt and turn limit (`null` if cedar can't be reached) |
 | `PUT /api/settings/locale` | `{"locale": "de-CH"}` saves the user's language and region (`null` goes back to cedar's `DEFAULT_LOCALE`). Scheduled runs and messages that don't name a locale use it, and notifications are written in it. The pages and apps ask for it first and keep it in Settings → Language |
-| `PUT /api/settings` | Replace them (all but `locale`, which has its own route). Tool names are checked against cedar's `/v1/tools` and `model` against its `/v1/models`. A default model cedar no longer has is dropped when a message is sent, so cedar's own default applies |
+| `PUT /api/settings` | Replace them (all but `locale`, which has its own route). Tool names are checked against cedar's `/v1/tools`, but for those saved already, and `model` against its `/v1/models`. A default model cedar no longer has is dropped when a message is sent, so cedar's own default applies |
 | `GET /api/pairing` | What the iOS and Android apps connect with (Settings → Phone): `{platform, server, on_tailnet, access_token, link, qr_svg, tailscale: {state, name, detail}}`. `server` (and `link`, `qr_svg`) is `null` unless `CHAT_PUBLIC_URL` is `https://`; `tailscale.state` is `missing`, `unavailable`, `logged_out`, `stopped`, `connecting`, `no_magic_dns`, `no_https` or `ready` |
 | `GET /api/tools` | cedar's tool groups (`GET /v1/tools`), relayed |
 | `GET /api/skills` | cedar's skills (`GET /v1/skills`) with this user's `enabled` for each; `{"enabled": false, "skills": []}` from a cedar without skills |
@@ -1694,6 +1743,9 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `PUT` / `DELETE /api/integrations/models/{id}` | Admin: register or change a model (the body is cedar's `{"base_url", "model", "label"?, "api_key"?, "reasoning_levels"?, "default_reasoning"?, "is_default"?}`, passed through as it is) or remove it |
 | `GET /api/integrations/models/{id}/stats` | Admin: what the model's server reports about itself (cedar's `GET /v1/admin/models/{id}/stats`), relayed: how fast a llama.cpp server writes and how much it has written, for the model's row in Settings |
 | `GET` / `PUT /api/integrations/settings` | Admin: cedar's server-wide settings (`GET` / `PUT /v1/admin/settings`, body `{"max_image_side"?, "sandbox_idle_minutes"?, "sandbox_runtime"?, "run_timeout_secs"?}`), relayed; the Server page's "Max image size" and "Pause when idle", and the Advanced settings page's "Run time limit" and "Run sandboxes with OpenShell" |
+| `PUT /api/integrations/web-search` | Admin: choose the engine cedar's `web_search` uses (`{"engine"}`: `searxng`, `linkup` or `brave`) |
+| `PUT` / `DELETE /api/integrations/searxng` | Admin: save (`{"url"}`) or remove the address of the SearXNG instance cedar can search with |
+| `PUT` / `DELETE /api/integrations/linkup` | Admin: save (`{"api_key"}`) or remove cedar's Linkup key |
 | `PUT` / `DELETE /api/integrations/brave` | Admin: save (`{"api_key"}`) or remove cedar's Brave Search key |
 | `PUT` / `DELETE /api/integrations/bestbuy` | Admin: save (`{"api_key"}`) or remove cedar's Best Buy key |
 | `PUT` / `DELETE /api/integrations/serpapi` | Admin: save (`{"api_key"}`) or remove cedar's SerpApi key, which turns on `search_flights` |
@@ -1707,6 +1759,7 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `PUT` / `DELETE /api/integrations/google/client` | Admin: save (`{"client_id", "client_secret"}`) or remove cedar's Google OAuth client; the answer carries the `redirect_uri` like the status does |
 | `POST /api/integrations/google/connect` | Admin: `{url}` of Google's consent page |
 | `DELETE /api/integrations/google` | Admin: disconnect the Google account |
+| `POST /api/integrations/google/accounts/connect`, `DELETE /api/integrations/google/accounts/{id}` | Admin: the same as `/api/google/accounts/…`, for the server's further accounts |
 | `GET /api/oauth/google/callback` | Where Google sends the browser back. Needs no token: the single-use `state` cedar issued for the admin's "Connect Google" is the check. Redirects to `/?integrations=connected` or `/?integrations=error&message=…` |
 | `GET /api/integrations/mcp` | Admin: cedar's MCP servers (`GET /v1/admin/mcp`), relayed, with the `redirect_uri` to register at the authorization server of a server that asks to sign in |
 | `POST /api/integrations/mcp/{id}/connect` | Admin: `{url}` of the server's authorization server, to sign Cedar in (cedar's `POST /v1/admin/mcp/{id}/authorize`, with this server's callback as `redirect_uri`). With `?browser=1` (the desktop app), `browser` says whether the app opens it in the default browser: only an https page goes there |

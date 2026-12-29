@@ -11,9 +11,10 @@ use crate::config::Config;
 use crate::error::AppError;
 use crate::events::EventHub;
 use crate::images;
+use crate::instance::Instance;
 use crate::locale;
 use crate::timezone;
-use crate::integrations::{ApproveTool, Integrations, ModelSpec, ProbeServer, PutServer, ReviewTool, ServerModelsQuery};
+use crate::integrations::{AddGoogleAccount, ApproveTool, Integrations, ModelSpec, ProbeServer, PutServer, ReviewTool, ServerModelsQuery};
 use crate::llm::LlmRouter;
 use crate::manager::{self, RunManager};
 use crate::marketplace::{InstallRequest, Marketplace};
@@ -32,6 +33,7 @@ use crate::sandbox::{
 };
 use crate::sse;
 use crate::store::{InsertRefused, Store};
+use crate::tools::EngineId;
 use crate::webhooks::{self, Webhooks};
 use anyhow::Result;
 use axum::extract::{DefaultBodyLimit, FromRequest, FromRequestParts, Path, State};
@@ -56,8 +58,8 @@ const MAX_MEMORY_IMPORT_BYTES: usize = 32 << 20;
 const MAX_PROMPT_BYTES: usize = 100_000;
 const MAX_SYSTEM_BYTES: usize = 20_000;
 pub(crate) const MAX_MODEL_LEN: usize = 100;
-/// Attachments (images and PDFs sent with a prompt): how many, how big each and all together
-/// (decoded), and the body limit that leaves room for their base64 on `POST /v1/runs` only.
+/// Attachments (files sent with a prompt): how many, how big each and all together (decoded),
+/// and the body limit that leaves room for their base64 on `POST /v1/runs` only.
 pub const MAX_ATTACHMENTS: usize = 10;
 pub const MAX_ATTACHMENT_BYTES: usize = 20 << 20;
 pub const MAX_ATTACHMENTS_TOTAL_BYTES: usize = 32 << 20;
@@ -126,8 +128,13 @@ impl AppState {
         llm: Arc<LlmRouter>,
         sandboxes: Arc<dyn SandboxFactory>,
     ) -> Result<Self> {
-        let browsers = Arc::new(DockerBrowserFactory::new(cfg.browser.clone()));
-        Self::with_browsers(cfg, store, llm, sandboxes, browsers)
+        Self::with_owner(cfg, store, llm, sandboxes, Instance::default())
+    }
+
+    /// Like [`Self::new`], for a server that knows which containers are its own.
+    pub fn with_owner(cfg: Config, store: Store, llm: Arc<LlmRouter>, sandboxes: Arc<dyn SandboxFactory>, owner: Instance) -> Result<Self> {
+        let browsers = Arc::new(DockerBrowserFactory::new(cfg.browser.clone()).with_owner(owner.clone()));
+        Self::with_docker_computers(cfg, store, llm, sandboxes, browsers, owner)
     }
 
     /// Like [`Self::new`], with the browser factory injected too. It is only used if the
@@ -139,9 +146,20 @@ impl AppState {
         sandboxes: Arc<dyn SandboxFactory>,
         browsers: Arc<dyn BrowserFactory>,
     ) -> Result<Self> {
+        Self::with_docker_computers(cfg, store, llm, sandboxes, browsers, Instance::default())
+    }
+
+    fn with_docker_computers(
+        cfg: Config,
+        store: Store,
+        llm: Arc<LlmRouter>,
+        sandboxes: Arc<dyn SandboxFactory>,
+        browsers: Arc<dyn BrowserFactory>,
+        owner: Instance,
+    ) -> Result<Self> {
         // A desktop in a container per run, and, where this cedar can drive it, the computer it
         // runs on; `COMPUTER_RUNTIME` and the `computer_runtime` setting pick between them.
-        let computers = Arc::new(DockerComputerFactory::new(cfg.computer.clone()));
+        let computers = Arc::new(DockerComputerFactory::new(cfg.computer.clone()).with_owner(owner));
         let own: Option<Arc<dyn ComputerFactory>> = if cfg!(feature = "native-computer") {
             Some(Arc::new(NativeComputerFactory::new()?))
         } else {
@@ -288,6 +306,11 @@ pub fn router_with(
         .route("/google", get(get_own_google).delete(delete_own_google))
         .route("/google/authorize", post(authorize_own_google))
         .route("/google/callback", post(own_google_callback))
+        .route("/google/accounts/authorize", post(authorize_more_google))
+        .route("/google/accounts/{id}", axum::routing::delete(delete_more_google))
+        .route("/slack", get(get_own_slack).delete(delete_own_slack))
+        .route("/slack/authorize", post(authorize_own_slack))
+        .route("/slack/callback", post(own_slack_callback))
         .route("/tools/{name}/call", post(call_tool))
         .route("/tools/off", get(list_tools_off))
         .route("/tools/{name}/off", axum::routing::put(put_tool_off))
@@ -354,6 +377,18 @@ pub fn router_with(
         )
         .route("/admin/models/{id}/stats", get(get_model_stats))
         .route(
+            "/admin/integrations/web-search",
+            axum::routing::put(put_search_engine),
+        )
+        .route(
+            "/admin/integrations/searxng",
+            axum::routing::put(put_searxng_url).delete(delete_searxng_url),
+        )
+        .route(
+            "/admin/integrations/linkup",
+            axum::routing::put(put_linkup_key).delete(delete_linkup_key),
+        )
+        .route(
             "/admin/integrations/brave",
             axum::routing::put(put_brave_key).delete(delete_brave_key),
         )
@@ -370,6 +405,10 @@ pub fn router_with(
             axum::routing::put(put_slack_token).delete(delete_slack_token),
         )
         .route(
+            "/admin/integrations/slack/client",
+            axum::routing::put(put_slack_client).delete(delete_slack_client),
+        )
+        .route(
             "/admin/integrations/google",
             axum::routing::delete(delete_google),
         )
@@ -382,6 +421,8 @@ pub fn router_with(
             post(authorize_google),
         )
         .route("/admin/integrations/google/callback", post(google_callback))
+        .route("/admin/integrations/google/accounts/authorize", post(authorize_server_google))
+        .route("/admin/integrations/google/accounts/{id}", axum::routing::delete(delete_server_google))
         .route("/admin/tools", get(get_personal_tools))
         .route("/admin/tools/{name}/setup", post(setup_personal_tool))
         .route(
@@ -583,8 +624,9 @@ fn takes_audio(state: &AppState) -> bool {
     state.cfg.transcription && state.integrations.media().speech.enabled()
 }
 
-/// Check the files sent with a prompt: count, name, media type, that `data` is real base64, and
-/// the decoded sizes. The base64 is kept as sent; decoding here only validates it.
+/// Check the files sent with a prompt: count, name, media type, that `data` is real base64, the
+/// decoded sizes, and that an Office document is one cedar reads. The base64 is kept as sent;
+/// decoding here only validates it.
 fn validate_attachments(attachments: &[Attachment], audio: bool) -> Result<(), AppError> {
     if attachments.len() > MAX_ATTACHMENTS {
         return Err(AppError::BadRequest(format!(
@@ -632,6 +674,14 @@ fn validate_attachments(attachments: &[Attachment], audio: bool) -> Result<(), A
             .map_err(|_| which("data is not valid base64"))?;
         if decoded.len() > MAX_ATTACHMENT_BYTES {
             return Err(too_big);
+        }
+        // An Office document is a ZIP archive. One with a password isn't, nor is an older format
+        // under a new name, and the agent could read neither.
+        if a.office_kind().is_some() && !decoded.starts_with(b"PK\x03\x04") {
+            return Err(which(
+                "cedar can't read this document: remove its password if it has one, or save it \
+                 again as .docx, .xlsx or .pptx",
+            ));
         }
         total += decoded.len();
         if total > MAX_ATTACHMENTS_TOTAL_BYTES {
@@ -724,20 +774,21 @@ async fn create_run(
     }
     // A guide run stays on the model that reads its screenshots.
     let model_auto = model_auto && !on_screen;
-    // PDFs are fine for any model: they are saved in the workspace for the agent to read.
+    // PDFs and Office documents are fine for any model: they are saved in the workspace for the
+    // agent to read.
     if has_images && !model.multimodal && model_auto {
         return Err(AppError::BadRequest(
             "no registered model accepts images (an admin registers one as accepting them under \
-             Settings, or with \"multimodal\": true on PUT /v1/admin/models/{id}); PDFs can be \
-             attached for any model"
+             Settings, or with \"multimodal\": true on PUT /v1/admin/models/{id}); PDFs and \
+             Office documents can be attached for any model"
                 .into(),
         ));
     }
     if has_images && !model.multimodal {
         return Err(AppError::BadRequest(format!(
             "model {:?} does not accept images (an admin registers it as accepting them under \
-             Settings, or with \"multimodal\": true on PUT /v1/admin/models/{{id}}); PDFs can be \
-             attached for any model",
+             Settings, or with \"multimodal\": true on PUT /v1/admin/models/{{id}}); PDFs and \
+             Office documents can be attached for any model",
             model.id
         )));
     }
@@ -844,6 +895,7 @@ async fn create_run(
         callback_url,
         callback_secret,
         plan: req.plan.unwrap_or(cfg.plan),
+        plan_confirm: req.plan_confirm.unwrap_or(cfg.plan_confirm),
         interactive: req.interactive.unwrap_or(false),
         hold_writes: req.hold_writes.unwrap_or(false),
         guide,
@@ -878,7 +930,7 @@ async fn list_tools(
     State(state): State<AppState>,
     Extension(owner): Extension<Owner>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    let tools = state.integrations.tools_now(&owner.0).await;
+    let tools = state.integrations.tools_ready(&owner.0).await;
     let mut catalog = tools.catalog(&state.integrations.unavailable_reasons());
     // What the owner switched off (`PUT /v1/tools/{name}/off`): listed, and marked.
     let off = state.store.tools_off(&owner.0).await?;
@@ -923,7 +975,7 @@ async fn put_tool_off(
     ApiJson(body): ApiJson<ToolOffBody>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     if body.off {
-        let tools = state.integrations.tools_now(&owner.0).await;
+        let tools = state.integrations.tools_ready(&owner.0).await;
         if tools.get(&name).is_none() {
             return Err(AppError::NotFound("no such tool"));
         }
@@ -994,10 +1046,13 @@ async fn call_tool(
     if !body.input.is_object() && !body.input.is_null() {
         return Err(AppError::BadRequest("input must be an object".into()));
     }
-    let tools = state.integrations.tools_now(&owner.0).await;
+    let tools = state.integrations.tools_ready(&owner.0).await;
     // A tool the owner switched off is as unknown outside a run as in one.
     if state.store.tools_off(&owner.0).await?.contains(&name) {
         return Err(AppError::NotFound("no such tool"));
+    }
+    if tools.undiscovered(&name) {
+        return Err(AppError::BadGateway(format!("Google's MCP server for {name} can't be reached right now")));
     }
     let called = state
         .polls
@@ -1053,6 +1108,7 @@ async fn defaults(State(state): State<AppState>) -> Result<Json<serde_json::Valu
         "locales": locale::LANGUAGES.iter().chain(locale::REGIONS).collect::<Vec<_>>(),
         "max_turns_cap": cfg.max_turns_cap,
         "plan": cfg.plan,
+        "plan_confirm": cfg.plan_confirm,
         "tool_approvals": !cfg.tool_approvals.is_empty(),
         // Whether a run can show its user how on the computer cedar runs on (`guide`).
         "guide": guide_supported(&state),
@@ -1602,7 +1658,7 @@ async fn draft_action(
     // The steps are written for the tools this owner's runs have.
     let tools: Vec<(String, String)> = state
         .integrations
-        .tools_now(&owner.0)
+        .tools_ready(&owner.0)
         .await
         .definitions()
         .iter()
@@ -2469,6 +2525,69 @@ async fn delete_brave_key(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearchEngineBody {
+    engine: EngineId,
+}
+
+/// Choose the engine `web_search` uses (`{"engine": "searxng"}`, `"linkup"` or `"brave"`).
+async fn put_search_engine(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<SearchEngineBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.set_search_engine(body.engine).await?;
+    Ok(Json(state.integrations.status().await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearxngBody {
+    url: String,
+}
+
+/// Save the address of a SearXNG instance (`{"url"}`) once one search works.
+async fn put_searxng_url(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<SearxngBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.set_searxng_url(&body.url).await?;
+    Ok(Json(state.integrations.status().await?))
+}
+
+async fn delete_searxng_url(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<StatusCode, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_searxng_url().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Save a Linkup key (`{"api_key"}`, the same body as the Brave key's) once one search works.
+async fn put_linkup_key(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<BraveKeyBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.set_linkup_key(&body.api_key).await?;
+    Ok(Json(state.integrations.status().await?))
+}
+
+async fn delete_linkup_key(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<StatusCode, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_linkup_key().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Save a Best Buy key (`{"api_key"}`, the same body as the Brave key's) once one search works.
 async fn put_bestbuy_key(
     State(state): State<AppState>,
@@ -2577,7 +2696,7 @@ async fn delete_model(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct GoogleClientBody {
+struct OAuthClientBody {
     client_id: String,
     client_secret: String,
 }
@@ -2585,7 +2704,7 @@ struct GoogleClientBody {
 async fn put_google_client(
     State(state): State<AppState>,
     Extension(admin): Extension<Admin>,
-    ApiJson(body): ApiJson<GoogleClientBody>,
+    ApiJson(body): ApiJson<OAuthClientBody>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_admin(admin)?;
     state
@@ -2679,11 +2798,107 @@ async fn delete_own_google(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `POST /v1/google/accounts/authorize`: start connecting another Google account of the user's
+/// own, through the server's client or one of its own. It ends at the same callback.
+async fn authorize_more_google(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    ApiJson(body): ApiJson<AddGoogleAccount>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let url = state.integrations.google_authorize_more(body, Some(own_account(&owner)?)).await?;
+    Ok(Json(json!({ "url": url })))
+}
+
+async fn delete_more_google(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    state.integrations.remove_more_google(&id, Some(own_account(&owner)?)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The same for the server's, which its keys' runs use.
+async fn authorize_server_google(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<AddGoogleAccount>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    let url = state.integrations.google_authorize_more(body, None).await?;
+    Ok(Json(json!({ "url": url })))
+}
+
+async fn delete_server_google(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_more_google(&id, None).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CallbackBody {
     state: String,
     code: String,
+}
+
+/// `GET /v1/slack`: the caller's own Slack account, the one their runs act for.
+async fn get_own_slack(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    Ok(Json(state.integrations.slack_status_for(&owner.0).await?))
+}
+
+/// `POST /v1/slack/authorize`: start connecting the caller's own Slack account.
+async fn authorize_own_slack(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    ApiJson(body): ApiJson<AuthorizeBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let url = state.integrations.slack_authorize(&owner.0, &body.redirect_uri).await?;
+    Ok(Json(json!({ "url": url })))
+}
+
+/// `POST /v1/slack/callback`: finish a sign-in with what Slack sent back. As for Google, the
+/// `state` names whose account it is.
+async fn own_slack_callback(
+    State(state): State<AppState>,
+    ApiJson(body): ApiJson<CallbackBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    Ok(Json(state.integrations.slack_callback(&body.state, &body.code).await?))
+}
+
+/// `DELETE /v1/slack`: disconnect the caller's own Slack account.
+async fn delete_own_slack(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+) -> Result<StatusCode, AppError> {
+    state.integrations.remove_slack_for(&owner.0).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn put_slack_client(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<OAuthClientBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.set_slack_client(&body.client_id, &body.client_secret).await?;
+    Ok(Json(state.integrations.status().await?))
+}
+
+async fn delete_slack_client(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<StatusCode, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_slack_client().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn google_callback(
@@ -2758,8 +2973,12 @@ async fn get_run(
     State(state): State<AppState>,
     Extension(owner): Extension<Owner>,
     Path(id): Path<String>,
-) -> Result<Json<Run>, AppError> {
-    Ok(Json(owned_run(&state, &owner, &id).await?))
+) -> Result<Json<serde_json::Value>, AppError> {
+    let run = owned_run(&state, &owner, &id).await?;
+    let mut body = serde_json::to_value(&run).map_err(anyhow::Error::from)?;
+    // Asked after the run was read: a completed one was marked before its status changed.
+    body["noting"] = json!(state.manager.is_noting(run.id));
+    Ok(Json(body))
 }
 
 async fn get_messages(
@@ -2987,7 +3206,7 @@ async fn decide_held(
                 )));
             }
             // The owner's tools as they are now: an account disconnected since can't send.
-            let tools = state.integrations.tools_now(&owner.0).await;
+            let tools = state.integrations.tools_ready(&owner.0).await;
             if held.status == "unknown" && !body.force {
                 return Err(AppError::Conflict(crate::mcp::MSG_HELD_UNKNOWN.into()));
             }

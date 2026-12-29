@@ -485,7 +485,7 @@ function isDocument(tool) {
   return tool.name === 'generate_pdf' && (!format || format === 'markdown');
 }
 
-/** Brave results as cedar formats them: "1. Title\n   url (age)\n   snippet". */
+/** Search results as cedar formats them: "1. Title\n   url (age)\n   snippet". */
 function parseSearchResults(output) {
   const results = [];
   for (const block of String(output || '').split(/\n\s*\n/)) {
@@ -939,7 +939,8 @@ function applyEvent(view, event) {
       view.startedAt = new Date(event.created_at || Date.now()).getTime();
       return;
     case 'plan':
-      showPlan(view, { ...d, created_at: event.created_at }, d.awaiting !== false);
+      // One the run doesn't wait on leaves the reader nothing to do, so it isn't shown.
+      if (d.awaiting !== false) showPlan(view, { ...d, created_at: event.created_at }, true);
       break;
     case 'plan.updated':
       showPlan(view, { ...d, created_at: event.created_at }, false);
@@ -1018,6 +1019,9 @@ function applyEvent(view, event) {
         // A suggested follow-up is a card with the buttons that decide about it.
         const followUp = tool.name === 'suggest_follow_up' && !tool.is_error && cedarFollowUp.parse(tool.output);
         if (followUp) placeDecision(view, cedarFollowUp.element(followUp, { turnId: view.turn.id, callId: tool.id }), tr('followup.suggests'));
+        // A setting Cedar pointed to is a card with the button that opens it or turns it on.
+        const setup = tool.name === 'cedar_help' && !tool.is_error && cedarHelp.parse(tool.output);
+        if (setup) placeDecision(view, cedarHelp.element(setup), tr('help.heading'));
         // Something Cedar could not do offers to be sent as feedback; a call held for approval
         // instead of made shows what would go out, with the buttons that decide about it.
         const limitation = tool.name === 'report_limitation' && !tool.is_error && cedarHandover.limitation.parse(tool.output);
@@ -1257,7 +1261,7 @@ async function loadModels() {
   updateChrome();
 }
 
-/** The paperclip takes PDFs for any model, and images while the chosen one (or the default) does. */
+/** The paperclip takes documents for any model, and images while the chosen one (or the default) does. */
 function syncAttach() {
   cedarAttach.setImages(cedarModels.multimodal(els.model.value));
 }
@@ -1490,7 +1494,6 @@ async function sendMessage(answer, asked) {
       // A private chat (private.js) is in no list, here as on the server.
       conversation = await api('POST', '/conversations', cedarPrivate.wanted() ? { private: true } : {});
       state.current = conversation;
-      if (!conversation.private) state.conversations.unshift(conversation);
       await cedarSettings.beforeSend(conversation);
       history.pushState(null, '', `#/c/${conversation.id}`);
       route();   // pushState fires no hashchange, and the pages note here which chat "Back to chat" opens
@@ -1514,11 +1517,14 @@ async function sendMessage(answer, asked) {
     }
     const turn = await api('POST', `/conversations/${conversation.id}/messages`, body);
     if (typed) {
-      els.input.value = '';
-      cedarAttach.clear(); // only once sent: a failed send keeps the files, like the text
+      // Only once sent, so a failed send keeps the text and the files; and only what was sent, so
+      // what was typed or attached meanwhile stays for the next message.
+      cedarSkills.clearSent(els.input, content);
+      cedarAttach.clear(attachments);
       autosize();
     }
-    if (token !== state.loadToken) return true;
+    // Elsewhere by now: only the list has to know.
+    if (token !== state.loadToken) { loadConversations(); return true; }
     if (!conversation.title) conversation.title = turn.prompt.split('\n').find((l) => l.trim())?.trim().slice(0, 60);
     if (!conversation.private) state.conversations = [conversation, ...state.conversations.filter((c) => c.id !== conversation.id)];
     addTurn(turn);
@@ -1640,6 +1646,7 @@ async function init() {
   cedarAgents.init({ api, toast, renderMarkdown });
   cedarActions.init({ api, toast });
   cedarFollowUp.init({ api, toast });
+  cedarHelp.init({ api, toast, authHeaders });
   cedarStar.init({ api, toast, onOpen: closeDrawer });
   cedarSearch.init({ api, onOpen: closeDrawer, reveal: openDrawer });
   cedarSettings.init({
@@ -1678,7 +1685,7 @@ async function init() {
   cedarPairing.init({ api, toast });
   cedarLock.init({ toast });
   cedarSlack.init({ api, toast, authHeaders });
-  cedarMcp.init({ api, toast, authHeaders });
+  cedarMcp.init({ api, toast, authHeaders, config: () => state.config });
   if (state.config.auth_required && !memoryToken) await askToken(false);
   // A browser with no language of its own takes the one another device saved on the server
   // (and reloads in it); nobody is asked.

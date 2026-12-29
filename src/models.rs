@@ -97,6 +97,8 @@ pub struct Run {
     pub callback_url: Option<String>,
     /// Whether the run plans its steps before it starts.
     pub plan: PlanMode,
+    /// Which plans an interactive run waits on for the user's OK.
+    pub plan_confirm: PlanConfirm,
     /// The client answers what the run asks while it goes: it waits for the plan to be agreed and
     /// for risky tool calls to be approved. Otherwise the plan is only shown and nothing waits.
     pub interactive: bool,
@@ -155,6 +157,7 @@ pub struct NewRun {
     pub callback_url: Option<String>,
     pub callback_secret: Option<String>,
     pub plan: PlanMode,
+    pub plan_confirm: PlanConfirm,
     pub interactive: bool,
     pub hold_writes: bool,
     /// Show the user how on their own computer; the `computer` tool only looks and points.
@@ -200,6 +203,33 @@ impl PlanMode {
             "on" => PlanMode::On,
             "auto" => PlanMode::Auto,
             "tool" => PlanMode::Tool,
+            _ => return None,
+        })
+    }
+}
+
+/// Which plans an interactive run waits on for the user's OK: those the model says leave the
+/// user something to decide (see [`crate::plan::Proposal::confirm`]), or every one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlanConfirm {
+    #[default]
+    Auto,
+    Always,
+}
+
+impl PlanConfirm {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PlanConfirm::Auto => "auto",
+            PlanConfirm::Always => "always",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s.trim().to_ascii_lowercase().as_str() {
+            "auto" => PlanConfirm::Auto,
+            "always" => PlanConfirm::Always,
             _ => return None,
         })
     }
@@ -290,8 +320,9 @@ impl Price {
     }
 }
 
-/// The media types a run's prompt may come with: images and PDFs.
-pub const ALLOWED_ATTACHMENT_TYPES: [&str; 7] = [
+/// The media types a run's prompt may come with: PDFs, CSV and JSON files, and Word, Excel and
+/// PowerPoint documents for any model; images for one that takes them.
+pub const ALLOWED_ATTACHMENT_TYPES: [&str; 10] = [
     "image/png",
     "image/jpeg",
     "image/gif",
@@ -299,7 +330,15 @@ pub const ALLOWED_ATTACHMENT_TYPES: [&str; 7] = [
     "application/pdf",
     "text/csv",
     "application/json",
+    DOCX,
+    XLSX,
+    PPTX,
 ];
+
+/// The media types of the Office documents cedar reads: `.docx`, `.xlsx` and `.pptx`.
+const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
 /// Recordings a prompt may come with while the agent can write them down (speech to text is
 /// turned on, see [`crate::media::speech`]): what phones' voice memos, browsers' recorders and
@@ -350,6 +389,16 @@ impl Attachment {
         self.media_type.starts_with("audio/")
     }
 
+    /// What kind of Office document this is, in words for the model; `None` for any other file.
+    pub fn office_kind(&self) -> Option<&'static str> {
+        match self.media_type.as_str() {
+            DOCX => Some("Word document"),
+            XLSX => Some("Excel workbook"),
+            PPTX => Some("PowerPoint presentation"),
+            _ => None,
+        }
+    }
+
     /// The content block the attachment becomes in the conversation: `image` for images,
     /// `document` for PDFs, each with a base64 `source` and the file name as `title`.
     pub fn to_block(&self) -> Value {
@@ -385,7 +434,7 @@ pub mod event {
     pub const CONTEXT_TRIMMED: &str = "context.trimmed";
     /// What the run was shown from memory at its start: `{profile, cues, items: [{id, kind, why}]}`.
     pub const MEMORY_RECALLED: &str = "memory.recalled";
-    /// What the run noted once it was done: `{saved: [{status, memory}], skipped, episode, records}`.
+    /// What was noted of the run, after its `run.completed`: `{saved: [{status, memory}], skipped, episode, records}`.
     pub const MEMORY_UPDATED: &str = "memory.updated";
     /// Records the run saved outside a tool call: attachments imported at its start
     /// (`{imported: [{file, set, added, updated}]}`).
@@ -512,7 +561,7 @@ pub struct CreateRunRequest {
     /// rather than leaving it to the model to read them. Absent: the parent's for a
     /// continuation, else none.
     pub skills: Option<Vec<String>>,
-    /// Images and PDFs to show the model with the prompt (see [`Attachment`]).
+    /// Files to send with the prompt: images, PDFs, Office documents and more (see [`Attachment`]).
     pub attachments: Option<Vec<Attachment>>,
     /// An http(s) URL that is POSTed a notification when the run ends (see
     /// [`crate::webhooks`]). Absent: the parent's for a continuation, else none.
@@ -523,6 +572,9 @@ pub struct CreateRunRequest {
     /// Whether the run plans: `on`, `off`, `auto`, or `tool` (the model may propose a plan with
     /// `propose_plan`). Absent: the server's `PLAN` setting.
     pub plan: Option<PlanMode>,
+    /// Which plans an interactive run waits on for the user's OK: `auto` (those the model says
+    /// leave the user something to decide) or `always`. Absent: the server's `PLAN_CONFIRM`.
+    pub plan_confirm: Option<PlanConfirm>,
     /// The client will answer the run's questions while it goes: agree to its plan
     /// (`POST /v1/runs/{id}/plan`) and approve risky tool calls
     /// (`POST /v1/runs/{id}/approvals/{approval_id}`). Absent: false, and nothing waits.

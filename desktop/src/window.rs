@@ -23,6 +23,11 @@ pub const MAIN: &str = "main";
 /// no other way to reach the app.
 const APP_PATH: &str = "/__cedar-app/";
 
+/// Keeps a link or a file dropped on the window from taking the place of the page in it.
+/// A script rather than a rule in [`page_action`], which can't tell a dropped link from a
+/// sign-in page the chat itself sends the window to (mcp.js).
+const DROPS_SCRIPT: &str = include_str!("drops.js");
+
 /// The setup page's own URL, where Tauri serves `ui/index.html`: `tauri://localhost` on a Mac,
 /// `http://tauri.localhost` on Windows. Not read back from the window after it is built: on
 /// Windows that is still `about:blank` until WebView2 commits its first navigation, and going
@@ -50,6 +55,11 @@ pub fn create(app: &AppHandle, cfg: &Config) -> Result<WebviewWindow> {
         // The page follows a guide run while this window is out of the way (see guide.rs).
         .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
         .initialization_script(script)
+        // The chat takes files dropped on its message box (see attach.js), but Tauri's own handler
+        // answers every drop, so none would reach the page. The web view goes to a link or a file
+        // the page doesn't take; DROPS_SCRIPT stops that, and [`page_action`] any file it misses.
+        .disable_drag_drop_handler()
+        .initialization_script_for_all_frames(DROPS_SCRIPT)
         .on_new_window(|url, _| {
             if let Err(e) = open_web_link(&url) {
                 eprintln!("opening {url}: {e:#}");
@@ -227,8 +237,12 @@ enum PageAction {
 
 /// The page's request, when `url` is the chat's address for one. A chat on another computer
 /// (`remote`) can't turn on sharing this computer's chat, which isn't running; it is caught all
-/// the same, so the window doesn't load the path from that server.
+/// the same, so the window doesn't load the path from that server. So is a file: the web view goes
+/// to one that is dropped beside the message box, and it would take the place of the chat.
 fn page_action(url: &Url, chat: &str, remote: bool) -> Option<PageAction> {
+    if url.scheme() == "file" {
+        return Some(PageAction::Ignore);
+    }
     if url.origin().ascii_serialization() != chat {
         return None;
     }
@@ -600,6 +614,15 @@ mod tests {
             "javascript:alert(1)",
         ] {
             assert!(open_web_link(&Url::parse(url).unwrap()).is_err(), "{url}");
+        }
+    }
+
+    #[test]
+    fn a_file_dropped_beside_the_message_box_does_not_replace_the_chat() {
+        for file in ["file:///Users/me/Report.pdf", "file:///C:/Users/me/Report.docx"] {
+            let file = Url::parse(file).unwrap();
+            assert_eq!(page_action(&file, "http://127.0.0.1:13000", false), Some(PageAction::Ignore), "{file}");
+            assert_eq!(page_action(&file, "https://spark.t.ts.net", true), Some(PageAction::Ignore), "{file}");
         }
     }
 

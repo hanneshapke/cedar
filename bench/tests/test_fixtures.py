@@ -3,7 +3,6 @@ tasks rely on. Run with `python -m unittest discover -s bench/tests` from the re
 
 import base64
 import datetime as dt
-import email.message
 import json
 import threading
 import unittest
@@ -48,6 +47,15 @@ class FixtureServerTest(unittest.TestCase):
                                               "Authorization": f"Bearer {fixtures.TOKEN}"})
         with urllib.request.urlopen(req) as r:
             return json.load(r)
+
+    def google(self, server, name, args):
+        """What Google's MCP server `server` answers to a call of its tool `name`."""
+        out = self.post(f"/google/{server}/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                                  "params": {"name": name, "arguments": args}})
+        result = out["result"]
+        self.assertFalse(result.get("isError"), result)
+        self.assertEqual(json.loads(result["content"][0]["text"]), result["structuredContent"])
+        return result["structuredContent"]
 
     def test_image_provider_makes_the_size_asked_and_remembers_until_reset(self):
         from cedar_bench.grading import image_size
@@ -113,75 +121,71 @@ class FixtureServerTest(unittest.TestCase):
         self.assertTrue(self.get("/stocks/news", {"q": "QZRB", "newsCount": 5})["news"])
 
     def test_google_needs_the_token(self):
+        request = urllib.request.Request(self.base + "/google/gmail/mcp", data=b"{}")
         with self.assertRaises(urllib.error.HTTPError) as e:
-            self.get("/google/gmail/threads", token=False)
+            urllib.request.urlopen(request)
         e.exception.close()
         self.assertEqual(e.exception.code, 401)
         self.assertEqual(self.post("/google/token", {})["access_token"], fixtures.TOKEN)
 
-    def test_gmail_search_and_threads(self):
-        unread = self.get("/google/gmail/threads", {"q": "is:unread from:dana", "maxResults": 10})
-        self.assertEqual(unread["threads"], [{"id": "t-dana-kickoff"}])
-        thread = self.get("/google/gmail/threads/t-dana-kickoff", {"format": "full"})
-        msg = thread["messages"][0]
-        headers = {h["name"]: h["value"] for h in msg["payload"]["headers"]}
-        self.assertEqual(headers["From"], "Dana Whitfield <dana@northwind.example>")
-        body = base64.urlsafe_b64decode(msg["payload"]["body"]["data"] + "==").decode()
-        self.assertIn("30 minutes", body)
-        attach = self.get("/google/gmail/threads", {"q": "has:attachment"})
-        self.assertEqual(attach["threads"], [{"id": "t-jonas-files"}])
-        page = self.get("/google/gmail/threads", {"maxResults": 5})
-        self.assertEqual(page["nextPageToken"], "5")
+    def test_google_speaks_mcp(self):
+        hello = self.post("/google/gmail/mcp", {"jsonrpc": "2.0", "id": 7, "method": "initialize",
+                                                "params": {"protocolVersion": "2025-06-18"}})
+        self.assertEqual((hello["id"], hello["result"]["protocolVersion"]), (7, "2025-06-18"))
+        for server, name in [("gmail", "create_draft"), ("calendar", "suggest_time")]:
+            listed = self.post(f"/google/{server}/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+            self.assertIn(name, [t["name"] for t in listed["result"]["tools"]])
+        gone = self.post("/google/gmail/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                               "params": {"name": "get_thread", "arguments": {"threadId": "nope"}}})
+        self.assertTrue(gone["result"]["isError"])
 
-    def test_drafts_are_parsed_and_kept(self):
-        m = email.message.EmailMessage()
-        m["To"] = "Dana Whitfield <Dana@Northwind.example>"
-        m["Subject"] = "Re: Northwind redesign kickoff"
-        m.set_content("How about Thursday at 11am?")
-        raw = base64.urlsafe_b64encode(m.as_bytes()).decode()
-        out = self.post("/google/gmail/drafts", {"message": {"raw": raw, "threadId": "t-dana-kickoff"}})
-        self.assertEqual(out["message"]["threadId"], "t-dana-kickoff")
+    def test_gmail_search_and_threads(self):
+        def ids(found):
+            return [t["id"] for t in found["threads"]]
+
+        unread = self.google("gmail", "search_threads", {"query": "is:unread from:dana", "pageSize": 10})
+        self.assertEqual(ids(unread), ["t-dana-kickoff"])
+        self.assertEqual(unread["threads"][0]["messages"][0]["sender"], "dana@northwind.example")
+        msg = self.google("gmail", "get_thread", {"threadId": "t-dana-kickoff"})["messages"][0]
+        self.assertIn({"emailAddress": "dana@northwind.example", "displayName": "Dana Whitfield"},
+                      msg["addressDisplayNames"])
+        self.assertIn("30 minutes", msg["plaintextBody"])
+        self.assertEqual(ids(self.google("gmail", "search_threads", {"query": "has:attachment"})), ["t-jonas-files"])
+        self.assertEqual(self.google("gmail", "search_threads", {"pageSize": 5})["nextPageToken"], "5")
+
+    def test_drafts_are_kept(self):
+        out = self.google("gmail", "create_draft", {
+            "to": ["Dana Whitfield <Dana@Northwind.example>"], "body": "How about Thursday at 11am?",
+            "replyToMessageId": "t-dana-kickoff-1"})
+        self.assertEqual(out["threadId"], "t-dana-kickoff")
         draft = self.get("/_admin/state")["drafts"][0]
         self.assertEqual(draft["to"], ["dana@northwind.example"])
+        self.assertTrue(draft["subject"].startswith("Re: "), draft)
         self.assertIn("Thursday", draft["body"])
-        listed = self.get("/google/gmail/drafts")
+        listed = self.google("gmail", "list_drafts", {})
         self.assertEqual(listed["drafts"][0]["id"], out["id"])
 
-    def free_starts(self, attendee, utc_offset, minutes):
-        """Every 15-minute start, 09:00-17:00 next week, when the persona and `attendee` are both
-        free for `minutes`, as freeBusy reports them."""
-        lo = dt.datetime(2026, 11, 2, tzinfo=dt.timezone(dt.timedelta(hours=utc_offset)))
-        out = self.post("/google/calendar/freeBusy", {
-            "timeMin": lo.isoformat(), "timeMax": (lo + dt.timedelta(days=5)).isoformat(),
-            "items": [{"id": "primary"}, {"id": attendee}, {"id": "x@nowhere.example"}]})
-        self.assertEqual(out["calendars"]["x@nowhere.example"]["errors"][0]["reason"], "notFound")
-        busy = [(dt.datetime.fromisoformat(b["start"].replace("Z", "+00:00")),
-                 dt.datetime.fromisoformat(b["end"].replace("Z", "+00:00")))
-                for cal in ("primary", attendee) for b in out["calendars"][cal]["busy"]]
-        free = []
-        for day in range(5):
-            t = lo + dt.timedelta(days=day, hours=9)
-            while t + dt.timedelta(minutes=minutes) <= lo + dt.timedelta(days=day, hours=17):
-                if not any(s < t + dt.timedelta(minutes=minutes) and e > t for s, e in busy):
-                    free.append(t.strftime("%a %H:%M"))
-                t += dt.timedelta(minutes=15)
-        return free
+    def slots(self, attendee, minutes):
+        """When the persona and `attendee` are both free for `minutes` next week."""
+        out = self.google("calendar", "suggest_time", {
+            "startTime": "2026-11-02", "endTime": "2026-11-07", "durationMinutes": minutes,
+            "attendeeEmails": [attendee, "x@nowhere.example"]})
+        self.assertEqual(out["unavailableCalendars"], ["x@nowhere.example"])
+        return [tuple(f"{dt.datetime.fromisoformat(s[k]):%a %H:%M}" for k in ("startTime", "endTime"))
+                for s in out["timeSlots"]]
 
     def test_only_thursday_eleven_is_free_for_maya_and_dana(self):
-        # Los Angeles is at UTC-8 next week, after the DST change.
-        self.assertEqual(self.free_starts("dana@northwind.example", -8, 30),
-                         ["Thu 11:00", "Thu 11:15", "Thu 11:30"])
+        self.assertEqual(self.slots("dana@northwind.example", 30), [("Thu 11:00", "Thu 12:00")])
 
     def test_only_wednesday_half_past_two_is_free_for_theo_and_ines(self):
         self.post("/_admin/reset", {"persona": "theo", "anchor": ANCHOR})
-        self.assertEqual(self.free_starts("ines.kowalczyk@tu-nordhafen.example", 1, 45),
-                         ["Wed 14:30", "Wed 14:45"])
+        self.assertEqual(self.slots("ines.kowalczyk@tu-nordhafen.example", 45), [("Wed 14:30", "Wed 15:30")])
 
     def test_rosa_can_find_her_price_list_and_the_market_forecast(self):
         self.post("/_admin/reset", {"persona": "rosa", "anchor": ANCHOR})
-        found = self.get("/google/gmail/threads", {"q": "price list"})
-        self.assertEqual(found["threads"], [{"id": "t-price-list"}])
-        events = self.get("/google/calendar/calendars/primary/events", {"q": "market"})["items"]
+        found = self.google("gmail", "search_threads", {"query": "price list"})
+        self.assertEqual([t["id"] for t in found["threads"]], ["t-price-list"])
+        events = self.google("calendar", "search_events", {"query": "market"})["events"]
         self.assertEqual(events[0]["start"]["dateTime"][:10], "2026-10-31")
         place = self.get("/weather/geocode", {"name": events[0]["location"]})["results"][0]
         self.assertEqual(place["name"], "Chicago")
@@ -190,25 +194,22 @@ class FixtureServerTest(unittest.TestCase):
         self.assertEqual(out["daily"]["weather_code"][1], 61)
 
     def test_calendar_lists_events_in_a_range(self):
-        out = self.get("/google/calendar/calendars/primary/events", {
-            "timeMin": "2026-11-04T00:00:00-08:00", "timeMax": "2026-11-05T00:00:00-08:00",
-            "singleEvents": "true", "orderBy": "startTime"})
-        self.assertEqual([e["summary"] for e in out["items"]],
-                         ["Harbor Dental cleaning", "Studio standup", "Portfolio review block"])
-        self.assertEqual(self.get("/google/calendar/users/me/settings/timezone")["value"],
-                         "America/Los_Angeles")
-        found = self.get("/google/calendar/calendars/primary/events", {"q": "priya"})
-        self.assertEqual([e["summary"] for e in found["items"]], ["Lunch with Priya"])
+        # Times without an offset are the user's: Los Angeles is at UTC-8 next week.
+        for start, end in [("2026-11-04", "2026-11-05"), ("2026-11-04T08:00:00Z", "2026-11-05T08:00:00Z")]:
+            out = self.google("calendar", "list_events", {"startTime": start, "endTime": end, "orderBy": "startTime"})
+            self.assertEqual([e["summary"] for e in out["events"]],
+                             ["Harbor Dental cleaning", "Studio standup", "Portfolio review block"])
+        self.assertEqual(out["timeZone"], "America/Los_Angeles")
+        found = self.google("calendar", "search_events", {"query": "priya"})
+        self.assertEqual([e["summary"] for e in found["events"]], ["Lunch with Priya"])
 
     def test_calendar_keeps_created_events_until_reset(self):
-        made = self.post("/google/calendar/calendars/primary/events?sendUpdates=all", {
-            "summary": "Kiln pickup",
-            "start": {"dateTime": "2026-11-04T18:00:00-08:00", "timeZone": "America/Los_Angeles"},
-            "end": {"dateTime": "2026-11-04T18:30:00-08:00", "timeZone": "America/Los_Angeles"},
+        made = self.google("calendar", "create_event", {
+            "summary": "Kiln pickup", "startTime": "2026-11-04T18:00:00", "endTime": "2026-11-04T18:30:00",
             "attendees": [{"email": "sam@example.com"}]})
-        self.assertEqual(made["id"], "created-1")
-        found = self.get("/google/calendar/calendars/primary/events", {"q": "kiln"})
-        self.assertEqual([e["id"] for e in found["items"]], ["created-1"])
+        self.assertEqual((made["id"], made["start"]["dateTime"]), ("created-1", "2026-11-04T18:00:00-08:00"))
+        found = self.google("calendar", "search_events", {"query": "kiln"})
+        self.assertEqual([e["id"] for e in found["events"]], ["created-1"])
         state = self.get("/_admin/state")
         self.assertEqual(state["events"][0]["attendees"][0]["email"], "sam@example.com")
         self.post("/_admin/reset", {"persona": "maya", "anchor": ANCHOR})

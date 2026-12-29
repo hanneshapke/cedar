@@ -7,6 +7,7 @@
 //! through every workspace on the daemon, so the tests here take turns.
 
 use cedar::config::SandboxConfig;
+use cedar::instance::Instance;
 use cedar::policy::Policy;
 use cedar::sandbox::seal::{self, Backing};
 use cedar::sandbox::{leftovers, DockerSandboxFactory, Seal, SandboxFactory};
@@ -159,7 +160,7 @@ async fn leftover_containers_go_with_the_plain_files_they_hold() {
     sandboxes[1].destroy().await;
     assert!(seal::held("docker", kept).await.unwrap() && seal::held("docker", looked_at).await.unwrap());
 
-    assert!(leftovers::remove("docker").await.unwrap() >= 2);
+    assert!(leftovers::remove("docker", &Instance::default()).await.unwrap() >= 2);
     for ws in [kept, looked_at] {
         assert!(!seal::held("docker", ws).await.unwrap());
         assert_eq!(entries(ws), 0, "the files are still in memory");
@@ -168,7 +169,7 @@ async fn leftover_containers_go_with_the_plain_files_they_hold() {
         assert_eq!(read.bytes, format!("{SECRET}\n").as_bytes());
         factory.remove_workspace(ws).await.unwrap();
     }
-    assert_eq!(leftovers::remove("docker").await.unwrap(), 0);
+    assert_eq!(leftovers::remove("docker", &Instance::default()).await.unwrap(), 0);
 }
 
 #[tokio::test]

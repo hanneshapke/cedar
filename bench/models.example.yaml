@@ -2,7 +2,7 @@
 # every field. A model's API key goes in `api_key`, or, to keep it out of the file, in an
 # environment variable whose NAME goes in `api_key_env`. Keys are never written to results.
 #
-# One cedar process per persona time zone (cedar looks up the calendar time zone once per process),
+# One cedar process per persona time zone (a cedar serves one account),
 # all using the fixture server below. bench/scripts/stack.sh starts exactly these three and sets
 # CEDAR_BENCH_KEY for `stack.sh run`; set it yourself only for cedar servers you start.
 cedar:

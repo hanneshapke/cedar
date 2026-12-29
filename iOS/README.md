@@ -39,7 +39,8 @@ iPhone  ──/api (Bearer CHAT_ACCESS_TOKEN)──▶  cedar-chat  ──/v1─
 - Plans to agree to and tool calls to allow or deny, when the server asks (`TOOL_APPROVALS`); a
   plan Cedar chose to make partway through (`propose_plan`) is marked as such
 - A Plan Approval setting for your messages, whether Cedar shows a plan first: the server's, when Cedar thinks it helps, for longer
-  requests, always, or never
+  requests, always, or never. With it, *Wait for My Go-Ahead*: the server's, when
+  there is something to decide, or for every plan
 - Charts from `generate_chart` as native Swift Charts cards, drawn from the call's data: a legend
   that hides and shows series, touch to read the values, and the data as a table
 - Maps, recipes, routes, stock comparisons, product searches and the weather as native cards:
@@ -50,10 +51,16 @@ iPhone  ──/api (Bearer CHAT_ACCESS_TOKEN)──▶  cedar-chat  ──/v1─
   and daylight, and a row per day with a low-to-high temperature bar that opens to its details,
   read from the same report the model gets
 - Follow-ups continue the conversation; a stop button cancels the running response
-- Attach PDFs (any model) and photos or images (models registered as multimodal) to a
-  message from the plus button: the camera (*Take Photo*, on a device that has one), the photo
-  library or Files. A photo you take, and photos in a type cedar doesn't take such as HEIC, are
-  sent as JPEG; the limits are the server's (10 files, 20 MB each, 32 MB in all)
+- Attach PDFs and Word, Excel and PowerPoint files (`.docx`, `.xlsx`, `.pptx`), for any model,
+  and photos or images (models registered as multimodal) to a message from the plus button: the
+  camera (*Take Photo*, on a device that has one), the photo library or Files. An ask on Today
+  that runs now takes the same files. A photo you take, and photos in a type cedar doesn't take
+  such as HEIC, are sent as JPEG; the limits are the server's (10 files, 20 MB each, 32 MB in
+  all). A file's chip says what it is (PDF, DOCX, XLSX or PPTX). Any other format, an old `.doc`
+  or an `.odt` for one, is refused in the app, which names the formats it takes, and so is an
+  Office file with a password, with what to do about it. When the server refuses a message because
+  of a file (a cedar from before Office files, for one), the app shows its reason and keeps what
+  you wrote and the files, to send again
 - Skills by slash command: a `/` starting a word in the message box lists the server's
   [skills](../chat/README.md#skills) that are on, above it; pick one, or type `/csv-report` and a
   space, and it becomes a token in the accent colour before your text (tap it to remove it). A

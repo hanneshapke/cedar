@@ -24,6 +24,8 @@ const CEDAR_KEY: &str = "cedar-key";
 
 #[derive(Default)]
 struct FakeCedar {
+    /// The path of every request that arrived, as it was sent.
+    paths: Mutex<Vec<String>>,
     /// The catalog lists an MCP server (`mcp`, `mcp:linear`).
     mcp_catalog: std::sync::atomic::AtomicBool,
     runs: Mutex<HashMap<Uuid, Value>>,
@@ -98,6 +100,8 @@ struct FakeCedar {
     not_service: Mutex<bool>,
     /// Every query `GET /v1/events` was opened with.
     stream_queries: Mutex<Vec<String>>,
+    /// Who connected a Slack account of their own (`/v1/slack`): a user, or "key".
+    slack_accounts: Arc<Mutex<Vec<String>>>,
     /// The users who connected a Google account of their own (`/v1/google`).
     google_accounts: Mutex<Vec<String>>,
     /// Whose memories and records were deleted for good (`DELETE /v1/memory`, `/v1/records`).
@@ -158,7 +162,7 @@ async fn create_run(State(s): State<Shared>, headers: HeaderMap, Json(body): Jso
             return cedar_error(StatusCode::BAD_REQUEST, "bad_request", &format!("reasoning {level:?} is not offered by model {model:?}"));
         }
     }
-    let images = body["attachments"].as_array().is_some_and(|a| a.iter().any(|f| f["media_type"] != "application/pdf"));
+    let images = body["attachments"].as_array().is_some_and(|a| a.iter().any(|f| f["media_type"].as_str().unwrap().starts_with("image/")));
     if images && entry["multimodal"] != true {
         return cedar_error(StatusCode::BAD_REQUEST, "bad_request", &format!("model {model:?} does not accept images"));
     }
@@ -625,7 +629,7 @@ async fn models(State(s): State<Shared>) -> Json<Value> {
 
 async fn tools(State(s): State<Shared>) -> Json<Value> {
     let mut catalog = json!({ "groups": [
-        { "id": "web_search", "label": "Web search", "available": false, "reason": "Needs a Brave Search API key", "tools": [] },
+        { "id": "web_search", "label": "Web search", "available": false, "reason": "Needs a SearXNG instance, or a Linkup or Brave Search API key", "tools": [] },
         { "id": "weather", "label": "Weather", "available": true, "tools": [{ "name": "weather_forecast", "description": "d", "writes": false, "pollable": true }] },
         { "id": "web_fetch", "label": "Read web pages", "available": true, "tools": [{ "name": "fetch_url", "description": "d", "writes": false, "pollable": false }] },
         { "id": "gmail", "label": "Gmail", "available": true, "discovered": false, "tools": [] },
@@ -951,8 +955,8 @@ async fn put_slack(State(s): State<Shared>, Json(body): Json<Value>) -> axum::re
     Json(json!({ "slack": { "configured": true, "source": "ui", "last4": "4321", "team": "Acme", "user": "cedar", "enabled": true } })).into_response()
 }
 
-/// Any call under /v1/admin/mcp: recorded as "METHOD /path" with its body, answered with them.
-async fn mcp_admin(State(s): State<Shared>, method: Method, uri: axum::http::Uri, body: axum::body::Bytes) -> axum::response::Response {
+/// Any admin call routed here: recorded as "METHOD /path" with its body, answered with them.
+async fn any_admin(State(s): State<Shared>, method: Method, uri: axum::http::Uri, body: axum::body::Bytes) -> axum::response::Response {
     let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     let route = format!("{method} {}", uri.path());
     if let Some(refused) = admin(&s, &route, body.clone()).await {
@@ -1013,6 +1017,24 @@ async fn authorize_own(headers: HeaderMap, Json(body): Json<Value>) -> axum::res
     }
 }
 
+/// Another Google account, a user's own or the server's: whoever asked and what they sent are in
+/// the address, for the test to read.
+async fn authorize_more(uri: axum::http::Uri, headers: HeaderMap, Json(body): Json<Value>) -> Json<Value> {
+    let mut url = reqwest::Url::parse("https://accounts.example/auth").unwrap();
+    url.query_pairs_mut()
+        .append_pair("at", uri.path())
+        .append_pair("user", &user_of(&headers).unwrap_or_default())
+        .append_pair("sent", &body.to_string());
+    Json(json!({ "url": url.as_str() }))
+}
+
+async fn delete_more(axum::extract::Path(id): axum::extract::Path<String>) -> axum::response::Response {
+    match id.as_str() {
+        "a1" => StatusCode::NO_CONTENT.into_response(),
+        _ => cedar_error(StatusCode::NOT_FOUND, "not_found", "no such Google account"),
+    }
+}
+
 async fn delete_own_google(State(s): State<Shared>, headers: HeaderMap) -> axum::response::Response {
     let user = user_of(&headers).unwrap_or_default();
     let mut accounts = s.google_accounts.lock().unwrap();
@@ -1022,6 +1044,38 @@ async fn delete_own_google(State(s): State<Shared>, headers: HeaderMap) -> axum:
         return cedar_error(StatusCode::NOT_FOUND, "not_found", "no Google account is connected");
     }
     StatusCode::NO_CONTENT.into_response()
+}
+
+/// One's own Slack account (`/v1/slack`): the key can have one too.
+async fn own_slack(State(s): State<Shared>, headers: HeaderMap) -> Json<Value> {
+    let who = user_of(&headers).unwrap_or("key".into());
+    Json(json!({ "available": true, "connected": s.slack_accounts.lock().unwrap().contains(&who), "team": "Acme" }))
+}
+
+async fn authorize_slack(headers: HeaderMap, Json(body): Json<Value>) -> Json<Value> {
+    let who = user_of(&headers).unwrap_or("key".into());
+    Json(json!({ "url": format!("https://slack.example/auth?state={who}&redirect_uri={}", body["redirect_uri"].as_str().unwrap()) }))
+}
+
+async fn slack_callback(State(s): State<Shared>, Json(body): Json<Value>) -> axum::response::Response {
+    if body["code"] != "c" {
+        return cedar_error(StatusCode::BAD_REQUEST, "bad_request", "Slack did not finish the sign-in");
+    }
+    s.slack_accounts.lock().unwrap().push(body["state"].as_str().unwrap().into());
+    Json(json!({ "team": "Acme", "user": "ada" })).into_response()
+}
+
+async fn delete_own_slack(State(s): State<Shared>, headers: HeaderMap) -> StatusCode {
+    let who = user_of(&headers).unwrap_or("key".into());
+    s.slack_accounts.lock().unwrap().retain(|w| *w != who);
+    StatusCode::NO_CONTENT
+}
+
+async fn put_slack_client(State(s): State<Shared>, Json(body): Json<Value>) -> axum::response::Response {
+    if let Some(refused) = admin(&s, "slack-client", body.clone()).await {
+        return refused;
+    }
+    Json(json!({ "slack_accounts": { "enabled": true, "configured": true, "source": "ui", "client_id": body["client_id"] } })).into_response()
 }
 
 async fn callback(State(s): State<Shared>, Json(body): Json<Value>) -> axum::response::Response {
@@ -1273,8 +1327,11 @@ impl Harness {
                 }),
             )
             .route("/v1/admin/integrations", get(integrations))
-            .route("/v1/admin/mcp", axum::routing::any(mcp_admin))
-            .route("/v1/admin/mcp/{*rest}", axum::routing::any(mcp_admin))
+            .route("/v1/admin/mcp", axum::routing::any(any_admin))
+            .route("/v1/admin/mcp/{*rest}", axum::routing::any(any_admin))
+            .route("/v1/admin/integrations/web-search", axum::routing::any(any_admin))
+            .route("/v1/admin/integrations/searxng", axum::routing::any(any_admin))
+            .route("/v1/admin/integrations/linkup", axum::routing::any(any_admin))
             .route(
                 "/v1/admin/integrations/brave",
                 axum::routing::put(put_brave).delete(|State(s): State<Shared>| delete_integration(s, "brave")),
@@ -1295,7 +1352,15 @@ impl Harness {
             .route("/v1/admin/integrations/google/authorize", post(authorize))
             .route("/v1/admin/integrations/google/callback", post(callback))
             .route("/v1/google/callback", post(callback))
+            .route("/v1/slack", get(own_slack).delete(delete_own_slack))
+            .route("/v1/slack/authorize", post(authorize_slack))
+            .route("/v1/slack/callback", post(slack_callback))
+            .route("/v1/admin/integrations/slack/client", axum::routing::put(put_slack_client))
             .route("/v1/google/authorize", post(authorize_own))
+            .route("/v1/google/accounts/authorize", post(authorize_more))
+            .route("/v1/google/accounts/{id}", axum::routing::delete(delete_more))
+            .route("/v1/admin/integrations/google/accounts/authorize", post(authorize_more))
+            .route("/v1/admin/integrations/google/accounts/{id}", axum::routing::delete(delete_more))
             .route("/v1/google", get(own_google).delete(delete_own_google))
             .route(
                 "/v1/admin/marketplace/{name}/install",
@@ -1325,6 +1390,10 @@ impl Harness {
             .route("/contrib/v1/policy", get(ingest_policy))
             .route("/contrib/v1/contributions", post(ingest_submit))
             .route("/contrib/v1/contributions/{id}", get(ingest_status).delete(ingest_withdraw))
+            .layer(axum::middleware::from_fn_with_state(cedar.clone(), |State(s): State<Shared>, req: Request<Body>, next: axum::middleware::Next| async move {
+                s.paths.lock().unwrap().push(req.uri().path().to_string());
+                next.run(req).await
+            }))
             .with_state(cedar.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -1539,6 +1608,27 @@ async fn follow_up_messages_continue_the_previous_run() {
 }
 
 #[tokio::test]
+async fn a_conversation_is_listed_once_a_message_is_accepted_in_it() {
+    let h = Harness::new(&[]).await;
+    // The clients create the conversation, then send the first message in it.
+    let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
+    let msgs = format!("/api/conversations/{}/messages", conv["id"].as_str().unwrap());
+    *h.cedar.refuse_runs.lock().unwrap() = Some((StatusCode::SERVICE_UNAVAILABLE, "down"));
+    let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "What is 2+2?" }))).await;
+    assert!(!status.is_success());
+    let (_, list) = h.json(Method::GET, "/api/conversations", None).await;
+    assert_eq!(list["conversations"], json!([]), "a refused message leaves an empty conversation in the list");
+
+    // They keep it, and the next try goes in it.
+    *h.cedar.refuse_runs.lock().unwrap() = None;
+    let (status, turn) = h.json(Method::POST, &msgs, Some(json!({ "content": "What is 2+2?" }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    let (_, list) = h.json(Method::GET, "/api/conversations", None).await;
+    let listed: Vec<_> = list["conversations"].as_array().unwrap().iter().map(|c| &c["id"]).collect();
+    assert_eq!(listed, [&conv["id"]]);
+}
+
+#[tokio::test]
 async fn history_is_resent_as_text_when_the_previous_run_is_gone() {
     let h = Harness::new(&[]).await;
     let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
@@ -1700,6 +1790,25 @@ async fn images_are_refused_by_cedar_for_a_model_that_takes_none() {
 }
 
 #[tokio::test]
+async fn office_documents_go_to_any_model() {
+    let h = Harness::new(&[]).await;
+    let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
+    let msgs = format!("/api/conversations/{}/messages", conv["id"].as_str().unwrap());
+    let document = |name: &str, kind: &str| json!({ "name": name, "media_type": format!("application/vnd.openxmlformats-officedocument.{kind}"), "data": "UEsDBA==" });
+    let documents = json!([
+        document("contract.docx", "wordprocessingml.document"),
+        document("budget.xlsx", "spreadsheetml.sheet"),
+        document("talk.pptx", "presentationml.presentation"),
+    ]);
+    // model-b is registered without "accepts images".
+    let (status, turn) = h.json(Method::POST, &msgs, Some(json!({ "content": "compare", "model": "model-b", "attachments": documents }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    assert_eq!(h.cedar.bodies.lock().unwrap().last().unwrap()["attachments"], documents);
+    let names: Vec<_> = turn["attachments"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["contract.docx", "budget.xlsx", "talk.pptx"]);
+}
+
+#[tokio::test]
 async fn attachment_messages_are_validated() {
     let h = Harness::new(&[]).await;
     let (_, conv) = h.json(Method::POST, "/api/conversations", Some(json!({}))).await;
@@ -1709,6 +1818,7 @@ async fn attachment_messages_are_validated() {
         (json!(vec![png(); 11]), "at most 10"),
         (json!([file("  ", "image/png", "aGk=")]), "name must not be empty"),
         (json!([file("a.txt", "text/plain", "aGk=")]), "audio recordings can be attached"),
+        (json!([file("a.doc", "application/msword", "aGk=")]), "Word (.docx), Excel (.xlsx) and PowerPoint (.pptx)"),
         (json!([file("a.png", "image/png", "")]), "empty"),
         (json!([file("a.png", "image/png", "aGk")]), "not valid base64"),
         (json!([file("a.png", "image/png", "a Gk=")]), "not valid base64"),
@@ -1993,6 +2103,9 @@ async fn the_ui_is_served() {
             assert!(page.contains("href=\"/clarify-view.css\""), "{uri} loads the question form styles");
             assert!(page.contains("<script src=\"/followup-view.js\">") && page.contains("href=\"/followup-view.css\""), "{uri} loads the follow-up card");
             assert!(page.contains("<script src=\"/handover-view.js\">") && page.contains("href=\"/handover-view.css\""), "{uri} loads the feedback and outbox cards");
+            if uri == "/chat/" {
+                assert!(page.contains("<script src=\"/help-view.js\">") && page.contains("href=\"/help-view.css\""), "{uri} loads the card of a setting Cedar points to");
+            }
             assert!(page.find("/handover-view.js") < page.find("src=\"/agents.js\""), "{uri} loads the outbox before the Agents page that shows it");
             assert!(page.find("/map-view.js") < page.find("/transit-view.js"), "{uri} loads the trip view after the map view it draws with");
             assert!(page.contains("href=\"/transit-view.css\""), "{uri} loads the trip styles");
@@ -2117,6 +2230,8 @@ async fn the_ui_is_served() {
         ("/clarify-view.css", "text/css; charset=utf-8", ".cedar-clarify"),
         ("/followup-view.js", "text/javascript; charset=utf-8", "cedarFollowUp"),
         ("/followup-view.css", "text/css; charset=utf-8", ".cedar-followup"),
+        ("/help-view.js", "text/javascript; charset=utf-8", "cedarHelp"),
+        ("/help-view.css", "text/css; charset=utf-8", ".cedar-help"),
         ("/handover-view.js", "text/javascript; charset=utf-8", "cedarHandover"),
         ("/handover-view.css", "text/css; charset=utf-8", ".cedar-handover"),
         ("/transit-view.js", "text/javascript; charset=utf-8", "cedarTransit"),
@@ -2147,6 +2262,7 @@ async fn the_ui_is_served() {
         ("/prompt-format.js", "text/javascript; charset=utf-8", "cedarPrompt"),
         ("/skills.js", "text/javascript; charset=utf-8", "cedarSkills"),
         ("/skills.css", "text/css; charset=utf-8", ".cedar-skill-menu"),
+        ("/ask-app.js", "text/javascript; charset=utf-8", "cedarAskApp"),
         ("/egress.js", "text/javascript; charset=utf-8", "cedarEgress"),
         ("/i18n/egress.js", "text/javascript; charset=utf-8", "egress.title"),
         ("/i18n/skills.js", "text/javascript; charset=utf-8", "skills.title"),
@@ -2763,12 +2879,14 @@ async fn runs_get_the_default_settings_and_a_conversations_own_tools() {
         .json(
             Method::PUT,
             "/api/settings",
-            Some(json!({ "tools": ["weather", "web_search", "weather"], "model": "model-b", "system": "  be brief  ", "max_turns": 7, "plan": " Off " })),
+            Some(json!({ "tools": ["weather", "web_search", "weather"], "model": "model-b", "system": "  be brief  ", "max_turns": 7, "plan": " Off ", "plan_confirm": " Always " })),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{prefs}");
-    assert_eq!(prefs, json!({ "tools": ["weather", "web_search"], "model": "model-b", "system": "be brief", "max_turns": 7, "plan": "off", "locale": null, "timezone": null }));
+    assert_eq!(prefs, json!({ "tools": ["weather", "web_search"], "model": "model-b", "system": "be brief", "max_turns": 7, "plan": "off", "plan_confirm": "always", "locale": null, "timezone": null }));
     let (status, _) = h.json(Method::PUT, "/api/settings", Some(json!({ "plan": "sometimes" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = h.json(Method::PUT, "/api/settings", Some(json!({ "plan_confirm": "never" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (_, got) = h.json(Method::GET, "/api/settings", None).await;
     assert_eq!(got["tools"], prefs["tools"]);
@@ -2787,6 +2905,7 @@ async fn runs_get_the_default_settings_and_a_conversations_own_tools() {
     assert_eq!(second["system"], "be brief");
     assert_eq!(second["max_turns"], 7);
     assert_eq!(second["plan"], "off");
+    assert_eq!(second["plan_confirm"], "always", "the saved choice goes with the message");
     assert!(second["parent_id"].is_string());
 
     // A message can choose its own plan mode (the phone apps' setting); a made-up one is refused.
@@ -2795,6 +2914,13 @@ async fn runs_get_the_default_settings_and_a_conversations_own_tools() {
     h.finish(turn["run_id"].as_str().unwrap(), "completed", Some("ok"));
     assert_eq!(h.cedar.bodies.lock().unwrap().last().unwrap()["plan"], "tool");
     let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "fourth", "plan": "maybe" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // And which plans it waits on, over the saved choice.
+    let (status, turn) = h.json(Method::POST, &msgs, Some(json!({ "content": "fourth", "plan_confirm": "auto" }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{turn}");
+    h.finish(turn["run_id"].as_str().unwrap(), "completed", Some("ok"));
+    assert_eq!(h.cedar.bodies.lock().unwrap().last().unwrap()["plan_confirm"], "auto");
+    let (status, _) = h.json(Method::POST, &msgs, Some(json!({ "content": "fifth", "plan_confirm": "never" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, prefs) = h.json(Method::PUT, "/api/settings", Some(json!({ "plan": "tool" }))).await;
     assert_eq!(status, StatusCode::OK, "{prefs}");
@@ -3088,6 +3214,35 @@ async fn integrations_need_the_admin_token() {
     let (status, err) = admin_call(&h, Method::GET, "/api/integrations", Some("admin"), None).await;
     assert_eq!(status, StatusCode::BAD_GATEWAY);
     assert!(err["error"]["message"].as_str().unwrap().contains("CEDAR_ADMIN_KEYS"));
+}
+
+#[tokio::test]
+async fn an_admin_sets_up_the_engines_of_web_search_and_chooses_one_through_the_chat() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin")]).await;
+    let calls = [
+        (Method::PUT, "searxng", json!({ "url": "http://localhost:8888" })),
+        (Method::PUT, "linkup", json!({ "api_key": "k-1234" })),
+        (Method::PUT, "web-search", json!({ "engine": "linkup" })),
+        (Method::DELETE, "searxng", Value::Null),
+        (Method::DELETE, "linkup", Value::Null),
+    ];
+    for (method, integration, body) in &calls {
+        let uri = format!("/api/integrations/{integration}");
+        let sent = (!body.is_null()).then(|| body.clone());
+        let (status, _) = admin_call(&h, method.clone(), &uri, None, sent.clone()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
+        let (status, answer) = admin_call(&h, method.clone(), &uri, Some("admin"), sent).await;
+        if *method == Method::PUT {
+            assert_eq!(status, StatusCode::OK, "{method} {uri}: {answer}");
+            assert_eq!(answer["body"], *body, "cedar's answer comes back");
+        } else {
+            assert_eq!(status, StatusCode::NO_CONTENT, "{method} {uri}: {answer}");
+        }
+    }
+    // Only what the admin sent reached cedar, as it was.
+    let reached = h.cedar.admin_calls.lock().unwrap().clone();
+    let expected = calls.map(|(method, name, body)| (format!("{method} /v1/admin/integrations/{name}"), body));
+    assert_eq!(reached, expected);
 }
 
 #[tokio::test]
@@ -4022,6 +4177,79 @@ async fn settings_load_without_cedar() {
 }
 
 // -- plans and approvals ----------------------------------------------------------------------
+
+/// What the browser sends must not take one of the chat's calls, made with its own key, to another
+/// route of cedar's (GHSA-gqmj-7pmr-p3qx).
+#[tokio::test]
+async fn names_from_the_browser_stay_in_their_route() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin")]).await;
+    let send = async |method: Method, uri: &str, body: Option<Value>| {
+        let (status, text) = h.call(method, uri, Some("access"), body).await;
+        (status, serde_json::from_str::<Value>(&text).unwrap_or(Value::Null))
+    };
+    let (_, conv) = send(Method::POST, "/api/conversations", Some(json!({}))).await;
+    let cid = conv["id"].as_str().unwrap();
+    let (_, turn) = send(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(json!({ "content": "WAIT for me" }))).await;
+    let tid = turn["id"].as_str().unwrap();
+
+    let model = json!({ "max_image_side": 1000 });
+    let allow = json!({ "decision": "allow" });
+    let done = json!({ "answer": "done" });
+    for up in ["..%2F..%2F..%2Fadmin%2Fsettings", "%2E%2E%2F..%2F..%2Fadmin%2Fsettings", "out%2F..%2F..%2F..%2F..%2Fadmin%2Fsettings"] {
+        let (status, body) = send(Method::GET, &format!("/api/conversations/{cid}/files/{up}"), None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "file {up}: {body}");
+    }
+    // An id is one part of the path, so what is in it is cedar's to refuse, unless it is only dots.
+    let escapes = [
+        (Method::PUT, "/api/integrations/models/..%2Fsettings".to_string(), Some(model.clone())),
+        (Method::PUT, "/api/integrations/models/x%2F..%2F..%2Fsettings".to_string(), Some(model.clone())),
+        (Method::PUT, "/api/integrations/models/%252E%252E%2Fsettings".to_string(), Some(model.clone())),
+        (Method::PUT, "/api/integrations/models/..%5Csettings".to_string(), Some(model.clone())),
+        (Method::DELETE, "/api/integrations/models/..%2Fintegrations%2Fbrave".to_string(), None),
+        (Method::GET, "/api/integrations/models/..%2Fsettings%3F/stats".to_string(), None),
+        (Method::POST, format!("/api/turns/{tid}/approvals/..%2F..%2F..%2Fadmin%2Fserver-models"), Some(allow.clone())),
+        (Method::POST, format!("/api/turns/{tid}/guide/..%2F..%2F..%2Fadmin%2Fserver-models"), Some(done.clone())),
+    ];
+    for (method, uri, body) in escapes {
+        send(method, &uri, body).await;
+    }
+    for (method, uri, body) in [
+        (Method::PUT, "/api/integrations/models/..".to_string(), Some(model)),
+        (Method::DELETE, "/api/integrations/models/%2E%2E".to_string(), None),
+        (Method::POST, format!("/api/turns/{tid}/approvals/%2E%2E"), Some(allow)),
+        (Method::POST, format!("/api/turns/{tid}/guide/%2E%2E"), Some(done)),
+    ] {
+        let (status, answer) = send(method, &uri, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {answer}");
+    }
+    for set in ["../admin/settings", "..", "x/../../admin/settings"] {
+        let trigger = json!({ "kind": "condition", "source": { "type": "records", "set": set }, "predicate": { "op": "changes" }, "every_minutes": 5 });
+        let (_, answer) = send(Method::POST, "/api/agents/test", Some(json!({ "trigger": trigger }))).await;
+        assert_eq!(answer["ok"], false, "{set}: {answer}");
+    }
+
+    let paths = h.cedar.paths.lock().unwrap().clone();
+    let run = turn["run_id"].as_str().unwrap();
+    let within = ["/v1/admin/models/".to_string(), "/v1/records/".into(), format!("/v1/runs/{run}/approvals/"), format!("/v1/runs/{run}/guide/")];
+    // The dots arrive encoded into the one part they were sent in.
+    for prefix in &within {
+        assert!(paths.iter().any(|p| p.starts_with(prefix.as_str())), "nothing reached {prefix}: {paths:?}");
+    }
+    for path in &paths {
+        let elsewhere = path.starts_with("/v1/admin/") && !path.starts_with("/v1/admin/models/");
+        assert!(!elsewhere, "a call left its route: {path}");
+    }
+    assert!(h.cedar.admin_calls.lock().unwrap().iter().all(|(route, _)| route.contains(':')), "only model routes were called");
+
+    // Names with dots in them are names like any other.
+    for name in ["a..b.docx", ".env", "notes/...txt"] {
+        let (status, _) = send(Method::GET, &format!("/api/conversations/{cid}/files/{name}"), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{name}");
+        assert_eq!(h.cedar.downloads.lock().unwrap().last().unwrap().1, name);
+    }
+    let (status, saved) = send(Method::PUT, "/api/integrations/models/gpt-4.1_x", Some(json!({ "base_url": "http://gpu:8000", "model": "m-1" }))).await;
+    assert_eq!((status, &saved["id"]), (StatusCode::OK, &json!("gpt-4.1_x")));
+}
 
 #[tokio::test]
 async fn plans_and_approvals_are_answered_through_the_turn() {
@@ -5759,6 +5987,40 @@ async fn without_a_service_key_there_is_only_the_primary_user() {
     assert_eq!(as_user(&h, Method::GET, "/api/inbox", "access", false, None).await.1["unread"], 1);
 }
 
+/// Accounts besides the main one: a user's own need no admin token, the server's do.
+#[tokio::test]
+async fn further_google_accounts_are_relayed_to_whoever_they_belong_to() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin"), ("CHAT_PUBLIC_URL", "https://chat.example")]).await;
+    let (_, made) = as_user(&h, Method::POST, "/api/users", "access", true, Some(json!({ "name": "Ada" }))).await;
+    let ada = made["token"].as_str().unwrap().to_string();
+    let sent = |url: &Value| -> HashMap<String, String> {
+        reqwest::Url::parse(url["url"].as_str().unwrap()).unwrap().query_pairs().into_owned().collect()
+    };
+    let add = json!({ "label": "Personal", "client_id": "c", "client_secret": "s" });
+    let (status, url) = as_user(&h, Method::POST, "/api/google/accounts/connect", &ada, false, Some(add.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{url}");
+    let got = sent(&url);
+    assert_eq!(got["at"], "/v1/google/accounts/authorize");
+    assert!(!got["user"].is_empty());
+    let body: Value = serde_json::from_str(&got["sent"]).unwrap();
+    assert_eq!(body, json!({ "label": "Personal", "client_id": "c", "client_secret": "s", "redirect_uri": "https://chat.example/api/oauth/google/callback" }));
+
+    let server = "/api/integrations/google/accounts";
+    let connect = format!("{server}/connect");
+    assert_eq!(admin_call(&h, Method::POST, &connect, None, Some(add.clone())).await.0, StatusCode::FORBIDDEN);
+    let (status, url) = admin_call(&h, Method::POST, &connect, Some("admin"), Some(json!({ "id": "a1" }))).await;
+    assert_eq!(status, StatusCode::OK, "{url}");
+    let got = sent(&url);
+    assert_eq!((got["at"].as_str(), got["user"].as_str()), ("/v1/admin/integrations/google/accounts/authorize", ""));
+    assert!(got["sent"].contains("\"id\":\"a1\"") && !got["sent"].contains("label"), "{}", got["sent"]);
+
+    assert_eq!(admin_call(&h, Method::DELETE, &format!("{server}/a1"), None, None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(admin_call(&h, Method::DELETE, &format!("{server}/a1"), Some("admin"), None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(admin_call(&h, Method::DELETE, &format!("{server}/..%2Fclient"), Some("admin"), None).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(as_user(&h, Method::DELETE, "/api/google/accounts/a1", &ada, false, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(as_user(&h, Method::DELETE, "/api/google/accounts/gone", &ada, false, None).await.0, StatusCode::NOT_FOUND);
+}
+
 /// A user connects a Google account of their own, without the admin token; the primary user's
 /// is the server's.
 #[tokio::test]
@@ -5793,6 +6055,46 @@ async fn a_user_connects_their_own_google_account() {
     h.call_full(req).await;
     assert_eq!(as_user(&h, Method::DELETE, &format!("/api/users/{ada_id}"), "access", true, None).await.0, StatusCode::NO_CONTENT);
     assert!(h.cedar.google_accounts.lock().unwrap().is_empty());
+}
+
+/// Everyone connects their own Slack account, the primary user too, without the admin token; the
+/// app they connect through is an admin's to save.
+#[tokio::test]
+async fn everyone_connects_their_own_slack_account() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin"), ("CHAT_PUBLIC_URL", "https://chat.example")]).await;
+    let (_, made) = as_user(&h, Method::POST, "/api/users", "access", true, Some(json!({ "name": "Ada" }))).await;
+    let (ada, ada_id) = (made["token"].as_str().unwrap().to_string(), made["user"]["id"].as_str().unwrap().to_string());
+
+    let app = json!({ "client_id": "1.2", "client_secret": "s" });
+    assert_eq!(as_user(&h, Method::PUT, "/api/integrations/slack/client", &ada, false, Some(app.clone())).await.0, StatusCode::FORBIDDEN);
+    let (status, saved) = as_user(&h, Method::PUT, "/api/integrations/slack/client", "access", true, Some(app)).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["slack_accounts"]["redirect_uri"], "https://chat.example/api/oauth/slack/callback");
+
+    let callback = |query: String| Request::builder().uri(format!("/api/oauth/slack/callback?{query}")).body(Body::empty()).unwrap();
+    for (token, state) in [("access", "key"), (ada.as_str(), ada_id.as_str())] {
+        let (status, connect) = as_user(&h, Method::POST, "/api/slack-account/connect", token, false, None).await;
+        assert_eq!(status, StatusCode::OK, "{connect}");
+        let url = connect["url"].as_str().unwrap();
+        assert!(url.contains(&format!("state={state}&")) && url.ends_with("redirect_uri=https://chat.example/api/oauth/slack/callback"), "{url}");
+        assert_eq!(as_user(&h, Method::GET, "/api/slack-account", token, false, None).await.1["connected"], false);
+        let (status, headers, _) = h.call_full(callback(format!("state={state}&code=c"))).await;
+        assert_eq!(status, StatusCode::SEE_OTHER);
+        assert_eq!(headers["location"], "/?integrations=connected&own=1&service=Slack");
+        assert_eq!(as_user(&h, Method::GET, "/api/slack-account", token, false, None).await.1["connected"], true);
+    }
+    // Refused by Slack, or by the person.
+    for query in ["state=key&code=bad", "error=access_denied"] {
+        let (_, headers, _) = h.call_full(callback(query.into())).await;
+        let to = headers["location"].to_str().unwrap();
+        assert!(to.starts_with("/?integrations=error&") && to.ends_with("&service=Slack"), "{to}");
+    }
+
+    assert_eq!(as_user(&h, Method::DELETE, "/api/slack-account", "access", false, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(*h.cedar.slack_accounts.lock().unwrap(), std::slice::from_ref(&ada_id));
+    // Removing a user disconnects the account they had connected.
+    assert_eq!(as_user(&h, Method::DELETE, &format!("/api/users/{ada_id}"), "access", true, None).await.0, StatusCode::NO_CONTENT);
+    assert!(h.cedar.slack_accounts.lock().unwrap().is_empty());
 }
 
 // -- private conversations ------------------------------------------------------------------
@@ -6707,5 +7009,35 @@ async fn mcp_server_groups_pass_clean_tools() {
         assert_eq!(prefs["tools"], tools);
     }
     let (status, _) = h.json(Method::PUT, "/api/settings", Some(json!({ "tools": ["mcp:nope"] }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_saved_selection_may_still_name_a_server_that_was_removed() {
+    let h = Harness::new(&[]).await;
+    let (cid, _) = h.finished_conversation("weather please", "sunny").await;
+    let conversation = format!("/api/conversations/{cid}/tools");
+    let saved = json!({ "tools": ["mcp:linear", "weather"] });
+    h.cedar.mcp_catalog.store(true, std::sync::atomic::Ordering::SeqCst);
+    h.json(Method::PUT, "/api/settings", Some(saved.clone())).await;
+    h.json(Method::PUT, &conversation, Some(saved.clone())).await;
+    // It takes the conversation's tools.
+    let (_, schedule) = h.json(Method::POST, "/api/schedules", Some(schedule_body(&cid))).await;
+    let id = schedule["id"].as_str().unwrap();
+    let (schedule, agent) = (format!("/api/schedules/{id}"), format!("/api/agents/{id}"));
+    h.cedar.mcp_catalog.store(false, std::sync::atomic::Ordering::SeqCst);
+
+    // The Models page sends the saved tools along with what it changes.
+    let (status, prefs) = h.json(Method::PUT, "/api/settings", Some(json!({ "tools": saved["tools"], "system": "be brief" }))).await;
+    assert_eq!(status, StatusCode::OK, "{prefs}");
+    assert_eq!((&prefs["tools"], &prefs["system"]), (&saved["tools"], &json!("be brief")));
+    for (method, uri) in [(Method::PUT, &conversation), (Method::PATCH, &schedule), (Method::PATCH, &agent)] {
+        let (status, body) = h.json(method, uri, Some(saved.clone())).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+        assert_eq!(body["tools"], saved["tools"], "{uri}");
+    }
+
+    // Anything else cedar doesn't offer is refused as before.
+    let (status, _) = h.json(Method::PUT, "/api/settings", Some(json!({ "tools": ["mcp:linear", "mcp:nope"] }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 }

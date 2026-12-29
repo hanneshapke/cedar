@@ -688,7 +688,7 @@ struct AskDraft: Hashable, Sendable {
     var when: AskWhen = .now
     /// Off the record: a private chat. Only with `now`.
     var offTheRecord = false
-    /// Photos and PDFs to go with the sentence. Only with `now`: an agent's runs take none.
+    /// Photos, PDFs and Office files to go with the sentence. Only with `now`: an agent's runs take none.
     var attachments: [OutgoingAttachment] = []
     /// Later: the instant it runs.
     var laterAt: Date
@@ -825,10 +825,10 @@ struct AskDraft: Hashable, Sendable {
     /// The body `POST /api/asks` takes. `model`, `reasoning` and `plan` go with an ask that runs
     /// now, as with a message; an agent takes the server's defaults.
     func body(locale: String? = nil, model: String? = nil, reasoning: String? = nil, plan: String? = nil,
-              checkMinutes: Int = 5) -> AskBody {
+              planConfirm: String? = nil, checkMinutes: Int = 5) -> AskBody {
         if when == .now {
             return AskBody(content: content, isPrivate: offTheRecord ? true : nil, model: model, reasoning: reasoning,
-                           plan: plan, locale: locale, timezone: timezone,
+                           plan: plan, planConfirm: planConfirm, locale: locale, timezone: timezone,
                            attachments: attachments.isEmpty ? nil : attachments.map(\.upload))
         }
         return AskBody(content: content, when: when.rawValue, trigger: trigger(checkMinutes: checkMinutes), timezone: timezone)
@@ -846,14 +846,16 @@ struct AskBody: Encodable, Hashable, Sendable {
     var model: String?
     var reasoning: String?
     var plan: String?
+    var planConfirm: String?
     var locale: String?
     var timezone: String?
-    /// Photos and PDFs, with an ask that runs now.
+    /// Photos, PDFs and Office files, with an ask that runs now.
     var attachments: [ChatClient.SendMessage.Upload]?
 
     enum CodingKeys: String, CodingKey {
         case content, when, trigger, model, reasoning, plan, locale, timezone, attachments
         case isPrivate = "private"
+        case planConfirm = "plan_confirm"
     }
 }
 

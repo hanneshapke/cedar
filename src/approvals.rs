@@ -164,6 +164,12 @@ pub fn check_mcp(rules: &Rules, o: &ServerOrigin, tainted: bool) -> Option<Gate>
 /// Whether calling `name` with `input` needs the user's OK under `rules`, given what the run's
 /// sandbox can reach.
 pub fn check(rules: &Rules, name: &str, input: &Value, reach: &Reach) -> Option<Gate> {
+    check_as(rules, name, writes(name), input, reach)
+}
+
+/// [`check`], told by the tool itself whether it changes something (`writes`) instead of by its
+/// name: a tool of one of Google's MCP servers says so in its annotations.
+pub fn check_as(rules: &Rules, name: &str, writes: bool, input: &Value, reach: &Reach) -> Option<Gate> {
     match name {
         "download_file" if rules.has(Rule::Downloads) => {
             let url = input["url"].as_str().unwrap_or_default();
@@ -221,7 +227,7 @@ pub fn check(rules: &Rules, name: &str, input: &Value, reach: &Reach) -> Option<
             }
             None
         }
-        _ if rules.has(Rule::Email) && group_of(name) == "gmail" && writes(name) => {
+        _ if rules.has(Rule::Email) && group_of(name) == "gmail" && writes => {
             let to = ["to", "recipient", "recipients"]
                 .iter()
                 .find_map(|k| match &input[k] {
@@ -235,7 +241,7 @@ pub fn check(rules: &Rules, name: &str, input: &Value, reach: &Reach) -> Option<
                     _ => None,
                 });
             let subject = input["subject"].as_str().filter(|s| !s.is_empty());
-            let mut reason = format!("{} in your Gmail", humanize(name));
+            let mut reason = format!("{} in your Gmail{}", humanize(name), account(input));
             if let Some(to) = to {
                 reason.push_str(&format!(" to {to}"));
             }
@@ -253,14 +259,17 @@ pub fn check(rules: &Rules, name: &str, input: &Value, reach: &Reach) -> Option<
         // An event with guests is mail to them: Google sends the invitations.
         _ if rules.has(Rule::Email)
             && group_of(name) == "calendar"
-            && writes(name)
-            && !guests(input).is_empty() =>
+            && writes
+            && (!guests(input).is_empty() || changes_event(name)) =>
         {
-            let mut reason = format!(
-                "{} in your calendar and invite {}",
-                humanize(name),
-                guests(input).join(", ")
-            );
+            let guests = guests(input);
+            let mut reason = format!("{} in your calendar{}", humanize(name), account(input));
+            if guests.is_empty() {
+                // The event may have guests already, whom the call doesn't name.
+                reason.push_str(", which may email its guests");
+            } else {
+                reason.push_str(&format!(" and invite {}", guests.join(", ")));
+            }
             if let Some(summary) = input["summary"].as_str().filter(|s| !s.trim().is_empty()) {
                 reason.push_str(&format!(": \"{}\"", one_line(summary)));
             }
@@ -272,15 +281,29 @@ pub fn check(rules: &Rules, name: &str, input: &Value, reach: &Reach) -> Option<
                 grants: vec![],
             })
         }
-        _ if rules.has(Rule::Slack) && group_of(name) == "slack" && writes(name) => {
-            let mut reason = format!("{} in Slack", humanize(name));
-            if let Some(channel) = input["channel"].as_str().filter(|c| !c.is_empty()) {
+        // Google emails the person a file is shared with, or asked for.
+        "drive_share_file" | "drive_request_access" if rules.has(Rule::Email) && writes => {
+            let mut reason = format!("{} in your Google Drive{}", humanize(name), account(input));
+            if let Some(to) = input["emailAddress"].as_str().filter(|s| !s.trim().is_empty()) {
+                reason.push_str(&format!(" with {}", one_line(to)));
+            }
+            reason.push('.');
+            Some(Gate { rule: Rule::Email, reason, scope: None, grants: vec![] })
+        }
+        _ if rules.has(Rule::Slack) && group_of(name) == "slack" && writes => {
+            // Slack's MCP server calls the channel and the text otherwise than the bot's tools do.
+            let given = |keys: [&str; 2]| keys.into_iter().find_map(|k| input[k].as_str().filter(|v| !v.is_empty()));
+            let mut reason = match name.strip_prefix(crate::tools::slack::AS_USER) {
+                Some(op) => format!("{} in Slack as you", humanize(op)),
+                None => format!("{} in Slack", humanize(name)),
+            };
+            if let Some(channel) = given(["channel", "channel_id"]) {
                 reason.push_str(&format!(" to {}", one_line(channel)));
             }
             if input["thread_ts"].as_str().is_some_and(|t| !t.is_empty()) {
                 reason.push_str(" (in a thread)");
             }
-            if let Some(text) = input["text"].as_str().filter(|t| !t.is_empty()) {
+            if let Some(text) = given(["text", "message"]) {
                 reason.push_str(&format!(": \"{}\"", one_line(text)));
             }
             reason.push('.');
@@ -455,11 +478,20 @@ pub fn computer_action_gate(title: &str, steps: &[String]) -> Gate {
     }
 }
 
+/// Which Google account a call is for, where the user has several: ` ("Personal")`.
+fn account(input: &Value) -> String {
+    match input[crate::tools::accounts::ACCOUNT].as_str().map(one_line).filter(|a| !a.is_empty()) {
+        Some(account) => format!(" (\"{account}\")"),
+        None => String::new(),
+    }
+}
+
 /// One line on what a call that sends or changes something in a connected account does, for the
 /// outbox (see [`crate::models::HeldCall`]): the line an approval would show for mail and Slack,
 /// and the like of it for the calendar, Drive and Sheets, which no rule asks about.
 pub fn describe(name: &str, input: &Value) -> String {
-    if let Some(gate) = check(&Rules::default(), name, input, &Reach::Nothing) {
+    // Only calls that change something are held.
+    if let Some(gate) = check_as(&Rules::default(), name, true, input, &Reach::Nothing) {
         return gate.reason;
     }
     let service = match group_of(name) {
@@ -472,7 +504,8 @@ pub fn describe(name: &str, input: &Value) -> String {
         "slack" => "Slack",
         _ => "your account",
     };
-    let mut reason = format!("{} in {service}", humanize(name));
+    let account = if crate::tools::GOOGLE_GROUPS.contains(&group_of(name)) { account(input) } else { String::new() };
+    let mut reason = format!("{} in {service}{account}", humanize(name));
     let what = ["summary", "title", "name", "subject", "range"]
         .iter()
         .find_map(|k| input[k].as_str().filter(|s| !s.trim().is_empty()));
@@ -483,14 +516,31 @@ pub fn describe(name: &str, input: &Value) -> String {
     reason
 }
 
-/// The guests a Calendar call names, as an array or one comma-separated string.
-fn guests(input: &Value) -> Vec<&str> {
-    let list: Vec<&str> = match &input["attendeeEmails"] {
-        Value::Array(a) => a.iter().filter_map(Value::as_str).collect(),
-        Value::String(s) => s.split(',').collect(),
-        _ => Vec::new(),
-    };
-    list.into_iter().map(str::trim).filter(|g| !g.is_empty()).collect()
+/// The guests a Calendar call names: addresses in an array or one comma-separated string, or, as
+/// Google's MCP server takes them, objects with an `email`. A guest given any other way still
+/// counts, so that no invitation goes out unasked.
+fn guests(input: &Value) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for key in ["attendees", "attendeeEmails", "addedAttendees", "addedAttendeeEmails"] {
+        match &input[key] {
+            Value::Null => {}
+            Value::Array(a) => out.extend(a.iter().map(|g| match g.as_str().or_else(|| g["email"].as_str()) {
+                Some(email) => email.trim().to_string(),
+                None => g.to_string(),
+            })),
+            Value::String(s) => out.extend(s.split(',').map(|g| g.trim().to_string())),
+            other => out.push(other.to_string()),
+        }
+    }
+    out.retain(|g| !g.is_empty());
+    out.dedup();
+    out
+}
+
+/// Whether a Calendar tool changes an event that is already there (updates, deletes or answers
+/// it): Google emails its guests, whom the call doesn't name.
+fn changes_event(name: &str) -> bool {
+    name.starts_with("calendar_") && !name.starts_with("calendar_create_")
 }
 
 /// `gmail_send_message` -> "Send message".
@@ -657,6 +707,25 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_that_says_it_writes_asks_whatever_its_name() {
+        // None of these has a verb `writes` knows.
+        for name in ["gmail_unlabel_thread", "gmail_mark_thread_spam", "gmail_untrash_message"] {
+            assert!(check_as(&all(), name, true, &json!({}), &Reach::Nothing).is_some(), "{name}");
+        }
+        assert!(check_as(&all(), "gmail_get_thread", false, &json!({}), &Reach::Nothing).is_none());
+        let share = json!({ "fileId": "f", "emailAddress": "bo@x.org" });
+        let gate = check_as(&all(), "drive_share_file", true, &share, &Reach::Nothing).unwrap();
+        assert_eq!(gate.reason, "Share file in your Google Drive with bo@x.org.");
+        // With several Google accounts, whose it is done in.
+        let share = json!({ "fileId": "f", "emailAddress": "bo@x.org", "account": "Personal" });
+        let gate = check_as(&all(), "drive_share_file", true, &share, &Reach::Nothing).unwrap();
+        assert_eq!(gate.reason, "Share file in your Google Drive (\"Personal\") with bo@x.org.");
+        let mail = json!({ "to": "a@x.org", "account": "Personal" });
+        assert_eq!(describe("gmail_send_message", &mail), "Send message in your Gmail (\"Personal\") to a@x.org.");
+        assert_eq!(describe("tasks_create_task", &json!({ "title": "x", "account": "Personal" })), "Create task in your Google Tasks (\"Personal\"): \"x\".");
+    }
+
+    #[test]
     fn sending_mail_asks_every_time_but_reading_does_not() {
         let gate = check(
             &all(),
@@ -720,6 +789,23 @@ mod tests {
         let slack_only = Rules::parse("slack").unwrap();
         assert!(check(&slack_only, "calendar_create_event", &invite, &Reach::Nothing).is_none());
         assert!(check(&all(), "calendar_list_events", &invite, &Reach::Nothing).is_none());
+
+        // Guests the way Google's MCP server takes them, and ones added to an event.
+        let guest = json!([{ "email": "bo@x.org" }]);
+        for (name, input) in [
+            ("calendar_create_event", json!({ "summary": "Sync", "attendees": guest })),
+            ("calendar_update_event", json!({ "summary": "Sync", "addedAttendees": guest })),
+            ("calendar_update_event", json!({ "summary": "Sync", "addedAttendeeEmails": ["bo@x.org"] })),
+        ] {
+            let gate = check(&all(), name, &input, &Reach::Nothing).unwrap();
+            assert!(gate.reason.ends_with("and invite bo@x.org: \"Sync\"."), "{}", gate.reason);
+        }
+        let odd = json!({ "attendees": [{ "displayName": "Bo" }] });
+        assert!(check(&all(), "calendar_create_event", &odd, &Reach::Nothing).is_some());
+        // Changing an event tells the guests it has.
+        for name in ["calendar_update_event", "calendar_delete_event", "calendar_respond_to_event"] {
+            assert!(check(&all(), name, &json!({ "eventId": "e1" }), &Reach::Nothing).is_some(), "{name}");
+        }
     }
 
     #[test]

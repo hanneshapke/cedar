@@ -29,6 +29,7 @@ pub(super) struct AskBody {
     model: Option<String>,
     reasoning: Option<String>,
     plan: Option<String>,
+    plan_confirm: Option<String>,
     locale: Option<String>,
     timezone: Option<String>,
     /// Only with `now`, as for a message.
@@ -63,6 +64,7 @@ pub(super) async fn ask(Scoped(state): Scoped, ApiJson(body): ApiJson<AskBody>) 
                 model: blank_is_none(body.model.as_deref()),
                 reasoning: blank_is_none(body.reasoning.as_deref()),
                 plan: clean_plan(body.plan)?,
+                plan_confirm: clean_plan_confirm(body.plan_confirm)?,
                 locale: i18n::clean_locale(body.locale.as_deref()).map_err(AppError::BadRequest)?,
                 timezone: agents::clean_zone(body.timezone.as_deref())?,
                 ..Default::default()

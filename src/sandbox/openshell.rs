@@ -8,6 +8,7 @@
 //! once it carries OpenShell's labels (see `ensure_volume`).
 
 use super::*;
+use crate::instance;
 use crate::openshell::{self, Denial, OpenShell, PolicyFile};
 use crate::policy::{self, Endpoint, WORKSPACE};
 use std::collections::BTreeSet;
@@ -226,7 +227,7 @@ async fn volume_labels(docker: &str, volume: &str) -> Result<Option<Value>> {
 }
 
 /// Create a volume OpenShell will attach (in workspace `ows`), with `label` as cedar's own label.
-async fn create_volume(docker: &str, volume: &str, label: &str, ows: &str) -> Result<()> {
+async fn create_volume(docker: &str, owner: &Instance, volume: &str, label: &str, ows: &str) -> Result<()> {
     let args = [
         "volume",
         "create",
@@ -239,7 +240,7 @@ async fn create_volume(docker: &str, volume: &str, label: &str, ows: &str) -> Re
         volume,
     ]
     .map(String::from);
-    docker_checked(docker, &args, DOCKER_CALL_TIMEOUT).await?;
+    docker_checked(docker, &owner.mark(args.to_vec()), DOCKER_CALL_TIMEOUT).await?;
     Ok(())
 }
 
@@ -251,13 +252,14 @@ async fn create_volume(docker: &str, volume: &str, label: &str, ows: &str) -> Re
 /// and copied back. Nothing is removed before its copy is made.
 async fn ensure_volume(
     docker: &str,
+    owner: &Instance,
     image: &str,
     volume: &str,
     label: &str,
     ows: &str,
 ) -> Result<bool> {
     let Some(labels) = volume_labels(docker, volume).await? else {
-        create_volume(docker, volume, label, ows).await?;
+        create_volume(docker, owner, volume, label, ows).await?;
         return Ok(true);
     };
     if labels[ATTACHABLE] == "true" && labels[ATTACHABLE_WORKSPACE] == ows {
@@ -265,7 +267,7 @@ async fn ensure_volume(
     }
     tracing::info!(%volume, "relabelling a volume so OpenShell can attach it");
     let aside = format!("{volume}-relabel");
-    create_volume(docker, &aside, label, ows).await?;
+    create_volume(docker, owner, &aside, label, ows).await?;
     copy_volume(docker, image, volume, &aside).await?;
     docker_checked(
         docker,
@@ -274,7 +276,7 @@ async fn ensure_volume(
     )
     .await
     .context("the volume is still in use; it is relabelled once nothing mounts it")?;
-    create_volume(docker, volume, label, ows).await?;
+    create_volume(docker, owner, volume, label, ows).await?;
     copy_volume(docker, image, &aside, volume).await?;
     docker_checked(
         docker,
@@ -339,6 +341,7 @@ struct Shared {
     cfg: SandboxConfig,
     /// `SANDBOX_MEMORY` as OpenShell takes it.
     memory: String,
+    owner: Instance,
 }
 
 impl Shared {
@@ -350,6 +353,7 @@ impl Shared {
             docker: cfg.docker_bin.clone(),
             cfg,
             memory,
+            owner: Instance::default(),
         }
     }
 
@@ -474,10 +478,12 @@ impl Shared {
     ) -> Result<()> {
         let file = PolicyFile::write(policy)?;
         let env_from: Vec<String> = secrets.iter().map(|(k, _)| k.clone()).collect();
+        let mut labels = labels.to_vec();
+        labels.extend(self.owner.id().map(|id| (instance::LABEL, id.to_string())));
         let args = create_args(
             &self.cfg,
             name,
-            labels,
+            &labels,
             &file.path_string(),
             mounts,
             env,
@@ -517,7 +523,7 @@ impl Shared {
         if volume_labels(&self.docker, &volume).await?.is_some() {
             return Ok(volume);
         }
-        create_volume(&self.docker, &volume, &label, &self.cfg.openshell_workspace).await?;
+        create_volume(&self.docker, &Instance::default(), &volume, &label, &self.cfg.openshell_workspace).await?;
         let args = [
             "run",
             "--rm",
@@ -564,8 +570,10 @@ impl Shared {
     /// `pip install` with "Permission denied".
     async fn tool_env(&self, name: &str, fix_owner: bool) -> Result<String> {
         let volume = tool_env_volume(name);
+        // Tools' environments are shared: whichever cedar has the tool uses the same one.
         let created = ensure_volume(
             &self.docker,
+            &Instance::default(),
             &self.cfg.image,
             &volume,
             &format!("{TOOL_LABEL}={name}"),
@@ -862,12 +870,19 @@ impl OpenShellSandboxFactory {
         }
     }
 
+    /// Whose the sandboxes and workspaces are: only those are cleaned up.
+    pub fn with_owner(mut self, owner: Instance) -> Self {
+        self.ctx.owner = owner;
+        self
+    }
+
     fn workspaces(&self) -> Workspaces<'_> {
         Workspaces {
             docker: &self.ctx.docker,
             cfg: &self.ctx.cfg,
             // Never sealed: with encryption on, sandboxes run on Docker (see `Sandboxes`).
             seal: None,
+            owner: &self.ctx.owner,
         }
     }
 }
@@ -898,6 +913,7 @@ impl SandboxFactory for OpenShellSandboxFactory {
         let volume = volume_name(workspace_id);
         ensure_volume(
             &ctx.docker,
+            &ctx.owner,
             &ctx.cfg.image,
             &volume,
             &format!("{WORKSPACE_LABEL}={workspace_id}"),
@@ -933,14 +949,19 @@ impl SandboxFactory for OpenShellSandboxFactory {
     }
 
     async fn cleanup_orphans(&self) -> Result<usize> {
-        let mut names = Vec::new();
+        let (shell, owner) = (&self.ctx.shell, &self.ctx.owner);
+        let mut names = match owner.label() {
+            Some(label) => shell.names_with_label(&label).await?,
+            None => Vec::new(),
+        };
         for kind in ["run", "tool", "setup"] {
-            names.extend(
-                self.ctx
-                    .shell
-                    .names_with_label(&format!("{KIND_LABEL}={kind}"))
-                    .await?,
-            );
+            for name in shell.names_with_label(&format!("{KIND_LABEL}={kind}")).await? {
+                // Without the label (or another cedar's): ours only if its run is.
+                let end = name.rsplit('-').next().unwrap_or_default();
+                if !names.contains(&name) && owner.owns_run_ending(end).await? {
+                    names.push(name);
+                }
+            }
         }
         for name in &names {
             self.ctx.delete(name).await;

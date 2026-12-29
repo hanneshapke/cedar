@@ -130,6 +130,9 @@ pub struct ProbeServer {
     pub headers: BTreeMap<String, String>,
 }
 
+/// How long a request waits for Google's MCP servers to list their tools.
+const DISCOVERY_WAIT: Duration = Duration::from_secs(5);
+
 fn bad(e: impl std::fmt::Display) -> AppError {
     AppError::BadRequest(e.to_string())
 }
@@ -167,6 +170,15 @@ impl Integrations {
     /// outbox.
     pub async fn tools_now(&self, owner: &str) -> Arc<ToolSet> {
         Arc::new(self.tools_for(owner).await.with_mcp(&self.mcp.snapshot()))
+    }
+
+    /// [`Self::tools_now`] with Google's MCP servers discovered, for what needs their tools outside
+    /// a run (a trigger's check, the outbox, the catalog): after a restart no run may have asked
+    /// for them yet. Waits only until they answered once, and never long.
+    pub async fn tools_ready(&self, owner: &str) -> Arc<ToolSet> {
+        let tools = self.tools_now(owner).await;
+        tools.connect_remote(self.cfg.tool_timeout.min(DISCOVERY_WAIT)).await;
+        tools
     }
 
     /// What an MCP server's tool can't be named.
@@ -583,7 +595,7 @@ impl Integrations {
             .ok_or_else(|| bad("redirect_uri must be an https URL, or an http one on this computer (localhost)"))?;
         let state = oauth::new_state(id);
         let http = crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?;
-        let sign_in = oauth::begin(&http, &row.url, &client, redirect.as_str(), &state, self.cfg.mcp_allow_private)
+        let sign_in = oauth::begin(&http, &row.url, &client, redirect.as_str(), &state, None, self.cfg.mcp_allow_private)
             .await
             .map_err(bad)?;
         let mut pending = self.mcp_sign_ins.lock().unwrap();
@@ -623,7 +635,7 @@ impl Integrations {
         };
         let client = unchanged().await?;
         let http = crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?;
-        let tokens = oauth::finish(&http, &pending, code, iss, &client).await.map_err(bad)?;
+        let (tokens, _) = oauth::finish(&http, &pending, code, iss, &client).await.map_err(bad)?;
         {
             let _guard = self.changing.lock().await;
             // After a renewal under way, which would otherwise save over the new tokens.

@@ -87,7 +87,8 @@ The same as the iOS app:
   their input, output, duration and sources, token usage and cost; a stop button cancels
 - A Plan Approval setting for your messages, whether Cedar shows a plan first: the server's, when
   Cedar thinks it helps, for longer requests, always, or never; a plan Cedar chose to make partway
-  through (`propose_plan`) is marked as such
+  through (`propose_plan`) is marked as such. With it, *Wait for My Go-Ahead*: the server's, when
+  there is something to decide, or for every plan
 - Clarifying questions (`ask_user`) as a form; plans to agree to and tool calls to allow or deny
 - The agent's images under the reply, with the Android share sheet; tap one to see it full
   screen and zoom in. Every other file it wrote (PDF, Markdown, CSV, code…) is listed under the
@@ -105,10 +106,15 @@ The same as the iOS app:
   and news, product searches, and the weather (current conditions, tiles for humidity, wind and
   daylight, a row per day with a low-to-high temperature bar that opens to its details). Anything
   the app can't draw opens on the web
-- Attach PDFs (any model) and photos (models registered as multimodal) from the plus button: the
-  camera app (*Take Photo*, which asks for the camera permission), the photo picker or a file.
-  Photos in a type cedar doesn't take, such as HEIC, are sent as JPEG; the limits are the server's (10
-  files, 20 MB each, 32 MB in all)
+- Attach PDFs and Word, Excel and PowerPoint files (`.docx`, `.xlsx`, `.pptx`; any model) and photos
+  (models registered as multimodal) from the plus button: the camera app (*Take Photo*, which asks
+  for the camera permission), the photo picker or a file. A document's chip says what it is (PDF,
+  DOCX, XLSX, PPTX); a file whose app gives no type, or only `application/octet-stream`, is known by
+  its extension. Photos in a type cedar doesn't take, such as HEIC, are sent as JPEG; any other format
+  (`.doc`, `.xls`, OpenDocument…) is refused in the app, which names the ones it takes, and so is an
+  Office document with a password, with what to do about it. The limits are the server's (10 files,
+  20 MB each, 32 MB in all), and so is the last word: when it turns a file down, its message is shown
+  and what you wrote is kept
 - Markdown: headings, lists, quotes, tables, code blocks with a copy button
 - Live notices while the app is in front, and push notifications when a response ends while you
   are away, through Google's FCM or through ntfy (UnifiedPush) without Google
