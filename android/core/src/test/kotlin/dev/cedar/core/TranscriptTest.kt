@@ -95,6 +95,13 @@ class TranscriptTest {
     }
 
     @Test
+    fun aPlanNobodyIsAskedAboutIsNotShown() {
+        val t = TurnTranscript(turn()).apply(event(1, "plan", """{"steps":["Look","Leap"],"editable":false,"awaiting":false}"""))
+        assertTrue(t.items.isEmpty())
+        assertNull(t.awaitingPlan)
+    }
+
+    @Test
     fun plansAndApprovalsWait() {
         var t = TurnTranscript(turn())
         t = t.apply(event(1, "run.started", "{}"))

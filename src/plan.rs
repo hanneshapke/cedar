@@ -1,8 +1,8 @@
 //! The plan a run commits to before it starts: one tool-free model call that breaks the prompt
 //! into a few steps. An interactive run waits for the user to agree to them (edited, reordered,
 //! added to or cut) when the plan leaves them something to decide ([`Proposal::confirm`]); a plan
-//! that only spells out the obvious is shown and followed. The steps then go into the system
-//! prompt for the rest of the run.
+//! that only spells out the obvious is followed without asking, and cedar's apps don't show it.
+//! The steps then go into the system prompt for the rest of the run.
 
 use crate::compact::trim_messages;
 use crate::models::PlanMode;
@@ -181,9 +181,9 @@ pub const TOOL: &str = "propose_plan";
 pub const TOOL_NOTE: &str = "For a request that takes several steps or tools, or that would be \
     costly to get wrong, first call propose_plan with the steps, then work through them. Set its \
     confirm to true only when the user has something to decide (then they may change the steps \
-    first); a plan that simply follows from the request is shown to them and you go straight on. \
-    Use it instead of writing the plan out, at most once per request, and not for questions or \
-    quick tasks.";
+    first); with a plan that simply follows from the request you go straight on, and \
+    they may not see it. Use it instead of writing the plan out, at most once per request, and \
+    not for questions or quick tasks.";
 
 /// What the model is told when it calls [`TOOL`] a second time in a run.
 pub const TOOL_AGAIN: &str = "There is already a plan for this request. Follow it; if a step turns \
@@ -193,8 +193,8 @@ pub fn tool_definition() -> Value {
     json!({
         "name": TOOL,
         "description": "Propose a plan before working on a request that takes several steps or \
-            tools, or that would be costly to get wrong. The plan is shown to the user; with \
-            confirm they may first change, reorder, add or remove steps. The result is the plan \
+            tools, or that would be costly to get wrong. With confirm the user sees the \
+            plan and may first change, reorder, add or remove steps. The result is the plan \
             to follow. Don't use it for questions or quick tasks.",
         "input_schema": {
             "type": "object",
@@ -254,7 +254,7 @@ pub fn tool_result(steps: &[Step], by: Option<&str>) -> String {
     let how = match by {
         Some("user") => "The user agreed to this plan (with any changes they made)",
         Some(_) => "The user didn't answer in time, so this plan stands as proposed",
-        None => "The plan is shown to the user",
+        None => "The plan is set, and the user may not see it, so don't refer to it in your answer",
     };
     format!(
         "{how}. Work through it in order now; if a step turns out to be impossible or \
@@ -263,15 +263,23 @@ pub fn tool_result(steps: &[Step], by: Option<&str>) -> String {
     )
 }
 
-/// What the system prompt gets for the rest of the run.
-pub fn note(steps: &[Step]) -> String {
+/// What the system prompt gets for the rest of the run; `by` is who settled the plan, as for
+/// [`tool_result`].
+pub fn note(steps: &[Step], by: Option<&str>) -> String {
     let list: Vec<String> = steps
         .iter()
         .enumerate()
         .map(|(i, s)| format!("{}. {}", i + 1, s.title))
         .collect();
+    let how = match by {
+        Some(_) => "Before you started, this plan was shown to the user",
+        None => {
+            "This plan was made before you started. The user may not see it, so don't refer to it \
+             in your answer"
+        }
+    };
     format!(
-        "Before you started, this plan was shown to the user. Work through it in order; if a \
+        "{how}. Work through it in order; if a \
          step turns out to be impossible or unnecessary, say so briefly and go on.\n{}",
         list.join("\n")
     )
@@ -368,7 +376,7 @@ mod tests {
                 id: "2".into(),
                 title: "B".into(),
             },
-        ]);
+        ], None);
         assert!(note.ends_with("\n1. A\n2. B"));
     }
 
@@ -430,7 +438,9 @@ mod tests {
         assert!(agreed.starts_with("The user agreed"), "{agreed}");
         assert!(agreed.ends_with("\n1. A\n2. B"), "{agreed}");
         assert!(tool_result(&steps, Some("timeout")).contains("didn't answer in time"));
-        assert!(tool_result(&steps, None).starts_with("The plan is shown"));
+        assert!(tool_result(&steps, None).starts_with("The plan is set"));
+        assert!(note(&steps, Some("user")).contains("was shown to the user"));
+        assert!(note(&steps, None).contains("may not see it"));
         assert_eq!(tool_definition()["name"], TOOL);
     }
 }

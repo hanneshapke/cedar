@@ -90,6 +90,15 @@ final class TranscriptTests: XCTestCase {
         XCTAssertEqual(before.awaitingPlan?.isProposed, false)
     }
 
+    func testAPlanNobodyIsAskedAboutIsNotShown() {
+        var transcript = TurnTranscript(turn: turn())
+        transcript.apply(event(1, "plan", .object([
+            "steps": .array([.string("Look"), .string("Leap")]), "editable": .bool(false), "awaiting": .bool(false),
+        ])))
+        XCTAssertTrue(transcript.items.isEmpty)
+        XCTAssertNil(transcript.awaitingPlan)
+    }
+
     func testPlansAndApprovalsWait() throws {
         var transcript = TurnTranscript(turn: turn())
         transcript.apply(event(1, "run.started", .object([:])))
