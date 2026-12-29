@@ -88,7 +88,7 @@ Every interface has all of these, except where noted:
 - [Private chats](#private-chats), which are in no list, are not remembered and are deleted when
   you leave them
 - Replies stream in as the agent works. Text, tool calls (`bash`, `run_python`, the file,
-  document, chart, web, and weather tools, and `web_search` when cedar has a Brave key) with their input and
+  document, chart, web, and weather tools, and `web_search` when cedar has a search engine) with their input and
   output, errors, and token usage are shown as they happen
 - A stop button cancels the running response
 - [Slack](#slack): message the Slack app or mention it in a channel, and the answer comes back in
@@ -229,9 +229,9 @@ Every interface has all of these, except where noted:
   of the registered models with the levels each declares; an optional access token
 - [Tools and settings](#tools-and-settings): the tools, model, turn limit and system prompt every
   conversation gets, a Tools button to change the tools of one conversation, and (for admins)
-  [the models](#models) cedar can use, its Brave Search, Best Buy and SerpApi keys, its Slack token and its Google account
-- [Attachments](#attachments): PDFs, CSV and JSON files go with a message to any model, and images to a model registered as
-  accepting them, by the paperclip button, by dropping them on the message box, or by pasting an image
+- [the models](#models) cedar can use, the engine its web search uses, its Best Buy and SerpApi keys, its Slack token and its Google account
+- [Attachments](#attachments): PDFs, Word, Excel and PowerPoint documents, CSV and JSON files go with a message to any model, and images to a model registered as
+  accepting them, by the paperclip button, by dropping them on the message box, or by pasting them
 - Starred conversations: the star button in the header stars the open conversation, a chat or a
   run of an agent alike, and a **Starred** list at the top of the sidebar (the drawer in the other
   styles) lists them, most recently starred first, with a clock on agents' runs. Stars are kept
@@ -962,7 +962,7 @@ tools), and **Settings → Models** the default model (one of those cedar has
 system prompt reads as a document showing cedar's own default text until you press **Edit**, and
 "Use the default" puts it back; the default text is saved as "unset", so it keeps following cedar's
 `SYSTEM_PROMPT`. The groups come from cedar's `GET /v1/tools`, so a group cedar doesn't offer is shown
-greyed out with the reason (no Brave key, `BROWSER=off`, no Google account). An
+greyed out with the reason (no search engine, `BROWSER=off`, no Google account). An
 [MCP server](#mcp-servers) Cedar isn't signed in to says *Needs signing in* with **Connect**, which
 asks for the admin token if the page doesn't have it, then signs Cedar in. Tools that send or
 change things (sending mail, editing events) ask before they are switched on. The sandbox tools
@@ -1337,14 +1337,15 @@ script. The QR code and the Tailscale checks are shared with the desktop app's s
 ### Attachments
 
 A paperclip button by the message box attaches files to a message; they can also be dropped on
-the box or pasted (a screenshot, say). PDFs, CSV and JSON files go to any model: cedar saves them
-in the run's workspace under `attachments/` and tells the agent, which reads a PDF with its
-`read_document` tool; a CSV or JSON file is also imported into a [record set](#records) named
+the box or pasted (a screenshot, say). PDFs, Word, Excel and PowerPoint documents, CSV and JSON
+files go to any model: cedar saves them in the run's workspace under `attachments/` and tells the
+agent, which reads a PDF or an Office document with its `read_document` tool; a CSV or JSON file is also imported into a [record set](#records) named
 after the file, unless the cedar server has that off, and the agent is told where its rows went. Images go only to a model registered as accepting images (Cedar works that out when the model is added; see [Models](#models))), and only while the send button names it (the default model, until another is
 picked); such a model is also shown the first pages of each PDF as images. PNG, JPEG, GIF, WebP,
-PDF, CSV and JSON files are taken, and audio recordings (MP3, M4A, AAC, WAV, Ogg, Opus, WebM, FLAC) while [voice input](#voice-input) is on, which the agent writes down with its `transcribe_audio` tool; at most 10 per message, 20 MB each and 32 MB together; the chosen files
+PDF, DOCX, XLSX, PPTX, CSV and JSON files are taken, and audio recordings (MP3, M4A, AAC, WAV, Ogg, Opus, WebM, FLAC) while [voice input](#voice-input) is on, which the agent writes down with its `transcribe_audio` tool; at most 10 per message, 20 MB each and 32 MB together; the chosen files
 are shown as chips, with a thumbnail for images, until the message is sent, and a message still
-needs some text. Picking a model without the box drops chosen images and keeps the other files. The browser
+needs some text. An Office document the agent couldn't open, because it needs a password or is an
+older `.doc`, `.xls` or `.ppt` under a new name, is refused with what to do about it. Picking a model without the box drops chosen images and keeps the other files. The browser
 sends the files as base64 with the message, and cedar puts them in front of the prompt as
 [attachments](../README.md#attachments) of the run, so the agent sees them for the rest of the
 conversation. A sent message shows what went with it (name, type and size; the bytes stay in
@@ -1494,7 +1495,7 @@ Choosing is for whoever may manage the models (`CHAT_MODELS_ACCESS`). See
 
 Settings → **Server** is where the API keys go. Without `CHAT_ADMIN_TOKEN` it only explains how
 to turn it on and which tool groups lack a key. With it, the page is unlocked with that token for
-the browser session and manages cedar's Brave Search key (which also turns on product search), its Best Buy key, which adds Best Buy's catalog to it, and its SerpApi key, which turns on flight search (a key from serpapi.com, whose free plan includes a limited number of searches a month; it is checked against SerpApi's account page, which uses up no search), its Slack bot token, which turns on the Slack tools (the `xoxb-…` token of a Slack app installed to your workspace; it is checked with Slack, and the row then names the workspace and the app it posts as) (the others are each checked with one search before they are saved, then shown
+the browser session and manages the engines cedar can search the web with (a SearXNG instance's address, a Linkup key and a Brave Search key, which also turns on product search), its Best Buy key, which adds Best Buy's catalog to it, and its SerpApi key, which turns on flight search (a key from serpapi.com, whose free plan includes a limited number of searches a month; it is checked against SerpApi's account page, which uses up no search), its Slack bot token, which turns on the Slack tools (the `xoxb-…` token of a Slack app installed to your workspace; it is checked with Slack, and the row then names the workspace and the app it posts as) (the others are each checked with one search before they are saved, then shown
 as its last four characters), its Google OAuth client (the ID and secret of a client made in your
 own Google Cloud project, or the JSON file the console downloads pasted into the form; the page
 walks through making one) and its Google account ("Connect Google" goes through Google's consent
@@ -1505,6 +1506,12 @@ encrypted, and take effect on the next message without a restart. This needs thi
 `CEDAR_API_KEY` in cedar's `CEDAR_ADMIN_KEYS`, and cedar's `CEDAR_SECRET_KEY` for anything that is
 a secret; see [Models](../README.md#models) and [Integrations](../README.md#integrations). Keys set
 in cedar's environment are shown as "Managed by environment" and can't be changed here.
+
+Under **Web search**, the engine in use says so and any other that is set up, in cedar's
+environment included, has a *Use* button: the next message searches with the one you choose. Until
+you choose, cedar takes SearXNG, then Linkup, then Brave Search. A SearXNG instance has no key: its
+address is shown whole, and can be saved without `CEDAR_SECRET_KEY`. The same engines open from
+Settings → **Tools**, with **Change engine** next to Web search.
 
 Settings → **Models** holds cedar's [models](#models) (each with its **Max tokens per reply**, 16384
 unless set) above your own defaults for new conversations and the system prompt. By default
@@ -1602,7 +1609,7 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/update` | The [update](#updates) banner's state: `{enabled, current, latest: {version, notes_url, published_at, tarball_url, checksums_url}, available, checked_at, error, can_install, install: {state, version, detail}, commands}`. `install.state` is `idle`, `requested`, `downloading`, `verifying`, `installing`, `restarting`, `done` or `failed` |
 | `POST /api/update/check` | Look the latest release up now (at most once a minute); answers like `GET` |
 | `POST /api/update` | Admin (`X-Admin-Token`): ask the `cedar-update` unit to install the latest release. 202, or 403 without `CHAT_UPDATE_DIR`, 409 when nothing newer is known or an update is running |
-| `GET /api/conversations` | Conversations, most recently active first, each with `unread` and `needs_answer` (see [Notifications](#notifications)). Conversations that are an agent's runs are left out |
+| `GET /api/conversations` | Conversations, most recently active first, each with `unread` and `needs_answer` (see [Notifications](#notifications)). Conversations that are an agent's runs are left out, and those without a title, which have no message yet |
 | `POST /api/conversations` | Create one. Body `{}` or `{"title": "...", "private": true}`; `private` makes it a [private chat](#private-chats), which no list, search or inbox shows |
 | `GET /api/conversations/{id}` | `{conversation, turns, agent?, followups, limitations}`. Unfinished turns are refreshed from cedar; each turn carries `stop_reason`, `finished_at` and `seen`. `agent` is `{id, title, trigger_kind}` when the conversation is an [agent](#agents)'s run; `followups` lists what was decided about the [follow-ups suggested](#follow-ups-the-agent-suggests) in its turns (one not listed is still open) |
 | `PATCH /api/conversations/{id}` | Rename: `{"title": "..."}` |
@@ -1694,6 +1701,9 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `PUT` / `DELETE /api/integrations/models/{id}` | Admin: register or change a model (the body is cedar's `{"base_url", "model", "label"?, "api_key"?, "reasoning_levels"?, "default_reasoning"?, "is_default"?}`, passed through as it is) or remove it |
 | `GET /api/integrations/models/{id}/stats` | Admin: what the model's server reports about itself (cedar's `GET /v1/admin/models/{id}/stats`), relayed: how fast a llama.cpp server writes and how much it has written, for the model's row in Settings |
 | `GET` / `PUT /api/integrations/settings` | Admin: cedar's server-wide settings (`GET` / `PUT /v1/admin/settings`, body `{"max_image_side"?, "sandbox_idle_minutes"?, "sandbox_runtime"?, "run_timeout_secs"?}`), relayed; the Server page's "Max image size" and "Pause when idle", and the Advanced settings page's "Run time limit" and "Run sandboxes with OpenShell" |
+| `PUT /api/integrations/web-search` | Admin: choose the engine cedar's `web_search` uses (`{"engine"}`: `searxng`, `linkup` or `brave`) |
+| `PUT` / `DELETE /api/integrations/searxng` | Admin: save (`{"url"}`) or remove the address of the SearXNG instance cedar can search with |
+| `PUT` / `DELETE /api/integrations/linkup` | Admin: save (`{"api_key"}`) or remove cedar's Linkup key |
 | `PUT` / `DELETE /api/integrations/brave` | Admin: save (`{"api_key"}`) or remove cedar's Brave Search key |
 | `PUT` / `DELETE /api/integrations/bestbuy` | Admin: save (`{"api_key"}`) or remove cedar's Best Buy key |
 | `PUT` / `DELETE /api/integrations/serpapi` | Admin: save (`{"api_key"}`) or remove cedar's SerpApi key, which turns on `search_flights` |

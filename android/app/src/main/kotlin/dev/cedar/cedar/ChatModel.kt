@@ -20,6 +20,7 @@ import dev.cedar.core.FollowupChoice
 import dev.cedar.core.Feedback
 import dev.cedar.core.FeedbackChoice
 import dev.cedar.core.LimitationReport
+import dev.cedar.core.MessageDraft
 import dev.cedar.core.OutboxItem
 import dev.cedar.core.Notice
 import dev.cedar.core.OutgoingAttachment
@@ -99,14 +100,26 @@ class ChatModel(private val app: AppModel, conversationId: String? = null) {
     private val followers = mutableMapOf<String, Job>()
     private var loading: Job? = null
 
+    /** Its conversation was created by sending from here, not opened from a list. */
+    private var startedHere = false
+
     val client: ChatClient? get() = app.client
     val isActive: Boolean get() = pendingPrompt != null || turns.any { it.isActive }
+
+    /**
+     * The first message was refused. No list has the conversation, as it is still empty, but the text and
+     * files are back in the message box: [AppModel.newChat] leads back to them.
+     */
+    val isUnsent: Boolean
+        get() = startedHere && !isPrivate && !isActive && turns.isEmpty() && (draft.isNotEmpty() || attachments.isNotEmpty())
+
     /** Not while the draft is only skill commands, with nothing asked (see [SlashCommands.onlyCommands]). */
     val canSend: Boolean get() = !isActive && !isAddingAttachments && draft.isNotBlank() && !SlashCommands.onlyCommands(draft, skillCatalog)
 
     /**
      * Whether the model new messages go to takes images: the one picked in Settings, or the server's default; while the
-     * server picks the model, whether any model does (an image then goes to one that takes it). PDFs go with any model.
+     * server picks the model, whether any model does (an image then goes to one that takes it). Documents (PDF, Word,
+     * Excel, PowerPoint) go with any model.
      */
     val acceptsImages: Boolean get() = app.acceptsImages
 
@@ -296,7 +309,7 @@ class ChatModel(private val app: AppModel, conversationId: String? = null) {
         attachments = emptyList()
         app.scope.launch {
             if (!send(text, files)) {
-                draft = text
+                draft = MessageDraft.putBack(text, draft)
                 attachments = files
             }
         }
@@ -316,6 +329,7 @@ class ChatModel(private val app: AppModel, conversationId: String? = null) {
         try {
             val id = conversationId ?: client.createConversation(private = isPrivate).let { created ->
                 conversationId = created.id
+                startedHere = true
                 // No list will have a private chat: its screen knows it from here.
                 if (created.isPrivate) app.remember(created)
                 app.chatDidStart(this, created.id)

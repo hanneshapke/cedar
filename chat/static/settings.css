@@ -164,6 +164,9 @@
 .cedar-set-connect { margin: 0 0 4px 58px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper, transparent); }
 .cedar-set-connect > .cedar-set-note { margin-top: 0; }
 .cedar-set-connect .cedar-set-integration { border: 0; padding: 0; }
+/* Several ways to set the same thing up, one under the other, at times below a note. */
+.cedar-set-connect > .cedar-set-note + .cedar-set-integration { margin-top: 12px; }
+.cedar-set-connect .cedar-set-integration + .cedar-set-integration { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); border-radius: 0; }
 .cedar-set-row-main { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .cedar-set-row-name { font-weight: 500; font-size: 14px; white-space: nowrap; }
 .cedar-set-row-sub { font: 12px var(--sans); color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

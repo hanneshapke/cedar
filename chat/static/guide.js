@@ -38,8 +38,6 @@
 const cedarGuide = (() => {
   /** How long the app gets to step aside before cedar looks at the screen. */
   const STEP_ASIDE_MS = 600;
-  /** Requests to the app are navigations, and one made right after another replaces it. */
-  const APP_GAP_MS = 120;
 
   let deps = null;
   /** Where the chosen display is remembered: `{id, name}`. */
@@ -55,7 +53,6 @@ const cedarGuide = (() => {
   let mode = 'guide';    // how: 'guide' (the person does each step) or 'operate' (Cedar does)
   let appUp = false;     // the app has its panel on the screen
   const turns = new Map(); // turn id -> { steps: [{id, number, text, answer, el}], live }
-  let queue = Promise.resolve();
 
   const inApp = () => window.__CEDAR_DESKTOP_GUIDE__ === true;
   const offered = () => inApp() && supported;
@@ -67,14 +64,10 @@ const cedarGuide = (() => {
     return e;
   }
 
-  /** Tell the app, one request after the other. */
-  function tell(path, name, value, more = '') {
-    if (!inApp()) return queue;
-    queue = queue.then(() => new Promise((resolve) => {
-      window.location.href = `/__cedar-app/guide/${path}${name ? `?${name}=${encodeURIComponent(JSON.stringify(value))}${more}` : ''}`;
-      setTimeout(resolve, APP_GAP_MS);
-    }));
-    return queue;
+  /** Tell the app. Resolves when it has had the time to hear it. */
+  async function tell(path, name, value, more = '') {
+    if (!inApp()) return;
+    await cedarAskApp(`/__cedar-app/guide/${path}${name ? `?${name}=${encodeURIComponent(JSON.stringify(value))}${more}` : ''}`);
   }
 
   /** The panel's words: the app has no translations of its own. */
@@ -394,7 +387,7 @@ const cedarGuide = (() => {
     if (!deps || !inApp()) return;
     try { supported = Boolean((await deps.api('GET', '/settings'))?.defaults?.guide); } catch { supported = false; }
     render();
-    if (supported) tell('displays');
+    if (supported) cedarAskApp('/__cedar-app/guide/displays', { onceLoaded: true });
   }
 
   return { init, start, wanted: chosen, display, goesOn, asks, asking, acted, allowing, step, answered, finished };

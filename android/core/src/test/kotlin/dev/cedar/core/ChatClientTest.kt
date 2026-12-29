@@ -56,6 +56,18 @@ class ChatClientTest {
     }
 
     @Test
+    fun aFileTheServerTurnsDownComesBackInTheServersOwnWords() = runBlocking {
+        // A cedar-chat from before Office files, sent a Word file: the app shows this message as it is.
+        val said = """file 1 ("contract.docx"): only images (PNG, JPEG, GIF, WebP), PDF, CSV and JSON files and audio recordings can be attached"""
+        server.enqueue(json("""{"error":{"code":"bad_request","message":"file 1 (\"contract.docx\"): only images (PNG, JPEG, GIF, WebP), PDF, CSV and JSON files and audio recordings can be attached"}}""", 400))
+        val docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        val refused = runCatching {
+            client.send("c1", ChatClient.SendMessage("summarize", attachments = listOf(ChatClient.SendMessage.Upload("contract.docx", docx, "UEsDBA=="))))
+        }.exceptionOrNull()
+        assertEquals(ChatException.Api(400, "bad_request", said), refused)
+    }
+
+    @Test
     fun postsTheLocaleWithAMessage() = runBlocking {
         server.enqueue(json("""{"id":"t1","conversation_id":"c1","seq":1,"run_id":"r1","prompt":"hallo","status":"queued"}"""))
         val locale = AppLocales.effective(null, java.util.Locale.forLanguageTag("de-CH"))

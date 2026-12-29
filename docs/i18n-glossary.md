@@ -28,9 +28,9 @@ name on every screen.
 ## Never translated
 
 *Cedar*, product and service names (Gmail, Google Calendar, Pushover, Tailscale, Docker, vLLM, DeepSeek,
-Firebase, Brave Search, Best Buy, iPhone, Android), the interface names *Ledger* and *Dossier*, tool names
-as the model calls them (`web_search`, `run_python`), file names, code, and API error messages from the
-server (they are for developers).
+Firebase, Brave Search, SearXNG, Linkup, Best Buy, iPhone, Android), the interface names *Ledger* and
+*Dossier*, tool names as the model calls them (`web_search`, `run_python`), file names, code, and API error
+messages from the server (they are for developers).
 
 ## Terms
 
@@ -62,6 +62,7 @@ server (they are for developers).
 | sandbox | Sandbox | bac à sable | sandbox (entorno aislado) |
 | workspace | Arbeitsbereich | espace de travail | espacio de trabajo |
 | file, attachment, attach | Datei, Anhang, anhängen | fichier, pièce jointe, joindre | archivo, adjunto, adjuntar |
+| document, Office document (Word, Excel, PowerPoint) | Dokument, Office-Dokument | document, document Office | documento, documento de Office |
 | sources | Quellen | sources | fuentes |
 | model | Modell | modèle | modelo |
 | reasoning (level) | Denkaufwand | niveau de raisonnement | nivel de razonamiento |

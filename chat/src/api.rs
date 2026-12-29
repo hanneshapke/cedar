@@ -82,8 +82,11 @@ const MAX_ATTACHMENT_NAME_CHARS: usize = 200;
 pub const WAITING: [&str; 2] = ["pending", "unknown"];
 /// What a message may come with. cedar decides about the recordings among them: it takes one
 /// only while the agent can write it down (speech to text is turned on), and says so otherwise.
-const ATTACHMENT_TYPES: [&str; 17] = [
+const ATTACHMENT_TYPES: [&str; 20] = [
     "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/csv", "application/json",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav", "audio/ogg", "audio/webm", "audio/flac", "audio/opus",
 ];
 /// Where Google sends the browser back after "Connect Google" (under `CHAT_PUBLIC_URL`).
@@ -98,6 +101,8 @@ const SETUP_JS: &str = include_str!("../static/setup.js");
 const SETUP_CSS: &str = include_str!("../static/setup.css");
 /// `cedarConfirm`, asking in the page because the macOS app's webview has no `confirm()`; every UI loads it.
 const CONFIRM_JS: &str = include_str!("../static/confirm.js");
+/// `cedarAskApp`, what a page asks the desktop app for, one request after the other; every UI loads it.
+const ASK_APP_JS: &str = include_str!("../static/ask-app.js");
 /// The hosted providers and the presets of model servers people run themselves, for Settings'
 /// "Add a model". The desktop app compiles the same file in for its setup page.
 const MODEL_SERVERS_JSON: &str = include_str!("../static/model-servers.json");
@@ -532,6 +537,9 @@ pub fn router(state: AppState) -> Router {
         .route("/records", get(list_records).delete(delete_all_records))
         .route("/records/{name}", get(get_record_set).delete(delete_record_set))
         .route("/integrations", get(get_integrations))
+        .route("/integrations/web-search", put(put_search_engine))
+        .route("/integrations/searxng", put(put_searxng_url).delete(delete_searxng_url))
+        .route("/integrations/linkup", put(put_linkup_key).delete(delete_linkup_key))
         .route("/integrations/brave", put(put_brave_key).delete(delete_brave_key))
         .route("/integrations/bestbuy", put(put_bestbuy_key).delete(delete_bestbuy_key))
         .route("/integrations/serpapi", put(put_serpapi_key).delete(delete_serpapi_key))
@@ -594,6 +602,7 @@ pub(crate) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/language.js", get(|| async { asset(JS, LANGUAGE_JS) }))
         .route("/language.css", get(|| async { asset(CSS, LANGUAGE_CSS) }))
         .route("/confirm.js", get(|| async { asset(JS, CONFIRM_JS) }))
+        .route("/ask-app.js", get(|| async { asset(JS, ASK_APP_JS) }))
         .route("/model-servers.json", get(|| async { asset(JSON, MODEL_SERVERS_JSON) }))
         .route("/suggested-models.json", get(|| async { asset(JSON, SUGGESTED_MODELS_JSON) }))
         .route("/image-view.js", get(|| async { asset(JS, IMAGE_VIEW_JS) }))
@@ -1569,7 +1578,8 @@ struct MessageBody {
     model: Option<String>,
     /// One of the model's reasoning levels. Absent: the model's default.
     reasoning: Option<String>,
-    /// PDFs for any model; images for one registered as accepting them.
+    /// PDFs, Office documents, CSV and JSON files for any model; images for one registered as
+    /// accepting them; recordings when cedar can write them down.
     attachments: Option<Vec<Attachment>>,
     /// Whether the run plans: `off`, `on`, `auto` or `tool`. Absent: the plan setting from Settings.
     plan: Option<String>,
@@ -1641,7 +1651,7 @@ fn clean_attachments(attachments: Vec<Attachment>) -> Result<(Vec<Attachment>, V
             return Err(which("name is malformed"));
         }
         if !ATTACHMENT_TYPES.contains(&a.media_type.as_str()) {
-            return Err(which("only images (PNG, JPEG, GIF, WebP), PDF, CSV and JSON files and audio recordings can be attached"));
+            return Err(which("only images (PNG, JPEG, GIF, WebP), PDF, CSV and JSON files, Word (.docx), Excel (.xlsx) and PowerPoint (.pptx) documents and audio recordings can be attached"));
         }
         let data = a.data.as_bytes();
         if data.is_empty() {
@@ -2565,6 +2575,57 @@ async fn put_google_client(
 async fn delete_google_client(Scoped(state): Scoped, headers: HeaderMap) -> Result<StatusCode, AppError> {
     require_admin(&state, &headers)?;
     state.cedar.remove_google_client().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearchEngineBody {
+    engine: String,
+}
+
+async fn put_search_engine(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<SearchEngineBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    Ok(Json(state.cedar.set_search_engine(&body.engine).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearxngBody {
+    url: String,
+}
+
+async fn put_searxng_url(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<SearxngBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    Ok(Json(state.cedar.set_searxng_url(&body.url).await?))
+}
+
+async fn delete_searxng_url(Scoped(state): Scoped, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&state, &headers)?;
+    state.cedar.remove_searxng_url().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn put_linkup_key(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<BraveKeyBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    Ok(Json(state.cedar.set_linkup_key(&body.api_key).await?))
+}
+
+async fn delete_linkup_key(Scoped(state): Scoped, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&state, &headers)?;
+    state.cedar.remove_linkup_key().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

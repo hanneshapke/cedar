@@ -292,13 +292,13 @@ const cedarActions = (() => {
     // A recording the app still keeps for a view that is being left: it can delete it.
     if (!session && appHolds) {
       appHolds = false;
-      window.location.href = '/__cedar-app/record/cancel';
+      cedarAskApp('/__cedar-app/record/cancel');
     }
     if (!session) return;
     const s = session;
     session = null;
     clearInterval(s.timer);
-    if (s.native) { window.location.href = '/__cedar-app/record/cancel'; return; }
+    if (s.native) { cedarAskApp('/__cedar-app/record/cancel'); return; }
     try { if (s.recorder?.state !== 'inactive') s.recorder.stop(); } catch { /* already stopped */ }
     for (const track of s.stream?.getTracks() || []) track.stop();
   }
@@ -397,8 +397,8 @@ const cedarActions = (() => {
       window.addEventListener('cedar-recorder', on);
       // An app that never answers is one from before it could record.
       noAnswer = setTimeout(() => settle(reject, new Error(tr('actions.rec.failed'))), 10000);
-      stopped.then(() => { if (session === mine) window.location.href = '/__cedar-app/record/stop'; });
-      window.location.href = `/__cedar-app/record/start?max=${Math.round(maxMs / 1000)}${display == null ? '' : `&display=${encodeURIComponent(display)}`}`;
+      stopped.then(() => { if (session === mine) cedarAskApp('/__cedar-app/record/stop'); });
+      cedarAskApp(`/__cedar-app/record/start?max=${Math.round(maxMs / 1000)}${display == null ? '' : `&display=${encodeURIComponent(display)}`}`);
     });
   }
 
@@ -412,7 +412,7 @@ const cedarActions = (() => {
       const on = (e) => { if (e.detail?.state === 'displays') done(Array.isArray(e.detail.displays) ? e.detail.displays : []); };
       const timer = setTimeout(() => done([]), 1500);
       window.addEventListener('cedar-recorder', on);
-      window.location.href = '/__cedar-app/record/displays';
+      cedarAskApp('/__cedar-app/record/displays');
     });
   }
 

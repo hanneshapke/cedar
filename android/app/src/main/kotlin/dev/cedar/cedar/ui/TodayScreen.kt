@@ -651,7 +651,7 @@ private fun AskSheet(app: AppModel, onDismiss: () -> Unit) {
                             Icon(Icons.Outlined.AttachFile, null, Modifier.size(18.dp))
                         }
                         Spacer(Modifier.size(8.dp))
-                        Text(stringResource(if (app.acceptsImages) R.string.today_add_photos_or_files else R.string.today_add_pdfs))
+                        Text(stringResource(if (app.acceptsImages) R.string.today_add_photos_or_files else R.string.today_add_documents))
                     }
                     DropdownMenu(expanded = attachMenu, onDismissRequest = { attachMenu = false }) {
                         pickers.MenuItems(app.acceptsImages) { attachMenu = false }
