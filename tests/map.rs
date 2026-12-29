@@ -220,7 +220,7 @@ async fn by_default_the_tool_is_offered_after_the_weather_tool() {
         .map(|t| t["name"].as_str().unwrap())
         .collect();
     assert_eq!(
-        &names[names.len() - 17..],
+        &names[names.len() - 18..],
         [
             "weather_forecast",
             "show_map",
@@ -230,6 +230,7 @@ async fn by_default_the_tool_is_offered_after_the_weather_tool() {
             "suggest_follow_up",
             "ask_user",
             "report_limitation",
+            "cedar_help",
             "remember",
             "forget",
             "recall",

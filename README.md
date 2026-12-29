@@ -198,6 +198,7 @@ can use; a person's [own Slack account](#your-own-slack-account) is theirs alone
 | `ask_user` | `ask_user` |
 | `follow_up` | `suggest_follow_up` |
 | `feedback` | `report_limitation` |
+| `help` | `cedar_help` |
 | `memory` | `remember`, `forget`, `recall`, and what the run is shown from memory (see [Memory](#memory)) |
 | `records` | `records_list`, `records_describe`, `records_save`, `records_lookup`, `records_drop`, and the list of the sets the run keeps (see [Records](#records)) |
 | `browser` | `browser` |
@@ -311,7 +312,7 @@ curl -s -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
 ```
 
 - Only tools that read and need nothing of a run can be called: `weather_forecast`,
-  `compare_stocks`, `gmail_search_threads`, `calendar_list_calendars`, `calendar_list_events`,
+  `compare_stocks`, `cedar_help`, `gmail_search_threads`, `calendar_list_calendars`, `calendar_list_events`,
   `calendar_search_events`, `drive_search_files`, `tasks_list_task_lists` and `tasks_list_tasks`,
   and [personal tools](#personal-tools-in-python). `GET /v1/tools` marks them `pollable`. Everything
   else (the sandbox tools, `fetch_url`, anything that writes, remembers or asks) is a `400`.
@@ -461,6 +462,40 @@ for it, an account that isn't connected, a site that refused it, a limit it hit.
 "category", "needed"?}, "note"}`, which a client shows as a card, and the user decides whether it
 is sent as feedback (cedar-chat keeps it [on its own server](chat/README.md#feedback)). `FEEDBACK=off`
 removes the tool.
+
+### Asking Cedar about Cedar
+
+"Can Cedar read my email?", "How do I set up voice?", "Why is there no web search?": the
+`cedar_help` tool lets the model look such things up instead of answering from what it remembers
+of some other version. This README and [the chat's](chat/README.md) are compiled into cedar, so
+the answer is the one for the version that runs, and nothing is fetched. The tool takes any of:
+
+- `question`: a few words. It returns up to six `passages` of the documentation that match them
+  (a paragraph, a list, a code block or one row of a table, each with the headings it is under;
+  6,000 characters in all), and the `features` the question touches.
+- `section`: a heading. It returns that section whole, with the ones under it (12,000 characters
+  at most).
+- `set_up`: a feature the user wants turned on, connected or changed (`voice_input`,
+  `read_aloud`, `pictures`, `web_search`, `google`, `slack`, `mcp`, `skills`, `models`, `memory`,
+  `agents`, `actions`, `phone`, `notifications`, `encryption`, `language`, `browser` or
+  `computer`).
+
+Without any of them it lists the features and the sections there are. A feature comes with where
+it is set up in the chat (`settings`, such as "Settings → Voice"), what that takes (`how`) and,
+where the server knows it, how it stands: `state` is `on`, `off` or `installing`, with `why`
+when it is off. The server speaks for speech to text, text to speech and image generation as
+they are at that moment, and for web search, memory, skills, the browser and the computer as
+they were when the tools were put together; what each person connects for themselves (a Google
+or Slack account) has no `state`.
+
+Like `suggest_follow_up`, the tool **changes nothing**. With `set_up` its result has `{"setup":
+{"feature", "title", "settings"?, "how", "state"?, "why"?, "one_click"?}, "note"}`, which a
+client shows as a card with a button that opens that page of its settings. `one_click` is there
+when the feature is off and this computer can run it itself (a model cedar downloads, where
+nothing leaves the computer): the card then has a button that turns it on, which is the client's
+own request to the admin API, made with the user's rights when they press it. A page or an
+email a run read can therefore make the model suggest a setting, but never change one.
+`HELP=off` removes the tool.
 
 The other answer to something the agent couldn't do is to show it: the user records their screen
 while they do it themselves, and the steps become a saved [action](#actions) that later runs
@@ -1134,6 +1169,7 @@ Settings come from environment variables. The important ones:
 | `ASK_USER` | `on` (set `off` to remove the `ask_user` tool, so the model never stops a run to ask a question) |
 | `FOLLOW_UPS` | `on` (set `off` to remove the `suggest_follow_up` tool, so the model can't suggest a later run) |
 | `FEEDBACK` | `on` (set `off` to remove the `report_limitation` tool, with which the model notes what it could not do) |
+| `HELP` | `on` (set `off` to remove the `cedar_help` tool, with which the model looks up what Cedar can do and how it is set up in Cedar's own documentation) |
 | `MEMORY` | `on` (set `off` to remove the `remember`, `forget` and `recall` tools and stop showing runs what they remember; see [Memory](#memory)) |
 | `MEMORY_MAX_ITEMS` | 500 (how many facts, preferences, instructions and temporary memories one API key keeps active; past it the lowest-ranked are archived) |
 | `MEMORY_EXTRACT` | `on` (set `off` to stop noting the facts the user states, from the model call at the end of every interactive run; see [Memory](#memory)) |
@@ -1247,6 +1283,7 @@ produce its result from what it has, since a run that is stopped delivers nothin
 | `ask_user` | Asks the user clarifying questions when a request is ambiguous and the answer would change what the agent does. Takes `questions` (1–4 objects, each with a `question`, an optional short `header`, up to 8 `options` with a `label` and optional `description`, given as 2 or more or left out for an open question, and `multi_select` to let several options be chosen). An "Other" option is dropped, since the user can always answer in their own words. The run then ends as `completed` with `stop_reason: "ask_user"` and the questions as its `final_text`; the tool result holds them as JSON, which the chat interfaces draw as a form (radio buttons, or checkboxes with `multi_select`, plus a free-form answer). The answer is the prompt of the next run, started with `parent_id`. Unless `ASK_USER=off`. |
 | `suggest_follow_up` | Suggests running a prompt again later, for "remind me", "check again on Friday" and "tell me when it ships". Takes a `title`, a `prompt` that stands on its own (the follow-up starts in a new conversation), and when: `in_minutes` from now, or `at` as an exact time with its UTC offset (at least a minute and at most a year away). **It schedules nothing**: cedar has no scheduler. The result is `{"follow_up": {"title", "prompt", "at"}, "note"}` with `at` in UTC, which a client shows as a suggestion; [cedar-chat](chat/README.md#follow-ups-the-agent-suggests) draws a card and makes a one-off agent only when the user accepts it. So a page or a mail the run read can make the model suggest something, but not start anything. The run goes on after the call. Unless `FOLLOW_UPS=off`. |
 | `report_limitation` | Notes something the user asked for that the run could not do with what it has here. Takes a one-sentence `summary` without personal details, a `category` (`missing_tool`, `not_connected`, `blocked`, `limit` or `other`) and optionally what is `needed`. It records nothing: the result is `{"limitation": {...}, "note"}`, which the chat shows as a card with *Send feedback* and *Dismiss* (see [Saying what couldn't be done](#saying-what-couldnt-be-done)). Set `FEEDBACK=off` to remove it |
+| `cedar_help` | Looks up Cedar itself in its own documentation, which is compiled in: what it can do, how a feature works, where a setting is. Takes a `question` (returns the matching passages and the features it touches, each with where it is set up and how it stands on this server), a `section` to read whole, or `set_up` with a feature's id when the user wants it turned on or changed. It changes nothing: with `set_up` the result is `{"setup": {...}, "note"}`, which the chat shows as a card with a button that opens that page of Settings and, for what this computer can run itself, one that turns it on (see [Asking Cedar about Cedar](#asking-cedar-about-cedar)). No network; may be called outside a run. Set `HELP=off` to remove it. |
 | `gmail_*`, `calendar_*` | The Gmail and Calendar tools that `GMAIL_TOOLS` and `CALENDAR_TOOLS` allow (`gmail_search_threads`, `calendar_list_events`), answered by Google's MCP servers. Offered once a Google account is connected, unless `GMAIL=off` or `CALENDAR=off`; see [Gmail and Calendar](#gmail-and-calendar). |
 | `slack_*` | `slack_list_channels`, `slack_read_messages`, `slack_list_users` and `slack_send_message`: the team's Slack through Slack's Web API, as a Slack app. Only offered when a Slack bot token is set or saved; see [Slack](#slack). |
 | personal tools | Python scripts in `TOOLS_DIR`, one folder each, offered under the folder's name with the description and input schema its `tool.json` gives. Each call runs in a container (or OpenShell sandbox) of its own that sees the workspace and only that tool, with the call's input as JSON on stdin; stdout is the result, plus the workspace files the script created or modified. Only offered when `TOOLS_DIR` is set; see [Personal tools in Python](#personal-tools-in-python). |

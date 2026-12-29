@@ -32,6 +32,7 @@ mod slides;
 pub mod slack;
 mod google;
 mod google_mcp;
+mod help;
 mod image;
 mod map;
 mod mcp;
@@ -69,6 +70,7 @@ pub use files::{ReadFile, WriteFile};
 pub use flights::SearchFlights;
 pub(crate) use drive::DOWNLOAD as DRIVE_DOWNLOAD;
 pub(crate) use google_mcp::own_tools as google_own_tools;
+pub use help::{CedarHelp, Setup as HelpSetup, GROUP as HELP_GROUP, NAME as CEDAR_HELP};
 pub use image::{GenerateImage, NAME as GENERATE_IMAGE};
 pub use map::ShowMap;
 pub use mcp::{McpServer, McpTool, Origin, ServerOrigin};
@@ -601,6 +603,8 @@ impl ToolSet {
         if cfg.feedback {
             set.tools.push(Arc::new(ReportLimitation));
         }
+        // `cedar_help` goes here once it is known how the server stands (below).
+        let help_at = set.tools.len();
         if cfg.memory {
             set.tools.push(Arc::new(Remember));
             set.tools.push(Arc::new(Forget));
@@ -666,6 +670,20 @@ impl ToolSet {
             true => None,
             false => Some(AccountTools::google_all(cfg, sign_ins)?),
         };
+        if cfg.help {
+            // What the server can say about itself; the rest is set up per person, or is plain
+            // from the tools a run has.
+            let off = |on: bool, why: &str| (!on).then(|| why.to_string());
+            let known = vec![
+                ("web_search", off(!set.search_engines.is_empty(), "Needs a SearXNG instance, or a Linkup or Brave Search API key")),
+                ("memory", off(cfg.memory, "Turned off on the server (MEMORY=off)")),
+                ("skills", off(cfg.skills, "Turned off on the server (SKILLS=off)")),
+                ("browser", off(cfg.browser.enabled, "Turned off on the server (BROWSER=on turns it on)")),
+                ("computer", off(cfg.computer.enabled, "Turned off on the server (COMPUTER=on turns it on)")),
+            ];
+            let setup = HelpSetup { media: overrides.media.clone(), known };
+            set.tools.insert(help_at, Arc::new(CedarHelp::new(setup)));
+        }
         set.account_at = set.tools.len();
         let slack_token = cfg
             .slack_bot_token
@@ -1071,6 +1089,7 @@ pub const GROUPS: &[(&str, &str)] = &[
     ("ask_user", "Clarifying questions"),
     ("follow_up", "Follow-ups"),
     ("feedback", "Feedback on what it can't do"),
+    (HELP_GROUP, "Help with Cedar"),
     ("memory", "Memory"),
     ("records", "Records"),
     ("actions", "Saved actions"),
@@ -1135,6 +1154,7 @@ pub fn group_of(name: &str) -> &'static str {
         "ask_user" => "ask_user",
         "suggest_follow_up" => "follow_up",
         "report_limitation" => "feedback",
+        CEDAR_HELP => HELP_GROUP,
         REMEMBER | FORGET | RECALL => "memory",
         RECORDS_LIST | RECORDS_DESCRIBE | RECORDS_SAVE | RECORDS_LOOKUP | RECORDS_DROP => "records",
         SAVED_ACTIONS => "actions",
@@ -1461,6 +1481,15 @@ impl<'a> ToolView<'a> {
                  to be told when something happens that only another look can tell, suggest it \
                  with suggest_follow_up; the user decides whether it is set up. Don't promise \
                  to come back to something by yourself: without it you can't.",
+            );
+        }
+        if self.get(CEDAR_HELP).is_some() {
+            note.push_str(
+                " When the user asks about Cedar itself (what it can do, how a feature works, \
+                 where a setting is, how to set something up), look it up with cedar_help \
+                 instead of answering from memory; when they want a feature set up or turned \
+                 on, call it with set_up, which shows them the button for it. You can't change \
+                 Cedar's settings yourself.",
             );
         }
         if self.get(REPORT_LIMITATION).is_some() {
@@ -1936,6 +1965,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -1962,6 +1992,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -1987,6 +2018,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -2015,6 +2047,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -2038,6 +2071,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -2061,6 +2095,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -2084,6 +2119,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -2107,6 +2143,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -2130,6 +2167,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -2153,6 +2191,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",
@@ -2176,6 +2215,7 @@ mod tests {
                 ("ASK_USER", "off"),
                 ("FOLLOW_UPS", "off"),
                 ("FEEDBACK", "off"),
+                ("HELP", "off"),
                 ("MEMORY", "off"),
                 ("RECORDS", "off"),
                 ("ACTIONS", "off")
@@ -2195,6 +2235,7 @@ mod tests {
                 "suggest_follow_up",
                 "ask_user",
                 "report_limitation",
+                "cedar_help",
                 "remember",
                 "forget",
                 "recall",

@@ -1,0 +1,16 @@
+/* A setting the model pointed to (help-view.js), shared by every UI: a card that names the
+   feature and how it stands, with the button that opens its page of Settings or turns it on. It
+   draws with the variables each UI defines (--sheet, --ink, --ink-2, --muted, --line, --accent);
+   buttons reuse each UI's .copy-btn and .primary. */
+
+.cedar-help { display: flex; flex-direction: column; gap: 8px; max-width: 560px; margin: 10px 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 4px; background: var(--sheet); color: var(--ink); font-size: 14px; }
+.cedar-help.settled { border-color: var(--line); }
+.cedar-help-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.cedar-help-head b { font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; }
+.cedar-help-state { padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-2); font-size: 12.5px; }
+.cedar-help-state[data-state="on"] { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--accent); }
+.cedar-help-note { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.cedar-help-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cedar-help-foot .copy-btn, .cedar-help-foot .primary { padding: 5px 12px; border-radius: 3px; font: inherit; font-size: 13px; cursor: pointer; }
+.cedar-help-foot .copy-btn { border: 1px solid transparent; background: var(--wash); color: var(--ink); }
+.cedar-help-foot button:disabled { opacity: .5; cursor: default; }

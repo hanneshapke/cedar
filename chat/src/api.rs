@@ -130,6 +130,8 @@ const CLARIFY_VIEW_CSS: &str = include_str!("../static/clarify-view.css");
 /// The card for a follow-up the model suggested, with the buttons that decide about it; every UI loads it.
 const FOLLOWUP_VIEW_JS: &str = include_str!("../static/followup-view.js");
 const FOLLOWUP_VIEW_CSS: &str = include_str!("../static/followup-view.css");
+const HELP_VIEW_JS: &str = include_str!("../static/help-view.js");
+const HELP_VIEW_CSS: &str = include_str!("../static/help-view.css");
 /// The cards for what Cedar could not do and for a call that waits for approval, the outbox on the
 /// Agents page and the Feedback page of Settings; every UI loads it.
 const HANDOVER_VIEW_JS: &str = include_str!("../static/handover-view.js");
@@ -630,6 +632,8 @@ pub(crate) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/clarify-view.css", get(|| async { asset(CSS, CLARIFY_VIEW_CSS) }))
         .route("/followup-view.js", get(|| async { asset(JS, FOLLOWUP_VIEW_JS) }))
         .route("/followup-view.css", get(|| async { asset(CSS, FOLLOWUP_VIEW_CSS) }))
+        .route("/help-view.js", get(|| async { asset(JS, HELP_VIEW_JS) }))
+        .route("/help-view.css", get(|| async { asset(CSS, HELP_VIEW_CSS) }))
         .route("/handover-view.js", get(|| async { asset(JS, HANDOVER_VIEW_JS) }))
         .route("/handover-view.css", get(|| async { asset(CSS, HANDOVER_VIEW_CSS) }))
         .route("/transit-view.js", get(|| async { asset(JS, TRANSIT_VIEW_JS) }))

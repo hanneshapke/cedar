@@ -988,6 +988,31 @@ sent with every message (as the entry's id and the level), cedar checks them aga
 and the conversation remembers them, so opening it again shows the choice its last message used.
 Until cedar has a model registered, the message box says so and sending is off.
 
+### Asking Cedar about Cedar
+
+"How do I set up voice?", "Can Cedar read my email?", "Why can't it search the web?": ask in a
+conversation. cedar's [`cedar_help`](../README.md#asking-cedar-about-cedar) tool looks the answer up in
+Cedar's own documentation (this file and cedar's README, compiled into the server, so it is the
+one for the version you run) and says how the feature stands on your server.
+
+When you want something set up, Cedar can't change a setting itself. It shows a card under the
+reply instead, headed *Cedar points to a setting*:
+
+- **Open …** opens the page where the feature is set up: the page of Settings for voice,
+  pictures, tools, Slack, MCP servers, skills, models, the phone apps, notifications, encryption
+  and the language, or the Agents, Actions and What Cedar knows pages.
+- For voice input, reading aloud and pictures, the card asks the server how the feature stands
+  now. While it is off and Cedar's computer can run the model itself, the card has **Turn on**,
+  which says how much it downloads; it then shows the download and that it is on. This is the
+  same request as the button on the Voice or Pictures page, with the same rights (the admin
+  token where `CHAT_MODELS_ACCESS=admins` asks for it). A provider, with its address and key, is
+  still chosen on the page.
+
+Nothing changes, and nothing is downloaded, before you press a button: a page or a mail Cedar
+read can at most put such a card in front of you. The card is drawn by `help-view.js` and
+`help-view.css`; the iOS and Android apps show Cedar's answer without it. The tool is the `help`
+group under Settings → Tools (*Working with you*); cedar's `HELP=off` removes it.
+
 ### Skills
 
 **Settings → Skills** lists the [skills](../README.md#skills) installed on the cedar server
