@@ -39,6 +39,27 @@ def _host(match: re.Match) -> str:
         return ""
 
 
+PIECE_CHARS = 300
+
+
+def pieces(text: str) -> list[tuple[int, int]]:
+    """Where each piece that cedar reads aloud at a time starts and ends in `text`: cut as its
+    voice/src/speak.rs does (`split`), so that the screen can follow the voice."""
+    spans, at = [], 0
+    while True:
+        at += len(text[at:]) - len(text[at:].lstrip())
+        if at >= len(text):
+            return spans
+        window = text[at : at + PIECE_CHARS]
+        cut = len(window)
+        if len(text.rstrip()) - at > PIECE_CHARS:
+            ends = [m.end() for m in re.finditer(r"[\n。！？]|[.!?…](?=\s)", text[at : at + PIECE_CHARS + 1])]
+            ends = [end for end in ends if end <= PIECE_CHARS] or [m.start() for m in re.finditer(r"\s", window)]
+            cut = (ends and ends[-1]) or cut
+        spans.append((at, at + cut))
+        at += cut
+
+
 # In the languages Cedar's clients speak. A yes lets a call go ahead, so it counts only when it is
 # all that was said; a no only has to come first.
 _YES = {

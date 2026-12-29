@@ -12,10 +12,12 @@ import tempfile
 import threading
 import time
 import wave
+from typing import Callable
 
 RATE = 16_000            # what the speech model takes
 MAX_SECONDS = 115        # cedar writes down two minutes at most
 _MAX_BYTES = MAX_SECONDS * RATE * 2
+PROGRESS_SECONDS = 0.12
 
 
 class AudioError(Exception):
@@ -79,8 +81,10 @@ class Audio:
             f.writeframes(bytes(self._sound[: len(self._sound) // 2 * 2]))
         return out.getvalue()
 
-    def play(self, wav: bytes, stop: threading.Event) -> None:
-        """Plays a WAV file to its end, or until `stop` is set."""
+    def play(self, wav: bytes, stop: threading.Event, progress: Callable[[float], None] | None = None) -> None:
+        """Plays a WAV file to its end, or until `stop` is set. `progress` is told how much of it
+        was heard, from 0 to 1, a few times a second."""
+        seconds = _seconds(wav) if progress else 0
         with tempfile.TemporaryFile(dir="/dev/shm" if os.path.isdir("/dev/shm") else None) as f:
             f.write(wav)
             f.seek(0)
@@ -88,11 +92,24 @@ class Audio:
                 player = subprocess.Popen(["aplay", "-q", "-D", self.device, "-"], stdin=f, stderr=subprocess.PIPE)
             except OSError as e:
                 raise AudioError(f"The speaker can't be used: {e}") from None
+            started = told = time.monotonic()
             with player.stderr:
                 while player.poll() is None:
+                    now = time.monotonic()
+                    if seconds and now - told >= PROGRESS_SECONDS:
+                        told = now
+                        progress(min(1.0, (now - started) / seconds))
                     if stop.wait(0.03):
                         player.terminate()
                         player.wait()
                         return
                 if player.returncode != 0:
                     raise AudioError("The speaker can't be used: " + player.stderr.read().decode("utf-8", "replace").strip())
+
+
+def _seconds(wav: bytes) -> float:
+    try:
+        with wave.open(io.BytesIO(wav)) as f:
+            return f.getnframes() / f.getframerate()
+    except (wave.Error, EOFError, ZeroDivisionError):
+        return 0

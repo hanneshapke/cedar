@@ -54,6 +54,9 @@ and say *yes* or *no*, in English, German, French or Spanish. Only a plain yes c
 else that isn't a no is asked again. What it would send is in the web chat and the apps, where you
 can answer as well.
 
+The words are on the screen while Cedar reads them, and a text longer than the screen scrolls
+along with the voice.
+
 Tables, code and pictures are not read; they are in the web chat and the apps. The bridge's own
 words on the screen are in English; Cedar answers in the language you speak.
 

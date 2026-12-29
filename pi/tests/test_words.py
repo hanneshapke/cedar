@@ -1,6 +1,6 @@
 import unittest
 
-from cedar_pi.words import spoken, yes_or_no
+from cedar_pi.words import pieces, spoken, yes_or_no
 
 
 class Spoken(unittest.TestCase):
@@ -20,6 +20,20 @@ class Spoken(unittest.TestCase):
         ]:
             with self.subTest(markdown):
                 self.assertEqual(spoken(markdown), words)
+
+
+class Pieces(unittest.TestCase):
+    def test_cut_as_cedar_cuts(self):
+        def cut(text):
+            return [text[a:b].strip() for a, b in pieces(text)]
+        self.assertEqual(cut(" Short. Text. "), ["Short. Text."])
+        self.assertEqual(cut(""), [])
+        story = " ".join(f"This is sentence number {n}, worth 3.5 points." for n in range(20))
+        self.assertEqual(" ".join(cut(story)), story)
+        self.assertTrue(all(len(p) <= 300 and p.endswith("points.") for p in cut(story)))
+        self.assertEqual(cut("word " * 100), [("word " * 60).strip(), ("word " * 40).strip()])
+        self.assertEqual(cut("x" * 700), ["x" * 300, "x" * 300, "x" * 100])
+        self.assertEqual(cut("a" * 299 + ". " + "b" * 50 + "."), ["a" * 299 + ".", "b" * 50 + "."])
 
 
 class YesOrNo(unittest.TestCase):

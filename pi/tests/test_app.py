@@ -72,8 +72,10 @@ class FakeAudio:
     def stop_recording(self):
         return b"wav"
 
-    def play(self, wav, stop):
+    def play(self, wav, stop, progress=None):
         self.played.append(wav.decode())
+        if progress:
+            progress(0.5)
         if self.hold:
             stop.wait(2)
 
@@ -81,9 +83,14 @@ class FakeAudio:
 class FakeScreen:
     def __init__(self):
         self.shown = []
+        self.scrolled = []
         self.asleep = False
 
-    def show(self, state, body="", footer=""):
+    def show(self, state, body="", footer="", at=None, unless=None):
+        if unless and unless.is_set():
+            return
+        if at is not None:
+            self.scrolled.append((state, at))
         self.shown.append((state, body))
 
     def wake(self):
@@ -134,6 +141,11 @@ class AppTest(unittest.TestCase):
         self.assertEqual(self.audio.played, ["Time.", "It is noon."])
         self.assertEqual(self.cedar.calls[-1], ("seen", "c1"))
         self.assertEqual(self.screen.shown[-1], ("ready", "Time.\nIt is noon."))
+
+    def test_the_screen_follows_the_voice(self):
+        text = "One two three.\nFour five six."      # two pieces here, one for cedar: shared out equally
+        self.ask("count", text)
+        self.assertEqual(self.screen.scrolled, [("speaking", 0.25), ("speaking", 0.75), ("ready", 1.0)])
 
     def test_conversations(self):
         self.ask("one")

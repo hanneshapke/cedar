@@ -1,3 +1,4 @@
+import threading
 import unittest
 
 from cedar_pi.screen import HEIGHT, WIDTH, STATES, Screen
@@ -29,6 +30,26 @@ class ScreenTest(unittest.TestCase):
         screen.sleep()
         screen.show("ready")
         self.assertEqual(board.light, [70, 0, 70])
+
+    def test_a_long_text_scrolls_to_its_end(self):
+        board = Board()
+        screen = Screen(board, lambda image: image.convert("L").tobytes() * 2)
+        words = "word " * 200
+        screen.show("speaking", words, "footer", at=0)
+        page = screen._page
+        offsets = [page.offset(n / 100) for n in range(101)]
+        self.assertEqual(offsets, sorted(offsets))
+        self.assertEqual((offsets[0], offsets[-1]), (0, (len(page._lines) - page._room) * 22))
+        drawn = len(board.drawn)
+        screen.show("speaking", words, "footer", at=0)          # nothing moved
+        stopped = threading.Event()
+        stopped.set()
+        screen.show("speaking", words, "footer", at=1, unless=stopped)
+        self.assertEqual(len(board.drawn), drawn)
+        screen.show("speaking", words, "footer", at=1)
+        self.assertEqual(len(board.drawn), drawn + 1)
+        screen.show("ready", "short", at=1)
+        self.assertEqual(screen._page.offset(1), 0)
 
 
 if __name__ == "__main__":

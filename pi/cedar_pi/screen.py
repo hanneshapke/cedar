@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 WIDTH, HEIGHT = 240, 280
 MARGIN = 16
+TOP, STEP = 58, 22       # where the text begins, and the height of a line
 BACKGROUND, TEXT, QUIET = (12, 20, 16), (235, 240, 236), (140, 155, 146)
 
 # The heading, its color, and the light's (off while nothing happens).
@@ -59,8 +60,11 @@ class Screen:
         self._title = font(22, fonts, bold=True)
         self._body = font(17, fonts)
         self._small = font(13, fonts)
-        self._lock = threading.Lock()
+        # Held while a frame is made and drawn, so that a frame begun earlier never covers a later one.
+        self._lock = threading.RLock()
         self._lit = False
+        self._page: Page | None = None
+        self._drawn: tuple | None = None
         self.wake()
 
     def wake(self) -> None:
@@ -76,27 +80,70 @@ class Screen:
                 self.board.set_rgb(0, 0, 0)
                 self._lit = False
 
-    def show(self, state: str, body: str = "", footer: str = "") -> None:
-        self.wake()
-        pixels = self._to_pixels(self.draw(state, body, footer))
+    def show(self, state: str, body: str = "", footer: str = "", at: float | None = None,
+             unless: threading.Event | None = None) -> None:
+        """Shows `body` from its start, or, with `at`, scrolled to where a voice reading it is, from
+        0 to 1. Nothing is drawn once `unless` is set."""
         with self._lock:
-            self.board.draw_image(0, 0, WIDTH, HEIGHT, pixels)
-            self.board.set_rgb(*STATES[state][2])
+            if unless and unless.is_set():
+                return
+            self.wake()
+            if not self._page or self._page.key != (state, body, footer):
+                self._page = Page(self, state, body, footer)
+                self.board.set_rgb(*STATES[state][2])
+            offset = None if at is None else self._page.offset(at)
+            if self._drawn == (self._page.key, offset):
+                return
+            self.board.draw_image(0, 0, WIDTH, HEIGHT, self._to_pixels(self._page.draw(offset)))
+            self._drawn = (self._page.key, offset)
 
-    def draw(self, state: str, body: str, footer: str) -> Image.Image:
+
+class Page:
+    """One text on the screen. The whole text is drawn once, and scrolling only moves it."""
+
+    def __init__(self, screen: Screen, state: str, body: str, footer: str):
+        self.key = (state, body, footer)
+        self._face = screen._body
         title, color, _ = STATES[state]
-        image = Image.new("RGB", (WIDTH, HEIGHT), BACKGROUND)
-        draw = ImageDraw.Draw(image)
+        self._frame = Image.new("RGB", (WIDTH, HEIGHT), BACKGROUND)
+        draw = ImageDraw.Draw(self._frame)
         draw.ellipse((MARGIN, 25, MARGIN + 12, 37), fill=color)
-        draw.text((MARGIN + 21, 18), title, font=self._title, fill=color)
-        step = 22
-        room = (HEIGHT - 58 - (36 if footer else 16)) // step
-        lines = wrap(body, self._body, WIDTH - 2 * MARGIN)
-        if len(lines) > room:
-            lines = lines[:room]
-            lines[-1] = lines[-1][:-1].rstrip() + "…"
-        for i, line in enumerate(lines):
-            draw.text((MARGIN, 58 + i * step), line, font=self._body, fill=TEXT)
+        draw.text((MARGIN + 21, 18), title, font=screen._title, fill=color)
         if footer:
-            draw.text((MARGIN, HEIGHT - 32), footer, font=self._small, fill=QUIET)
+            draw.text((MARGIN, HEIGHT - 32), footer, font=screen._small, fill=QUIET)
+        self._room = (HEIGHT - TOP - (36 if footer else 16)) // STEP
+        self._lines = wrap(body, self._face, WIDTH - 2 * MARGIN)
+        self._text: Image.Image | None = None
+
+    def _draw_lines(self, lines: list[str]) -> Image.Image:
+        image = Image.new("RGB", (WIDTH, max(1, len(lines)) * STEP), BACKGROUND)
+        draw = ImageDraw.Draw(image)
+        for i, line in enumerate(lines):
+            draw.text((MARGIN, i * STEP), line, font=self._face, fill=TEXT)
+        return image
+
+    def offset(self, at: float) -> int:
+        """How many pixels of the text are above the screen's when `at` of it was read: the line
+        being read is the third one, except near the start and the end."""
+        left = at * sum(len(line) + 1 for line in self._lines)
+        line = 0.0
+        for text in self._lines:
+            if left <= len(text) + 1:
+                line += left / (len(text) + 1)
+                break
+            left -= len(text) + 1
+            line += 1
+        return int(max(0, min(line - 2.5, len(self._lines) - self._room)) * STEP)
+
+    def draw(self, offset: int | None) -> Image.Image:
+        image = self._frame.copy()
+        if offset is None and len(self._lines) > self._room:
+            lines = self._lines[: self._room]
+            lines[-1] = lines[-1][:-1].rstrip() + "…"
+            image.paste(self._draw_lines(lines), (0, TOP))
+            return image
+        if self._text is None:
+            self._text = self._draw_lines(self._lines)
+        offset = offset or 0
+        image.paste(self._text.crop((0, offset, WIDTH, min(offset + self._room * STEP, self._text.height))), (0, TOP))
         return image

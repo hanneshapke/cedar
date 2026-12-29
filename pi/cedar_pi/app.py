@@ -11,11 +11,12 @@ import queue
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from typing import Callable
 
 from .audio import AudioError
 from .client import TERMINAL, CedarError
 from .config import Config
-from .words import spoken, yes_or_no
+from .words import pieces, spoken, yes_or_no
 
 log = logging.getLogger("cedar_pi")
 
@@ -228,8 +229,7 @@ class Exchange(threading.Thread):
             self.done.set()
 
     def _show(self, state: str, body: str = "", footer: str = "") -> None:
-        if not self.stopped.is_set():
-            self.app.screen.show(state, body, footer)
+        self.app.screen.show(state, body, footer, unless=self.stopped)
 
     def _run(self) -> None:
         client = self.app.client
@@ -301,8 +301,11 @@ class Exchange(threading.Thread):
     def _ask(self, data: dict) -> None:
         self.reason = data.get("reason") or doing(data.get("tool", "")) + "."
         self.approval, self.phase = data["id"], "asking"
-        self._show("asking", self.reason, "Hold and say yes or no")
-        self._say(f"I need your OK. {self.reason}\nYes or no?")
+        footer, before = "Hold and say yes or no", "I need your OK. "
+        self._show("asking", self.reason, footer)
+        # Follows the voice, so that all of what they agree to was on the screen.
+        self._say(f"{before}{self.reason}\nYes or no?", lambda at: self.app.screen.show(
+            "asking", self.reason, footer, at=max(0.0, min(1.0, (at - len(before)) / len(self.reason))), unless=self._quiet))
 
     def _decide(self, turn: str, approval: str, recording: bytes) -> None:
         if approval != self.approval:
@@ -329,23 +332,33 @@ class Exchange(threading.Thread):
         words = spoken(markdown) or "The answer is in the Cedar app."
         self.phase = "speaking"
         self._show("speaking", words, "Tap to stop")
-        said = self._say(words)
-        self._show("ready", words, "Double tap: new conversation" if said else "Couldn't read it aloud")
+        said = self._say(words, lambda at: self.app.screen.show(
+            "speaking", words, "Tap to stop", at=at / len(words), unless=self._quiet))
+        if said:
+            # Where the voice ended.
+            self.app.screen.show("ready", words, "Double tap: new conversation", at=1.0, unless=self.stopped)
+        else:
+            self._show("ready", words, "Couldn't read it aloud")
 
-    def _say(self, text: str) -> bool:
+    def _say(self, text: str, follow: Callable[[float], None] | None = None) -> bool:
         """Reads `text` aloud until its end, `hush` or `stop`. The next piece is made while one plays.
+        `follow` is told which character the voice is at.
         Without a voice the words are still on the screen, so that is no reason to give up."""
         self._quiet.clear()
         client, audio, voice = self.app.client, self.app.audio, self.app.config.voice
+        spans = pieces(text)
         ahead = ThreadPoolExecutor(1)
         try:
             piece, coming = 0, ahead.submit(client.speak, text, 0, voice)
             while coming and not self._silent():
                 wav, count = coming.result()
+                # A server that cuts differently: as if its pieces were equally long.
+                start, end = spans[piece] if count == len(spans) else (len(text) * piece / count, len(text) * (piece + 1) / count)
+                progress = follow and (lambda part, start=start, end=end: follow(start + part * (end - start)))
                 piece += 1
                 coming = ahead.submit(client.speak, text, piece, voice) if piece < count and not self._silent() else None
                 if not self._silent():
-                    audio.play(wav, self._quiet)
+                    audio.play(wav, self._quiet, progress)
             return True
         except (CedarError, AudioError) as e:
             log.warning("reading aloud: %s", e)
