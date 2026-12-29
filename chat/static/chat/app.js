@@ -1680,7 +1680,7 @@ async function init() {
   cedarPairing.init({ api, toast });
   cedarLock.init({ toast });
   cedarSlack.init({ api, toast, authHeaders });
-  cedarMcp.init({ api, toast, authHeaders });
+  cedarMcp.init({ api, toast, authHeaders, config: () => state.config });
   if (state.config.auth_required && !memoryToken) await askToken(false);
   // A browser with no language of its own takes the one another device saved on the server
   // (and reloads in it); nobody is asked.

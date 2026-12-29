@@ -3,7 +3,7 @@
 // The MCP servers page of Settings (framed by settings-shell.js, id `mcp`): the MCP servers an
 // admin connects to Cedar, and the review of their tools. Above them stand Google and the Slack app
 // for people's own accounts, which Cedar connects to itself (settings.js, renderConnections). Everything here goes through
-// /api/integrations/mcp*, with the admin token Settings -> Server unlocks; cedar-chat passes the
+// /api/integrations/mcp*, with the admin token, asked for here or under Settings -> Server; cedar-chat passes the
 // calls to cedar's /v1/admin/mcp. A tool reaches the model only once approved here, and comes back
 // here when its definition changes. A server that asks for OAuth is signed in to from here: the
 // browser goes to its authorization server and comes back to /?mcp=… (the desktop app sends it
@@ -18,16 +18,15 @@
 //   api(method, path, body) -> Promise<json>   the app's /api client (sends the access token)
 //   toast(message)                             a short notice
 //   authHeaders() -> {Authorization?}          the access token's header, for the admin calls
+//   config() -> {admin_enabled, …}             the server's /api/config
 
 const cedarMcp = (() => {
   const LINT_RULES = ['hidden_instructions', 'override_phrases', 'urls', 'other_tools', 'invisible_chars', 'long_description'];
   // Well-known servers the form can be filled in for. `scheme`: how the key is sent when it is
   // pasted alone (Basic takes "email:token"). Only servers that take a key are here: signing in with
-  // OAuth needs a client registered for this Cedar first. `page`: Cedar has its own connection for
-  // these, at the top of this page.
+  // OAuth needs a client registered for this Cedar first. Google and Slack aren't: Cedar has its own
+  // connection to both, at the top of this page.
   const PRESETS = [
-    { name: 'Google', page: 'google' },
-    { name: 'Slack', page: 'slack' },
     { id: 'github', name: 'GitHub', url: 'https://api.githubcopilot.com/mcp/', header: 'Authorization', scheme: 'Bearer', key: 'github_pat_…', keys: 'https://github.com/settings/personal-access-tokens' },
     { id: 'linear', name: 'Linear', url: 'https://mcp.linear.app/mcp', header: 'Authorization', scheme: 'Bearer', key: 'lin_api_…', keys: 'https://linear.app/settings/account/security' },
     { id: 'atlassian', name: 'Jira & Confluence', url: 'https://mcp.atlassian.com/v1/mcp', header: 'Authorization', scheme: 'Basic', key: 'you@example.com:…', keys: 'https://id.atlassian.com/manage-profile/security/api-tokens' },
@@ -39,6 +38,8 @@ const cedarMcp = (() => {
   let info = null;  // /api/integrations/mcp, as last loaded
   let shared = null;  // without the admin token: { available, servers: [{ id, label, status, tools }] }
   let section = null;
+  let unlockCard = null;  // without the admin token: how to get past that; kept across renders with what is typed there
+  let unlockError = '';  // why the admin token last typed was turned away
   let connections = null;  // Google and Slack, drawn by settings.js; kept across renders with what is typed there
   let reviewing = null;  // the id of the server whose tools are shown
   let formFor = null;  // the form that is open: null, 'new', or the id of the server being changed
@@ -83,7 +84,11 @@ const cedarMcp = (() => {
     const res = await fetch(`/api/integrations/mcp${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     if (res.status === 204) return null;
     const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.error?.message || tr('settings.requestFailed', { status: res.status }));
+    if (!res.ok) {
+      const err = new Error(data?.error?.message || tr('settings.requestFailed', { status: res.status }));
+      err.status = res.status;
+      throw err;
+    }
     return data;
   }
 
@@ -277,10 +282,6 @@ const cedarMcp = (() => {
       }
     };
     PRESETS.forEach((preset, index) => {
-      if (preset.page) {
-        box.append(button(preset.name, () => cedarSettings.openConnection(preset.page), 'settings-ghost'));
-        return;
-      }
       const b = button(preset.name, () => { fill(preset); mark(); }, 'settings-ghost');
       b.dataset.preset = String(index);
       if (info?.servers.some((s) => s.id === preset.id)) {
@@ -291,7 +292,7 @@ const cedarMcp = (() => {
     });
     url.addEventListener('input', mark);
     mark();
-    return [box, hint, el('small', 'cedar-set-field-note', tr('mcp.preset.builtIn'))];
+    return [box, hint];
   }
 
   /** Add a server, or change `server`. A saved header's value is shown as its last four characters
@@ -715,9 +716,7 @@ const cedarMcp = (() => {
       for (const s of shared.servers) list.append(sharedServer(s));
       target.append(list);
     }
-    const admin = el('div', 'cedar-mcp-shared-admin');
-    admin.append(note(tr('mcp.shared.admin')), button(tr('slack.openServer'), () => shell()?.go('server'), 'settings-ghost cedar-mcp-unlock'));
-    target.append(admin);
+    if (unlockCard) target.append(unlockCard);
   }
 
   async function loadShared() {
@@ -775,6 +774,12 @@ const cedarMcp = (() => {
       info = await adminApi('GET', '');
     } catch (e) {
       info = null;
+      if (e.status === 403) {
+        // Not the admin token: ask for it again. The page is drawn anew once it is forgotten.
+        unlockError = e.message;
+        cedarSettings.lock();
+        return;
+      }
       section?.replaceChildren(...(connections ? [connections] : []), note(e.message, 'cedar-set-error'));
       return;
     }
@@ -782,10 +787,20 @@ const cedarMcp = (() => {
     shell()?.refresh('mcp');
   }
 
+  /** The form that takes the admin token, or, where the server has none, how to set one. */
+  function unlock() {
+    if (deps.config().admin_enabled) return cedarSettings.unlockForm(unlockError);
+    const admin = el('div', 'cedar-mcp-shared-admin');
+    admin.append(note(tr('mcp.shared.admin')), button(tr('slack.openServer'), () => shell()?.go('server'), 'settings-ghost cedar-mcp-unlock'));
+    return admin;
+  }
+
   /** Draw the page anew, the connections above the servers included. */
   async function renderPage(target) {
     section = target;
+    if (adminToken()) unlockError = '';
     connections = adminToken() ? el('div') : null;
+    unlockCard = adminToken() ? null : unlock();
     await Promise.all([load(), connections && cedarSettings.renderConnections(connections)]);
   }
 
@@ -822,7 +837,7 @@ const cedarMcp = (() => {
       description: tr('mcp.intro'),
       render: renderPage, summary, footer: false,
     });
-    // Unlocking (or locking) Settings → Server while the dialog is open.
+    // The admin token was typed, here or under Settings → Server, or forgotten.
     document.addEventListener('cedar-admin-changed', () => { if (section) renderPage(section); });
   }
 

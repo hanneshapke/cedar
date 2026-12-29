@@ -1375,10 +1375,19 @@ const cedarSettings = (() => {
     section.replaceChildren(cedarTrace.settingsBlock());
   }
 
+  /** Forget the admin token: the pages it opened are drawn as anyone sees them. */
+  function lock() {
+    setAdminToken('');
+    renderIntegrations();
+    renderAdvanced();
+    refreshModels();
+    shell()?.refresh('server');
+  }
+
   /** The page head's Lock button, when the admin token is in. */
   function serverActions() {
     if (!deps?.config()?.admin_enabled || !unlocked()) return null;
-    return [button(tr('settings.server.lock'), () => { setAdminToken(''); renderIntegrations(); renderAdvanced(); refreshModels(); shell()?.refresh('server'); }, 'settings-ghost')];
+    return [button(tr('settings.server.lock'), lock, 'settings-ghost')];
   }
 
   /** Where keys go when this page can't manage them (no CHAT_ADMIN_TOKEN). */
@@ -2985,5 +2994,5 @@ const cedarSettings = (() => {
   const setup = { canAddModels, servers: modelServers, modelsAt, suggestedAmong, addFirstModel, appModel };
 
   // The admin token for the other Settings pages (MCP servers, Slack), memoryAdmin included.
-  return { init, start, beforeSend, conversationChanged, setup, renderConnections, openConnection, adminToken: () => adminToken() || memoryAdmin };
+  return { init, start, beforeSend, conversationChanged, setup, renderConnections, openConnection, unlockForm, lock, adminToken: () => adminToken() || memoryAdmin };
 })();
