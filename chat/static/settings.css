@@ -178,8 +178,6 @@
 .cedar-set-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 2px; background: var(--switch-knob, var(--sheet)); transition: left .15s, background .15s; }
 .cedar-set-switch[aria-checked="true"] { background: var(--signal); }
 .cedar-set-switch[aria-checked="true"]::after { left: 25px; background: var(--on-signal); }
-.cedar-set-switch[aria-checked="mixed"] { background: var(--warn-line); }
-.cedar-set-switch[aria-checked="mixed"]::after { left: 14px; background: var(--on-signal); }
 .cedar-set-switch:disabled { cursor: default; }
 .cedar-set-integration.unavailable .cedar-set-switch:disabled { opacity: .4; cursor: not-allowed; }
 .cedar-set-integration.unavailable .cedar-set-integration-side .cedar-set-badge { opacity: .6; }

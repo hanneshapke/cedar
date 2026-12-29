@@ -134,6 +134,13 @@ const cedarSettings = (() => {
     return on;
   }
 
+  /** Turns a group on ('all') or off ('none'), its children with it, and its parent after them. */
+  function setGroup(state, g, value) {
+    state.set(g.id, value);
+    for (const c of childrenOf(g.id)) state.set(c.id, value);
+    if (g.parent) state.set(g.parent, fromChildren(state, g.parent));
+  }
+
   /** Per group: 'all', 'none', or a Set of the tool names that are on. */
   function decode(tools) {
     const state = new Map();
@@ -223,9 +230,7 @@ const cedarSettings = (() => {
         const kids = childrenOf(g.id);
         const writes = kids.length ? kids.flatMap(writesIn) : writesIn(g);
         if (box.checked && !(await confirmWrites(writes))) { box.checked = false; return; }
-        state.set(g.id, box.checked ? 'all' : 'none');
-        for (const c of kids) state.set(c.id, box.checked ? 'all' : 'none');
-        if (g.parent) state.set(g.parent, fromChildren(state, g.parent));
+        setGroup(state, g, box.checked ? 'all' : 'none');
         sync();
         onChange(state);
       });
@@ -267,12 +272,13 @@ const cedarSettings = (() => {
   //
   // Both pages edit one draft of /api/settings and save it with the same PUT, so saving from
   // either page saves both. The draft is reset every time the dialog opens (each page's render
-  // runs then); `loading` shares the one fetch between the two renders.
+  // runs then); `loading` shares the one fetch between the two renders. When what cedar offers
+  // changes while it is open, refreshTools repaints the Tools page from the draft.
 
   const shell = () => (typeof cedarSettingsShell === 'undefined' ? null : cedarSettingsShell);
 
   let draft = null;        // { tools, model, system, max_turns, plan, plan_confirm }, what the pages have edited
-  let toolState = null;    // decode(draft.tools), the Tools page's working copy
+  let toolState = null;    // decode(draft.tools), the Tools page's working copy; null until loaded
   let editingPrompt = false;
   let loading = null;      // the fetch shared by the two pages while the dialog opens
   let toolsSection = null;
@@ -280,6 +286,7 @@ const cedarSettings = (() => {
 
   async function loadPrefs() {
     if (!loading) {
+      toolState = null;
       loading = Promise.all([loadCatalog(true), deps.api('GET', '/settings')]).then(([cat, p]) => {
         catalog = cat;
         prefs = p;
@@ -300,6 +307,7 @@ const cedarSettings = (() => {
     const saved = decode(prefs.tools);
     let n = 0;
     for (const [id, v] of toolState) {
+      if (childrenOf(id).length) continue; // on or off as its children are
       const s = saved.get(id);
       const same = v === s || (v instanceof Set && s instanceof Set && v.size === s.size && [...v].every((t) => s.has(t)));
       if (!same) n++;
@@ -314,6 +322,11 @@ const cedarSettings = (() => {
       section.replaceChildren(note(tr('settings.loadFailed', { error: e.message }), 'cedar-set-error'));
       return;
     }
+    await paintTools(section);
+  }
+
+  /** The Tools page from the loaded catalog and `toolState`. */
+  async function paintTools(section) {
     const list = el('div', 'cedar-set-tools');
     const always = el('div', 'cedar-set-always');
     always.append(el('span', 'settings-eyebrow', tr('settings.tools.alwaysOn')), el('span', '', tr('settings.tools.alwaysOnList')));
@@ -350,13 +363,12 @@ const cedarSettings = (() => {
       main.append(el('small', 'cedar-set-hint', tr('settings.google.ownUnavailable')));
       return row;
     }
-    const again = () => { catalog = null; if (toolsSection) renderTools(toolsSection); };
     if (g.connected) {
       side.append(button(tr('settings.google.disconnect'), async () => {
         if (!(await cedarConfirm(tr('settings.google.confirmDisconnect'), { ok: tr('settings.google.disconnect') }))) return;
         try {
           await deps.api('DELETE', '/google');
-          again();
+          refreshTools();
         } catch (err) { deps.toast(err.message); }
       }));
     }
@@ -416,6 +428,10 @@ const cedarSettings = (() => {
     { id: 'services', groups: [] },
   ];
 
+  // What sets each row's switch from `toolState`, by group: a parent's and its children's follow
+  // one another.
+  const switches = new Map();
+
   /**
    * The tool rows under their headings. What is switched off for the whole Cedar, which nobody
    * can change from this page, is folded into one line at the end of its heading; Google, which
@@ -426,6 +442,7 @@ const cedarSettings = (() => {
       const id = g.parent && groups().some((p) => p.id === g.parent) ? g.parent : g.id;
       return TOOL_SECTIONS.find((sec) => sec.groups.includes(id)) || TOOL_SECTIONS[TOOL_SECTIONS.length - 1];
     };
+    switches.clear();
     const out = [];
     for (const sec of TOOL_SECTIONS) {
       const mine = groups().filter((g) => sectionOf(g) === sec);
@@ -471,6 +488,15 @@ const cedarSettings = (() => {
     return connect;
   }
 
+  /** "1 of 2 on" for a group that is partly on: how many of its children are, or of its own tools. */
+  function partOn(g) {
+    const v = toolState.get(g.id);
+    if (!(v instanceof Set)) return '';
+    const kids = childrenOf(g.id);
+    const parts = kids.length ? kids.map((c) => toolState.get(c.id) !== 'none') : (g.tools || []).map((t) => v.has(t.name));
+    return parts.length ? tr('settings.tools.partOn', { on: parts.filter(Boolean).length, count: parts.length }) : '';
+  }
+
   /** One switch row of the Tools page. `quiet` leaves out why it isn't there and its Connect (the
    *  heading above has both); `spelled` gives the server's own reason in place of the plain one. */
   function toolRow(g, onChange, quiet = false, spelled = false) {
@@ -483,10 +509,13 @@ const cedarSettings = (() => {
     const sub = el('span', 'cedar-set-row-sub');
     const side = el('span', 'cedar-set-row-side');
     const single = GOOGLE_GROUPS.includes(g.id) && g.tools?.length;
+    const part = el('span', `cedar-set-row-part${single ? '' : ' cedar-set-row-sub'}`);
     let singles = null;
     const syncSwitch = () => {
       const v = toolState.get(g.id);
-      sw.setAttribute('aria-checked', v === 'all' ? 'true' : v === 'none' ? 'false' : 'mixed');
+      sw.setAttribute('aria-checked', String(v !== 'none'));
+      part.textContent = partOn(g) || (single ? tr('settings.tools.count', { count: g.tools.length }) : '');
+      part.hidden = !part.textContent;
       if (singles) {
         for (const box of singles.querySelectorAll('input')) box.checked = v === 'all' || (v instanceof Set && v.has(box.value));
       }
@@ -494,11 +523,13 @@ const cedarSettings = (() => {
     sw.addEventListener('click', async () => {
       const on = toolState.get(g.id) === 'none';
       if (on && !(await confirmWrites(writesIn(g)))) return;
-      toolState.set(g.id, on ? 'all' : 'none');
-      syncSwitch();
+      setGroup(toolState, g, on ? 'all' : 'none');
+      for (const sync of switches.values()) sync();
       onChange();
     });
+    switches.set(g.id, syncSwitch);
     main.append(el('span', 'cedar-set-row-name', g.label));
+    if (!single) main.append(part);
     let panel = null;
     if (!g.available) {
       // Said plainly, with a way to set it up where there is one; the server's own wording
@@ -518,7 +549,7 @@ const cedarSettings = (() => {
         side.append(button(tr('settings.tools.setUp'), () => (why.half ? cedarVoice.openPage(why.half) : shell()?.go(why.page)), 'settings-ghost cedar-set-connect-btn'));
       }
     } else if (single) {
-      sub.append(`${tr('settings.tools.count', { count: g.tools.length })} · `);
+      sub.append(part, ' · ');
       const choose = el('button', 'settings-link', tr('settings.tools.chooseSingleLower'));
       choose.type = 'button';
       choose.setAttribute('aria-expanded', 'false');
@@ -2656,17 +2687,28 @@ const cedarSettings = (() => {
   // Another page changed what cedar offers (MCP servers): the next picker shows the new list.
   document.addEventListener('cedar-tools-changed', () => { refreshTools(); });
 
+  /** Loads cedar's tools again after a change to what it offers (a key, an account, an installed
+   *  tool) and repaints the Tools page, keeping the unsaved edits. */
   async function refreshTools() {
     try { await loadCatalog(true); } catch { /* the next render retries */ }
+    if (pending !== undefined) {
+      pending = encode(decode(pending)) ?? [ALL]; // a new chat's choice, without what is gone
+      updateChip();
+    }
     if (!document.getElementById('settings-dialog')?.open) return;
-    // Both pages are drawn from one draft, which drawing them takes again from what is saved: with
-    // changes unsaved on either, both stay as they are until saved, which draws them anew.
-    const s = shell();
-    if (!s?.isDirty('tools') && !s?.isDirty('model')) {
+    if (toolState) {
+      toolState = decode(draft.tools);
+      const n = toolChanges();
+      // An edited draft names only what the page shows, as a group may be gone; else it is as saved.
+      draft.tools = n ? encode(toolState) : prefs.tools;
+      shell()?.setDirty('tools', n);
+      if (toolsSection) paintTools(toolsSection);
+    } else {
+      // Still loading, or that failed: nothing was edited yet.
       if (toolsSection) renderTools(toolsSection);
       if (modelSection) renderModel(modelSection);
     }
-    s?.refresh();
+    shell()?.refresh();
   }
 
   // -- the composer's Tools button ---------------------------------------------------------------
