@@ -28,9 +28,9 @@ name on every screen.
 ## Never translated
 
 *Cedar*, product and service names (Gmail, Google Calendar, Pushover, Tailscale, Docker, vLLM, DeepSeek,
-Firebase, Brave Search, Best Buy, iPhone, Android), the interface names *Ledger* and *Dossier*, tool names
-as the model calls them (`web_search`, `run_python`), file names, code, and API error messages from the
-server (they are for developers).
+Firebase, Brave Search, SearXNG, Linkup, Best Buy, iPhone, Android), the interface names *Ledger* and
+*Dossier*, tool names as the model calls them (`web_search`, `run_python`), file names, code, and API error
+messages from the server (they are for developers).
 
 ## Terms
 
