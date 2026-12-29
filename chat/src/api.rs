@@ -557,12 +557,16 @@ pub fn router(state: AppState) -> Router {
         .route("/integrations/model-selection", put(put_model_selection))
         .route("/google", get(get_own_google).delete(delete_own_google))
         .route("/google/connect", post(connect_own_google))
+        .route("/google/accounts/connect", post(connect_more_google))
+        .route("/google/accounts/{id}", axum::routing::delete(delete_more_google))
         // Not `/slack`, which is about talking to Cedar from Slack.
         .route("/slack-account", get(get_own_slack).delete(delete_own_slack))
         .route("/slack-account/connect", post(connect_own_slack))
         .route("/integrations/google", axum::routing::delete(delete_google))
         .route("/integrations/google/client", put(put_google_client).delete(delete_google_client))
         .route("/integrations/google/connect", post(connect_google))
+        .route("/integrations/google/accounts/connect", post(connect_server_google))
+        .route("/integrations/google/accounts/{id}", axum::routing::delete(delete_server_google))
         .route("/integrations/tools", get(get_personal_tools))
         .route("/integrations/tools/{name}/setup", post(setup_tool))
         .route("/integrations/tools/{name}/secrets/{secret}", put(put_tool_secret).delete(delete_tool_secret))
@@ -2997,8 +3001,64 @@ async fn uninstall_tool(Scoped(state): Scoped, headers: HeaderMap, Path(name): P
 /// The Google account the caller connected themselves, which their own runs act for. The
 /// primary user has none of their own (`server: true`): theirs is the server's, under
 /// Settings -> Server.
-async fn get_own_google(Scoped(state): Scoped) -> Result<Json<Value>, AppError> {
-    Ok(Json(state.cedar.own_google().await?))
+async fn get_own_google(Scoped(state): Scoped, headers: HeaderMap) -> Result<Json<Value>, AppError> {
+    let mut status = state.cedar.own_google().await?;
+    // To register with an OAuth client of their own.
+    status["redirect_uri"] = json!(redirect_uri(&state, &headers));
+    Ok(Json(status))
+}
+
+/// Another Google account to connect, beside the main one: a new one, by its name and, if it has
+/// one of its own, the OAuth client it is connected through, or the `id` of one to sign in to again.
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct MoreGoogleBody {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_secret: Option<String>,
+}
+
+async fn start_more_google(state: &AppState, headers: &HeaderMap, params: &HashMap<String, String>, server: bool, body: MoreGoogleBody) -> Result<Json<Value>, AppError> {
+    let url = state.cedar.google_authorize_more(server, json!(body), &redirect_uri(state, headers)).await?;
+    remember_browser_sign_in(state, params, &url);
+    Ok(Json(json!({ "url": url })))
+}
+
+/// Start connecting another account of the caller's own; it ends at the same callback.
+async fn connect_more_google(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Query(params): Query<HashMap<String, String>>,
+    ApiJson(body): ApiJson<MoreGoogleBody>,
+) -> Result<Json<Value>, AppError> {
+    start_more_google(&state, &headers, &params, false, body).await
+}
+
+async fn delete_more_google(Scoped(state): Scoped, Path(id): Path<String>) -> Result<StatusCode, AppError> {
+    state.cedar.remove_more_google(false, path_name(&id, false)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The same for the server's, which the primary user's messages act for.
+async fn connect_server_google(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Query(params): Query<HashMap<String, String>>,
+    ApiJson(body): ApiJson<MoreGoogleBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    start_more_google(&state, &headers, &params, true, body).await
+}
+
+async fn delete_server_google(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<StatusCode, AppError> {
+    require_admin(&state, &headers)?;
+    state.cedar.remove_more_google(true, path_name(&id, false)?).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Start connecting the caller's own Google account; no admin token needed. Google comes back

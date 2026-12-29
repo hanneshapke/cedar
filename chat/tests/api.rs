@@ -1015,6 +1015,24 @@ async fn authorize_own(headers: HeaderMap, Json(body): Json<Value>) -> axum::res
     }
 }
 
+/// Another Google account, a user's own or the server's: whoever asked and what they sent are in
+/// the address, for the test to read.
+async fn authorize_more(uri: axum::http::Uri, headers: HeaderMap, Json(body): Json<Value>) -> Json<Value> {
+    let mut url = reqwest::Url::parse("https://accounts.example/auth").unwrap();
+    url.query_pairs_mut()
+        .append_pair("at", uri.path())
+        .append_pair("user", &user_of(&headers).unwrap_or_default())
+        .append_pair("sent", &body.to_string());
+    Json(json!({ "url": url.as_str() }))
+}
+
+async fn delete_more(axum::extract::Path(id): axum::extract::Path<String>) -> axum::response::Response {
+    match id.as_str() {
+        "a1" => StatusCode::NO_CONTENT.into_response(),
+        _ => cedar_error(StatusCode::NOT_FOUND, "not_found", "no such Google account"),
+    }
+}
+
 async fn delete_own_google(State(s): State<Shared>, headers: HeaderMap) -> axum::response::Response {
     let user = user_of(&headers).unwrap_or_default();
     let mut accounts = s.google_accounts.lock().unwrap();
@@ -1334,6 +1352,10 @@ impl Harness {
             .route("/v1/slack/callback", post(slack_callback))
             .route("/v1/admin/integrations/slack/client", axum::routing::put(put_slack_client))
             .route("/v1/google/authorize", post(authorize_own))
+            .route("/v1/google/accounts/authorize", post(authorize_more))
+            .route("/v1/google/accounts/{id}", axum::routing::delete(delete_more))
+            .route("/v1/admin/integrations/google/accounts/authorize", post(authorize_more))
+            .route("/v1/admin/integrations/google/accounts/{id}", axum::routing::delete(delete_more))
             .route("/v1/google", get(own_google).delete(delete_own_google))
             .route(
                 "/v1/admin/marketplace/{name}/install",
@@ -5806,6 +5828,40 @@ async fn without_a_service_key_there_is_only_the_primary_user() {
     assert_eq!(h.sync().await, 1);
     assert_eq!(*h.cedar.run_users.lock().unwrap(), [None]);
     assert_eq!(as_user(&h, Method::GET, "/api/inbox", "access", false, None).await.1["unread"], 1);
+}
+
+/// Accounts besides the main one: a user's own need no admin token, the server's do.
+#[tokio::test]
+async fn further_google_accounts_are_relayed_to_whoever_they_belong_to() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin"), ("CHAT_PUBLIC_URL", "https://chat.example")]).await;
+    let (_, made) = as_user(&h, Method::POST, "/api/users", "access", true, Some(json!({ "name": "Ada" }))).await;
+    let ada = made["token"].as_str().unwrap().to_string();
+    let sent = |url: &Value| -> HashMap<String, String> {
+        reqwest::Url::parse(url["url"].as_str().unwrap()).unwrap().query_pairs().into_owned().collect()
+    };
+    let add = json!({ "label": "Personal", "client_id": "c", "client_secret": "s" });
+    let (status, url) = as_user(&h, Method::POST, "/api/google/accounts/connect", &ada, false, Some(add.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{url}");
+    let got = sent(&url);
+    assert_eq!(got["at"], "/v1/google/accounts/authorize");
+    assert!(!got["user"].is_empty());
+    let body: Value = serde_json::from_str(&got["sent"]).unwrap();
+    assert_eq!(body, json!({ "label": "Personal", "client_id": "c", "client_secret": "s", "redirect_uri": "https://chat.example/api/oauth/google/callback" }));
+
+    let server = "/api/integrations/google/accounts";
+    let connect = format!("{server}/connect");
+    assert_eq!(admin_call(&h, Method::POST, &connect, None, Some(add.clone())).await.0, StatusCode::FORBIDDEN);
+    let (status, url) = admin_call(&h, Method::POST, &connect, Some("admin"), Some(json!({ "id": "a1" }))).await;
+    assert_eq!(status, StatusCode::OK, "{url}");
+    let got = sent(&url);
+    assert_eq!((got["at"].as_str(), got["user"].as_str()), ("/v1/admin/integrations/google/accounts/authorize", ""));
+    assert!(got["sent"].contains("\"id\":\"a1\"") && !got["sent"].contains("label"), "{}", got["sent"]);
+
+    assert_eq!(admin_call(&h, Method::DELETE, &format!("{server}/a1"), None, None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(admin_call(&h, Method::DELETE, &format!("{server}/a1"), Some("admin"), None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(admin_call(&h, Method::DELETE, &format!("{server}/..%2Fclient"), Some("admin"), None).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(as_user(&h, Method::DELETE, "/api/google/accounts/a1", &ada, false, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(as_user(&h, Method::DELETE, "/api/google/accounts/gone", &ada, false, None).await.0, StatusCode::NOT_FOUND);
 }
 
 /// A user connects a Google account of their own, without the admin token; the primary user's

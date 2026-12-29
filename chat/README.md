@@ -410,6 +410,9 @@ and agents have no Gmail, Calendar, Drive, Sheets, Slides or Tasks tools; nobody
 mail. If the OAuth client is still in *Testing* in the Google Cloud console, each person's address
 has to be on its list of test users.
 
+*Add another account* connects further ones beside it, each with a name and, if it needs one, an
+OAuth client of its own; see [Several Google accounts](../README.md#several-google-accounts).
+
 Shared by everyone on the server, for now: the models and the server settings (with the default
 `CHAT_MODELS_ACCESS=users`, any user can change them), the other integrations (the search keys,
 and the Slack token, which every user's runs can use), and the personal tools. There is no page for
@@ -1603,6 +1606,8 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/google` | The caller's own Google account, as cedar's `GET /v1/google` gives it: `{available, reason, services, connected, account?, missing_scopes?, server}`; `server: true` for the primary user, whose account is the server's |
 | `POST /api/google/connect` | Start connecting the caller's own account: `{url}` to go to (`?browser=1` from the desktop app, as for the server's). `409` for the primary user |
 | `DELETE /api/google` | Disconnect the caller's own account |
+| `POST /api/google/accounts/connect` | Start connecting [another account](../README.md#several-google-accounts) of the caller's own: `{"label", "client_id"?, "client_secret"?}`, or `{"id"}` to sign in to one again → `{url}` (`?browser=1` from the desktop app) |
+| `DELETE /api/google/accounts/{id}` | Disconnect one of them |
 | `GET /api/slack-account` | The caller's [own Slack account](../README.md#your-own-slack-account), as cedar's `GET /v1/slack` gives it; the primary user connects theirs here too |
 | `POST /api/slack-account/connect` | Start connecting it: `{url}` to go to (`?browser=1` from the desktop app) |
 | `DELETE /api/slack-account` | Disconnect it |
@@ -1719,6 +1724,7 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `PUT` / `DELETE /api/integrations/google/client` | Admin: save (`{"client_id", "client_secret"}`) or remove cedar's Google OAuth client; the answer carries the `redirect_uri` like the status does |
 | `POST /api/integrations/google/connect` | Admin: `{url}` of Google's consent page |
 | `DELETE /api/integrations/google` | Admin: disconnect the Google account |
+| `POST /api/integrations/google/accounts/connect`, `DELETE /api/integrations/google/accounts/{id}` | Admin: the same as `/api/google/accounts/…`, for the server's further accounts |
 | `GET /api/oauth/google/callback` | Where Google sends the browser back. Needs no token: the single-use `state` cedar issued for the admin's "Connect Google" is the check. Redirects to `/?integrations=connected` or `/?integrations=error&message=…` |
 | `GET /api/integrations/mcp` | Admin: cedar's MCP servers (`GET /v1/admin/mcp`), relayed, with the `redirect_uri` to register at the authorization server of a server that asks to sign in |
 | `POST /api/integrations/mcp/{id}/connect` | Admin: `{url}` of the server's authorization server, to sign Cedar in (cedar's `POST /v1/admin/mcp/{id}/authorize`, with this server's callback as `redirect_uri`). With `?browser=1` (the desktop app), `browser` says whether the app opens it in the default browser: only an https page goes there |

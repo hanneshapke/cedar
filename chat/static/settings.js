@@ -347,11 +347,17 @@ const cedarSettings = (() => {
       const scopes = g.missing_scopes.map((s) => s.replace('https://www.googleapis.com/auth/', ''));
       main.append(el('small', 'cedar-set-hint cedar-set-warn-text', tr('settings.google.missingScopes', { scopes: scopes.join(', ') })));
     }
-    if (!g.available && !g.connected) {
-      main.append(el('small', 'cedar-set-hint', tr('settings.google.ownUnavailable')));
-      return row;
-    }
     const again = () => { catalog = null; if (toolsSection) renderTools(toolsSection); };
+    if (!g.available && !g.connected) main.append(el('small', 'cedar-set-hint', tr('settings.google.ownUnavailable')));
+    // Without a client on the server, an account can still bring its own.
+    if (g.connected || g.accounts?.length || !g.available) {
+      const more = moreGoogle(g, {
+        client: g.client,
+        connect: (body) => goSignIn((q) => deps.api('POST', `/google/accounts/connect${q}`, body)),
+        remove: async (id) => { await deps.api('DELETE', `/google/accounts/${encodeURIComponent(id)}`); again(); },
+      });
+      if (more) row.append(more);
+    }
     if (g.connected) {
       side.append(button(tr('settings.google.disconnect'), async () => {
         if (!(await cedarConfirm(tr('settings.google.confirmDisconnect'), { ok: tr('settings.google.disconnect') }))) return;
@@ -364,14 +370,7 @@ const cedarSettings = (() => {
     if (g.available) {
       side.append(button(g.connected ? tr('settings.google.reconnect') : tr('settings.google.connect'), async () => {
         try {
-          if (window.__CEDAR_DESKTOP_APP__ === true) {
-            const { url } = await deps.api('POST', '/google/connect?browser=1');
-            cedarAskApp(`/__cedar-app/open?url=${encodeURIComponent(url)}`);
-            deps.toast(tr('settings.google.continueInBrowser'));
-          } else {
-            const { url } = await deps.api('POST', '/google/connect');
-            location.assign(url);
-          }
+          await goSignIn((q) => deps.api('POST', `/google/connect${q}`));
         } catch (err) { deps.toast(err.message); }
       }, g.connected ? 'copy-btn' : 'primary'));
     }
@@ -1015,6 +1014,23 @@ const cedarSettings = (() => {
     const row = account ? googleRow(status) : googleClientRow(status);
     row.dataset.connection = 'google';
     if (account && g.client?.configured) row.querySelector('.cedar-set-integration-main').append(folded(tr('settings.googleClient.title'), googleClientRow(status)));
+    if (g.configured || g.accounts?.length) {
+      const before = JSON.stringify(g.accounts);
+      const more = moreGoogle(g, {
+        client: g.client?.configured,
+        connect: async (body) => {
+          if (await goSignIn((q) => adminApi('POST', `/integrations/google/accounts/connect${q}`, body))) {
+            awaitBrowserSignIn((now) => JSON.stringify(now.accounts) !== before);
+          }
+        },
+        remove: async (id) => {
+          await adminApi('DELETE', `/integrations/google/accounts/${encodeURIComponent(id)}`);
+          renderConnections();
+          refreshTools();
+        },
+      });
+      if (more) row.append(more);
+    }
     return row;
   }
 
@@ -2565,6 +2581,124 @@ const cedarSettings = (() => {
     return b;
   }
 
+  /** The fields for an OAuth client's ID and secret. The console's "Download JSON" file, pasted
+   *  whole into either, fills both. */
+  function googleClientInputs() {
+    const input = (type, label) => {
+      const i = el('input');
+      i.type = type;
+      i.autocomplete = 'off';
+      i.spellcheck = false;
+      i.placeholder = tr(label);
+      i.setAttribute('aria-label', tr(label));
+      return i;
+    };
+    const idInput = input('text', 'settings.googleClient.id');
+    const secretInput = input('password', 'settings.googleClient.secret');
+    const fromJson = (e) => {
+      const text = e.clipboardData?.getData('text') || '';
+      if (!text.trim().startsWith('{')) return;
+      let parsed;
+      try { parsed = JSON.parse(text); } catch { return; }
+      const client = parsed?.installed || parsed?.web || parsed;
+      if (!client?.client_id || !client?.client_secret) return;
+      e.preventDefault();
+      idInput.value = client.client_id;
+      secretInput.value = client.client_secret;
+      deps.toast(tr('settings.googleClient.pasted'));
+    };
+    idInput.addEventListener('paste', fromJson);
+    secretInput.addEventListener('paste', fromJson);
+    return [idInput, secretInput];
+  }
+
+  /** What an OAuth client of the Web application kind has to allow. */
+  function redirectHint(uri) {
+    const hint = el('small', 'cedar-set-hint');
+    const [before, after] = tr('settings.googleClient.redirect').split('{uri}');
+    hint.append(before, el('code', '', uri), after ?? '');
+    return hint;
+  }
+
+  /**
+   * The Google accounts besides the main one, each with a name and maybe an OAuth client of its
+   * own, and a form that connects another. `g`: `{accounts, can_add, redirect_uri}`; `client`:
+   * whether the server has a client one can go through. `connect(body)` starts a sign-in,
+   * `remove(id)` disconnects one. `null` when there is nothing to show.
+   */
+  function moreGoogle(g, { client, connect, remove }) {
+    const accounts = g.accounts || [];
+    if (!accounts.length && !g.can_add) return null;
+    const box = el('div', 'cedar-set-accounts');
+    const attempt = async (work) => { try { await work(); } catch (err) { deps.toast(err.message); } };
+    for (const a of accounts) {
+      const line = el('div', 'cedar-set-account');
+      const who = el('div', 'cedar-set-account-who');
+      who.append(el('strong', '', a.label), badge(a.account || tr('settings.google.connected'), 'ok'));
+      if (a.client_id) {
+        const own = badge(tr('settings.google.more.ownClient'));
+        own.title = a.client_id;
+        who.append(own);
+      }
+      const side = el('div', 'cedar-set-integration-side');
+      side.append(
+        button(tr('settings.google.disconnect'), async () => {
+          if (!(await cedarConfirm(tr('settings.google.more.confirm', { name: a.label }), { ok: tr('settings.google.disconnect') }))) return;
+          attempt(() => remove(a.id));
+        }),
+        button(tr('settings.google.reconnect'), () => attempt(() => connect({ id: a.id })), 'copy-btn'),
+      );
+      line.append(who, side);
+      if (a.missing_scopes?.length) {
+        const scopes = a.missing_scopes.map((s) => s.replace('https://www.googleapis.com/auth/', ''));
+        line.append(el('small', 'cedar-set-hint cedar-set-warn-text', tr('settings.google.missingScopes', { scopes: scopes.join(', ') })));
+      }
+      box.append(line);
+    }
+    if (accounts.length) box.append(el('small', 'cedar-set-hint', tr('settings.google.more.what')));
+    if (!g.can_add) return box;
+
+    const form = el('form', 'cedar-set-account-form');
+    form.hidden = true;
+    const name = el('input');
+    name.type = 'text';
+    name.maxLength = 40;
+    name.autocomplete = 'off';
+    name.placeholder = tr('settings.google.more.name');
+    name.setAttribute('aria-label', tr('settings.google.more.name'));
+    const [idInput, secretInput] = googleClientInputs();
+    name.required = true;
+    idInput.required = secretInput.required = !client;
+    const go = button(tr('settings.google.more.connect'), () => form.requestSubmit(), 'primary');
+    const open = button(tr('settings.google.more.add'), () => { form.hidden = false; open.hidden = true; name.focus(); }, 'settings-ghost');
+    const fields = el('div', 'cedar-set-inline');
+    fields.append(name, idInput, secretInput, go, button(tr('settings.cancel'), () => { form.hidden = true; open.hidden = false; }));
+    form.append(fields, el('small', 'cedar-set-hint', tr(client ? 'settings.google.more.hint' : 'settings.google.more.hintNoClient')));
+    if (g.redirect_uri) form.append(redirectHint(g.redirect_uri));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      go.disabled = true;
+      const body = { label: name.value.trim() };
+      if (idInput.value.trim() || secretInput.value.trim()) Object.assign(body, { client_id: idInput.value.trim(), client_secret: secretInput.value.trim() });
+      await attempt(() => connect(body));
+      go.disabled = false;
+    });
+    box.append(open, form);
+    return box;
+  }
+
+  /** Send the browser to a sign-in page. `post(query)` asks for its address. The desktop app's web
+   *  view can't do every way of signing in to Google (passkeys, Sign in with Apple): the app opens
+   *  the page in the default browser (desktop/src/window.rs), and `true` comes back. */
+  async function goSignIn(post) {
+    const app = window.__CEDAR_DESKTOP_APP__ === true;
+    const { url } = await post(app ? '?browser=1' : '');
+    if (!app) { location.assign(url); return false; }
+    cedarAskApp(`/__cedar-app/open?url=${encodeURIComponent(url)}`);
+    deps.toast(tr('settings.google.continueInBrowser'));
+    return true;
+  }
+
   /**
    * The Google OAuth client "Connect Google" goes through: which one is saved and where it came
    * from, how to make one in the Google Cloud console, and a form that takes its ID and secret
@@ -2598,42 +2732,12 @@ const cedarSettings = (() => {
       step(withLink(tr('settings.googleClient.step3'), GOOGLE_CONSOLE.credentials, tr('settings.googleClient.step3Link')));
       how.push(steps);
     }
-    if (g.redirect_uri) {
-      const hint = el('small', 'cedar-set-hint');
-      const [before, after] = tr('settings.googleClient.redirect').split('{uri}');
-      hint.append(before, el('code', '', g.redirect_uri), after ?? '');
-      how.push(hint);
-    }
+    if (g.redirect_uri) how.push(redirectHint(g.redirect_uri));
     if (how.length) main.append(c.configured ? how[0] : folded(tr('settings.googleClient.how'), ...how));
 
     const edit = el('form', 'cedar-set-inline');
     edit.hidden = true;
-    const idInput = el('input');
-    idInput.type = 'text';
-    idInput.autocomplete = 'off';
-    idInput.spellcheck = false;
-    idInput.placeholder = tr('settings.googleClient.id');
-    idInput.setAttribute('aria-label', tr('settings.googleClient.id'));
-    const secretInput = el('input');
-    secretInput.type = 'password';
-    secretInput.autocomplete = 'off';
-    secretInput.placeholder = tr('settings.googleClient.secret');
-    secretInput.setAttribute('aria-label', tr('settings.googleClient.secret'));
-    // The console's "Download JSON" file, pasted whole into either field, fills both.
-    const fromJson = (e) => {
-      const text = e.clipboardData?.getData('text') || '';
-      if (!text.trim().startsWith('{')) return;
-      let parsed;
-      try { parsed = JSON.parse(text); } catch { return; }
-      const client = parsed?.installed || parsed?.web || parsed;
-      if (!client?.client_id || !client?.client_secret) return;
-      e.preventDefault();
-      idInput.value = client.client_id;
-      secretInput.value = client.client_secret;
-      deps.toast(tr('settings.googleClient.pasted'));
-    };
-    idInput.addEventListener('paste', fromJson);
-    secretInput.addEventListener('paste', fromJson);
+    const [idInput, secretInput] = googleClientInputs();
     const saveBtn = button(tr('settings.checkSave'), () => edit.requestSubmit(), 'primary');
     edit.append(idInput, secretInput, saveBtn, button(tr('settings.cancel'), () => { edit.hidden = true; }));
     edit.addEventListener('submit', async (e) => {
@@ -2704,17 +2808,9 @@ const cedarSettings = (() => {
     }
     side.append(button(g.configured ? tr('settings.google.reconnect') : tr('settings.google.connect'), async () => {
       try {
-        if (window.__CEDAR_DESKTOP_APP__ === true) {
-          // The app's web view can't do every way of signing in to Google (passkeys, Sign in
-          // with Apple): the app opens the page in the default browser (desktop/src/window.rs),
-          // and this page checks again when the window comes forward.
-          const { url } = await adminApi('POST', '/integrations/google/connect?browser=1');
-          cedarAskApp(`/__cedar-app/open?url=${encodeURIComponent(url)}`);
-          deps.toast(tr('settings.google.continueInBrowser'));
-          awaitBrowserSignIn();
-        } else {
-          const { url } = await adminApi('POST', '/integrations/google/connect');
-          location.assign(url);
+        // Opened in the browser: this page checks again when the app's window comes forward.
+        if (await goSignIn((q) => adminApi('POST', `/integrations/google/connect${q}`))) {
+          awaitBrowserSignIn((now) => now.configured && !now.missing_scopes?.length);
         }
       } catch (err) { deps.toast(err.message); }
     }, g.configured ? 'copy-btn' : 'primary'));
@@ -2722,17 +2818,17 @@ const cedarSettings = (() => {
   }
 
   /** After "Connect Google" went to the browser: when the app's window comes forward again, show
-   *  Google's status anew, until it is connected (or ten minutes have passed). */
+   *  Google's status anew, until `connected(google)` (or ten minutes have passed). */
   let browserSignIn = null;
-  function awaitBrowserSignIn() {
-    if (browserSignIn) return;
+  function awaitBrowserSignIn(connected) {
+    browserSignIn?.();
     const until = Date.now() + 10 * 60 * 1000;
     const check = async () => {
       if (document.visibilityState === 'hidden') return;
       if (Date.now() > until) return stop();
       try {
         const status = await adminApi('GET', '/integrations');
-        if (status?.google?.configured && !status.google.missing_scopes?.length) {
+        if (status?.google && connected(status.google)) {
           stop();
           deps.toast(tr('settings.google.connectedToast'));
         }

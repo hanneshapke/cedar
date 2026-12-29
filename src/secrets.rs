@@ -28,6 +28,14 @@ pub const GOOGLE_USER_PREFIX: &str = "google_refresh_token:";
 pub fn google_refresh_token_of(user: &str) -> String {
     format!("{GOOGLE_USER_PREFIX}{user}")
 }
+/// A Google account besides someone's main one (see `integrations_google.rs`): the refresh token
+/// and, when it was connected through an OAuth client of its own, that client's secret, as JSON;
+/// the metadata has its name, address, granted scopes and that client's ID. The owner is empty for
+/// the server's.
+pub const GOOGLE_MORE_PREFIX: &str = "google_account:";
+pub fn google_more(id: &str, user: Option<&str>) -> String {
+    format!("{GOOGLE_MORE_PREFIX}{id}:{}", user.unwrap_or_default())
+}
 /// The Google OAuth client an admin saved: the value is the client secret, the metadata holds
 /// the client ID (which identifies the deployment and is not secret).
 pub const GOOGLE_CLIENT: &str = "google_client";

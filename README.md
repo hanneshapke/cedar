@@ -139,6 +139,8 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `POST /v1/admin/integrations/google/authorize` | Admin: start connecting a Google account. Body `{"redirect_uri"}`; returns `{url}` to send the browser to. `409` until a client is set up. |
 | `POST /v1/admin/integrations/google/callback` | Admin: finish it with the `{"state", "code"}` Google sent to the redirect URI. Returns `{account}`. |
 | `DELETE /v1/admin/integrations/google` | Admin: disconnect the Google account. |
+| `POST /v1/admin/integrations/google/accounts/authorize` | Admin: start connecting [another Google account](#several-google-accounts) of the server's. Body `{"redirect_uri", "label", "client_id"?, "client_secret"?}`, or `{"redirect_uri", "id"}` to sign in to one again; returns `{url}`. It finishes at the same callback. `409` when the name or the account is taken. |
+| `DELETE /v1/admin/integrations/google/accounts/{id}` | Admin: disconnect one of them. |
 | `GET /healthz`, `GET /readyz` | Liveness, and readiness (database + Docker, and the OpenShell gateway when sandboxes run on it). No auth. |
 
 A run belongs to the key that created it. Anyone else gets `404`.
@@ -166,6 +168,7 @@ Calendar, Drive, Sheets, Slides or Tasks tools and `GET /v1/tools` lists those g
 | `POST /v1/google/authorize` | Start connecting: `{"redirect_uri"}` → `{url}` to send the user's browser to. `409` for a key (its account is the server's, see the admin routes) and until a client is set up. |
 | `POST /v1/google/callback` | Finish with the `{"state", "code"}` Google sent to the redirect URI: `{account, own}`. The single-use `state` says whose account it is, so the service calls this as itself, without `X-Cedar-User`. A sign-in for the server's account (`own: false`) is only finished for an admin key. |
 | `DELETE /v1/google` | Disconnect the user's own account. `404` when none is connected. |
+| `POST /v1/google/accounts/authorize`, `DELETE /v1/google/accounts/{id}` | The same for [further accounts](#several-google-accounts) of the user's own, with the bodies of the admin routes. `GET /v1/google` lists them as `accounts` (`[{id, label, account, client_id, missing_scopes}]`), and says as `can_add` whether one can be added. |
 
 The refresh tokens are kept like every other credential, encrypted with `CEDAR_SECRET_KEY`.
 Replacing or removing the OAuth client disconnects every user's account along with the server's.
@@ -1650,6 +1653,26 @@ doesn't list are logged and skipped. A tool counts as one that only reads, and s
 approval, only if Google's server marks it `readOnlyHint` and its name doesn't say otherwise.
 `*` allows every tool only where you set the backend to `mcp` yourself: with the default it
 stands for the tools cedar also has over REST, none of which send or delete.
+
+### Several Google accounts
+
+One person can have several Google accounts connected at once, such as one for work and one of
+their own: under Settings → MCP servers (or Settings → Tools, for people who aren't the primary
+user), *Add another account* asks for a name, like `Personal`, and optionally for an OAuth client.
+
+- **Each account can go through a client of its own.** A company's client often signs in only that
+  company's accounts, and a company may allow only clients from its own Google Cloud projects. Make
+  the second client in a Google Cloud project of the other account, set up as for the first one
+  (the APIs, their MCP servers, the consent screen). Without one, the account goes through the
+  server's client, and is disconnected with it.
+- **The tools ask which account.** With more than one, every Google tool takes an `account`, one of
+  the names. A call that reads and leaves it out goes to the main account; one that writes is
+  refused. What asks for your OK names the account: *Send message in your Gmail ("Personal")*.
+- **Triggers** on mail, calendar and Drive watch the main account.
+
+With one account, nothing about the tools changes. Content read from one account is in the
+conversation, as with any tool, so a run can write it to the other: read what asks for your OK, or
+turn the Google tools' writing off where that must not happen.
 
 ### Google Drive, Docs and Sheets
 

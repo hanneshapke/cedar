@@ -14,7 +14,7 @@ use crate::images;
 use crate::instance::Instance;
 use crate::locale;
 use crate::timezone;
-use crate::integrations::{ApproveTool, Integrations, ModelSpec, ProbeServer, PutServer, ReviewTool, ServerModelsQuery};
+use crate::integrations::{AddGoogleAccount, ApproveTool, Integrations, ModelSpec, ProbeServer, PutServer, ReviewTool, ServerModelsQuery};
 use crate::llm::LlmRouter;
 use crate::manager::{self, RunManager};
 use crate::marketplace::{InstallRequest, Marketplace};
@@ -305,6 +305,8 @@ pub fn router_with(
         .route("/google", get(get_own_google).delete(delete_own_google))
         .route("/google/authorize", post(authorize_own_google))
         .route("/google/callback", post(own_google_callback))
+        .route("/google/accounts/authorize", post(authorize_more_google))
+        .route("/google/accounts/{id}", axum::routing::delete(delete_more_google))
         .route("/slack", get(get_own_slack).delete(delete_own_slack))
         .route("/slack/authorize", post(authorize_own_slack))
         .route("/slack/callback", post(own_slack_callback))
@@ -406,6 +408,8 @@ pub fn router_with(
             post(authorize_google),
         )
         .route("/admin/integrations/google/callback", post(google_callback))
+        .route("/admin/integrations/google/accounts/authorize", post(authorize_server_google))
+        .route("/admin/integrations/google/accounts/{id}", axum::routing::delete(delete_server_google))
         .route("/admin/tools", get(get_personal_tools))
         .route("/admin/tools/{name}/setup", post(setup_personal_tool))
         .route(
@@ -2705,6 +2709,47 @@ async fn delete_own_google(
     Extension(owner): Extension<Owner>,
 ) -> Result<StatusCode, AppError> {
     state.integrations.remove_google_for(own_account(&owner)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /v1/google/accounts/authorize`: start connecting another Google account of the user's
+/// own, through the server's client or one of its own. It ends at the same callback.
+async fn authorize_more_google(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    ApiJson(body): ApiJson<AddGoogleAccount>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let url = state.integrations.google_authorize_more(body, Some(own_account(&owner)?)).await?;
+    Ok(Json(json!({ "url": url })))
+}
+
+async fn delete_more_google(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    state.integrations.remove_more_google(&id, Some(own_account(&owner)?)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The same for the server's, which its keys' runs use.
+async fn authorize_server_google(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<AddGoogleAccount>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    let url = state.integrations.google_authorize_more(body, None).await?;
+    Ok(Json(json!({ "url": url })))
+}
+
+async fn delete_server_google(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_more_google(&id, None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

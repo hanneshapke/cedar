@@ -37,7 +37,7 @@ use crate::secrets::{self, SecretStore};
 use crate::store::Store;
 use crate::tools::custom::SavedSecrets;
 use crate::auth::Owner;
-use crate::tools::{AccountTools, BestBuy, BraveSearch, Overrides, SearchFlights, SlackApi, Tool, ToolSet};
+use crate::tools::{AccountTools, BestBuy, BraveSearch, GoogleAccount, GoogleSignIn, Overrides, SearchFlights, SlackApi, Tool, ToolSet};
 use anyhow::{anyhow, Context, Result};
 use arc_swap::{ArcSwap, ArcSwapOption};
 use base64::Engine;
@@ -70,6 +70,9 @@ mod mcp_admin;
 pub use mcp_admin::{ApproveTool, ProbeServer, PutServer, ReviewTool};
 #[path = "integrations_slack.rs"]
 mod slack_accounts;
+#[path = "integrations_google.rs"]
+mod google_accounts;
+pub use google_accounts::AddGoogleAccount;
 
 pub struct Integrations {
     /// The MCP servers an admin added (see [`crate::mcp::registry`]).
@@ -106,9 +109,15 @@ pub struct Integrations {
     media: Media,
 }
 
-/// A "Connect Google" under way: the redirect URI, when it was issued, and the user whose
-/// account it will be (`None` for the server's).
-type PendingSignIn = (String, Instant, Option<String>);
+/// A "Connect Google" in flight.
+struct PendingSignIn {
+    redirect_uri: String,
+    at: Instant,
+    /// The user whose account it becomes; the server's without one.
+    user: Option<String>,
+    /// The account it becomes besides the main one.
+    more: Option<google_accounts::More>,
+}
 
 /// What an admin sends to register or change a model (`PUT /v1/admin/models/{id}`).
 #[derive(Debug, Default, Deserialize)]
@@ -682,6 +691,7 @@ impl Integrations {
                     }
                 }
             }
+            overrides.google_address = secrets.meta(secrets::GOOGLE_REFRESH_TOKEN).await?.and_then(|m| m["account"].as_str().map(String::from));
             overrides.tool_secrets = self.saved_tool_secrets(secrets).await?;
             if self.cfg.google_oauth.is_none() {
                 overrides.google_client = self.saved_google_client(secrets).await;
@@ -692,6 +702,7 @@ impl Integrations {
             .google_oauth
             .clone()
             .or_else(|| overrides.google_client.clone());
+        overrides.google_accounts = self.more_google_sign_ins(None, client.as_ref()).await?;
         let (shared, account) = ToolSet::build_parts(&self.cfg, &overrides)?;
         let tools = match &account {
             Some(account) => shared.with_account(account),
@@ -756,25 +767,33 @@ impl Integrations {
         set
     }
 
-    /// The Google tools of the account `user` connected, if they connected one and the server
-    /// still has the client it was connected through.
+    /// The Google tools of the accounts `user` connected, if they connected any and the server
+    /// still has the client they were connected through.
     async fn user_account_tools(&self, user: &str) -> Result<Option<AccountTools>> {
-        let (Some(secrets), Some(client)) = (&self.secrets, self.google_oauth()) else {
+        let Some(secrets) = &self.secrets else { return Ok(None) };
+        let client = self.google_oauth();
+        let mut sign_ins = self.more_google_sign_ins(Some(user), client.as_deref()).await?;
+        if let Some(client) = client {
+            let name = secrets::google_refresh_token_of(user);
+            if let Some(refresh_token) = secrets.get(&name).await? {
+                let address = secrets.meta(&name).await?.and_then(|m| m["account"].as_str().map(String::from));
+                sign_ins.insert(0, GoogleSignIn { account: GoogleAccount::main(address), client: (*client).clone(), refresh_token });
+            }
+        }
+        if sign_ins.is_empty() {
             return Ok(None);
-        };
-        let Some(refresh_token) = secrets.get(&secrets::google_refresh_token_of(user)).await?
-        else {
-            return Ok(None);
-        };
-        Ok(Some(AccountTools::google(&self.cfg, &client, refresh_token)?))
+        }
+        Ok(Some(AccountTools::google_all(&self.cfg, sign_ins)?))
     }
 
-    /// Disconnect every user's Google account: the client they were connected through is gone.
+    /// Disconnect every user's Google account and every further one that went through the server's
+    /// client, which is gone. (One with a client of its own stays.)
     async fn forget_user_accounts(&self, secrets: &SecretStore) -> Result<()> {
         let names = secrets.names_with_prefix(secrets::GOOGLE_USER_PREFIX).await?;
         for name in &names {
             secrets.delete(name).await?;
         }
+        self.forget_more_google(secrets).await?;
         if !names.is_empty() {
             tracing::info!(accounts = names.len(), "users' Google accounts disconnected: the OAuth client changed");
         }
@@ -1482,16 +1501,7 @@ impl Integrations {
                 (None, Some(m)) => {
                     // Scopes the tools now ask for that this connection didn't grant (they were
                     // added since): a reconnect gets them.
-                    let granted: Vec<&str> = m["scopes"]
-                        .as_array()
-                        .map(|a| a.iter().filter_map(Value::as_str).collect())
-                        .unwrap_or_default();
-                    let missing: Vec<&str> = oauth
-                        .scopes
-                        .iter()
-                        .map(String::as_str)
-                        .filter(|s| s.starts_with("https://") && !granted.contains(s))
-                        .collect();
+                    let missing = google_accounts::missing_scopes(&oauth.scopes, &m["scopes"]);
                     json!({ "configured": true, "source": "ui", "account": m["account"], "scopes": m["scopes"], "missing_scopes": missing })
                 }
                 (None, None) => json!({ "configured": false, "source": null }),
@@ -1501,6 +1511,8 @@ impl Integrations {
         google["enabled"] = json!(!services.is_empty());
         google["services"] = json!(services);
         google["client"] = client;
+        google["accounts"] = json!(self.more_google_status(None).await?);
+        google["can_add"] = json!(self.takes_more_google());
         Ok(json!({
             "storage": self.secrets.is_some(),
             "models": self.models.load().len(),
@@ -1694,21 +1706,7 @@ impl Integrations {
         let secrets = self.writable(self.cfg.google_oauth.is_some())?;
         let client_id = client_id.trim();
         let client_secret = client_secret.trim();
-        let malformed = |v: &str| {
-            v.is_empty()
-                || v.len() > MAX_SECRET_LEN
-                || v.chars().any(|c| c.is_control() || c == ' ')
-        };
-        if malformed(client_id) {
-            return Err(AppError::BadRequest(
-                "client_id is missing or malformed".into(),
-            ));
-        }
-        if malformed(client_secret) {
-            return Err(AppError::BadRequest(
-                "client_secret is missing or malformed".into(),
-            ));
-        }
+        check_client_shape(client_id, client_secret)?;
         if self.google_services().is_empty() {
             return Err(AppError::Conflict(
                 "Gmail and Calendar are off on the server (GMAIL, CALENDAR)".into(),
@@ -1812,6 +1810,11 @@ impl Integrations {
         let oauth = self.connectable_client()?;
         // The environment's account is the server's; it doesn't keep a user from connecting theirs.
         self.writable(user.is_none() && oauth.refresh_token.is_some())?;
+        self.start_google_sign_in(&oauth, redirect_uri, user, None)
+    }
+
+    /// Send the browser to Google through `oauth`; `more` when the account becomes a further one.
+    fn start_google_sign_in(&self, oauth: &GoogleClientConfig, redirect_uri: &str, user: Option<&str>, more: Option<google_accounts::More>) -> Result<String, AppError> {
         let redirect = reqwest::Url::parse(redirect_uri)
             .ok()
             .filter(|u| matches!(u.scheme(), "http" | "https") && redirect_uri.len() <= 500)
@@ -1822,7 +1825,7 @@ impl Integrations {
         let state = hex::encode(bytes);
         {
             let mut pending = self.pending.lock().unwrap();
-            pending.retain(|_, (_, at, _)| at.elapsed() < OAUTH_STATE_TTL);
+            pending.retain(|_, p| p.at.elapsed() < OAUTH_STATE_TTL);
             if pending.len() >= MAX_PENDING_STATES {
                 return Err(AppError::TooManyRequests(
                     "too many Google connections in progress; try again in a few minutes".into(),
@@ -1830,7 +1833,7 @@ impl Integrations {
             }
             pending.insert(
                 state.clone(),
-                (redirect.to_string(), Instant::now(), user.map(String::from)),
+                PendingSignIn { redirect_uri: redirect.to_string(), at: Instant::now(), user: user.map(String::from), more },
             );
         }
         let url = reqwest::Url::parse_with_params(
@@ -1856,19 +1859,14 @@ impl Integrations {
     /// (then the tools are rebuilt). The state is what authorizes finishing a user's sign-in,
     /// whoever carries it back; the server's account also takes an admin (`admin`).
     pub async fn google_callback(&self, state: &str, code: &str, admin: bool) -> Result<Value, AppError> {
-        let oauth = self.connectable_client()?;
-        let (redirect_uri, user) = {
+        let PendingSignIn { redirect_uri, user, more, .. } = {
             let mut pending = self.pending.lock().unwrap();
             // Looked at before it is taken, so a caller who may not finish it doesn't use it up.
-            if let Some((_, _, None)) = pending.get(state) {
-                if !admin {
-                    return Err(AppError::Forbidden(
-                        "this API key may not manage integrations (see CEDAR_ADMIN_KEYS)",
-                    ));
-                }
+            if !admin && pending.get(state).is_some_and(|p| p.user.is_none()) {
+                return Err(AppError::Forbidden("this API key may not manage integrations (see CEDAR_ADMIN_KEYS)"));
             }
             match pending.remove(state) {
-                Some((uri, at, user)) if at.elapsed() < OAUTH_STATE_TTL => (uri, user),
+                Some(p) if p.at.elapsed() < OAUTH_STATE_TTL => p,
                 _ => {
                     return Err(AppError::BadRequest(
                         "this Google sign-in link is unknown, used, or expired; start again".into(),
@@ -1876,7 +1874,11 @@ impl Integrations {
                 }
             }
         };
-        let secrets = self.writable(user.is_none() && oauth.refresh_token.is_some())?;
+        let oauth = match &more {
+            Some(more) => self.client_of(more)?,
+            None => self.connectable_client()?,
+        };
+        let secrets = self.writable(user.is_none() && more.is_none() && oauth.refresh_token.is_some())?;
         if code.is_empty() || code.len() > 2000 {
             return Err(AppError::BadRequest("code is missing or malformed".into()));
         }
@@ -1921,6 +1923,10 @@ impl Integrations {
             .unwrap_or_default();
 
         let _guard = self.changing.lock().await;
+        if let Some(more) = more {
+            self.save_more(secrets, user.as_deref(), more, refresh_token, account.as_deref(), &scopes).await?;
+            return Ok(json!({ "account": account, "own": user.is_some() }));
+        }
         let meta = json!({ "account": account, "scopes": scopes });
         match &user {
             Some(user) => {
@@ -1963,6 +1969,10 @@ impl Integrations {
             "services": services,
             "connected": false,
             "server": false,
+            "accounts": self.more_google_status(Owner::is_user(owner).then_some(owner)).await?,
+            // Another one, which can bring a client of its own; `client`: it doesn't have to.
+            "can_add": self.takes_more_google() && Owner::is_user(owner),
+            "client": client.is_some(),
         });
         if !Owner::is_user(owner) {
             // What the key's runs use: the server's account, which only an admin changes.
@@ -1978,16 +1988,7 @@ impl Integrations {
             return Ok(status);
         };
         if let Some(meta) = secrets.meta(&secrets::google_refresh_token_of(owner)).await? {
-            let granted: Vec<&str> = meta["scopes"]
-                .as_array()
-                .map(|a| a.iter().filter_map(Value::as_str).collect())
-                .unwrap_or_default();
-            let missing: Vec<&str> = client
-                .scopes
-                .iter()
-                .map(String::as_str)
-                .filter(|s| s.starts_with("https://") && !granted.contains(s))
-                .collect();
+            let missing = google_accounts::missing_scopes(&client.scopes, &meta["scopes"]);
             status["connected"] = json!(true);
             status["account"] = meta["account"].clone();
             status["scopes"] = meta["scopes"].clone();
@@ -2021,6 +2022,15 @@ impl Integrations {
         tracing::info!("Google account disconnected");
         Ok(())
     }
+}
+
+fn check_client_shape(client_id: &str, client_secret: &str) -> Result<(), AppError> {
+    for (name, v) in [("client_id", client_id), ("client_secret", client_secret)] {
+        if v.is_empty() || v.len() > MAX_SECRET_LEN || v.chars().any(|c| c.is_control() || c == ' ') {
+            return Err(AppError::BadRequest(format!("{name} is missing or malformed")));
+        }
+    }
+    Ok(())
 }
 
 /// A model server address as stored: an http(s) URL with a host, its path defaulting to `/v1`,

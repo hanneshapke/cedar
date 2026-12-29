@@ -5,6 +5,7 @@
 //! A server's tools are discovered the first time a run starts after cedar does, not at startup,
 //! so an unreachable server delays nothing and is retried by the next run.
 
+use super::accounts::GoogleAccounts;
 use super::google_mcp::{self, Adapter};
 use super::{slack, truncate_output, Effects, Tool, ToolContext, ToolOutput};
 use crate::config::{McpServerConfig, SlackMcpConfig};
@@ -13,7 +14,7 @@ use crate::mcp::{
     RmcpTransport, ServerRuntime, MSG_BREAKER_OPEN, MSG_DEFINITION_CHANGED, MSG_INPUT_REQUIRED,
     MSG_LOST, MSG_SERVER_GONE,
 };
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use async_trait::async_trait;
 use serde_json::Value;
 use std::sync::{Arc, Weak};
@@ -25,7 +26,16 @@ pub struct McpServer {
     prefix: String,
     allowed: Vec<String>,
     transport: Arc<dyn McpTransport>,
+    /// With several Google accounts: the server signed in to with each, the first being `transport`.
+    accounts: Option<PerAccount>,
     tools: OnceCell<Vec<McpTool>>,
+}
+
+/// The same server signed in to with each of someone's Google accounts, in their order.
+#[derive(Clone)]
+struct PerAccount {
+    accounts: Arc<GoogleAccounts>,
+    transports: Arc<[Arc<dyn McpTransport>]>,
 }
 
 impl McpServer {
@@ -34,8 +44,19 @@ impl McpServer {
             prefix: cfg.prefix.clone(),
             allowed: cfg.tools.clone(),
             transport: google_transport(&cfg.url, auth)?,
+            accounts: None,
             tools: OnceCell::new(),
         })
+    }
+
+    /// One of Google's servers for several `accounts`, each with its sign-in in `auths`. It offers
+    /// each tool once, with the account to use as an input.
+    pub fn for_accounts(cfg: &McpServerConfig, accounts: Arc<GoogleAccounts>, auths: &[Arc<GoogleOAuth>]) -> Result<Self> {
+        let transports = auths.iter().map(|auth| google_transport(&cfg.url, auth.clone())).collect::<Result<Vec<_>>>()?;
+        let mut server = Self::new(cfg, auths[0].clone())?;
+        server.transport = transports[0].clone();
+        server.accounts = Some(PerAccount { accounts, transports: transports.into() });
+        Ok(server)
     }
 
     /// Slack's server, acting for the account `auth` signs in.
@@ -44,6 +65,7 @@ impl McpServer {
             prefix: slack::PREFIX.into(),
             allowed: cfg.tools.iter().map(|t| local_name(slack::PREFIX, t).to_string()).collect(),
             transport: Arc::new(RmcpTransport::new(cfg.url.as_str(), crate::mcp::account_mcp_client()?, auth)),
+            accounts: None,
             tools: OnceCell::new(),
         })
     }
@@ -57,8 +79,18 @@ impl McpServer {
     pub async fn connect(&self, timeout: Duration) -> Result<()> {
         self.tools
             .get_or_try_init(|| async {
-                let listed = self.transport.list_tools(timeout).await?;
-                let tools = self.select(listed.tools);
+                let mut listed = self.transport.list_tools(timeout).await;
+                // The tools are the same for each account: one whose sign-in lapsed doesn't take
+                // them from the others.
+                for transport in self.accounts.iter().flat_map(|a| a.transports.iter().skip(1)) {
+                    if listed.is_err() {
+                        listed = transport.list_tools(timeout).await;
+                    }
+                }
+                let mut tools = self.select(listed?.tools);
+                for tool in &mut tools {
+                    tool.accounts = self.accounts.clone();
+                }
                 tracing::info!(
                     server = %self.prefix,
                     tools = ?tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
@@ -138,6 +170,8 @@ pub struct McpTool {
     schema: Value,
     origin: Origin,
     transport: Arc<dyn McpTransport>,
+    /// With several Google accounts, whose account a call can be for.
+    accounts: Option<PerAccount>,
 }
 
 impl McpTool {
@@ -158,6 +192,7 @@ impl McpTool {
                 schema,
                 origin: Origin::Account { prefix: prefix.to_string(), effects, adapter: Some(adapter) },
                 transport,
+                accounts: None,
             };
         }
         let schema = acl::input_schema(&tool.input_schema).unwrap_or_else(|why| {
@@ -171,6 +206,7 @@ impl McpTool {
             schema,
             origin: Origin::Account { prefix: prefix.to_string(), effects, adapter },
             transport,
+            accounts: None,
         }
     }
 
@@ -182,7 +218,7 @@ impl McpTool {
         origin: ServerOrigin,
         transport: Arc<dyn McpTransport>,
     ) -> Self {
-        Self { name, remote_name: origin.remote_name.clone(), description, schema, origin: Origin::Server(origin), transport }
+        Self { name, remote_name: origin.remote_name.clone(), description, schema, origin: Origin::Server(origin), transport, accounts: None }
     }
 
     /// Where the tool comes from.
@@ -239,10 +275,11 @@ impl McpTool {
         }
     }
 
-    /// `remote`: the server's tool to call, which for an account's may depend on the input.
-    async fn call_remote(&self, ctx: &ToolContext, remote: &str, args: &serde_json::Map<String, Value>) -> Result<CallOutcome, McpError> {
+    /// `transport`: the account's, or the server's. `remote`: the server's tool to call, which for
+    /// an account's may depend on the input.
+    async fn call_remote(&self, transport: &dyn McpTransport, ctx: &ToolContext, remote: &str, args: &serde_json::Map<String, Value>) -> Result<CallOutcome, McpError> {
         let Origin::Server(o) = &self.origin else {
-            return self.transport.call_tool(remote, args, ctx.timeout).await;
+            return transport.call_tool(remote, args, ctx.timeout).await;
         };
         let Some(runtime) = o.runtime.upgrade() else {
             return Err(McpError::NotSent(MSG_SERVER_GONE.into()));
@@ -262,7 +299,7 @@ impl McpTool {
                 return Err(e);
             }
         };
-        let outcome = self.transport.call_tool(&self.remote_name, args, ctx.timeout).await;
+        let outcome = transport.call_tool(&self.remote_name, args, ctx.timeout).await;
         runtime.health.record(outcome.as_ref().map(|_| ()));
         match &outcome {
             Ok(_) | Err(McpError::Rpc { .. }) => runtime.answered(),
@@ -290,7 +327,10 @@ impl Tool for McpTool {
     }
 
     fn schema(&self) -> Value {
-        self.schema.clone()
+        match &self.accounts {
+            Some(a) => a.accounts.schema(self.schema.clone()),
+            None => self.schema.clone(),
+        }
     }
 
     fn effects(&self) -> Effects {
@@ -313,13 +353,23 @@ impl Tool for McpTool {
     }
 
     async fn call_output(&self, ctx: &ToolContext, input: &Value) -> Result<ToolOutput> {
+        let Some(a) = &self.accounts else {
+            return self.call_through(self.transport.as_ref(), ctx, input).await;
+        };
+        let (at, input) = a.accounts.pick(input, self.effects().is_write())?;
+        self.call_through(a.transports[at].as_ref(), ctx, &input).await.with_context(|| a.accounts.context(at))
+    }
+}
+
+impl McpTool {
+    async fn call_through(&self, transport: &dyn McpTransport, ctx: &ToolContext, input: &Value) -> Result<ToolOutput> {
         let adapter = self.adapter();
         let (zone, now) = (ctx.timezone.as_deref(), chrono::Utc::now());
         let (remote, args) = match adapter {
             Some(a) => a.request(input, zone, now)?,
             None => (self.remote_name.as_str(), input.as_object().cloned().unwrap_or_default()),
         };
-        match self.call_remote(ctx, remote, &args).await {
+        match self.call_remote(transport, ctx, remote, &args).await {
             Ok(CallOutcome::Complete(mut r)) => {
                 if let (Some(a), false) = (adapter, r.is_error) {
                     // An answer that isn't JSON goes to the model as it is.

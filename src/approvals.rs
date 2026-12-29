@@ -241,7 +241,7 @@ pub fn check_as(rules: &Rules, name: &str, writes: bool, input: &Value, reach: &
                     _ => None,
                 });
             let subject = input["subject"].as_str().filter(|s| !s.is_empty());
-            let mut reason = format!("{} in your Gmail", humanize(name));
+            let mut reason = format!("{} in your Gmail{}", humanize(name), account(input));
             if let Some(to) = to {
                 reason.push_str(&format!(" to {to}"));
             }
@@ -263,7 +263,7 @@ pub fn check_as(rules: &Rules, name: &str, writes: bool, input: &Value, reach: &
             && (!guests(input).is_empty() || changes_event(name)) =>
         {
             let guests = guests(input);
-            let mut reason = format!("{} in your calendar", humanize(name));
+            let mut reason = format!("{} in your calendar{}", humanize(name), account(input));
             if guests.is_empty() {
                 // The event may have guests already, whom the call doesn't name.
                 reason.push_str(", which may email its guests");
@@ -283,7 +283,7 @@ pub fn check_as(rules: &Rules, name: &str, writes: bool, input: &Value, reach: &
         }
         // Google emails the person a file is shared with, or asked for.
         "drive_share_file" | "drive_request_access" if rules.has(Rule::Email) && writes => {
-            let mut reason = format!("{} in your Google Drive", humanize(name));
+            let mut reason = format!("{} in your Google Drive{}", humanize(name), account(input));
             if let Some(to) = input["emailAddress"].as_str().filter(|s| !s.trim().is_empty()) {
                 reason.push_str(&format!(" with {}", one_line(to)));
             }
@@ -478,6 +478,14 @@ pub fn computer_action_gate(title: &str, steps: &[String]) -> Gate {
     }
 }
 
+/// Which Google account a call is for, where the user has several: ` ("Personal")`.
+fn account(input: &Value) -> String {
+    match input[crate::tools::accounts::ACCOUNT].as_str().map(one_line).filter(|a| !a.is_empty()) {
+        Some(account) => format!(" (\"{account}\")"),
+        None => String::new(),
+    }
+}
+
 /// One line on what a call that sends or changes something in a connected account does, for the
 /// outbox (see [`crate::models::HeldCall`]): the line an approval would show for mail and Slack,
 /// and the like of it for the calendar, Drive and Sheets, which no rule asks about.
@@ -496,7 +504,8 @@ pub fn describe(name: &str, input: &Value) -> String {
         "slack" => "Slack",
         _ => "your account",
     };
-    let mut reason = format!("{} in {service}", humanize(name));
+    let account = if crate::tools::GOOGLE_GROUPS.contains(&group_of(name)) { account(input) } else { String::new() };
+    let mut reason = format!("{} in {service}{account}", humanize(name));
     let what = ["summary", "title", "name", "subject", "range"]
         .iter()
         .find_map(|k| input[k].as_str().filter(|s| !s.trim().is_empty()));
@@ -707,6 +716,13 @@ mod tests {
         let share = json!({ "fileId": "f", "emailAddress": "bo@x.org" });
         let gate = check_as(&all(), "drive_share_file", true, &share, &Reach::Nothing).unwrap();
         assert_eq!(gate.reason, "Share file in your Google Drive with bo@x.org.");
+        // With several Google accounts, whose it is done in.
+        let share = json!({ "fileId": "f", "emailAddress": "bo@x.org", "account": "Personal" });
+        let gate = check_as(&all(), "drive_share_file", true, &share, &Reach::Nothing).unwrap();
+        assert_eq!(gate.reason, "Share file in your Google Drive (\"Personal\") with bo@x.org.");
+        let mail = json!({ "to": "a@x.org", "account": "Personal" });
+        assert_eq!(describe("gmail_send_message", &mail), "Send message in your Gmail (\"Personal\") to a@x.org.");
+        assert_eq!(describe("tasks_create_task", &json!({ "title": "x", "account": "Personal" })), "Create task in your Google Tasks (\"Personal\"): \"x\".");
     }
 
     #[test]

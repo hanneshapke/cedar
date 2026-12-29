@@ -391,6 +391,13 @@
 /* The filled button, the height of the bordered ones beside it. */
 .settings-page .primary.cedar-mcp-btn { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 16px; border-radius: 4px; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .settings-page .primary.cedar-mcp-btn:disabled { opacity: .5; cursor: default; }
+.cedar-set-accounts { display: flex; flex: 1 1 100%; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; font-size: 14px; }
+.cedar-set-accounts small { color: var(--muted); font-size: 13px; }
+.cedar-set-accounts code { font-size: 12px; font-family: var(--mono); overflow-wrap: anywhere; }
+.cedar-set-account { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; width: 100%; padding-top: 8px; border-top: 1px solid var(--line); }
+.cedar-set-account-who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.cedar-set-account-form { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.cedar-set-account-form[hidden] { display: none; }
 .cedar-mcp-unlock { align-self: flex-start; }
 
 .cedar-mcp-form { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); }

@@ -693,6 +693,24 @@ impl CedarClient {
         resp["url"].as_str().map(String::from).ok_or_else(|| AppError::BadGateway("cedar returned no sign-in URL".into()))
     }
 
+    /// Start connecting another Google account beside the main one, the user's own or (`server`) the
+    /// server's: the URL to send the browser to. `add` is `{label, client_id?, client_secret?}`, or
+    /// `{id}` for one to sign in to again.
+    pub async fn google_authorize_more(&self, server: bool, mut add: Value, redirect_uri: &str) -> Result<String, AppError> {
+        let path = if server { "/admin/integrations/google/accounts/authorize" } else { "/google/accounts/authorize" };
+        add["redirect_uri"] = json!(redirect_uri);
+        let answer: Result<Value, AppError> = self.json(self.http.post(self.url(path)).json(&add)).await;
+        let resp = if server { admin(answer)? } else { answer? };
+        resp["url"].as_str().map(String::from).ok_or_else(|| AppError::BadGateway("cedar returned no sign-in URL".into()))
+    }
+
+    /// Disconnect one of those accounts; `id` is a checked path segment.
+    pub async fn remove_more_google(&self, server: bool, id: &str) -> Result<(), AppError> {
+        let path = if server { "/admin/integrations/google/accounts" } else { "/google/accounts" };
+        let sent = self.send(self.http.delete(self.url(&format!("{path}/{id}"))).timeout(REQUEST_TIMEOUT)).await.map(drop);
+        if server { admin(sent) } else { sent }
+    }
+
     /// Disconnect the user's own Google account.
     pub async fn remove_own_google(&self) -> Result<(), AppError> {
         self.send(self.http.delete(self.url("/google")).timeout(REQUEST_TIMEOUT)).await.map(drop)
