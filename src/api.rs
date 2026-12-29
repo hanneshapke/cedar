@@ -2973,8 +2973,12 @@ async fn get_run(
     State(state): State<AppState>,
     Extension(owner): Extension<Owner>,
     Path(id): Path<String>,
-) -> Result<Json<Run>, AppError> {
-    Ok(Json(owned_run(&state, &owner, &id).await?))
+) -> Result<Json<serde_json::Value>, AppError> {
+    let run = owned_run(&state, &owner, &id).await?;
+    let mut body = serde_json::to_value(&run).map_err(anyhow::Error::from)?;
+    // Asked after the run was read: a completed one was marked before its status changed.
+    body["noting"] = json!(state.manager.is_noting(run.id));
+    Ok(Json(body))
 }
 
 async fn get_messages(
