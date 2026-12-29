@@ -189,12 +189,12 @@ impl CedarClient {
 
     /// One skill with its instructions (`GET /v1/skills/{name}`).
     pub async fn skill(&self, name: &str) -> Result<Value, AppError> {
-        self.json(self.http.get(self.url(&format!("/skills/{name}")))).await
+        self.json(self.http.get(self.url(&format!("/skills/{}", segment(name)?)))).await
     }
 
     /// Switch a skill on or off for this user (`PUT /v1/skills/{name}`).
     pub async fn set_skill(&self, name: &str, enabled: bool) -> Result<Value, AppError> {
-        self.json(self.http.put(self.url(&format!("/skills/{name}"))).json(&json!({ "enabled": enabled }))).await
+        self.json(self.http.put(self.url(&format!("/skills/{}", segment(name)?))).json(&json!({ "enabled": enabled }))).await
     }
 
     /// Write a new skill into cedar's skills folder (`POST /v1/admin/skills`, an admin key's).
@@ -204,12 +204,12 @@ impl CedarClient {
 
     /// Change a skill's description and instructions (`PUT /v1/admin/skills/{name}`).
     pub async fn edit_skill(&self, name: &str, body: &Value) -> Result<Value, AppError> {
-        admin(self.json(self.http.put(self.url(&format!("/admin/skills/{name}"))).json(body)).await)
+        admin(self.json(self.http.put(self.url(&format!("/admin/skills/{}", segment(name)?))).json(body)).await)
     }
 
     /// Delete a skill (`DELETE /v1/admin/skills/{name}`): cedar moves its folder to `.deleted/`.
     pub async fn delete_skill(&self, name: &str) -> Result<Value, AppError> {
-        admin(self.json(self.http.delete(self.url(&format!("/admin/skills/{name}")))).await)
+        admin(self.json(self.http.delete(self.url(&format!("/admin/skills/{}", segment(name)?)))).await)
     }
 
     /// The tool groups cedar offers: `{groups: [{id, label, available, reason?, tools}]}`.
@@ -220,7 +220,7 @@ impl CedarClient {
     /// Call one tool outside a run (`POST /v1/tools/{name}/call`): `{output, is_error, json?,
     /// truncated}`. For the triggers that watch something; no model is involved.
     pub async fn call_tool(&self, name: &str, input: &Value) -> Result<Value, AppError> {
-        let req = self.http.post(self.url(&format!("/tools/{name}/call"))).json(&serde_json::json!({ "input": input }));
+        let req = self.http.post(self.url(&format!("/tools/{}/call", segment(name)?))).json(&serde_json::json!({ "input": input }));
         self.json_within(req, TOOL_CALL_TIMEOUT).await
     }
 
@@ -364,17 +364,17 @@ impl CedarClient {
 
     /// Switch a tool off or back on for the user (`PUT /v1/tools/{name}/off`): `{name, off}`.
     pub async fn set_tool_off(&self, name: &str, off: bool) -> Result<Value, AppError> {
-        self.json(self.http.put(self.url(&format!("/tools/{name}/off"))).json(&json!({ "off": off }))).await
+        self.json(self.http.put(self.url(&format!("/tools/{}/off", segment(name)?))).json(&json!({ "off": off }))).await
     }
 
     /// One set with all its records (`GET /v1/records/{name}`): `{set, records}`.
     pub async fn record_set(&self, name: &str) -> Result<Value, AppError> {
-        self.json(self.http.get(self.url(&format!("/records/{name}")))).await
+        self.json(self.http.get(self.url(&format!("/records/{}", segment(name)?)))).await
     }
 
     /// Delete one set; a 404 means it isn't there (any more).
     pub async fn delete_record_set(&self, name: &str) -> Result<(), AppError> {
-        self.send(self.http.delete(self.url(&format!("/records/{name}"))).timeout(REQUEST_TIMEOUT)).await?;
+        self.send(self.http.delete(self.url(&format!("/records/{}", segment(name)?))).timeout(REQUEST_TIMEOUT)).await?;
         Ok(())
     }
 
@@ -579,14 +579,14 @@ impl CedarClient {
     /// Register a model or change one. `spec` is cedar's `{base_url, model, label?, api_key?,
     /// reasoning_levels?, default_reasoning?, is_default?}`, passed through as it is.
     pub async fn set_model(&self, id: &str, spec: &Value) -> Result<Value, AppError> {
-        let req = self.http.put(self.url(&format!("/admin/models/{id}"))).json(spec);
+        let req = self.http.put(self.url(&format!("/admin/models/{}", segment(id)?))).json(spec);
         admin(self.json(req).await)
     }
 
     /// What a registered model's server reports about itself (`{available, ...}`; llama.cpp's
     /// speed and token counts).
     pub async fn model_stats(&self, id: &str) -> Result<Value, AppError> {
-        admin(self.json(self.http.get(self.url(&format!("/admin/models/{id}/stats")))).await)
+        admin(self.json(self.http.get(self.url(&format!("/admin/models/{}/stats", segment(id)?)))).await)
     }
 
     /// cedar's server-wide settings: `{max_image_side, sandbox_idle_minutes, defaults}`.
@@ -602,7 +602,7 @@ impl CedarClient {
     }
 
     pub async fn remove_model(&self, id: &str) -> Result<(), AppError> {
-        let req = self.http.delete(self.url(&format!("/admin/models/{id}"))).timeout(REQUEST_TIMEOUT);
+        let req = self.http.delete(self.url(&format!("/admin/models/{}", segment(id)?))).timeout(REQUEST_TIMEOUT);
         admin(self.send(req).await.map(drop))
     }
 
@@ -656,6 +656,9 @@ impl CedarClient {
     ) -> Result<Value, AppError> {
         let mut url = reqwest::Url::parse(&self.url("/admin/mcp"))
             .map_err(|e| AppError::BadGateway(format!("bad cedar URL: {e}")))?;
+        for s in segments {
+            segment(s)?;
+        }
         if !segments.is_empty() {
             url.path_segments_mut()
                 .map_err(|_| AppError::BadGateway("bad cedar URL".into()))?
@@ -802,7 +805,7 @@ impl CedarClient {
     ) -> Result<Value, AppError> {
         let req = self
             .http
-            .put(self.url(&format!("/admin/tools/{tool}/secrets/{secret}")))
+            .put(self.url(&format!("/admin/tools/{}/secrets/{}", segment(tool)?, segment(secret)?)))
             .json(&json!({ "value": value }));
         admin(self.json(req).await)
     }
@@ -810,7 +813,7 @@ impl CedarClient {
     pub async fn remove_tool_secret(&self, tool: &str, secret: &str) -> Result<(), AppError> {
         let req = self
             .http
-            .delete(self.url(&format!("/admin/tools/{tool}/secrets/{secret}")))
+            .delete(self.url(&format!("/admin/tools/{}/secrets/{}", segment(tool)?, segment(secret)?)))
             .timeout(REQUEST_TIMEOUT);
         admin(self.send(req).await.map(drop))
     }
@@ -819,7 +822,7 @@ impl CedarClient {
     pub async fn setup_tool(&self, tool: &str) -> Result<Value, AppError> {
         let req = self
             .http
-            .post(self.url(&format!("/admin/tools/{tool}/setup")));
+            .post(self.url(&format!("/admin/tools/{}/setup", segment(tool)?)));
         admin(self.json_within(req, INSTALL_TIMEOUT).await)
     }
 
@@ -836,7 +839,7 @@ impl CedarClient {
     pub async fn install_tool(&self, tool: &str, body: &Value) -> Result<Value, AppError> {
         let req = self
             .http
-            .post(self.url(&format!("/admin/marketplace/{tool}/install")))
+            .post(self.url(&format!("/admin/marketplace/{}/install", segment(tool)?)))
             .json(body);
         admin(self.json_within(req, INSTALL_TIMEOUT).await)
     }
@@ -844,7 +847,7 @@ impl CedarClient {
     pub async fn uninstall_tool(&self, tool: &str) -> Result<(), AppError> {
         let req = self
             .http
-            .delete(self.url(&format!("/admin/marketplace/{tool}")))
+            .delete(self.url(&format!("/admin/marketplace/{}", segment(tool)?)))
             .timeout(REQUEST_TIMEOUT);
         admin(self.send(req).await.map(drop))
     }
@@ -869,13 +872,13 @@ impl CedarClient {
 
     /// Answer an approval a run is waiting on: `{"decision": "allow" | "allow_always" | "deny"}`.
     pub async fn decide_approval(&self, id: Uuid, approval_id: &str, body: &Value) -> Result<Value, AppError> {
-        let path = format!("/runs/{id}/approvals/{}", encode_path(approval_id));
+        let path = format!("/runs/{id}/approvals/{}", segment(approval_id)?);
         self.json(self.http.post(self.url(&path)).json(body)).await
     }
 
     /// Answer the step a guide run is showing: `{"answer": "done" | "stuck", "note"?}`.
     pub async fn answer_guide_step(&self, id: Uuid, step_id: &str, body: &Value) -> Result<Value, AppError> {
-        let path = format!("/runs/{id}/guide/{}", encode_path(step_id));
+        let path = format!("/runs/{id}/guide/{}", segment(step_id)?);
         self.json(self.http.post(self.url(&path)).json(body)).await
     }
 
@@ -1018,7 +1021,7 @@ impl CedarClient {
 
     /// Start downloading a workspace file. The response carries the file's type, length and name.
     pub async fn download_file(&self, id: Uuid, path: &str) -> Result<reqwest::Response, AppError> {
-        let url = self.url(&format!("/runs/{id}/files/{}", encode_path(path)));
+        let url = self.url(&format!("/runs/{id}/files/{}", file_path(path)?));
         self.send(self.http.get(url).timeout(Duration::from_secs(300))).await
     }
 }
@@ -1080,16 +1083,26 @@ fn admin<T>(result: Result<T, AppError>) -> Result<T, AppError> {
     }
 }
 
-/// Percent-encode a workspace path for a URL, keeping `/` as the separator.
-fn encode_path(path: &str) -> String {
-    let mut out = String::with_capacity(path.len());
-    for b in path.bytes() {
+/// One part of a URL's path, percent-encoded, `/` too. Every name or id that is not a `Uuid` goes
+/// through here: the HTTP client resolves `.` and `..` before it sends a request, so such a part
+/// would take the call, and this server's key, to another route of cedar's.
+fn segment(part: &str) -> Result<String, AppError> {
+    if matches!(part, "" | "." | "..") {
+        return Err(AppError::BadRequest(format!("{part:?} is not a name that can be in a path")));
+    }
+    let mut out = String::with_capacity(part.len());
+    for b in part.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => out.push(b as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
             _ => out.push_str(&format!("%{b:02X}")),
         }
     }
-    out
+    Ok(out)
+}
+
+/// A workspace path for a URL: each part as [`segment`] has it, with `/` between them.
+fn file_path(path: &str) -> Result<String, AppError> {
+    Ok(path.split('/').map(segment).collect::<Result<Vec<_>, _>>()?.join("/"))
 }
 
 async fn upstream_error(resp: reqwest::Response) -> AppError {
@@ -1113,8 +1126,27 @@ mod tests {
 
     #[test]
     fn paths_are_encoded_per_segment() {
-        assert_eq!(encode_path("out/rust-intro.pdf"), "out/rust-intro.pdf");
-        assert_eq!(encode_path("a b/it's #1?.md"), "a%20b/it%27s%20%231%3F.md");
-        assert_eq!(encode_path("✓.txt"), "%E2%9C%93.txt");
+        assert_eq!(file_path("out/rust-intro.pdf").unwrap(), "out/rust-intro.pdf");
+        assert_eq!(file_path("a b/it's #1?.md").unwrap(), "a%20b/it%27s%20%231%3F.md");
+        assert_eq!(file_path("✓.txt").unwrap(), "%E2%9C%93.txt");
+        assert_eq!(file_path(".env").unwrap(), ".env");
+        assert_eq!(file_path("a..b/...").unwrap(), "a..b/...");
+        assert_eq!(segment("a/../b?c").unwrap(), "a%2F..%2Fb%3Fc");
+    }
+
+    #[test]
+    fn a_path_that_would_leave_its_route_is_refused() {
+        for bad in ["", ".", "..", "../x", "a/../../x", "a/./b", "a//b", "/a", "a/"] {
+            assert!(matches!(file_path(bad), Err(AppError::BadRequest(_))), "{bad:?}");
+        }
+        for bad in ["", ".", ".."] {
+            assert!(matches!(segment(bad), Err(AppError::BadRequest(_))), "{bad:?}");
+        }
+        // What passes stays under its route once the HTTP client has parsed the URL, also when it
+        // was encoded twice or has the separators other systems use.
+        for odd in ["%2e%2e/x", "%2E%2E%2Fx", "..\\x", "..;/x", ".. /x", "..\t/x"] {
+            let url = reqwest::Url::parse(&format!("http://cedar/v1/files/{}", file_path(odd).unwrap())).unwrap();
+            assert!(url.path().starts_with("/v1/files/"), "{odd:?} became {url}");
+        }
     }
 }

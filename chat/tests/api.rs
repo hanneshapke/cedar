@@ -24,6 +24,8 @@ const CEDAR_KEY: &str = "cedar-key";
 
 #[derive(Default)]
 struct FakeCedar {
+    /// The path of every request that arrived, as it was sent.
+    paths: Mutex<Vec<String>>,
     /// The catalog lists an MCP server (`mcp`, `mcp:linear`).
     mcp_catalog: std::sync::atomic::AtomicBool,
     runs: Mutex<HashMap<Uuid, Value>>,
@@ -1388,6 +1390,10 @@ impl Harness {
             .route("/contrib/v1/policy", get(ingest_policy))
             .route("/contrib/v1/contributions", post(ingest_submit))
             .route("/contrib/v1/contributions/{id}", get(ingest_status).delete(ingest_withdraw))
+            .layer(axum::middleware::from_fn_with_state(cedar.clone(), |State(s): State<Shared>, req: Request<Body>, next: axum::middleware::Next| async move {
+                s.paths.lock().unwrap().push(req.uri().path().to_string());
+                next.run(req).await
+            }))
             .with_state(cedar.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -4171,6 +4177,79 @@ async fn settings_load_without_cedar() {
 }
 
 // -- plans and approvals ----------------------------------------------------------------------
+
+/// What the browser sends must not take one of the chat's calls, made with its own key, to another
+/// route of cedar's (GHSA-gqmj-7pmr-p3qx).
+#[tokio::test]
+async fn names_from_the_browser_stay_in_their_route() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin")]).await;
+    let send = async |method: Method, uri: &str, body: Option<Value>| {
+        let (status, text) = h.call(method, uri, Some("access"), body).await;
+        (status, serde_json::from_str::<Value>(&text).unwrap_or(Value::Null))
+    };
+    let (_, conv) = send(Method::POST, "/api/conversations", Some(json!({}))).await;
+    let cid = conv["id"].as_str().unwrap();
+    let (_, turn) = send(Method::POST, &format!("/api/conversations/{cid}/messages"), Some(json!({ "content": "WAIT for me" }))).await;
+    let tid = turn["id"].as_str().unwrap();
+
+    let model = json!({ "max_image_side": 1000 });
+    let allow = json!({ "decision": "allow" });
+    let done = json!({ "answer": "done" });
+    for up in ["..%2F..%2F..%2Fadmin%2Fsettings", "%2E%2E%2F..%2F..%2Fadmin%2Fsettings", "out%2F..%2F..%2F..%2F..%2Fadmin%2Fsettings"] {
+        let (status, body) = send(Method::GET, &format!("/api/conversations/{cid}/files/{up}"), None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "file {up}: {body}");
+    }
+    // An id is one part of the path, so what is in it is cedar's to refuse, unless it is only dots.
+    let escapes = [
+        (Method::PUT, "/api/integrations/models/..%2Fsettings".to_string(), Some(model.clone())),
+        (Method::PUT, "/api/integrations/models/x%2F..%2F..%2Fsettings".to_string(), Some(model.clone())),
+        (Method::PUT, "/api/integrations/models/%252E%252E%2Fsettings".to_string(), Some(model.clone())),
+        (Method::PUT, "/api/integrations/models/..%5Csettings".to_string(), Some(model.clone())),
+        (Method::DELETE, "/api/integrations/models/..%2Fintegrations%2Fbrave".to_string(), None),
+        (Method::GET, "/api/integrations/models/..%2Fsettings%3F/stats".to_string(), None),
+        (Method::POST, format!("/api/turns/{tid}/approvals/..%2F..%2F..%2Fadmin%2Fserver-models"), Some(allow.clone())),
+        (Method::POST, format!("/api/turns/{tid}/guide/..%2F..%2F..%2Fadmin%2Fserver-models"), Some(done.clone())),
+    ];
+    for (method, uri, body) in escapes {
+        send(method, &uri, body).await;
+    }
+    for (method, uri, body) in [
+        (Method::PUT, "/api/integrations/models/..".to_string(), Some(model)),
+        (Method::DELETE, "/api/integrations/models/%2E%2E".to_string(), None),
+        (Method::POST, format!("/api/turns/{tid}/approvals/%2E%2E"), Some(allow)),
+        (Method::POST, format!("/api/turns/{tid}/guide/%2E%2E"), Some(done)),
+    ] {
+        let (status, answer) = send(method, &uri, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {answer}");
+    }
+    for set in ["../admin/settings", "..", "x/../../admin/settings"] {
+        let trigger = json!({ "kind": "condition", "source": { "type": "records", "set": set }, "predicate": { "op": "changes" }, "every_minutes": 5 });
+        let (_, answer) = send(Method::POST, "/api/agents/test", Some(json!({ "trigger": trigger }))).await;
+        assert_eq!(answer["ok"], false, "{set}: {answer}");
+    }
+
+    let paths = h.cedar.paths.lock().unwrap().clone();
+    let run = turn["run_id"].as_str().unwrap();
+    let within = ["/v1/admin/models/".to_string(), "/v1/records/".into(), format!("/v1/runs/{run}/approvals/"), format!("/v1/runs/{run}/guide/")];
+    // The dots arrive encoded into the one part they were sent in.
+    for prefix in &within {
+        assert!(paths.iter().any(|p| p.starts_with(prefix.as_str())), "nothing reached {prefix}: {paths:?}");
+    }
+    for path in &paths {
+        let elsewhere = path.starts_with("/v1/admin/") && !path.starts_with("/v1/admin/models/");
+        assert!(!elsewhere, "a call left its route: {path}");
+    }
+    assert!(h.cedar.admin_calls.lock().unwrap().iter().all(|(route, _)| route.contains(':')), "only model routes were called");
+
+    // Names with dots in them are names like any other.
+    for name in ["a..b.docx", ".env", "notes/...txt"] {
+        let (status, _) = send(Method::GET, &format!("/api/conversations/{cid}/files/{name}"), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{name}");
+        assert_eq!(h.cedar.downloads.lock().unwrap().last().unwrap().1, name);
+    }
+    let (status, saved) = send(Method::PUT, "/api/integrations/models/gpt-4.1_x", Some(json!({ "base_url": "http://gpu:8000", "model": "m-1" }))).await;
+    assert_eq!((status, &saved["id"]), (StatusCode::OK, &json!("gpt-4.1_x")));
+}
 
 #[tokio::test]
 async fn plans_and_approvals_are_answered_through_the_turn() {
