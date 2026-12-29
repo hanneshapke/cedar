@@ -256,7 +256,7 @@ async fn a_plan_with_nothing_to_decide_is_followed_without_asking() {
         assert!(of_kind(&events, "plan.updated").is_empty(), "{mode}");
     }
     let shown = result_before(&app, 3);
-    assert!(shown["content"].as_str().unwrap().starts_with("The plan is shown"), "{shown}");
+    assert!(shown["content"].as_str().unwrap().starts_with("The plan is set"), "{shown}");
 }
 
 #[tokio::test]
@@ -383,7 +383,7 @@ async fn in_tool_mode_the_model_proposes_a_plan_when_it_wants_one() {
         first["content"]
             .as_str()
             .unwrap()
-            .starts_with("The plan is shown"),
+            .starts_with("The plan is set"),
         "{first}"
     );
     let again = result_before(&app, 2);

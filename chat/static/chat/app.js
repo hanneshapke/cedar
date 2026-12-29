@@ -939,7 +939,8 @@ function applyEvent(view, event) {
       view.startedAt = new Date(event.created_at || Date.now()).getTime();
       return;
     case 'plan':
-      showPlan(view, { ...d, created_at: event.created_at }, d.awaiting !== false);
+      // One the run doesn't wait on leaves the reader nothing to do, so it isn't shown.
+      if (d.awaiting !== false) showPlan(view, { ...d, created_at: event.created_at }, true);
       break;
     case 'plan.updated':
       showPlan(view, { ...d, created_at: event.created_at }, false);

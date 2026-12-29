@@ -386,7 +386,8 @@ run goes on without one.
 up, reading, summarizing, writing), and yes when the plan makes a choice the user might make
 differently, when the request can be read in more than one way, or when a step sends, buys,
 deletes or otherwise changes something outside the conversation. A plan that needs no OK is
-shown and followed without waiting, in an interactive run too. A model that doesn't say is taken
+followed without waiting, in an interactive run too: its `plan` event has `awaiting: false`, and
+the web chat and the phone apps don't show it (the trace does). A model that doesn't say is taken
 to want the OK. `"plan_confirm": "always"` on a run asks about every plan (`auto` is the
 behaviour above; the default comes from `PLAN_CONFIRM`). This is about the plan only:
 risky calls wait for approval either way.
@@ -419,7 +420,7 @@ Each wait ends after `APPROVAL_TIMEOUT_SECS`: the plan as proposed is followed, 
 not made. A call that would have sent or changed something in one of your accounts (mail, the
 calendar, files, Slack) is not dropped then: it is kept in [the outbox](#the-outbox) for you to
 approve later. Time spent waiting doesn't count toward `RUN_TIMEOUT_SECS`. A run that isn't
-interactive (the default, and what unattended runs should use) shows its plan without waiting and
+interactive (the default, and what unattended runs should use) sends its plan without waiting and
 asks nothing; with `hold_writes` it holds what it would send (below).
 
 The rules (`TOOL_APPROVALS`, `on` for all of them, `off` for none, or a comma-separated list):

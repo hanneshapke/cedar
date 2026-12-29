@@ -498,8 +498,8 @@ pub async fn run_agent(
 
     if plan::wanted(run.plan, &run.prompt) {
         let names: Vec<&str> = tool_defs.iter().filter_map(|d| d["name"].as_str()).collect();
-        if let Some(steps) = make_plan(env, run, &names, &messages, events, cancel).await? {
-            system = with_note(&system, &plan::note(&steps));
+        if let Some((steps, by)) = make_plan(env, run, &names, &messages, events, cancel).await? {
+            system = with_note(&system, &plan::note(&steps, by));
         }
     }
     push_message(env, run, &mut messages, "user", opening).await?;
@@ -1178,8 +1178,8 @@ fn usage_event(env: &AgentEnv, run: &Run, turn: u32, usage: Usage) -> Value {
 
 /// Ask the model for a plan and, in an interactive run, wait for the user to agree to it when
 /// it leaves them something to decide.
-/// Returns the steps to follow, or `None` when the model gave no usable plan; a failed planning
-/// call is logged and the run goes on without one.
+/// Returns the steps to follow and who settled them (see [`settle_plan`]), or `None` when the
+/// model gave no usable plan; a failed planning call is logged and the run goes on without one.
 async fn make_plan(
     env: &AgentEnv,
     run: &Run,
@@ -1187,7 +1187,7 @@ async fn make_plan(
     history: &[Value],
     events: &Emitter,
     cancel: &CancellationToken,
-) -> Result<Option<Vec<plan::Step>>, AgentError> {
+) -> Result<Option<(Vec<plan::Step>, Option<&'static str>)>, AgentError> {
     let Some(llm) = env.llm.client_for(&run.model_id) else {
         return Ok(None);
     };
@@ -1222,11 +1222,10 @@ async fn make_plan(
         tracing::info!(run_id = %run.id, "the planning call gave no usable plan");
         return Ok(None);
     };
-    let (steps, _) = settle_plan(env, run, proposal, None, events, cancel).await?;
-    Ok(Some(steps))
+    Ok(Some(settle_plan(env, run, proposal, None, events, cancel).await?))
 }
 
-/// Show the plan as a `plan` event and, in an interactive run, wait for the user to agree to it,
+/// Send the plan as a `plan` event and, in an interactive run, wait for the user to agree to it,
 /// unless the model said there is nothing in it for them to decide and the run leaves that to
 /// the model (`plan_confirm`). Returns the steps to follow and who settled them (`user` or `timeout`;
 /// `None` when nobody was asked). `origin` marks a plan the model proposed with [`plan::TOOL`].

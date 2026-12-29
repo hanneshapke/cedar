@@ -288,8 +288,10 @@ struct TurnTranscript: Identifiable, Hashable, Sendable {
                 items.append(.text(id: event.seq, text))
             }
         case "plan":
+            // One the run doesn't wait on leaves the person nothing to do, so it isn't shown.
+            guard data["awaiting"]?.boolValue == true else { return }
             let plan = Plan(steps: Plan.parseSteps(data["steps"]), editable: data["editable"]?.boolValue ?? false,
-                            awaiting: data["awaiting"]?.boolValue ?? false, origin: data["origin"]?.stringValue)
+                            awaiting: true, origin: data["origin"]?.stringValue)
             items.append(.plan(id: event.seq, plan))
         case "plan.updated":
             guard let index = items.lastIndex(where: { if case .plan = $0 { return true } else { return false } }),
