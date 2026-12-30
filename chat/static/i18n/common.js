@@ -1,7 +1,8 @@
 'use strict';
 
 // Text every page shares: the language picker, private chats (private.js), the update banner
-// (update.js), the in-page confirm dialog (confirm.js) and the words used all over (buttons, states).
+// (update.js), the in-page confirm dialog (confirm.js), where to find the access token a page asks
+// for, and the words used all over (buttons, states).
 // Keys are grouped by where they appear; see i18n.js for the format.
 
 cedarI18n.add({
@@ -51,6 +52,7 @@ cedarI18n.add({
     'private.endTitle': "Leave this chat and delete it",
     'private.ended': "Private chat deleted",
     'private.title': "Private chat",
+    'token.where': "You'll find it where Cedar is already open, such as its desktop app, under Settings → Phone. On a server, it is CHAT_ACCESS_TOKEN.",
   },
   de: {
     'update.adminText': "Zum Installieren eines Updates brauchst du das Admin-Token (CHAT_ADMIN_TOKEN in /etc/cedar/chat.env).",
@@ -98,6 +100,7 @@ cedarI18n.add({
     'private.endTitle': "Diesen Chat verlassen und löschen",
     'private.ended': "Privater Chat gelöscht",
     'private.title': "Privater Chat",
+    'token.where': "Du findest es dort, wo Cedar schon offen ist, etwa in der Desktop-App, unter Einstellungen → Handy. Auf einem Server ist es CHAT_ACCESS_TOKEN.",
   },
   es: {
     'update.adminText': "Para instalar una actualización se necesita el token de administrador (CHAT_ADMIN_TOKEN en /etc/cedar/chat.env).",
@@ -145,6 +148,7 @@ cedarI18n.add({
     'private.endTitle': "Dejar este chat y eliminarlo",
     'private.ended': "Chat privado eliminado",
     'private.title': "Chat privado",
+    'token.where': "Lo encuentras donde Cedar ya está abierto, como en su app de escritorio, en Configuración → Celular. En un servidor, es CHAT_ACCESS_TOKEN.",
   },
   fr: {
     'update.adminText': "L'installation d'une mise à jour nécessite le jeton d'administration (CHAT_ADMIN_TOKEN dans /etc/cedar/chat.env).",
@@ -192,5 +196,9 @@ cedarI18n.add({
     'private.endTitle': "Quitter cette conversation et la supprimer",
     'private.ended': "Conversation privée supprimée",
     'private.title': "Conversation privée",
+    'token.where': "Il se trouve là où Cedar est déjà ouvert, comme dans son app de bureau, sous Réglages → Téléphone. Sur un serveur, c'est CHAT_ACCESS_TOKEN.",
+  },
+  'es-ES': {
+    'token.where': "Lo encuentras donde Cedar ya está abierto, como en su app de escritorio, en Configuración → Móvil. En un servidor, es CHAT_ACCESS_TOKEN.",
   },
 });

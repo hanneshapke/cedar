@@ -33,10 +33,11 @@ const locale = cedarI18n.locale;
 // -- API ---------------------------------------------------------------------------------------
 
 let tokenPrompt = null;
-function askToken(rejected) {
+/** Ask for the access token: this browser has none, or the server refused the one it has. */
+function askToken() {
   if (!tokenPrompt) {
     tokenPrompt = new Promise((resolve) => {
-      $('token-message').textContent = tr(rejected ? 'today.tokenRejected' : 'today.tokenRequired');
+      $('token-message').textContent = tr(memoryToken ? 'today.tokenRejected' : 'today.tokenRequired');
       $('token-input').value = '';
       $('token-form').onsubmit = () => {
         memoryToken = $('token-input').value.trim();
@@ -55,7 +56,7 @@ async function api(method, path, body) {
   const headers = memoryToken ? { Authorization: `Bearer ${memoryToken}` } : {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  if (res.status === 401) { await askToken(Boolean(memoryToken)); return api(method, path, body); }
+  if (res.status === 401) { await askToken(); return api(method, path, body); }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(data?.error?.message || tr('today.requestFailed', { status: String(res.status) }));
@@ -621,7 +622,7 @@ async function download(conversationId, path, node) {
   try {
     const url = `/api/conversations/${conversationId}/files/${path.split('/').map(encodeURIComponent).join('/')}`;
     let res = await fetch(url, { headers: memoryToken ? { Authorization: `Bearer ${memoryToken}` } : {} });
-    if (res.status === 401) { await askToken(true); res = await fetch(url, { headers: { Authorization: `Bearer ${memoryToken}` } }); }
+    if (res.status === 401) { await askToken(); res = await fetch(url, { headers: { Authorization: `Bearer ${memoryToken}` } }); }
     if (!res.ok) throw new Error(tr('today.requestFailed', { status: String(res.status) }));
     const href = URL.createObjectURL(await res.blob());
     const a = link(href, '', '');

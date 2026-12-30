@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The page says where to find the access token it asks for.** Cedar opened in a new browser, from a link in a notification for example, asked for its token without a word of where that is, and said that it *was not accepted* before any was entered. It is under Settings → Phone, wherever Cedar is already open.
+
 ## 0.19.1
 
 - **Summon Cedar with a shortcut, on a Mac.** Ctrl+Cmd+C brings Cedar up from any application, on a new chat with the cursor in the message box. Where that would lose something, such as a private chat, attached files or a form you began, Cedar comes up as you left it. Pressed again, the shortcut puts Cedar away and gives the keyboard back to the application you were in. macOS asks for no permission, and the menu shows the shortcut beside *Open Cedar*. Settings → **Shortcut** changes the keys, turns the shortcut off, and says each time Cedar hears it. However you open it, the window now comes up on the desktop you are on.
