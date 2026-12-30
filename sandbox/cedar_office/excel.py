@@ -84,7 +84,17 @@ def _position(reference):
     return int(digits), column
 
 
-def formulas(doc, part, up_to=None):
+def _translate(origin_text, origin, reference):
+    """The shared formula written for `origin`, moved to `reference`. A reference that falls off the
+    sheet makes openpyxl's translator raise; the master's own text then stands in, so one bad formula
+    doesn't make the whole workbook unreadable."""
+    try:
+        return Translator("=" + origin_text, origin=origin).translate_formula(reference)[1:]
+    except Exception:  # noqa: BLE001 - out of range, or anything else the translator dislikes
+        return origin_text
+
+
+def formulas(doc, part, up_to=None, translate_all=True):
     """The formulas of a sheet, in the order of the sheet, as `Formula`. If `up_to` is a row (1-based),
     the sheet is not read past the end of that row. The sheet is read as a stream, so a large one costs
     time and not memory."""
@@ -104,13 +114,17 @@ def formulas(doc, part, up_to=None):
             if f is None:
                 continue
             text = f.text or ""
+            has_value = _has_value(c)
             if f.get("t") == "shared":
                 index = f.get("si")
                 if text:
                     shared[index] = (text, reference)
                 elif index in shared:
                     origin_text, origin = shared[index]
-                    text = Translator("=" + origin_text, origin=origin).translate_formula(reference)[1:]
-            yield Formula(row_number, column_number, text, _has_value(c))
+                    # Translating a shared formula is costly, and most have a value and are not shown
+                    # without --formulas. Translate only what will be shown: every formula with
+                    # --formulas, and those without a value in either mode.
+                    text = _translate(origin_text, origin, reference) if translate_all or not has_value else origin_text
+            yield Formula(row_number, column_number, text, has_value)
         if up_to is not None and row_number >= up_to:
             return

@@ -2721,3 +2721,106 @@ async fn a_from_past_the_end_says_how_long_the_text_is_and_one_inside_a_characte
         );
     }
 }
+
+#[tokio::test]
+#[ignore = "needs Docker and the cedar-sandbox image"]
+async fn a_table_row_deleted_as_a_tracked_change_is_marked_and_counted_once() {
+    let sb = Sandboxed::new().await;
+    let ctx = sb.ctx();
+    // Word marks a whole deleted row on the row itself, in w:trPr, and may leave the text in its
+    // cells unmarked. The row is shown as deleted and counted, so it is not read as if it stayed.
+    python(
+        &ctx,
+        &[
+            WORD_HELPERS,
+            r#"
+body = ('<w:tbl>'
+        '<w:tr><w:tc>' + pxml("keep") + '</w:tc></w:tr>'
+        '<w:tr><w:trPr><w:del w:id="1" w:author="Alice" w:date="2026-12-01T10:00:00Z"/></w:trPr>'
+        '<w:tc>' + pxml("gone") + '</w:tc></w:tr>'
+        '</w:tbl>')
+make_docx("row.docx", body)
+"#,
+        ]
+        .concat(),
+    )
+    .await;
+
+    let out = read(&ctx, "row.docx").await.unwrap();
+    assert!(
+        out.starts_with("row.docx: Word document, 1 table, 1 tracked change (by Alice)"),
+        "{out}"
+    );
+    assert!(out.contains("| keep |"), "{out}");
+    assert!(out.contains("| [deleted by Alice: gone] |"), "{out}");
+}
+
+#[tokio::test]
+#[ignore = "needs Docker and the cedar-sandbox image"]
+async fn the_dates_of_a_chart_are_shown_as_dates_not_serial_numbers() {
+    let sb = Sandboxed::new().await;
+    let ctx = sb.ctx();
+    // A category axis of dates is a number cache with a date format; the numbers are Excel serial
+    // days, shown as the dates they stand for, not as 45292 and 45323.
+    python(
+        &ctx,
+        &[
+            PPTX_HELPERS,
+            r#"
+from datetime import date
+deck, slide = title_slide("Dates")
+data = CategoryChartData()
+data.categories = [date(2024, 1, 1), date(2024, 2, 1)]
+data.add_series("Rev", (10, 20))
+slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, 0, 0, Inches(3), Inches(3), data)
+deck.save("dates.pptx")
+"#,
+        ]
+        .concat(),
+    )
+    .await;
+
+    assert_eq!(
+        read(&ctx, "dates.pptx").await.unwrap(),
+        "dates.pptx: PowerPoint, 1 slide\n\n\
+         --- slide 1: Dates ---\n\
+         [chart: column clustered]\n\
+         |  | Rev |\n\
+         |---|---|\n\
+         | 2024-01-01 | 10 |\n\
+         | 2024-02-01 | 20 |\n"
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs Docker and the cedar-sandbox image"]
+async fn trailing_empty_cells_from_a_far_format_do_not_cut_a_sheet_short() {
+    let sb = Sandboxed::new().await;
+    let ctx = sb.ctx();
+    // A formatted but empty cell in the last column (XFD) makes openpyxl report that many trailing
+    // empty cells on every row. They are trimmed from what is shown, and must not use up the budget,
+    // or a sheet of a hundred short rows would stop after a handful.
+    python(
+        &ctx,
+        r#"
+from openpyxl import Workbook
+from openpyxl.styles import Font
+
+wb = Workbook()
+ws = wb.active
+ws.title = "Wide"
+ws.cell(row=1, column=1, value="id")
+ws.cell(row=1, column=16384).font = Font(bold=True)
+for i in range(1, 101):
+    ws.cell(row=i + 1, column=1, value=f"r{i}")
+    ws.cell(row=i + 1, column=16384).font = Font(bold=True)
+wb.save("wide.xlsx")
+"#,
+    )
+    .await;
+
+    let out = read(&ctx, "wide.xlsx").await.unwrap();
+    assert!(out.contains("## Sheet: Wide (100 data rows)"), "{out}");
+    assert!(out.contains("| r100 |"), "{out}");
+    assert!(!out.contains("stopped here"), "{out}");
+}

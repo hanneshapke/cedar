@@ -19,13 +19,53 @@ from lxml import etree
 
 MiB = 2**20
 
+# The memory the limits below were measured at: what the sandbox has unless an admin gives it more.
+# When the container is given more, the memory-bound limits scale up in proportion, so a larger
+# sandbox reads larger files, and raising its memory is enough to lift them.
+BASE_MEMORY = 512 * MiB
+
+
+def _container_memory(paths=("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes")):
+    """The container's memory limit in bytes, read from its cgroup (v2 then v1), or None when it is
+    unknown or unlimited (as on a developer's machine, which has no such cgroup file)."""
+    for path in paths:
+        try:
+            with open(path) as f:
+                text = f.read().strip()
+        except OSError:
+            continue
+        if text == "max":
+            return None
+        try:
+            value = int(text)
+        except ValueError:
+            continue
+        return None if value >= 2**62 else value  # cgroup v1 uses a huge sentinel for "unlimited"
+    return None
+
+
+def _scale():
+    """How much to lift the memory-bound limits by: the container's memory over what they were
+    measured at, and never below 1 (less memory is not made to read smaller than the measured sizes)."""
+    limit = _container_memory()
+    return max(1.0, limit / BASE_MEMORY) if limit else 1.0
+
+
+FACTOR = _scale()
+
+
+def scaled(size):
+    """`size` lifted by `FACTOR` (the container's memory over `BASE_MEMORY`), to the nearest byte."""
+    return int(size * FACTOR)
+
+
 # A real document has a few hundred parts at most; a presentation of a thousand slides with pictures,
 # a few thousand.
 MAX_ENTRIES = 10_000
 # The parts' sizes added up once decompressed, as the archive declares them, for a file of any kind. A
 # zip file can say that a megabyte expands to gigabytes, so refusing on that number stops a bomb before
 # anything is read; and a part is never inflated past the size it declares (see `Archive._blocks`).
-MAX_UNPACKED = 1024 * MiB
+MAX_UNPACKED = scaled(1024 * MiB)
 # How many bytes are inflated, and read from the file, at a time.
 CHUNK = MiB
 
@@ -44,12 +84,12 @@ the largest part that `Archive.read` gives."""
 # - PowerPoint: python-pptx reads every part whole, 3.4 times the size of what is not XML (140 MiB of
 #   pictures: 473 MiB, 200 MiB: killed) and 11 times that of the XML (32 MiB of slides: 424 MiB).
 LIMITS = {
-    "docx": Limits(MAX_UNPACKED, 16 * MiB),
-    "xlsx": Limits(MAX_UNPACKED, 64 * MiB),
-    "pptx": Limits(100 * MiB, 8 * MiB),
+    "docx": Limits(MAX_UNPACKED, scaled(16 * MiB)),
+    "xlsx": Limits(MAX_UNPACKED, scaled(64 * MiB)),
+    "pptx": Limits(scaled(100 * MiB), scaled(8 * MiB)),
 }
 # For what is not known to be one of them yet.
-DEFAULT = Limits(MAX_UNPACKED, 16 * MiB)
+DEFAULT = Limits(MAX_UNPACKED, scaled(16 * MiB))
 
 # What zipfile and zlib raise when the bytes of a part don't add up.
 DAMAGED = (zipfile.BadZipFile, zlib.error, EOFError)
@@ -188,7 +228,16 @@ class Archive:
         if self._kind in ("xlsx", "pptx"):
             # A sheet is read as a stream, and a workbook has much more of it than of anything else.
             def counts(name):
-                return _is_xml(name) and not (self._kind == "xlsx" and _fold(name).startswith("xl/worksheets/"))
+                if not _is_xml(name):
+                    return False
+                if self._kind == "xlsx":
+                    folded = _fold(name)
+                    # openpyxl in read-only mode loads neither the sheets (read as a stream) nor the
+                    # pivot caches or calcChain, so their size is never held in memory and must not count.
+                    if (folded.startswith("xl/worksheets/") or folded.startswith("xl/pivotcache/")
+                            or folded == "xl/calcchain.xml"):
+                        return False
+                return True
 
             xml = sum(info.file_size for info in self._infos if counts(info.filename))
             if xml > limits.xml:
@@ -275,6 +324,8 @@ class Archive:
             self._types = {}
             if "[Content_Types].xml" in self:
                 for override in self.xml("[Content_Types].xml"):
+                    if not isinstance(override.tag, str):  # skip comments and processing instructions
+                        continue
                     self._types[_fold(override.get("PartName", ""))] = override.get("ContentType", "")
         return self._types.get(_fold("/" + part), "")
 

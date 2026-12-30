@@ -35,7 +35,9 @@ try:
     from cedar_office.archive import parse_xml
 except ImportError:
     # An image built before cedar_office was added still reads a PDF, a CSV or an HTML file; for a
-    # Word, Excel or PowerPoint file it says what it lacks (see `need_office`).
+    # Word, Excel or PowerPoint file it says what it lacks (see `need_office`). An image whose
+    # cedar_office is older than cedar is turned away the same way, by `--min-contract` (see
+    # `CONTRACT`), rather than reading such a file with less than cedar promises.
     Archive = charts = excel = word = parse_xml = None
 
     class OfficeError(Exception):
@@ -43,6 +45,12 @@ except ImportError:
 
 
 MAX_OUTPUT = 2_000_000
+
+# The version of what this reader accepts and reports. cedar passes `--min-contract` with the version
+# it needs; this is bumped whenever the reader gains a capability cedar must be able to require (a new
+# argument, or a kind of content it now reports instead of leaving out without a word), so that an
+# image older than cedar is told to rebuild rather than reading a file with less than cedar promises.
+CONTRACT = 1
 
 
 class Output:
@@ -437,13 +445,21 @@ class WordReader:
 
     def table_rows(self, tbl):
         """The rows of a table as lists of text, a cell that takes several columns followed by empty
-        ones, so that the columns stay in line."""
+        ones, so that the columns stay in line. A row that is inserted or deleted as a tracked change,
+        with the text in its cells left unmarked, is marked and counted once as its own change."""
         rows = []
         for tr in word.rows(tbl):
             row = []
             for tc in word.cells(tr):
                 row.append("" if word.continues_above(tc) else self.cell_text(tc))
                 row += [""] * (word.column_span(tc) - 1)
+            change = word.row_change(tr)
+            if change is not None and not any(
+                next(tc.iter(change.element.tag), None) is not None for tc in word.cells(tr)
+            ):
+                author = change.element.get(word.qname("author")) or "unknown"
+                self.revision_authors.append(author)
+                row = [f"[{change.kind} by {author}: {c}]" if c.strip() else c for c in row]
             rows.append(row)
         return rows
 
@@ -551,6 +567,17 @@ def with_formulas(row, number, formulas):
     return row
 
 
+def row_cost(cells):
+    """The output budget a row uses: its cells up to the last non-empty one. Trailing empty cells,
+    which openpyxl reports for a row that has a formatted but empty cell far to the right, are left
+    out, since they are trimmed from what is shown and would otherwise exhaust the budget."""
+    last = 0
+    for j, value in enumerate(cells):
+        if value not in (None, ""):
+            last = j + 1
+    return sum(len(text_of(v)) + 3 for v in cells[:last])
+
+
 def in_spans(spans, i):
     """Whether the number `i` is in one of the (start, end) spans."""
     return any(s <= i and (e is None or i <= e) for s, e in spans)
@@ -583,8 +610,9 @@ def sheet_rows(rows, args, out, label, formulas=None):
             break
         count = i
         if spans is None or in_spans(spans, i):
-            picked.append(with_formulas(row, i + 1, formulas))
-            room -= sum(len(text_of(v)) + 3 for v in row)
+            cells = with_formulas(row, i + 1, formulas)
+            picked.append(cells)
+            room -= row_cost(cells)
             if room < 0:
                 complete, full = False, True
                 break
@@ -603,12 +631,12 @@ def sheet_rows(rows, args, out, label, formulas=None):
     if width:
         table(picked, out)
     if full:
-        # What was read counts the empty cells at the end of a row, so the limit may not be met yet.
+        # The picked rows are more than cedar could show; stop where they are cut.
         out.stop()
     out.write()
 
 
-# The most formulas kept to be shown, which bounds the memory a sheet of many formulas takes.
+# The most formulas kept to be shown across all sheets, which bounds the memory they take.
 MAX_FORMULAS_KEPT = 200_000
 
 
@@ -620,20 +648,22 @@ def sheet_formulas(path, names, args):
     spans = parse_spans(args.rows) if args.rows else None
     last = last_of(spans)
     kept, total, without, cut = {}, 0, 0, False
+    kept_count = 0  # bounds the formulas held across all sheets, not per sheet
     with Archive(path) as doc:
         parts = dict(excel.sheets(doc))
         for name in names:
             found = kept[name] = {}
             # The header is row 1 of the sheet, and data row N is row N + 1.
             read_to = None if last is None else last + 1
-            for f in excel.formulas(doc, parts[name], read_to) if name in parts else ():
+            for f in excel.formulas(doc, parts[name], read_to, args.formulas) if name in parts else ():
                 if spans is not None and f.row > 1 and not in_spans(spans, f.row - 1):
                     continue
                 total += 1
                 without += not f.has_value
                 if args.formulas or not f.has_value:
-                    if len(found) < MAX_FORMULAS_KEPT:
+                    if kept_count < MAX_FORMULAS_KEPT:
                         found[(f.row, f.column)] = f
+                        kept_count += 1
                     else:
                         cut = True
     if cut:
@@ -883,8 +913,19 @@ def main():
     parser.add_argument("--rows")
     parser.add_argument("--formulas", action="store_true")
     parser.add_argument("--from", dest="start", type=int, default=0)
+    # The reader version cedar needs; cedar sends it for Office files, the ones whose reading has
+    # grown. A reader older than cedar does not know this argument and argparse turns it away; one
+    # that knows it but is below the version says so right here. Either way cedar says to rebuild.
+    parser.add_argument("--min-contract", dest="min_contract", type=int, default=0, help=argparse.SUPPRESS)
     parser.add_argument("path")
     args = parser.parse_args()
+
+    if args.min_contract > CONTRACT:
+        fail(
+            f"this sandbox image's cedar-read-document is contract {CONTRACT}, but cedar needs "
+            f"{args.min_contract}: it is too old to read Word, Excel or PowerPoint fully; use the "
+            "current cedar-sandbox image, or rebuild yours from sandbox/Dockerfile"
+        )
 
     if args.start < 0:
         fail(f"invalid --from {args.start}; it is a number of bytes, 0 or more")

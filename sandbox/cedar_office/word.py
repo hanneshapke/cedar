@@ -338,6 +338,18 @@ def mark_changes(p):
     ]
 
 
+def row_change(tr):
+    """The tracked change on a table row itself, from `w:trPr/w:ins` or `w:trPr/w:del`, as a
+    `Revision` with no segments, or None. Word marks a whole inserted or deleted row here, and may
+    leave the text in its cells unmarked."""
+    props = tr.find(_w("trPr"))
+    if props is not None:
+        for change in props:
+            if change.tag in _REVISIONS:
+                return Revision(_REVISIONS[change.tag], change, [])
+    return None
+
+
 Comment = namedtuple("Comment", "author text")
 
 

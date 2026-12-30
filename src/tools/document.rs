@@ -15,6 +15,27 @@ use serde_json::{json, Value};
 /// The extractor command in the sandbox image.
 const READER: &str = "cedar-read-document";
 
+/// The reader contract this cedar needs for the formats whose reading has grown: Word, Excel and
+/// PowerPoint. It is sent as `--min-contract` for those files only, so a PDF, a CSV or a web page
+/// still reads on an older image. Keep it in step with `CONTRACT` in `sandbox/read_document.py`.
+const CONTRACT: u32 = 1;
+
+/// Whether a path names an Office file, by its extension: the files the version guard covers. The
+/// reader itself still decides the real format from the content; this only chooses when to send
+/// `--min-contract`, so a file with one of these extensions that cedar cannot read gets the reader's
+/// own message, and a mislabelled Office file is read without the guard.
+fn is_office(path: &str) -> bool {
+    let ext = match path.rsplit_once('.') {
+        Some((_, ext)) => ext.to_ascii_lowercase(),
+        None => return false,
+    };
+    matches!(
+        ext.as_str(),
+        "docx" | "docm" | "dotx" | "dotm" | "xlsx" | "xlsm" | "xltx" | "xltm" | "xlsb" | "pptx"
+            | "pptm" | "potx" | "potm"
+    )
+}
+
 pub struct ReadDocument;
 
 #[async_trait]
@@ -69,6 +90,11 @@ impl Tool for ReadDocument {
             ),
             Some(127) => bail!(
                 "the sandbox image has no `{READER}` command; rebuild it from sandbox/Dockerfile ({stderr})"
+            ),
+            Some(_) if is_office(req.path) && stderr.contains("unrecognized arguments") => bail!(
+                "the sandbox image's `{READER}` is older than this cedar and cannot read Word, Excel \
+                 or PowerPoint files fully; use the current cedar-sandbox image, or rebuild yours \
+                 from sandbox/Dockerfile ({stderr})"
             ),
             Some(_) => bail!("{stderr}"),
             None => bail!("reading {} was terminated by a signal", req.path),
@@ -245,6 +271,9 @@ fn read_command(req: &Request<'_>) -> String {
     if req.formulas {
         cmd.push_str(" --formulas");
     }
+    if is_office(req.path) {
+        cmd.push_str(&format!(" --min-contract {CONTRACT}"));
+    }
     cmd.push_str(" -- ");
     cmd.push_str(&shell_quote(req.path));
     cmd
@@ -302,7 +331,7 @@ mod tests {
         };
         assert_eq!(
             read_command(&req),
-            "cedar-read-document --sheet 'Q3 $(x)' --rows '1-10' --formulas -- 'it'\\''s.xlsx'"
+            "cedar-read-document --sheet 'Q3 $(x)' --rows '1-10' --formulas --min-contract 1 -- 'it'\\''s.xlsx'"
         );
         let req = Request {
             path: "a.pdf",
@@ -355,8 +384,25 @@ mod tests {
         };
         assert_eq!(
             read_command(&req),
-            "cedar-read-document --rows '1-10' --from '4096' -- 'a.docx'"
+            "cedar-read-document --rows '1-10' --from '4096' --min-contract 1 -- 'a.docx'"
         );
+    }
+
+    #[test]
+    fn office_files_carry_the_version_the_reader_must_meet() {
+        assert!(is_office("a.docx") && is_office("B.XLSX") && is_office("c.pptm"));
+        assert!(!is_office("a.pdf") && !is_office("a.csv") && !is_office("README"));
+        let docx = Request {
+            path: "a.docx",
+            pages: None,
+            sheet: None,
+            rows: None,
+            formulas: false,
+            from: 0,
+        };
+        assert_eq!(read_command(&docx), "cedar-read-document --min-contract 1 -- 'a.docx'");
+        let pdf = Request { path: "a.pdf", ..docx };
+        assert!(!read_command(&pdf).contains("--min-contract"));
     }
 
     #[test]

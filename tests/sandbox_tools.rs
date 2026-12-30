@@ -163,8 +163,8 @@ async fn read_document_runs_the_extractor_with_quoted_arguments() {
     assert_eq!(
         commands,
         [
-            "cedar-read-document --sheet 'Sales' --rows '1-20' -- 'Q3 report.xlsx'",
-            "cedar-read-document --formulas -- 'm.xlsx'"
+            "cedar-read-document --sheet 'Sales' --rows '1-20' --min-contract 1 -- 'Q3 report.xlsx'",
+            "cedar-read-document --formulas --min-contract 1 -- 'm.xlsx'"
         ]
     );
     let bad = tool_result(&app, 2);
@@ -203,7 +203,7 @@ async fn read_document_takes_a_page_a_row_or_a_sheet_given_as_a_number_and_says_
         [
             "cedar-read-document --pages '3' -- 'a.pdf'",
             "cedar-read-document --rows '5' -- 'd.csv'",
-            "cedar-read-document --sheet '2024' -- 'm.xlsx'"
+            "cedar-read-document --sheet '2024' --min-contract 1 -- 'm.xlsx'"
         ]
     );
     let form =

@@ -84,8 +84,9 @@ def read_chart(root):
             found += sers
     kind = " + ".join(dict.fromkeys(kinds)) or "chart"
     budget = _Budget(MAX_TOTAL)
+    date1904 = _date1904(root)
     try:
-        series = [_series(ser, budget) for ser in found]
+        series = [_series(ser, budget, date1904) for ser in found]
         _hold_table(series)
         return Chart(kind, title, series, "")
     except OfficeError as e:
@@ -143,9 +144,12 @@ def _rows(chart):
         sized = any(s.sizes for s in chart.series)
         rows = [["series", "x", "y"] + (["size"] if sized else [])]
         for s in chart.series:
+            # A series of a combined chart may be by category (a column next to a scatter): its
+            # categories stand in for its x, so they are shown and not dropped as an empty x.
+            axis = s.x or s.categories
             for i in range(len(s.values)):
                 size = [_shown(s.sizes, i)] if sized else []
-                rows.append([s.name, _shown(s.x, i), _shown(s.values, i)] + size)
+                rows.append([s.name, _shown(axis, i), _shown(s.values, i)] + size)
         return rows
     categories = next((s.categories for s in chart.series if s.categories), [])
     rows = [[""] + [s.name for s in chart.series]]
@@ -170,15 +174,15 @@ def _kind(plot):
     return ("3D " if three_d else "") + name
 
 
-def _series(ser, budget):
+def _series(ser, budget, date1904=False):
     def values(tag, *more):
         for t in (tag, *more):
             found = ser.find(_c(t))
             if found is not None:
-                return _points(found, budget)
+                return _points(found, budget, date1904)
         return []
 
-    name = _points(ser.find(_c("tx")), budget)
+    name = _points(ser.find(_c("tx")), budget, date1904)
     return Series(
         name[0] if name and name[0] is not None else "",
         values("cat"),
@@ -193,6 +197,38 @@ def _number(text):
         return float(text)
     except (TypeError, ValueError):
         return text
+
+
+def _date1904(root):
+    """Whether the workbook behind the chart counts dates from 1904, as `c:date1904` says."""
+    element = root.find(_c("date1904"))
+    return element is not None and element.get("val") in ("1", "true")
+
+
+def _date_format(cache):
+    """Whether a numeric cache is formatted as a date, by its `c:formatCode`."""
+    from openpyxl.styles.numbers import is_date_format
+
+    code = cache.findtext(_c("formatCode"))
+    return bool(code) and is_date_format(code)
+
+
+def _as_date(number, date1904):
+    """An Excel serial number as an ISO date (or date and time), or the number itself when it is not a
+    float or falls outside the range of a date."""
+    if not isinstance(number, float):
+        return number
+    import datetime
+
+    from openpyxl.utils.datetime import CALENDAR_MAC_1904, CALENDAR_WINDOWS_1900, from_excel
+
+    try:
+        when = from_excel(number, CALENDAR_MAC_1904 if date1904 else CALENDAR_WINDOWS_1900)
+    except (ValueError, OverflowError):
+        return number
+    if not isinstance(when, datetime.datetime):
+        return number
+    return when.date().isoformat() if when.time() == datetime.time(0, 0) else when.isoformat(sep=" ")
 
 
 def _within(value, high, what):
@@ -217,10 +253,11 @@ def _position(point):
     return _within(point.get("idx"), MAX_POINTS - 1, "a point of a chart has the position {}")
 
 
-def _points(element, budget):
+def _points(element, budget, date1904=False):
     """What a `c:tx`, `c:cat`, `c:val`, `c:xVal`, `c:yVal` or `c:bubbleSize` holds, point by point.
     It is read from the cache, which is what the chart shows; a point it has none of is None. A
-    chart that counts more points than it has gets the empty ones at the end, as Excel shows them."""
+    chart that counts more points than it has gets the empty ones at the end, as Excel shows them.
+    Numbers that the cache formats as dates are shown as ISO dates, not Excel serial numbers."""
     if element is None:
         return []
     cache = next(element.iter(*(_c(name) for name in _CACHES)), None)
@@ -233,11 +270,16 @@ def _points(element, budget):
         budget.spend(size * max(1, len(cache.findall(_c("lvl")))))
         return _labels(cache, size)
     numbers = cache.tag in (_c("numCache"), _c("numLit"))
+    as_date = numbers and _date_format(cache)
     found = {}
     for point in cache.findall(_c("pt")):
         value = point.find(_c("v"))
         text = value.text if value is not None else None
-        found[_position(point)] = _number(text) if numbers and text is not None else text
+        if numbers and text is not None:
+            number = _number(text)
+            found[_position(point)] = _as_date(number, date1904) if as_date else number
+        else:
+            found[_position(point)] = text
     length = max([size, *(i + 1 for i in found)])
     budget.spend(length)
     return [found.get(i) for i in range(length)]
