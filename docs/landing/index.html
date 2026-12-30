@@ -460,13 +460,13 @@ fetch('https://api.github.com/repos/hanneshapke/cedar/releases/latest').then(r =
   files({dmg: find('.dmg'), msi: find('.msi'), apk: window.CEDAR_DOWNLOADS?.apk || find('-android.apk')});
 }).catch(() => { /* offline or rate limited: keep the releases page */ });
 
-function choose(box, items, show) {
+function choose(box, items, show, first = 0) {
   box.innerHTML = items.map((t, i) => `<button type="button" id="${box.id}-${i}">${t}</button>`).join('');
   const set = i => { [...box.children].forEach((b, j) => b.setAttribute('aria-pressed', i === j)); show(i); };
-  [...box.children].forEach((b, i) => b.addEventListener('click', () => set(i))); set(0);
+  [...box.children].forEach((b, i) => b.addEventListener('click', () => set(i))); set(first);
 }
-const MODELS = [[tr('index.model.llama.m12'), 'Gemma 4 12B'], [tr('index.model.llama.m20'), 'Gemma 4 26B-A4B'], [tr('index.model.llama.m24'), 'Qwen3.6 35B-A3B'], [tr('index.model.llama.m80'), 'Qwen3.5 122B-A10B', tr('index.model.llama.new')]];
-choose($('#mem'), MODELS.map(m => m[0]), i => { $('#name').textContent = MODELS[i][1]; $('#newer').textContent = MODELS[i][2] || ''; });
+const MODELS = [[tr('index.model.llama.m12'), 'Gemma 4 12B'], [tr('index.model.llama.m20'), 'Gemma 4 26B-A4B'], [tr('index.model.llama.m24'), 'Qwen3.6 35B-A3B'], [tr('index.model.llama.m80'), 'NemoChonk Nano', tr('index.model.llama.new')]];
+choose($('#mem'), MODELS.map(m => m[0]), i => { $('#name').textContent = MODELS[i][1]; $('#newer').textContent = MODELS[i][2] || ''; }, MODELS.length - 1);
 const TOPICS = ['where', 'how', 'ai', 'guardrails', 'data'], OTHERS = [['openclaw', 'OpenClaw'], ['openbot', 'OpenBot'], ['muse', 'Meta Muse'], ['dots', 'OpenAI Dots'], ['duet', 'Claude Duet'], ['cma', 'Claude Managed Agents']];
 choose($('#who'), OTHERS.map(o => o[1]), i => { const [id, name] = OTHERS[i], says = (who, t) => tr('index.cmp.' + who + '.' + t);
   $('#table').innerHTML = `<div><dt></dt><dd class="ours"><svg role="img" aria-label="Cedar"><use href="#logo"/></svg></dd><dd>${name}</dd></div>` + TOPICS.map(t => `<div><dt>${says('topic', t)}</dt><dd class="ours"><h4>Cedar: </h4>${says('cedar', t)}</dd><dd><h4>${name}: </h4>${says(id, t)}</dd></div>`).join(''); });
