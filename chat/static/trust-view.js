@@ -76,7 +76,7 @@ const cedarTrust = (() => {
         del.type = 'button';
         del.title = tr('trust.plan.remove');
         del.innerHTML = svg('M6.31 19.7 4.34 17.69 10.01 12 4.34 6.27 6.31 4.25 12.02 9.98 17.69 4.25 19.66 6.27 13.99 12 19.66 17.69 17.69 19.7 12.02 13.98Z');
-        del.addEventListener('click', () => { li.remove(); rows.delete(step.id); });
+        del.addEventListener('click', () => { li.remove(); rows.delete(step.id); el.dataset.unsaved = ''; }); // (summon.js)
         li.append(del);
       }
       rows.set(step.id, { li, meta, calls: 0 });

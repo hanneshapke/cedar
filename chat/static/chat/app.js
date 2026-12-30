@@ -1294,6 +1294,28 @@ function route() {
   if (m) { if (state.current?.id !== m[1]) openConversation(m[1]); } else showNewChat();
 }
 
+/** To a new chat, from anywhere, with the cursor in the message box. */
+function startChat() {
+  closeDrawer();
+  if (location.hash && location.hash !== '#/') location.hash = '#/';
+  els.input.focus();
+}
+
+/**
+ * Cedar was summoned (summon.js): a new chat to type in. Or this one, if it would lose something:
+ * leaving a private chat deletes it, the files chosen for a message go with the chat, and steps
+ * on the screen (guide.js) stop without theirs. From the Agents page, say, it goes back to that
+ * one, but not to files chosen for a chat that has yet to start: going there drops them.
+ */
+function summoned() {
+  const stays = state.current?.private || cedarAttach.count() > 0 || cedarGuide.onScreen(state.activeTurn?.started);
+  if (!stays) { startChat(); return; }
+  if (state.onPage && !state.current) return;
+  closeDrawer();
+  if (state.onPage) location.hash = `#/c/${state.current.id}`;
+  els.input.focus();
+}
+
 // -- files -------------------------------------------------------------------------------------
 
 /** API path (without the `/api` prefix) of the conversation's file listing, or of one file. */
@@ -1610,9 +1632,7 @@ els.chatsBtn.addEventListener('click', () => (drawerOpen() ? closeDrawer() : ope
 document.addEventListener('click', (e) => {
   if (!e.target.closest('[data-private-new]')) return;
   cedarPrivate.want(true);
-  closeDrawer();
-  if (location.hash && location.hash !== '#/') location.hash = '#/';
-  els.input.focus();
+  startChat();
 });
 {
   const hour = new Date().getHours();
@@ -1724,6 +1744,7 @@ async function init() {
   await loadConversations();
   route();
   cedarNotify.start();
+  cedarSummon.start(els.input, summoned);
 }
 
 init();

@@ -1087,6 +1087,7 @@ const cedarAgents = (() => {
     }
 
     async function compact() {
+      review.dataset.unsaved = ''; // what cedar writes is only here (summon.js)
       review.hidden = false;
       form.hidden = true;
       retry.hidden = true;
@@ -1097,6 +1098,7 @@ const cedarAgents = (() => {
         const { prompt: written } = await deps.api('POST', `/conversations/${conversation.id}/compact`);
         if (current !== view) return;
         prompt.value = written;
+        form.dataset.unsaved = '';
         review.hidden = true;
         form.hidden = false;
         prompt.focus();

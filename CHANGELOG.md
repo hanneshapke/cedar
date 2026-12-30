@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Summon Cedar with a shortcut, on a Mac.** Ctrl+Cmd+C brings Cedar up from any application, on a new chat with the cursor in the message box. Where that would lose something, such as a private chat, attached files or a form you began, Cedar comes up as you left it. Pressed again, the shortcut puts Cedar away and gives the keyboard back to the application you were in. macOS asks for no permission, and the menu shows the shortcut beside *Open Cedar*. Settings → **Shortcut** changes the keys, turns the shortcut off, and says each time Cedar hears it. However you open it, the window now comes up on the desktop you are on.
+- **What you began on the desktop app's setup page stays.** *Open Cedar*, in the menu, could load that page again and empty the fields you had filled in.
 - **NemoChonk Nano, from Mistral.** The desktop app and `cedar-llama` offer it as an experimental model from 57 GB of graphics memory, or on a Mac with 96 GB: tick *Allow experimental models*. Qwen3.5 122B-A10B stays the tested model from 80 GB. The install guide suggests it for large machines and says how to serve it with vLLM, which takes a container of its own. A server that lists it gets its reasoning levels (`low`, `high`, `max`) and images without being asked, and with a Mistral API key Cedar suggests Mistral 5 Nano, the same model. Its license asks companies with more than $1 billion in yearly revenue for an agreement with Mistral.
 
 ## 0.19.0

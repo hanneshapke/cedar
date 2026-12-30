@@ -246,8 +246,11 @@ const cedarGuide = (() => {
 
   // -- what a guide turn does ----------------------------------------------------------------------
 
+  /** Whether a turn is on the screen: its steps are shown there, or done. */
+  const onScreen = (started) => Boolean(started?.guide || started?.operate);
+
   /** Whether an approval card is the one question of a guide turn: may Cedar look at the screen. */
-  const asks = (started, approval) => Boolean(started?.guide || started?.operate) && approval?.rule === 'computer';
+  const asks = (started, approval) => onScreen(started) && approval?.rule === 'computer';
 
   /** How that card says it, in the reader's language: `{what, reason}`. */
   const asking = (started) => (started?.operate
@@ -390,5 +393,5 @@ const cedarGuide = (() => {
     if (supported) cedarAskApp('/__cedar-app/guide/displays', { onceLoaded: true });
   }
 
-  return { init, start, wanted: chosen, display, goesOn, asks, asking, acted, allowing, step, answered, finished };
+  return { init, start, wanted: chosen, display, goesOn, onScreen, asks, asking, acted, allowing, step, answered, finished };
 })();

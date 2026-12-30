@@ -68,6 +68,11 @@ pub struct Config {
     /// Which experimental model, where several fit the GPU: its `catalog::Model::id`. Empty: the
     /// first that fits.
     pub llama_experimental_model: String,
+    /// The keys that summon Cedar on this Mac, as summon/keys.rs writes them. Empty: the ones it
+    /// comes with, Ctrl+Cmd+C.
+    pub shortcut: String,
+    /// Nothing summons Cedar: the keys are the other applications'.
+    pub shortcut_off: bool,
     /// Extra environment for cedar, applied last (`SANDBOX_NETWORK`, `BRAVE_API_KEY`, ...).
     pub cedar_env: BTreeMap<String, String>,
     /// Extra environment for cedar-chat, applied last.
@@ -142,6 +147,8 @@ impl Default for Config {
             llama_stopped: false,
             llama_experimental: false,
             llama_experimental_model: String::new(),
+            shortcut: String::new(),
+            shortcut_off: false,
             cedar_env: BTreeMap::new(),
             chat_env: BTreeMap::new(),
             secrets: Secrets::default(),
@@ -364,6 +371,7 @@ mod tests {
         assert_eq!(cfg.tailscale_https_port, 443);
         assert!(cfg.check_updates);
         assert_eq!(cfg.locale, "");
+        assert!(cfg.shortcut.is_empty() && !cfg.shortcut_off, "on, with the keys Cedar comes with");
         assert_eq!(cfg.other["future_setting"], 1);
         let back = serde_json::to_value(&cfg).unwrap();
         assert_eq!(back["future_setting"], 1);

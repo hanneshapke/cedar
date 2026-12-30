@@ -362,10 +362,13 @@ function render() {
 }
 
 async function load() {
+  const { day } = state;
   const query = new URLSearchParams({ timezone: zone });
-  if (state.day) query.set('day', state.day);
+  if (day) query.set('day', day);
   try {
-    state.data = await api('GET', `/timeline?${query}`);
+    const data = await api('GET', `/timeline?${query}`);
+    if (day !== state.day) return; // the person has gone to another day since
+    state.data = data;
     render();
     // Today opens on Now: what came earlier is a scroll up.
     if (state.toNow) { state.toNow = false; if (state.data.today) scrollToNow(); }
@@ -374,6 +377,9 @@ async function load() {
     $('earlier-empty').textContent = e.message;
   }
 }
+
+/** An answer is being typed under Now: loading would replace its field. */
+const answering = () => $('now-list').contains(document.activeElement);
 
 /** Bring Now to the top, under the header, and put the cursor in the box to ask. */
 function scrollToNow() {
@@ -1001,7 +1007,7 @@ async function listen() {
     settle = setTimeout(() => {
       if (document.visibilityState !== 'visible') return;
       if (outcomeState.id) showOutcome(outcomeState.id);
-      else if (!$('layout').hidden && !$('now-list').contains(document.activeElement)) load();
+      else if (!$('layout').hidden && !answering()) load();
     }, NOTICE_SETTLE_MS);
   };
   const decoder = new TextDecoder();
@@ -1027,9 +1033,7 @@ async function listen() {
 function refreshSoon() {
   clearInterval(state.timer);
   state.timer = setInterval(() => {
-    // Not while an answer is being typed: rendering would replace the field.
-    if (document.visibilityState !== 'visible' || $('layout').hidden || $('now-list').contains(document.activeElement)) return;
-    load();
+    if (document.visibilityState === 'visible' && !$('layout').hidden && !answering()) load();
   }, REFRESH_MS);
 }
 
@@ -1061,7 +1065,7 @@ function start() {
   $('prev-day').addEventListener('click', () => shift(-1));
   $('next-day').addEventListener('click', () => shift(1));
   $('to-today').addEventListener('click', () => go(null));
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('layout').hidden) load(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('layout').hidden && !answering()) load(); });
   window.addEventListener('hashchange', route);
 
   whenChanged();
@@ -1083,6 +1087,14 @@ function start() {
   api('GET', '/models').then((m) => { if (Array.isArray(m?.models) && (!m.models.length || settingUp)) location.replace('/chat/'); }).catch(() => {});
   $('see-earlier').addEventListener('click', () => $('earlier-h').scrollIntoView({ behavior: 'smooth', block: 'start' }));
   if (!route()) go(null);
+  cedarSummon.start($('ask-input'), summoned);
+}
+
+/** Cedar was summoned (summon.js): today, back from a search, say, and the box to ask. */
+function summoned() {
+  if (location.hash) { history.pushState(null, '', location.pathname); route(); }
+  $('now').hidden = false; // other days have no box: at once, not when today has loaded
+  $('ask-input').focus();
 }
 
 /** Follow the address: `#/t/<turn>` is an outcome, a date is that day's river, `#/agents/…` (from a

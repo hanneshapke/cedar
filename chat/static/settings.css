@@ -250,6 +250,10 @@
 .cedar-set-integration .copy-btn.primary:hover { background: var(--signal); color: var(--on-signal); }
 .cedar-set-integration .copy-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cedar-set-integration .copy-btn:disabled { opacity: .5; cursor: default; }
+/* The Shortcut page: the keys, and the button while it waits for new ones. */
+.cedar-summon-keys { font-size: 16px; font-weight: 500; }
+.cedar-summon-keys.off { color: var(--muted); }
+#shortcut-section .copy-btn[aria-pressed="true"] { border-color: var(--accent); }
 /* More specific than the .cedar-set-inline rule below, which would otherwise center the children. */
 .cedar-set-inline.cedar-set-endpoint { flex: 1 1 100%; flex-direction: column; align-items: stretch; margin-top: 4px; }
 .cedar-set-inline.cedar-set-endpoint > input { flex: none; }

@@ -93,7 +93,52 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     app.manage(TrayItems { labeled, update });
+    #[cfg(target_os = "macos")]
+    show_shortcut(app);
     Ok(())
+}
+
+/// Has the menu show the shortcut (see shortcut.rs) beside "Open Cedar", as it stands each time
+/// the menu opens: other keys may have been picked, or another keyboard. Tauri can't: it never
+/// takes the keys off an item again, and knows only those of a US keyboard.
+#[cfg(target_os = "macos")]
+fn show_shortcut(app: &AppHandle) {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    use objc2_foundation::NSString;
+    use std::ptr::NonNull;
+
+    #[link(name = "AppKit", kind = "framework")]
+    extern "C" {
+        static NSMenuDidBeginTrackingNotification: &'static NSString;
+    }
+
+    let app = app.clone();
+    let opens = block2::RcBlock::new(move |notification: NonNull<AnyObject>| {
+        let (key, held) = crate::shortcut::in_menu(&app).unwrap_or_default();
+        // SAFETY: a live notification, which is about a live menu, on the main thread. Any other
+        // menu of the app's has no such item.
+        unsafe {
+            let menu: &AnyObject = msg_send![notification.as_ref(), object];
+            let item: Option<&AnyObject> = msg_send![menu, itemWithTitle: &*NSString::from_str(&t("tray.open"))];
+            if let Some(item) = item {
+                let _: () = msg_send![item, setKeyEquivalent: &*NSString::from_str(&key)];
+                let _: () = msg_send![item, setKeyEquivalentModifierMask: held];
+            }
+        }
+    });
+    // SAFETY: the center lives as long as the app does, and keeps the block for good.
+    unsafe {
+        let center: &AnyObject = msg_send![class!(NSNotificationCenter), defaultCenter];
+        let _observer: Retained<AnyObject> = msg_send![
+            center,
+            addObserverForName: NSMenuDidBeginTrackingNotification,
+            object: None::<&AnyObject>,
+            queue: None::<&AnyObject>,
+            usingBlock: &*opens,
+        ];
+    }
 }
 
 /// The second item in the menu bar while the screen is recorded for the chat's Actions page (see

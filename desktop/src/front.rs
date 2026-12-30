@@ -1,0 +1,193 @@
+//! Cedar among the other applications, for the shortcut that summons it (see shortcut.rs): whether
+//! it is in front, having its window come up on the desktop the person is on, and giving the
+//! keyboard back to the application they were in. All of it on the main thread, and only on a Mac.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+
+#[cfg(target_os = "macos")]
+pub use system::in_front;
+pub use system::{move_to_shown_desktop, stay, step_aside, watch};
+
+#[cfg(target_os = "macos")]
+mod system {
+    use crate::window::main_window;
+    use anyhow::Result;
+    use block2::RcBlock;
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    use objc2_foundation::NSString;
+    use std::ptr::NonNull;
+    use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+    use std::time::{Duration, Instant};
+    use tauri::{ActivationPolicy, AppHandle, WebviewWindow};
+
+    /// The application to give the keyboard back to, by its process number.
+    static BEFORE: AtomicI32 = AtomicI32::new(0);
+
+    /// Cedar was put away, and its window is still to be closed (see [`close_once_away`]).
+    static CLOSING: AtomicBool = AtomicBool::new(false);
+
+    /// How often to look whether another application has the keyboard, and for how long.
+    const LOOK: Duration = Duration::from_millis(20);
+    const GIVE_UP: Duration = Duration::from_secs(1);
+
+    #[link(name = "AppKit", kind = "framework")]
+    extern "C" {
+        static NSWorkspaceDidActivateApplicationNotification: &'static NSString;
+        static NSWorkspaceApplicationKey: &'static NSString;
+    }
+
+    /// Follows, from now on, which other application had the keyboard last.
+    pub fn watch() {
+        let activated = RcBlock::new(|notification: NonNull<AnyObject>| {
+            // SAFETY: a live notification of the workspace, which says what application it is about.
+            let application: Option<&AnyObject> = unsafe {
+                let about: &AnyObject = msg_send![notification.as_ref(), userInfo];
+                msg_send![about, objectForKey: NSWorkspaceApplicationKey]
+            };
+            application.inspect(|application| remember(application));
+        });
+        // SAFETY: the workspace lives as long as the app does. Its notifications come on the main
+        // thread, and its center keeps the block for good.
+        unsafe {
+            let workspace: &AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
+            let front: Option<&AnyObject> = msg_send![workspace, frontmostApplication];
+            front.inspect(|front| remember(front));
+            let center: &AnyObject = msg_send![workspace, notificationCenter];
+            let _observer: Retained<AnyObject> = msg_send![
+                center,
+                addObserverForName: NSWorkspaceDidActivateApplicationNotification,
+                object: None::<&AnyObject>,
+                queue: None::<&AnyObject>,
+                usingBlock: &*activated,
+            ];
+        }
+    }
+
+    fn remember(application: &AnyObject) {
+        /// NSApplicationActivationPolicyRegular
+        const REGULAR: isize = 0;
+        // SAFETY: a live application of the workspace's; neither takes an argument.
+        let (pid, policy): (i32, isize) =
+            unsafe { (msg_send![application, processIdentifier], msg_send![application, activationPolicy]) };
+        // The lock screen comes in front too, and is no application one goes back to.
+        if policy == REGULAR && pid != std::process::id() as i32 {
+            BEFORE.store(pid, Ordering::Relaxed);
+        }
+    }
+
+    /// Gives the keyboard to that application. `false` when it is gone.
+    fn give_back() -> bool {
+        // SAFETY: a process number that is no application's gives nil; no options are asked for.
+        unsafe {
+            let before: Option<&AnyObject> = msg_send![
+                class!(NSRunningApplication),
+                runningApplicationWithProcessIdentifier: BEFORE.load(Ordering::Relaxed)
+            ];
+            before.is_some_and(|before| msg_send![before, activateWithOptions: 0usize])
+        }
+    }
+
+    /// Whether Cedar is in front: its window is up where the person is looking, and the keyboard is
+    /// Cedar's (the window's own, or that of a dialog it opened).
+    pub fn in_front(app: &AppHandle) -> bool {
+        main_window(app).is_ok_and(|win| active() && win.is_visible().unwrap_or(false) && on_shown_desktop(&win))
+    }
+
+    /// Puts the window away as closing it does, and gives the keyboard back to the application the
+    /// person was in before.
+    pub fn step_aside(app: &AppHandle) -> Result<()> {
+        // In full screen macOS doesn't hide it. Cedar keeps its own desktop, and the display goes
+        // back to the other application's.
+        if main_window(app)?.is_fullscreen()? && give_back() {
+            return Ok(());
+        }
+        // macOS goes back to that application only when all of Cedar hides. With the window closed,
+        // or Cedar out of the Dock, at the same time, it mostly picked another; so both wait.
+        app.hide()?;
+        CLOSING.store(true, Ordering::Relaxed);
+        close_once_away(app.clone(), Instant::now());
+        Ok(())
+    }
+
+    /// The rest of [`step_aside`], once another application has the keyboard, or after a second.
+    fn close_once_away(app: AppHandle, since: Instant) {
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(LOOK).await;
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if !CLOSING.load(Ordering::Relaxed) || !hidden() {
+                    return; // it was brought back meanwhile
+                }
+                if active() && since.elapsed() < GIVE_UP {
+                    return close_once_away(handle, since);
+                }
+                let _ = main_window(&handle).map(|win| win.hide());
+                let _ = handle.set_activation_policy(ActivationPolicy::Accessory);
+            });
+        });
+    }
+
+    /// Cedar comes up: a window that was still to be closed stays. macOS calls Cedar hidden for a
+    /// moment longer.
+    pub fn stay() {
+        CLOSING.store(false, Ordering::Relaxed);
+    }
+
+    /// Cedar has the keyboard.
+    fn active() -> bool {
+        // SAFETY: the application object lives as long as the app, and `isActive` takes nothing.
+        unsafe { msg_send![shared_application(), isActive] }
+    }
+
+    /// Cedar is hidden as a whole, like after Cmd+H.
+    fn hidden() -> bool {
+        // SAFETY: as above.
+        unsafe { msg_send![shared_application(), isHidden] }
+    }
+
+    fn shared_application() -> &'static AnyObject {
+        // SAFETY: Tauri made the application object before anything here runs.
+        unsafe { msg_send![class!(NSApplication), sharedApplication] }
+    }
+
+    /// Has the window come up on the desktop the person is on, over an application in full screen
+    /// too. By itself macOS slides to the desktop the window was last on, even when it was closed
+    /// there, and gives the keyboard to the application used there last.
+    pub fn move_to_shown_desktop(win: &WebviewWindow) -> Result<()> {
+        /// NSWindowCollectionBehaviorMoveToActiveSpace
+        const MOVE_TO_ACTIVE_SPACE: usize = 1 << 1;
+        let ns_window = win.ns_window()? as *mut AnyObject;
+        // SAFETY: a live window of Tauri's; neither changes anything but its behavior.
+        unsafe {
+            let behavior: usize = msg_send![&*ns_window, collectionBehavior];
+            let _: () = msg_send![&*ns_window, setCollectionBehavior: behavior | MOVE_TO_ACTIVE_SPACE];
+        }
+        Ok(())
+    }
+
+    /// The window is on a desktop that a display shows now.
+    fn on_shown_desktop(win: &WebviewWindow) -> bool {
+        // SAFETY: a live window of Tauri's, and `isOnActiveSpace` takes nothing.
+        win.ns_window().is_ok_and(|ns_window| unsafe { msg_send![&*(ns_window as *mut AnyObject), isOnActiveSpace] })
+    }
+}
+
+/// No shortcut summons Cedar here, and its windows come up where they should.
+#[cfg(not(target_os = "macos"))]
+mod system {
+    use anyhow::Result;
+    use tauri::{AppHandle, WebviewWindow};
+
+    pub fn watch() {}
+
+    pub fn step_aside(_: &AppHandle) -> Result<()> {
+        Ok(())
+    }
+
+    pub fn stay() {}
+
+    pub fn move_to_shown_desktop(_: &WebviewWindow) -> Result<()> {
+        Ok(())
+    }
+}
