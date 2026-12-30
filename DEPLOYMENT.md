@@ -104,6 +104,14 @@ image. cedar needs three things from whatever you run:
 3. **A known model name.** cedar must send the name vLLM registered, which is the model path or
    the `--served-model-name` value.
 
+NemoChonk Nano (Mistral 5 Nano) needs a container of its own: the stock vLLM image does not run it.
+Mistral serves it with [its version of vLLM](https://github.com/mistral/Mistral5-NemoChonk-Preview),
+made for H100, H200 and data center Blackwell GPUs; for the Spark's GB10 there are community
+containers, such as [this one](https://github.com/dedene/NemoChonk-Nano-95B-A7B-DGX-Spark) (on port
+8888), which this repo does not test. Its flags are `--tokenizer-mode mistral --config-format mistral
+--load-format mistral --tool-call-parser mistral --enable-auto-tool-choice --reasoning-parser mistral`,
+and its reasoning levels `low`, `high` and `max`.
+
 Check the first and third:
 
 ```sh

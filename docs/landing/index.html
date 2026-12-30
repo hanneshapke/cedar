@@ -347,7 +347,7 @@ header .b{grid-row:1;grid-column:11/13;justify-self:end;min-height:40px;padding:
 <div class="g intro"><h2 data-i18n="index.model.title">Pick the brain it thinks with.</h2><p class="lead" data-i18n="index.model.lead">Cedar isn't tied to one AI company. Run a model at home or rent one, and switch per conversation.</p></div>
 <div class="g mod">
 <div class="home"><h3 data-i18n="index.model.home.title">At home, in one click</h3><p class="dim" style="max-width:34em" data-i18n="index.model.home.body">Tell Cedar yes, and it downloads the model that fits your computer and runs it. No terminal, and nothing leaves your machine. Ollama, LM Studio and vLLM work too.</p>
-<div class="pick" id="mem" role="group" aria-label="Graphics memory" data-i18n-attr="aria-label:index.model.memory"></div><p class="name" id="name" aria-live="polite"></p></div>
+<div class="pick" id="mem" role="group" aria-label="Graphics memory" data-i18n-attr="aria-label:index.model.memory"></div><p class="name" id="name" aria-live="polite"></p><p class="dim" id="newer"></p></div>
 <div class="rent"><h3 data-i18n="index.model.rent.title">Or rented, any laptop will do</h3><p class="dim" data-i18n="index.model.rent.body">Paste an API key from a provider and pay for the tokens you use. Your files and Cedar's memory stay at home. The provider sees what each conversation sends to the model.</p><p>Baseten, Cerebras, DeepInfra, DeepSeek, Doubleword, Fireworks AI, Groq, Hugging Face, Hyperbolic, Mistral, Nebius, OpenRouter, SambaNova, Scaleway, Together AI.</p><p><a href="install.html#model-title" data-i18n="index.model.guide">Which model for my computer?</a></p></div>
 </div>
 </section>
@@ -465,8 +465,8 @@ function choose(box, items, show) {
   const set = i => { [...box.children].forEach((b, j) => b.setAttribute('aria-pressed', i === j)); show(i); };
   [...box.children].forEach((b, i) => b.addEventListener('click', () => set(i))); set(0);
 }
-const MODELS = [[tr('index.model.llama.m12'), 'Gemma 4 12B'], [tr('index.model.llama.m20'), 'Gemma 4 26B-A4B'], [tr('index.model.llama.m24'), 'Qwen3.6 35B-A3B'], [tr('index.model.llama.m80'), 'Qwen3.5 122B-A10B']];
-choose($('#mem'), MODELS.map(m => m[0]), i => $('#name').textContent = MODELS[i][1]);
+const MODELS = [[tr('index.model.llama.m12'), 'Gemma 4 12B'], [tr('index.model.llama.m20'), 'Gemma 4 26B-A4B'], [tr('index.model.llama.m24'), 'Qwen3.6 35B-A3B'], [tr('index.model.llama.m80'), 'Qwen3.5 122B-A10B', tr('index.model.llama.new')]];
+choose($('#mem'), MODELS.map(m => m[0]), i => { $('#name').textContent = MODELS[i][1]; $('#newer').textContent = MODELS[i][2] || ''; });
 const TOPICS = ['where', 'how', 'ai', 'guardrails', 'data'], OTHERS = [['openclaw', 'OpenClaw'], ['openbot', 'OpenBot'], ['muse', 'Meta Muse'], ['dots', 'OpenAI Dots'], ['duet', 'Claude Duet'], ['cma', 'Claude Managed Agents']];
 choose($('#who'), OTHERS.map(o => o[1]), i => { const [id, name] = OTHERS[i], says = (who, t) => tr('index.cmp.' + who + '.' + t);
   $('#table').innerHTML = `<div><dt></dt><dd class="ours"><svg role="img" aria-label="Cedar"><use href="#logo"/></svg></dd><dd>${name}</dd></div>` + TOPICS.map(t => `<div><dt>${says('topic', t)}</dt><dd class="ours"><h4>Cedar: </h4>${says('cedar', t)}</dd><dd><h4>${name}: </h4>${says(id, t)}</dd></div>`).join(''); });

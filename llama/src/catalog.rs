@@ -58,6 +58,9 @@ pub struct Model {
     pub max_tokens: u32,
     /// The `reasoning_effort` values the model takes; none when its template has no such switch.
     pub reasoning_levels: &'static [&'static str],
+    /// The sampling llama-server is started with, as arguments, where the model's makers ask for
+    /// another than llama.cpp's own and its GGUF file does not carry it. None for most models.
+    pub sampling: &'static [&'static str],
     pub license: &'static str,
     /// A small model: it answers, but misses steps in longer tasks, so where it is all that fits
     /// a hosted provider serves Cedar better and stays the recommended way.
@@ -119,6 +122,7 @@ pub static MODELS: [Model; 4] = [
         min_budget_mb: 11_500,
         max_tokens: 8192,
         reasoning_levels: &[],
+        sampling: &[],
         license: "Apache-2.0",
         small: true,
         experimental: false,
@@ -142,6 +146,7 @@ pub static MODELS: [Model; 4] = [
         min_budget_mb: 19_500,
         max_tokens: 8192,
         reasoning_levels: &[],
+        sampling: &[],
         license: "Apache-2.0",
         small: false,
         experimental: false,
@@ -165,6 +170,7 @@ pub static MODELS: [Model; 4] = [
         min_budget_mb: 23_500,
         max_tokens: 8192,
         reasoning_levels: &[],
+        sampling: &[],
         license: "Apache-2.0",
         small: false,
         experimental: false,
@@ -201,6 +207,7 @@ pub static MODELS: [Model; 4] = [
         min_budget_mb: 81_000,
         max_tokens: 8192,
         reasoning_levels: &[],
+        sampling: &[],
         license: "Apache-2.0",
         small: false,
         experimental: false,
@@ -209,7 +216,7 @@ pub static MODELS: [Model; 4] = [
 
 /// The experimental models, from the one that needs the least memory to the one that needs the
 /// most. Where several fit, the first is the one chosen unless another is asked for by name.
-pub static EXPERIMENTAL: [Model; 3] = [
+pub static EXPERIMENTAL: [Model; 4] = [
     Model {
         id: "inkling-2-mini",
         label: "Inkling 2 Mini",
@@ -237,6 +244,7 @@ pub static EXPERIMENTAL: [Model; 3] = [
         // Its template takes more (none, minimal, xhigh, max); these are the ones Cedar offers
         // elsewhere. It thinks at `high` when none is asked for.
         reasoning_levels: &["low", "medium", "high"],
+        sampling: &[],
         license: "Apache-2.0",
         small: false,
         experimental: true,
@@ -273,6 +281,7 @@ pub static EXPERIMENTAL: [Model; 3] = [
         max_tokens: 8192,
         // All its template takes. It thinks at `xhigh` when none is asked for.
         reasoning_levels: &["low", "medium", "high", "xhigh"],
+        sampling: &[],
         license: "Apache-2.0",
         small: false,
         experimental: true,
@@ -318,7 +327,45 @@ pub static EXPERIMENTAL: [Model; 3] = [
         max_tokens: 8192,
         // All its template takes but `off`. It thinks at `high` when none is asked for.
         reasoning_levels: &["low", "high", "xhigh"],
+        sampling: &[],
         license: "Apache-2.0",
+        small: false,
+        experimental: true,
+    },
+    Model {
+        id: "nemochonk-nano",
+        label: "NemoChonk Nano",
+        // Mistral 5 Nano, in llama.cpp's own conversion. llama.cpp learned to run it on
+        // 17 December 2026, three days before the release Cedar installs (b13559).
+        repo: "ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF",
+        commit: "f3fb9c7ea5b4f026692ac12c81666e7692a6ed2b",
+        // The experts at MXFP4, as Mistral publishes them.
+        weights: &[File {
+            path: "NemoChonk-Nano-95B-A7B-Preview-MXFP4.gguf",
+            size: 53_382_640_032,
+            sha256: "ddd9c24d20d8d7b0d7c0a0f20a57f547eb09296ad45817645e0c3a2baa1d6347",
+        }],
+        mmproj: File {
+            path: "mmproj-NemoChonk-Nano-95B-A7B-Preview-Q8_0.gguf",
+            size: 1_827_190_752,
+            sha256: "8684b6ce25ab0206fb4fdcf61d491ad9ae9d685c5f0282b580aee67778061345",
+        },
+        disk_only: 0,
+        // What llama.cpp b13559 works out for a CPU: 49.7 GiB of weights, 0.4 GiB of caches at
+        // CONTEXT (only 8 of its 40 layers keep one that grows), 0.2 GiB of working memory and
+        // 1.7 GiB for the projector: 52 GiB. This leaves 3.7 GiB beyond that, since a GPU's
+        // working memory has not been measured. It is experimental because it is a preview,
+        // nobody has run it on a GPU with Cedar's llama.cpp, and llama.cpp has run this design
+        // for days.
+        min_budget_mb: 57_000,
+        max_tokens: 8192,
+        // All its template takes: others are refused. It thinks at `high` when none is asked for.
+        reasoning_levels: &["low", "high", "max"],
+        // Mistral's. With llama.cpp's own (top-p 0.95) it is more likely to never stop writing.
+        sampling: &[
+            "--temp", "1.0", "--top-p", "1.0", "--top-k", "0", "--min-p", "0.005",
+        ],
+        license: "Mistral 5 Ecosystem Open-Weight",
         small: false,
         experimental: true,
     },
@@ -406,9 +453,9 @@ mod tests {
         assert_eq!(id(24_564), Some("inkling-2-mini")); // a 24 GB card
         assert_eq!(id(65_536), Some("inkling-2-mini")); // a 96 GB Mac
 
-        // Where a model several times its size fits, that one stays: a 128 GB Mac.
-        assert_eq!(id(87_381), Some("qwen3.5-122b-a10b"));
-        assert!(experimental_models(87_381).is_empty());
+        // Where a model several times their size fits, the small ones are not offered: a 128 GB
+        // Mac has only the one that is nearly as large.
+        assert_eq!(id(87_381), Some("nemochonk-nano"));
 
         // Several fit: the first unless another is named; a name that does not fit is not taken.
         let named = |mb, name| choose_model(mb, Experimental::Model(name)).map(|m| m.id);
@@ -430,6 +477,18 @@ mod tests {
         assert_eq!(named(24_564, "inkling-2-mini"), Some("inkling-2-mini"));
         assert_eq!(named(24_564, "gemma-4-12b"), Some("inkling-2-mini"));
         assert_eq!(ids(21_200), ["inkling-2-mini"]);
+        assert_eq!(ids(43_690).len(), 3); // a 64 GB Mac
+        assert_eq!(
+            ids(65_536), // a 96 GB Mac
+            [
+                "inkling-2-mini",
+                "muse-glimmer-1.5-30b",
+                "qwen4-35b-a3b",
+                "nemochonk-nano"
+            ]
+        );
+        assert_eq!(ids(87_381), ["nemochonk-nano"]);
+        assert_eq!(named(65_536, "nemochonk-nano"), Some("nemochonk-nano"));
         assert_eq!(named(21_200, "qwen4-35b-a3b"), Some("inkling-2-mini"));
         // A 32 GB Mac: too little for the dense model's files and an image beside them.
         assert_eq!(
@@ -496,6 +555,9 @@ mod tests {
                 m.id
             );
             assert!(m.max_tokens < CONTEXT);
+            // Pairs of a flag and its value.
+            assert!(m.sampling.len() % 2 == 0);
+            assert!(m.sampling.iter().step_by(2).all(|f| f.starts_with("--")));
             if i > 0 {
                 assert!(
                     list[i - 1].min_budget_mb < m.min_budget_mb,

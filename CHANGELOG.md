@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **NemoChonk Nano, from Mistral.** The desktop app and `cedar-llama` offer it as an experimental model from 57 GB of graphics memory, or on a Mac with 96 GB: tick *Allow experimental models*. Qwen3.5 122B-A10B stays the tested model from 80 GB. The install guide suggests it for large machines and says how to serve it with vLLM, which takes a container of its own. A server that lists it gets its reasoning levels (`low`, `high`, `max`) and images without being asked, and with a Mistral API key Cedar suggests Mistral 5 Nano, the same model. Its license asks companies with more than $1 billion in yearly revenue for an agreement with Mistral.
+
 ## 0.19.0
 
 - **The desktop app asks for the password first.** With encryption on, opening the app stopped on the setup page with *Cedar could not register* your model, though the model server was fine: Cedar was only locked, and you had to find *Open chat* to get to the password. The app now shows the lock screen as soon as Cedar has started, and registers the model once it is unlocked.
