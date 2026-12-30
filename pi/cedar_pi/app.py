@@ -53,6 +53,7 @@ class App:
         self.last_used = 0.0
         self.current: Exchange | None = None
         self.has_camera = False
+        self._fresh = False          # a triple tap just started a conversation: another takes it off the record
         self.private = False         # off the record: the conversation is a private one of Cedar's
         self.silent = False          # ... and nothing is read aloud, since the voice is made elsewhere
         self._undeleted: list[str] = []   # private conversations Cedar could not be told to delete yet
@@ -102,7 +103,7 @@ class App:
                 self._tidy()
                 if self.clock() - idle_since > (self.config.screen_off_seconds or HOME_SECONDS):
                     # A photo nobody asked about is not kept. A screen that stays on goes back to the logo.
-                    self.photo = None
+                    self.photo, self._fresh = None, False
                     (self.screen.sleep if self.config.screen_off_seconds else self.home)()
                 continue
             idle_since = self.clock()
@@ -126,6 +127,8 @@ class App:
         self._home_line = line
         if self.private:
             self.screen.show("home", line or "Off the record", "Hold to talk · Triple tap ends it")
+        elif self._fresh:
+            self.screen.show("home", line or "Hold to talk", "Triple tap again: off the record")
         else:
             self.screen.show("home", line or "Hold to talk", "Double tap for the camera" if self.has_camera else "")
 
@@ -170,6 +173,7 @@ class App:
             return
         self.conversation = self.photo = None
         self.private = self.screen.private = True
+        self._fresh = False
         self.home()
 
     def _leave_private(self) -> None:
@@ -177,6 +181,7 @@ class App:
         self.forget()
         self.photo = None
         self.private = self.screen.private = self.silent = False
+        self._fresh = True
         if not had:
             self.home("On the record again.")
         elif self._undeleted:
@@ -235,6 +240,7 @@ class App:
                     # Answered on the phone meanwhile, or too late.
                     self.current.settled()
             else:
+                self._fresh = False
                 self.current, self.photo = Exchange(self, recording, self.current, self.photo), None
                 self.current.start()
             return
@@ -256,13 +262,17 @@ class App:
             self.photo = None
             self.home("Photo discarded.")
         elif taps == 2 and self.camera:
-            self.photo = None
+            self.photo, self._fresh = None, False
             self.viewfinder = Viewfinder(self)
             self.viewfinder.start()
         elif taps == 3 and self.private:
             self._leave_private()
-        elif taps == 3:
+        elif taps == 3 and self._fresh:
             self._go_private()
+        elif taps == 3:
+            self.forget()
+            self.photo, self._fresh = None, True
+            self.home("New conversation.")
 
     # What the other threads report.
 
@@ -533,7 +543,7 @@ class Exchange(threading.Thread):
             "speaking", words, "Tap to stop", at=at / len(words), unless=self._quiet))
         if said:
             # Where the voice ended.
-            footer = "Triple tap: end and delete" if self.app.private else "Triple tap: off the record"
+            footer = "Triple tap: end and delete" if self.app.private else "Triple tap: new conversation"
             self.app.screen.show("ready", words, footer, at=1.0, unless=self.stopped)
         elif self.app.private and self.app.silent:
             self._show("ready", words, "Not read aloud off the record")

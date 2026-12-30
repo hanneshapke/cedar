@@ -178,6 +178,11 @@ class AppTest(unittest.TestCase):
             self.button(0.1)
         self.now += 1       # no other tap follows
 
+    def go_private(self):
+        self.taps(3)
+        self.until(lambda: self.screen.shown[-1] == ("home", "New conversation."))
+        self.taps(3)
+
     def snap(self):
         before = self.app.photo
         self.taps(2)
@@ -222,10 +227,9 @@ class AppTest(unittest.TestCase):
         self.ask("two")
         self.now += 31 * 60
         self.ask("three")
-        self.taps(3)        # into off the record and out again: a new conversation
-        self.until(lambda: self.screen.private)
         self.taps(3)
-        self.until(lambda: self.screen.shown[-1] == ("home", "On the record again."))
+        self.until(lambda: self.screen.shown[-1] == ("home", "New conversation."))
+        self.assertEqual(self.screen.footer, "Triple tap again: off the record")
         self.ask("four")
         self.cedar.gone.add("c3")
         self.ask("five")
@@ -235,7 +239,7 @@ class AppTest(unittest.TestCase):
 
     def test_a_triple_tap_goes_off_the_record_and_back(self):
         self.ask("one")
-        self.taps(3)
+        self.go_private()
         self.until(lambda: self.screen.shown[-1] == ("home", "Off the record") and self.screen.private)
         self.ask("a secret", "Kept.")
         self.assertEqual(self.screen.footer, "Triple tap: end and delete")
@@ -243,12 +247,17 @@ class AppTest(unittest.TestCase):
         self.taps(3)
         self.until(lambda: self.screen.shown[-1] == ("home", "Ended and deleted.") and not self.screen.private)
         self.ask("two")
+        self.taps(3)        # after a question, a triple tap is a new conversation again
+        self.until(lambda: self.screen.shown[-1] == ("home", "New conversation."))
+        self.ask("three")
+        self.assertFalse(self.screen.private)
         calls = [c for c in self.cedar.calls if c[0] in ("send", "delete")]
         self.assertEqual(calls, [("send", "c1", "one\n\n(spoken)"), ("send", "p2", "a secret\n\n(spoken)"),
-                                 ("send", "p2", "more of it"), ("delete", "p2"), ("send", "c3", "two\n\n(spoken)")])
+                                 ("send", "p2", "more of it"), ("delete", "p2"), ("send", "c3", "two\n\n(spoken)"),
+                                 ("send", "c4", "three\n\n(spoken)")])
 
     def test_a_quiet_private_conversation_is_deleted_and_the_next_is_private_too(self):
-        self.taps(3)
+        self.go_private()
         self.until(lambda: self.screen.private)
         self.ask("a secret")
         self.cedar.down = True
@@ -263,7 +272,7 @@ class AppTest(unittest.TestCase):
 
     def test_off_the_record_sends_no_voice_to_a_provider(self):
         self.cedar.voice_away = True
-        self.taps(3)
+        self.go_private()
         self.until(lambda: self.screen.shown[-1][0] == "error" and self.screen.footer == "Still on the record")
         self.assertFalse(self.app.private or self.screen.private)
         self.cedar.voice_away, self.cedar.tts_away = False, True
