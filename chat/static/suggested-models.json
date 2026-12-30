@@ -34,16 +34,18 @@
       "gemma 4 31b"
     ],
     "DeepSeek": ["deepseek v4.1 flash", "deepseek v4 pro", "deepseek chat"],
-    "Mistral": ["mistral small 4", "mistral large", "mistral small"]
+    "Mistral": ["mistral 5 nano", "mistral small 4", "mistral large", "mistral small"]
   },
   "reasoning": {
     "presets": [
       ["low", "medium", "high"],
       ["minimal", "low", "medium", "high"],
-      ["none", "low", "high", "max"]
+      ["none", "low", "high", "max"],
+      ["low", "high", "max"]
     ],
     "models": [
       { "match": "deepseek v4", "levels": ["none", "low", "high", "max"] },
+      { "match": "nemochonk", "levels": ["low", "high", "max"] },
       { "match": "gpt oss", "levels": ["low", "medium", "high"] }
     ]
   },
@@ -57,6 +59,8 @@
     { "match": "qwen3.5", "images": true },
     { "match": "gemma 4", "images": true },
     { "match": "mistral small 4", "images": true },
+    { "match": "mistral 5 nano", "images": true },
+    { "match": "nemochonk", "images": true },
     { "match": "nemotron 3.5 super vl", "images": true },
     { "match": "nemotron 3.5 lightning", "images": false }
   ]

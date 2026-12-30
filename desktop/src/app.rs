@@ -1138,11 +1138,14 @@ mod tests {
         assert_eq!(app.status().llama.offer.unwrap().model, "Qwen3.6 35B-A3B");
         app.update_config(|c| c.llama_experimental = true).ok();
 
-        // A model several times its size fits: the option changes nothing, and the page hides it.
+        // Where the largest tested model fits, only the experimental one of its class is left.
         app.set_llama_machine(mac(128));
         let llama = app.status().llama;
-        assert_eq!(llama.offer.unwrap().model, "Qwen3.5 122B-A10B");
-        assert!(llama.experimental_models.is_empty());
+        assert_eq!(llama.offer.unwrap().model, "NemoChonk Nano");
+        let fit: Vec<_> = llama.experimental_models.iter().map(|m| m.label.as_str()).collect();
+        assert_eq!(fit, ["NemoChonk Nano"]);
+        app.update_config(|c| c.llama_experimental = false).ok();
+        assert_eq!(app.status().llama.offer.unwrap().model, "Qwen3.5 122B-A10B");
     }
 
     /// The page's view of the two things the app manages: they are independent.
