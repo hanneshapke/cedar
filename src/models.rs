@@ -434,7 +434,7 @@ pub mod event {
     pub const CONTEXT_TRIMMED: &str = "context.trimmed";
     /// What the run was shown from memory at its start: `{profile, cues, items: [{id, kind, why}]}`.
     pub const MEMORY_RECALLED: &str = "memory.recalled";
-    /// What the run noted once it was done: `{saved: [{status, memory}], skipped, episode, records}`.
+    /// What was noted of the run, after its `run.completed`: `{saved: [{status, memory}], skipped, episode, records}`.
     pub const MEMORY_UPDATED: &str = "memory.updated";
     /// Records the run saved outside a tool call: attachments imported at its start
     /// (`{imported: [{file, set, added, updated}]}`).

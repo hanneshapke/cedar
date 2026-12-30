@@ -91,6 +91,8 @@ const ATTACHMENT_TYPES: [&str; 20] = [
 ];
 /// Where Google sends the browser back after "Connect Google" (under `CHAT_PUBLIC_URL`).
 pub const GOOGLE_CALLBACK_PATH: &str = "/api/oauth/google/callback";
+/// Where Slack sends the browser back after "Connect Slack", likewise.
+pub const SLACK_CALLBACK_PATH: &str = "/api/oauth/slack/callback";
 /// Where an MCP server's authorization server sends the browser back after an admin signed cedar
 /// in to it (Settings → MCP servers), under `CHAT_PUBLIC_URL` too.
 pub const MCP_CALLBACK_PATH: &str = "/api/oauth/mcp/callback";
@@ -128,6 +130,8 @@ const CLARIFY_VIEW_CSS: &str = include_str!("../static/clarify-view.css");
 /// The card for a follow-up the model suggested, with the buttons that decide about it; every UI loads it.
 const FOLLOWUP_VIEW_JS: &str = include_str!("../static/followup-view.js");
 const FOLLOWUP_VIEW_CSS: &str = include_str!("../static/followup-view.css");
+const HELP_VIEW_JS: &str = include_str!("../static/help-view.js");
+const HELP_VIEW_CSS: &str = include_str!("../static/help-view.css");
 /// The cards for what Cedar could not do and for a call that waits for approval, the outbox on the
 /// Agents page and the Feedback page of Settings; every UI loads it.
 const HANDOVER_VIEW_JS: &str = include_str!("../static/handover-view.js");
@@ -544,6 +548,7 @@ pub fn router(state: AppState) -> Router {
         .route("/integrations/bestbuy", put(put_bestbuy_key).delete(delete_bestbuy_key))
         .route("/integrations/serpapi", put(put_serpapi_key).delete(delete_serpapi_key))
         .route("/integrations/slack", put(put_slack_token).delete(delete_slack_token))
+        .route("/integrations/slack/client", put(put_slack_client).delete(delete_slack_client))
         .route("/integrations/mcp", get(get_mcp_servers))
         .route("/integrations/mcp/probe", post(probe_mcp_server))
         .route("/integrations/mcp/{id}", put(put_mcp_server).delete(delete_mcp_server))
@@ -560,9 +565,16 @@ pub fn router(state: AppState) -> Router {
         .route("/integrations/model-selection", put(put_model_selection))
         .route("/google", get(get_own_google).delete(delete_own_google))
         .route("/google/connect", post(connect_own_google))
+        .route("/google/accounts/connect", post(connect_more_google))
+        .route("/google/accounts/{id}", axum::routing::delete(delete_more_google))
+        // Not `/slack`, which is about talking to Cedar from Slack.
+        .route("/slack-account", get(get_own_slack).delete(delete_own_slack))
+        .route("/slack-account/connect", post(connect_own_slack))
         .route("/integrations/google", axum::routing::delete(delete_google))
         .route("/integrations/google/client", put(put_google_client).delete(delete_google_client))
         .route("/integrations/google/connect", post(connect_google))
+        .route("/integrations/google/accounts/connect", post(connect_server_google))
+        .route("/integrations/google/accounts/{id}", axum::routing::delete(delete_server_google))
         .route("/integrations/tools", get(get_personal_tools))
         .route("/integrations/tools/{name}/setup", post(setup_tool))
         .route("/integrations/tools/{name}/secrets/{secret}", put(put_tool_secret).delete(delete_tool_secret))
@@ -576,6 +588,8 @@ pub fn router(state: AppState) -> Router {
         // Public too: Google redirects the browser here, which can't add the token. The single-use
         // `state` cedar issued for an admin's "Connect Google" is what authorizes it.
         .route("/oauth/google/callback", get(google_callback))
+        // As for Google; the state was issued to whoever is connecting their own Slack account.
+        .route("/oauth/slack/callback", get(slack_account_callback))
         // The same for signing cedar in to an MCP server: the state, which names the server, is
         // single-use and was issued for an admin's "Sign in".
         .route("/oauth/mcp/callback", get(mcp_oauth_callback))
@@ -618,6 +632,8 @@ pub(crate) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/clarify-view.css", get(|| async { asset(CSS, CLARIFY_VIEW_CSS) }))
         .route("/followup-view.js", get(|| async { asset(JS, FOLLOWUP_VIEW_JS) }))
         .route("/followup-view.css", get(|| async { asset(CSS, FOLLOWUP_VIEW_CSS) }))
+        .route("/help-view.js", get(|| async { asset(JS, HELP_VIEW_JS) }))
+        .route("/help-view.css", get(|| async { asset(CSS, HELP_VIEW_CSS) }))
         .route("/handover-view.js", get(|| async { asset(JS, HANDOVER_VIEW_JS) }))
         .route("/handover-view.css", get(|| async { asset(CSS, HANDOVER_VIEW_CSS) }))
         .route("/transit-view.js", get(|| async { asset(JS, TRANSIT_VIEW_JS) }))
@@ -2551,12 +2567,31 @@ async fn get_integrations(Scoped(state): Scoped, headers: HeaderMap) -> Result<J
     let mut status = state.cedar.integrations().await?;
     // To register with the Google OAuth client.
     status["google"]["redirect_uri"] = json!(redirect_uri(&state, &headers));
+    // And with the Slack app people connect their own accounts through.
+    status["slack_accounts"]["redirect_uri"] = json!(callback_uri(&state, &headers, SLACK_CALLBACK_PATH));
     Ok(Json(status))
+}
+
+async fn put_slack_client(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    ApiJson(body): ApiJson<OAuthClientBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    let mut status = state.cedar.set_slack_client(&body.client_id, &body.client_secret).await?;
+    status["slack_accounts"]["redirect_uri"] = json!(callback_uri(&state, &headers, SLACK_CALLBACK_PATH));
+    Ok(Json(status))
+}
+
+async fn delete_slack_client(Scoped(state): Scoped, headers: HeaderMap) -> Result<StatusCode, AppError> {
+    require_admin(&state, &headers)?;
+    state.cedar.remove_slack_client().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct GoogleClientBody {
+struct OAuthClientBody {
     client_id: String,
     client_secret: String,
 }
@@ -2564,7 +2599,7 @@ struct GoogleClientBody {
 async fn put_google_client(
     Scoped(state): Scoped,
     headers: HeaderMap,
-    ApiJson(body): ApiJson<GoogleClientBody>,
+    ApiJson(body): ApiJson<OAuthClientBody>,
 ) -> Result<Json<Value>, AppError> {
     require_admin(&state, &headers)?;
     let mut status = state.cedar.set_google_client(&body.client_id, &body.client_secret).await?;
@@ -3031,8 +3066,64 @@ async fn uninstall_tool(Scoped(state): Scoped, headers: HeaderMap, Path(name): P
 /// The Google account the caller connected themselves, which their own runs act for. The
 /// primary user has none of their own (`server: true`): theirs is the server's, under
 /// Settings -> Server.
-async fn get_own_google(Scoped(state): Scoped) -> Result<Json<Value>, AppError> {
-    Ok(Json(state.cedar.own_google().await?))
+async fn get_own_google(Scoped(state): Scoped, headers: HeaderMap) -> Result<Json<Value>, AppError> {
+    let mut status = state.cedar.own_google().await?;
+    // To register with an OAuth client of their own.
+    status["redirect_uri"] = json!(redirect_uri(&state, &headers));
+    Ok(Json(status))
+}
+
+/// Another Google account to connect, beside the main one: a new one, by its name and, if it has
+/// one of its own, the OAuth client it is connected through, or the `id` of one to sign in to again.
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct MoreGoogleBody {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_secret: Option<String>,
+}
+
+async fn start_more_google(state: &AppState, headers: &HeaderMap, params: &HashMap<String, String>, server: bool, body: MoreGoogleBody) -> Result<Json<Value>, AppError> {
+    let url = state.cedar.google_authorize_more(server, json!(body), &redirect_uri(state, headers)).await?;
+    remember_browser_sign_in(state, params, &url);
+    Ok(Json(json!({ "url": url })))
+}
+
+/// Start connecting another account of the caller's own; it ends at the same callback.
+async fn connect_more_google(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Query(params): Query<HashMap<String, String>>,
+    ApiJson(body): ApiJson<MoreGoogleBody>,
+) -> Result<Json<Value>, AppError> {
+    start_more_google(&state, &headers, &params, false, body).await
+}
+
+async fn delete_more_google(Scoped(state): Scoped, Path(id): Path<String>) -> Result<StatusCode, AppError> {
+    state.cedar.remove_more_google(false, path_name(&id, false)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The same for the server's, which the primary user's messages act for.
+async fn connect_server_google(
+    Scoped(state): Scoped,
+    headers: HeaderMap,
+    Query(params): Query<HashMap<String, String>>,
+    ApiJson(body): ApiJson<MoreGoogleBody>,
+) -> Result<Json<Value>, AppError> {
+    require_admin(&state, &headers)?;
+    start_more_google(&state, &headers, &params, true, body).await
+}
+
+async fn delete_server_google(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>) -> Result<StatusCode, AppError> {
+    require_admin(&state, &headers)?;
+    state.cedar.remove_more_google(true, path_name(&id, false)?).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Start connecting the caller's own Google account; no admin token needed. Google comes back
@@ -3046,6 +3137,35 @@ async fn connect_own_google(Scoped(state): Scoped, headers: HeaderMap, Query(par
 async fn delete_own_google(Scoped(state): Scoped) -> Result<StatusCode, AppError> {
     state.cedar.remove_own_google().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The Slack account the caller connected themselves, which their own runs act for. The primary
+/// user connects theirs here too: the server has none.
+async fn get_own_slack(Scoped(state): Scoped) -> Result<Json<Value>, AppError> {
+    Ok(Json(state.cedar.own_slack().await?))
+}
+
+/// Start connecting the caller's own Slack account; no admin token needed.
+async fn connect_own_slack(Scoped(state): Scoped, headers: HeaderMap, Query(params): Query<HashMap<String, String>>) -> Result<Json<Value>, AppError> {
+    let url = state.cedar.own_slack_authorize(&callback_uri(&state, &headers, SLACK_CALLBACK_PATH)).await?;
+    remember_browser_sign_in(&state, &params, &url);
+    Ok(Json(json!({ "url": url })))
+}
+
+async fn delete_own_slack(Scoped(state): Scoped) -> Result<StatusCode, AppError> {
+    state.cedar.remove_own_slack().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Slack sends the browser here after "Connect Slack"; the rest is as for Google.
+async fn slack_account_callback(State(state): State<AppState>, Query(params): Query<HashMap<String, String>>) -> Response {
+    let in_browser = sent_to_browser(&state, &params);
+    let outcome = match (params.get("state"), params.get("code"), params.get("error")) {
+        (_, _, Some(error)) => Err(format!("Slack sign-in was not completed ({error})")),
+        (Some(s), Some(code), None) => state.cedar.slack_callback(s, code).await.map(|_| true).map_err(|e| e.to_string()),
+        _ => Err("the sign-in response from Slack is incomplete".to_string()),
+    };
+    account_connected("Slack", in_browser, outcome)
 }
 
 async fn connect_google(Scoped(state): Scoped, headers: HeaderMap, Query(params): Query<HashMap<String, String>>) -> Result<Json<Value>, AppError> {
@@ -3099,11 +3219,18 @@ async fn google_callback(State(state): State<AppState>, Query(params): Query<Has
         (Some(s), Some(code), None) => state.cedar.google_callback(s, code).await.map(|done| done["own"] == true).map_err(|e| e.to_string()),
         _ => Err("the sign-in response from Google is incomplete".to_string()),
     };
+    account_connected("Google", in_browser, outcome)
+}
+
+/// Where the browser goes after connecting an account of `service`, or failing to: `outcome` says
+/// whether the account is the user's own.
+fn account_connected(service: &str, in_browser: bool, outcome: Result<bool, String>) -> Response {
     if let Err(message) = &outcome {
-        tracing::warn!(error = %message, "Connect Google failed");
+        // `?`: the message may carry the `error` the query string came with.
+        tracing::warn!(service, error = ?message, "connecting an account failed");
     }
     if in_browser {
-        return google_done_page(&outcome);
+        return account_done_page(service, &outcome);
     }
     let mut url = reqwest::Url::parse("http://local/").expect("static URL");
     match outcome {
@@ -3113,14 +3240,17 @@ async fn google_callback(State(state): State<AppState>, Query(params): Query<Has
         Ok(false) => url.query_pairs_mut().append_pair("integrations", "connected"),
         Err(message) => url.query_pairs_mut().append_pair("integrations", "error").append_pair("message", &message),
     };
+    if service != "Google" {
+        url.query_pairs_mut().append_pair("service", service);
+    }
     Redirect::to(&format!("/?{}", url.query().unwrap_or_default())).into_response()
 }
 
-/// What the browser shows after a "Connect Google" the desktop app started there.
-fn google_done_page(outcome: &Result<bool, String>) -> Response {
+/// What the browser shows after a "Connect Google" or "Connect Slack" the desktop app started there.
+fn account_done_page(service: &str, outcome: &Result<bool, String>) -> Response {
     let (title, detail) = match outcome {
-        Ok(_) => ("Google account connected".to_string(), "You can close this tab and go back to Cedar.".to_string()),
-        Err(message) => ("Google was not connected".to_string(), format!("{}. Close this tab and try again in Cedar.", html_escape(message))),
+        Ok(_) => (format!("{service} account connected"), "You can close this tab and go back to Cedar.".to_string()),
+        Err(message) => (format!("{service} was not connected"), format!("{}. Close this tab and try again in Cedar.", html_escape(message))),
     };
     done_page(&title, &detail)
 }

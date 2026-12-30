@@ -20,6 +20,7 @@ pub mod egress;
 pub mod error;
 pub mod events;
 pub mod images;
+pub mod instance;
 pub mod integrations;
 pub mod llm;
 pub mod locale;

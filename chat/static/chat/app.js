@@ -939,7 +939,8 @@ function applyEvent(view, event) {
       view.startedAt = new Date(event.created_at || Date.now()).getTime();
       return;
     case 'plan':
-      showPlan(view, { ...d, created_at: event.created_at }, d.awaiting !== false);
+      // One the run doesn't wait on leaves the reader nothing to do, so it isn't shown.
+      if (d.awaiting !== false) showPlan(view, { ...d, created_at: event.created_at }, true);
       break;
     case 'plan.updated':
       showPlan(view, { ...d, created_at: event.created_at }, false);
@@ -1018,6 +1019,9 @@ function applyEvent(view, event) {
         // A suggested follow-up is a card with the buttons that decide about it.
         const followUp = tool.name === 'suggest_follow_up' && !tool.is_error && cedarFollowUp.parse(tool.output);
         if (followUp) placeDecision(view, cedarFollowUp.element(followUp, { turnId: view.turn.id, callId: tool.id }), tr('followup.suggests'));
+        // A setting Cedar pointed to is a card with the button that opens it or turns it on.
+        const setup = tool.name === 'cedar_help' && !tool.is_error && cedarHelp.parse(tool.output);
+        if (setup) placeDecision(view, cedarHelp.element(setup), tr('help.heading'));
         // Something Cedar could not do offers to be sent as feedback; a call held for approval
         // instead of made shows what would go out, with the buttons that decide about it.
         const limitation = tool.name === 'report_limitation' && !tool.is_error && cedarHandover.limitation.parse(tool.output);
@@ -1642,6 +1646,7 @@ async function init() {
   cedarAgents.init({ api, toast, renderMarkdown });
   cedarActions.init({ api, toast });
   cedarFollowUp.init({ api, toast });
+  cedarHelp.init({ api, toast, authHeaders });
   cedarStar.init({ api, toast, onOpen: closeDrawer });
   cedarSearch.init({ api, onOpen: closeDrawer, reveal: openDrawer });
   cedarSettings.init({
@@ -1680,7 +1685,7 @@ async function init() {
   cedarPairing.init({ api, toast });
   cedarLock.init({ toast });
   cedarSlack.init({ api, toast, authHeaders });
-  cedarMcp.init({ api, toast, authHeaders });
+  cedarMcp.init({ api, toast, authHeaders, config: () => state.config });
   if (state.config.auth_required && !memoryToken) await askToken(false);
   // A browser with no language of its own takes the one another device saved on the server
   // (and reloads in it); nobody is asked.

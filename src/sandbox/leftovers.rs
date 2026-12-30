@@ -15,10 +15,10 @@ const LOOK_AGAIN: Duration = Duration::from_secs(20);
 /// Docker may be down or still starting.
 const RETRY: Duration = Duration::from_secs(10);
 
-/// Remove every container of cedar's that can hold something of a conversation: sandboxes, tool
+/// Remove every container of this cedar's (`owner`) that can hold something of a conversation: sandboxes, tool
 /// calls, browsers, desktops, and whatever else mounts a workspace. What they changed since the
 /// last seal is lost, as it is when the unlocked server finds them. Returns how many there were.
-pub async fn remove(docker: &str) -> Result<usize> {
+pub async fn remove(docker: &str, owner: &Instance) -> Result<usize> {
     let ps = |filters: Vec<String>| async move {
         let mut args = vec!["ps".to_string(), "-aq".into()];
         args.extend(filters.into_iter().flat_map(|f| ["--filter".into(), f]));
@@ -26,11 +26,10 @@ pub async fn remove(docker: &str) -> Result<usize> {
     };
     let mut ids = BTreeSet::new();
     for label in [docker::LABEL, crate::browser::LABEL, crate::computer::LABEL] {
-        ids.extend(ps(vec![format!("label={label}")]).await?.split_whitespace().map(String::from));
+        ids.extend(owner.containers(docker, label).await?);
     }
-    let ls = ["volume", "ls", "-q", "--filter", &format!("label={WORKSPACE_LABEL}")].map(String::from);
-    let volumes = docker_checked(docker, &ls, DOCKER_CALL_TIMEOUT).await?;
-    let volumes: Vec<String> = volumes.split_whitespace().map(|v| format!("volume={v}")).collect();
+    let volumes = owner.volumes(docker, WORKSPACE_LABEL).await?;
+    let volumes: Vec<String> = volumes.iter().map(|v| format!("volume={v}")).collect();
     // Filters of the same kind are alternatives. In parts, for the length of a command line.
     for some in volumes.chunks(200) {
         ids.extend(ps(some.to_vec()).await?.split_whitespace().map(String::from));
@@ -54,14 +53,14 @@ pub async fn remove(docker: &str) -> Result<usize> {
 
 /// Remove them while cedar is locked: until Docker has answered, and once more after that. To be
 /// dropped when somebody unlocks cedar, whose own containers are not leftovers.
-pub async fn remove_while_locked(docker: &str) {
+pub async fn remove_while_locked(docker: &str, owner: &Instance) {
     let mut told = false;
     for again in [false, true] {
         if again {
             tokio::time::sleep(LOOK_AGAIN).await;
         }
         loop {
-            match remove(docker).await {
+            match remove(docker, owner).await {
                 Ok(0) => break,
                 Ok(n) => {
                     tracing::warn!(count = n, "removed containers a previous process left, with the files they had in memory");

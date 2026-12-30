@@ -1,79 +1,15 @@
-//! Google Sheets through the REST API: the tabs of a spreadsheet and the values in a range. Like
-//! the other Google tools they run in the cedar process: the OAuth tokens stay here, and the
-//! sandbox has no network.
-//!
-//! Only reading is implemented; nothing here writes a cell.
+//! cedar's own Google Sheets tools, as the model sees them: the tabs of a spreadsheet and the values
+//! in a range. Google's Sheets MCP server answers them (see `google_mcp`). Only reading; nothing
+//! here writes a cell.
 
-use super::google::{required_str, select, str_arg, without_empty, GoogleApi};
-use super::{truncate_output, Tool, ToolContext};
-use crate::config::GoogleApiConfig;
-use crate::mcp::GoogleOAuth;
-use anyhow::{bail, Result};
-use async_trait::async_trait;
 use serde_json::{json, Value};
-use std::sync::Arc;
-use std::time::Duration;
 
-/// The tools implemented here, in the order they are offered.
+/// The Sheets tools that `SHEETS_TOOLS=*` stands for.
 pub(super) const TOOLS: &[&str] = &["get_spreadsheet", "read_range"];
 /// How many rows `read_range` returns unless asked otherwise, and at most.
 const DEFAULT_MAX_ROWS: u64 = 100;
 const MAX_ROWS: u64 = 1000;
-/// What `get_spreadsheet` asks for.
-const SPREADSHEET_FIELDS: &str = "spreadsheetId,spreadsheetUrl,properties(title,locale,timeZone),sheets(properties(sheetId,title,index,hidden,gridProperties(rowCount,columnCount)))";
-
-/// The Sheets tools `cfg` allows, sharing one API client.
-pub fn tools(cfg: &GoogleApiConfig, auth: Arc<GoogleOAuth>) -> Result<Vec<Box<dyn Tool>>> {
-    let api = Arc::new(GoogleApi::new(&cfg.url, auth, "Sheets")?);
-    Ok(select(&cfg.prefix, &cfg.tools, TOOLS)
-        .into_iter()
-        .map(|op| {
-            Box::new(SheetsTool {
-                name: format!("{}_{op}", cfg.prefix),
-                op,
-                api: api.clone(),
-            }) as Box<dyn Tool>
-        })
-        .collect())
-}
-
-/// One Sheets operation; `op` is one of [`TOOLS`].
-pub struct SheetsTool {
-    name: String,
-    op: &'static str,
-    api: Arc<GoogleApi>,
-}
-
-#[async_trait]
-impl Tool for SheetsTool {
-    fn name(&self) -> &str {
-        &self.name
-    }
-
-    fn description(&self) -> &str {
-        description_of(self.op)
-    }
-
-    fn schema(&self) -> Value {
-        schema_of(self.op)
-    }
-
-    async fn call(&self, ctx: &ToolContext, input: &Value) -> Result<String> {
-        let t = ctx.timeout;
-        let id = required_str(input, "spreadsheetId")?;
-        let out = match self.op {
-            "get_spreadsheet" => render_spreadsheet(&self.spreadsheet(id, t).await?),
-            "read_range" => self.read_range(id, input, t).await?,
-            _ => unreachable!("not a Sheets tool: {}", self.op),
-        };
-        Ok(truncate_output(
-            &serde_json::to_string(&without_empty(out))?,
-            ctx.max_output,
-        ))
-    }
-}
-
-/// What the model is told a tool does, over either backend.
+/// What the model is told a tool does.
 pub(super) fn description_of(op: &str) -> &'static str {
     match op {
         "get_spreadsheet" => {
@@ -83,15 +19,14 @@ pub(super) fn description_of(op: &str) -> &'static str {
         }
         "read_range" => {
             "Read cells from a Google Sheets spreadsheet as rows: a whole tab (by name) or \
-             an A1 range like 'Budget'!A1:F40. Values come formatted as the sheet shows them \
-             unless valueRender says otherwise. Large tabs come in parts: the result says \
-             where to continue with startRow."
+             an A1 range like 'Budget'!A1:F40. Large tabs come in parts: the \
+             result says where to continue with startRow."
         }
         _ => unreachable!("not a Sheets tool: {}", op),
     }
 }
 
-/// What a tool takes, over either backend.
+/// What a tool takes.
 pub(super) fn schema_of(op: &str) -> Value {
     let id = json!({ "type": "string",
         "description": "The spreadsheet's ID (its Drive file ID, from drive_search_files)." });
@@ -107,70 +42,8 @@ pub(super) fn schema_of(op: &str) -> Value {
                 "description": "For a tab given by name: the first row to return (default 1), to read the next part of a long tab." },
             "maxRows": { "type": "integer", "minimum": 1, "maximum": MAX_ROWS,
                 "description": format!("How many rows to return (default {DEFAULT_MAX_ROWS}, at most {MAX_ROWS}).") },
-            "valueRender": { "type": "string", "enum": ["formatted", "raw", "formula"],
-                "description": "formatted (default): values as shown in the sheet; raw: unformatted numbers and dates as serial numbers; formula: the formulas." },
         }, "required": ["spreadsheetId"] }),
         _ => unreachable!("not a Sheets tool: {}", op),
-    }
-}
-
-impl SheetsTool {
-    async fn spreadsheet(&self, id: &str, t: Duration) -> Result<Value> {
-        self.api
-            .get(&[id], &[("fields", SPREADSHEET_FIELDS.to_string())], t)
-            .await
-    }
-
-    async fn read_range(&self, id: &str, input: &Value, t: Duration) -> Result<Value> {
-        let (start_row, max_rows) = row_window(input);
-        let render = match str_arg(input, "valueRender").unwrap_or("formatted") {
-            "formatted" => "FORMATTED_VALUE",
-            "raw" => "UNFORMATTED_VALUE",
-            "formula" => "FORMULA",
-            other => bail!("unknown valueRender {other:?}"),
-        };
-        // A tab by name is read in row windows, so a long one pages; an explicit A1 range is
-        // read as given.
-        let (range, windowed) = match str_arg(input, "range") {
-            Some(r) if is_a1_range(r) => (r.to_string(), false),
-            Some(tab) => (
-                format!(
-                    "{}!{start_row}:{}",
-                    quote_tab(tab),
-                    start_row + max_rows - 1
-                ),
-                true,
-            ),
-            None => {
-                let spreadsheet = self.spreadsheet(id, t).await?;
-                let first = spreadsheet["sheets"]
-                    .as_array()
-                    .and_then(|s| s.first())
-                    .and_then(|s| s["properties"]["title"].as_str())
-                    .unwrap_or("Sheet1");
-                (
-                    format!(
-                        "{}!{start_row}:{}",
-                        quote_tab(first),
-                        start_row + max_rows - 1
-                    ),
-                    true,
-                )
-            }
-        };
-        let values = self
-            .api
-            .get(
-                &[id, "values", &range],
-                &[
-                    ("majorDimension", "ROWS".to_string()),
-                    ("valueRenderOption", render.to_string()),
-                    ("dateTimeRenderOption", "FORMATTED_STRING".to_string()),
-                ],
-                t,
-            )
-            .await?;
-        Ok(render_rows(&values, windowed.then_some(start_row), max_rows))
     }
 }
 

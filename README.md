@@ -61,7 +61,7 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | --- | --- |
 | `POST /v1/runs` | Start a run. Body: `{"prompt", "model"?, "reasoning"?, "system"?, "max_turns"?, "parent_id"?, "tools"?, "skills"?, "attachments"?, "plan"?, "interactive"?, "hold_writes"?, "locale"?, "timezone"?, "import_attachments"?, "private"?, "guide"?, "guide_display"?, "operate"?, "callback_url"?, "callback_secret"?}`. Returns `202` with the run. `429` if the key already has `MAX_ACTIVE_RUNS_PER_KEY` queued or running. See [Models](#models) for `model` and `reasoning`, [Choosing tools](#choosing-tools) for `tools`, [Skills](#skills) for `skills`, [Attachments](#attachments) for `attachments` and `import_attachments`, [Plans and approvals](#plans-and-approvals) for `plan` and `interactive`, [The outbox](#the-outbox) for `hold_writes`, [Languages](#languages) for `locale`, [Time zones](#time-zones) for `timezone`, [Private runs](#private-runs) for `private`, and [Being told when a run ends](#being-told-when-a-run-ends) for the callback. |
 | `GET /v1/runs` | Your runs, newest first. Query: `status`, `limit` (max 100), `before` (a run id; use `next_before` from the previous page). |
-| `GET /v1/runs/{id}` | Status, `model_id`, `model`, `reasoning`, `turns`, `final_text`, `stop_reason`, `error`, token `usage`, `callback_url`, timestamps. |
+| `GET /v1/runs/{id}` | Status, `model_id`, `model`, `reasoning`, `turns`, `final_text`, `stop_reason`, `error`, token `usage`, `callback_url`, timestamps, and `noting`: whether what a completed run learned is still being saved to [memory](#memory). |
 | `GET /v1/runs/{id}/messages` | The stored conversation, as content blocks (`text`, `tool_use`, `tool_result`, and `image` / `document` for [attachments](#attachments), base64 included). A `tool_result`'s `content` is a string, or for a call that answered with images (the [`computer`](#the-computer)'s screenshot, a [saved action](#actions)'s pictures, whose blocks carry `"reference": true`) a list of a `text` block and the `image` blocks. |
 | `GET /v1/runs/{id}/trace` | Everything the run sent to the model and got back, for debugging: `{run, system, tools, messages, calls, events}`. `system` and `tools` are the system prompt (with cedar's notes) and tool definitions the agent's calls were sent, `memory_note` (`{start, end}`, byte offsets into `system`, or `null`) where the user's memories sit in it, so a client passing the prompt on can cut exactly that, and `memory` what was shown there and why (the `memory.recalled` event's data, or `null`); `messages` the conversation as in `/messages`, with attached files' base64 replaced by their size (`source.bytes`); `calls` one entry per model call, `{seq, turn, purpose, request, response, error, started_at, duration_ms}`, where `purpose` is `agent`, `plan` or `memory` (the call at the end of the run that notes what it learned, see [Memory](#memory)), an agent call's `request` is `{model, max_tokens, reasoning_effort, message_count}` (it was sent the first `message_count` messages) and a planning or memory call's also has its own `system`, `tools` and `messages`, and `response` is `{content, stop_reason, usage, reasoning}` (`null`, with `error`, when the call failed); `events` the run's event log. `system`, `tools` and `calls` are empty for runs from before traces were kept. |
 | `GET /v1/runs/{id}/events` | Server-Sent Events. Replays from the beginning, then follows live, and closes after the run's last event. |
@@ -129,7 +129,7 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `GET /v1/admin/models/{id}/stats` | Admin: what the model's server reports about itself, read now from `/metrics` beside its API with the model's key. A llama.cpp server started with `--metrics` (the one `cedar-llama` and the desktop app run always is) gives `{"available": true, "server": "llama.cpp", "generated_tokens", "generation_tokens_per_second", "prompt_tokens", "prompt_tokens_per_second", "requests_processing", "requests_deferred", "max_context_tokens"}`, the speeds being averages since it started; any other server gives `{"available": false}`. `404` for a model that isn't registered. |
 | `PUT /v1/admin/models/{id}` | Admin: register a model or change it (`{"base_url", "model", "label"?, "api_key"?, "reasoning_levels"?, "default_reasoning"?, "multimodal"?, "detect_images"?, "images_hint"?, "max_tokens"?, "context_window"?, "is_default"?, "price"?}`; checked by listing the server's models first). An absent `api_key` keeps the saved one, `""` removes it; absent `label`, `reasoning_levels`, `default_reasoning`, `multimodal`, `max_tokens` and `price` keep what is saved, and `"price": null` removes the price. An absent `context_window` keeps the saved one, or for a new entry (or a changed model or address) asks the server; `null` asks it again. With `"detect_images": true` and no `multimodal`, cedar works out whether the model reads images, once: from `images_hint` if given, else by sending the model one small image (answered: yes; refused: no); an entry whose model and address are unchanged keeps its value. The reply then carries `images_checked` (`list`, `tested`, or `failed` when the model could not be asked and was saved as text only). Returns the entry as `GET /v1/admin/models` shows it. |
 | `DELETE /v1/admin/models/{id}` | Admin: forget the model and its key. If it was the default, the first remaining entry becomes the default. Runs on it fail at their next model call. |
-| `GET /v1/admin/integrations` | Admin keys only (see [Integrations](#integrations)): the engine `web_search` uses (`web_search.engine`: `searxng`, `linkup`, `brave` or `null`), whether a SearXNG instance (`searxng`, with its `url`), a Linkup key, a Brave Search key, a Best Buy key, a SerpApi key and a Slack bot token are set (`slack`, with the workspace a saved token belongs to), a Google OAuth client is set up (`google.client`, with its `client_id`) and a Google account connected, and where from (`bestbuy` also says whether `PRODUCTS` is on, `serpapi` whether `FLIGHTS` is, `slack` whether `SLACK` is). Never returns a secret. |
+| `GET /v1/admin/integrations` | Admin keys only (see [Integrations](#integrations)): the engine `web_search` uses (`web_search.engine`: `searxng`, `linkup`, `brave` or `null`), whether a SearXNG instance (`searxng`, with its `url`), a Linkup key, a Brave Search key, a Best Buy key, a SerpApi key and a Slack bot token are set (`slack`, with the workspace a saved token belongs to), the Slack app people connect their own accounts through (`slack_accounts`), a Google OAuth client is set up (`google.client`, with its `client_id`) and a Google account connected, and where from (`bestbuy` also says whether `PRODUCTS` is on, `serpapi` whether `FLIGHTS` is, `slack` whether `SLACK` is). Never returns a secret. |
 | `PUT /v1/admin/integrations/web-search` | Admin: choose the engine `web_search` uses (`{"engine"}`: `searxng`, `linkup` or `brave`), `400` for one that isn't set up. See [Integrations](#integrations). |
 | `PUT` / `DELETE /v1/admin/integrations/searxng` | Admin: save the address of a SearXNG instance (`{"url"}`, such as `http://localhost:8888`; checked with one search first) or remove it. |
 | `PUT` / `DELETE /v1/admin/integrations/linkup` | Admin: save a Linkup key (`{"api_key"}`; checked with one search first) or remove it. |
@@ -137,10 +137,13 @@ All `/v1` routes need `Authorization: Bearer <key>`. Errors are `{"error": {"cod
 | `PUT` / `DELETE /v1/admin/integrations/bestbuy` | Admin: save a Best Buy key (`{"api_key"}`; checked with one small product search first), which adds Best Buy's catalog to `search_products`, or remove it. |
 | `PUT` / `DELETE /v1/admin/integrations/serpapi` | Admin: save a SerpApi key (`{"api_key"}`; checked against SerpApi's account endpoint first, which costs no search), which turns `search_flights` on, or remove it. |
 | `PUT` / `DELETE /v1/admin/integrations/slack` | Admin: save a Slack app's bot token (`{"api_key"}`; checked with Slack's `auth.test` first), which turns the `slack_*` tools on, or remove it. See [Slack](#slack). |
+| `PUT` / `DELETE /v1/admin/integrations/slack/client` | Admin: save the Slack app people connect [their own accounts](#your-own-slack-account) through (`{"client_id", "client_secret"}`; checked with Slack first) or remove it. Removing it, or saving a different app, disconnects every account. |
 | `PUT` / `DELETE /v1/admin/integrations/google/client` | Admin: save the Google OAuth client "Connect Google" goes through (`{"client_id", "client_secret"}`; checked against Google's token endpoint first) or remove it, which also disconnects the account it connected. Saving a different client disconnects the account too. |
 | `POST /v1/admin/integrations/google/authorize` | Admin: start connecting a Google account. Body `{"redirect_uri"}`; returns `{url}` to send the browser to. `409` until a client is set up. |
 | `POST /v1/admin/integrations/google/callback` | Admin: finish it with the `{"state", "code"}` Google sent to the redirect URI. Returns `{account}`. |
 | `DELETE /v1/admin/integrations/google` | Admin: disconnect the Google account. |
+| `POST /v1/admin/integrations/google/accounts/authorize` | Admin: start connecting [another Google account](#several-google-accounts) of the server's. Body `{"redirect_uri", "label", "client_id"?, "client_secret"?}`, or `{"redirect_uri", "id"}` to sign in to one again; returns `{url}`. It finishes at the same callback. `409` when the name or the account is taken. |
+| `DELETE /v1/admin/integrations/google/accounts/{id}` | Admin: disconnect one of them. |
 | `GET /healthz`, `GET /readyz` | Liveness, and readiness (database + Docker, and the OpenShell gateway when sandboxes run on it). No auth. |
 
 A run belongs to the key that created it. Anyone else gets `404`.
@@ -168,13 +171,14 @@ Calendar, Drive, Sheets, Slides or Tasks tools and `GET /v1/tools` lists those g
 | `POST /v1/google/authorize` | Start connecting: `{"redirect_uri"}` → `{url}` to send the user's browser to. `409` for a key (its account is the server's, see the admin routes) and until a client is set up. |
 | `POST /v1/google/callback` | Finish with the `{"state", "code"}` Google sent to the redirect URI: `{account, own}`. The single-use `state` says whose account it is, so the service calls this as itself, without `X-Cedar-User`. A sign-in for the server's account (`own: false`) is only finished for an admin key. |
 | `DELETE /v1/google` | Disconnect the user's own account. `404` when none is connected. |
+| `POST /v1/google/accounts/authorize`, `DELETE /v1/google/accounts/{id}` | The same for [further accounts](#several-google-accounts) of the user's own, with the bodies of the admin routes. `GET /v1/google` lists them as `accounts` (`[{id, label, account, client_id, missing_scopes}]`), and says as `can_add` whether one can be added. |
 
 The refresh tokens are kept like every other credential, encrypted with `CEDAR_SECRET_KEY`.
 Replacing or removing the OAuth client disconnects every user's account along with the server's.
 
 What is not per user: the registered models, the server settings, the other
-[integrations](#integrations) (the search keys, and the one Slack token, which every user's runs
-can use), the personal tools in `TOOLS_DIR`, and `MAX_CONCURRENT_RUNS`, which all users share.
+[integrations](#integrations) (the search keys, and the one Slack bot token, which every user's runs
+can use; a person's [own Slack account](#your-own-slack-account) is theirs alone), the personal tools in `TOOLS_DIR`, and `MAX_CONCURRENT_RUNS`, which all users share.
 
 ### Choosing tools
 
@@ -194,6 +198,7 @@ can use), the personal tools in `TOOLS_DIR`, and `MAX_CONCURRENT_RUNS`, which al
 | `ask_user` | `ask_user` |
 | `follow_up` | `suggest_follow_up` |
 | `feedback` | `report_limitation` |
+| `help` | `cedar_help` |
 | `memory` | `remember`, `forget`, `recall`, and what the run is shown from memory (see [Memory](#memory)) |
 | `records` | `records_list`, `records_describe`, `records_save`, `records_lookup`, `records_drop`, and the list of the sets the run keeps (see [Records](#records)) |
 | `browser` | `browser` |
@@ -307,7 +312,7 @@ curl -s -H "Authorization: Bearer $KEY" -H 'content-type: application/json' \
 ```
 
 - Only tools that read and need nothing of a run can be called: `weather_forecast`,
-  `compare_stocks`, `gmail_search_threads`, `calendar_list_calendars`, `calendar_list_events`,
+  `compare_stocks`, `cedar_help`, `gmail_search_threads`, `calendar_list_calendars`, `calendar_list_events`,
   `calendar_search_events`, `drive_search_files`, `tasks_list_task_lists` and `tasks_list_tasks`,
   and [personal tools](#personal-tools-in-python). `GET /v1/tools` marks them `pollable`. Everything
   else (the sandbox tools, `fetch_url`, anything that writes, remembers or asks) is a `400`.
@@ -349,9 +354,9 @@ Each SSE message has `id:` (a per-run sequence number), `event:` (the type), and
 | `tool.result` | `id`, `output`, `is_error`, `duration_ms`, `sources` (`[{n, url, title}]`) for pages, files and search results the model can cite, and `image: true` when the result came with an image (a [`computer`](#the-computer) screenshot; the image itself is in the run's messages, not in the event) |
 | `sandbox.denied` | `call_id`, `program` (the path OpenShell named, `null` for a refused HTTP request), `host`, `port`, `what` (`connect`, or the method and path of a refused request), `reason`: an OpenShell sandbox's policy refused something while a `bash` or `run_python` call ran (see [The sandbox and its network policy](#the-sandbox-and-its-network-policy)) |
 | `context.trimmed` | What a model call was sent was cut down to fit the model's context window: `turn`, `window`, `estimated_tokens_before`, `estimated_tokens_after`, `trimmed_results` (tool results cut down) and `dropped_messages` (see [Context windows](#context-windows)). Before that turn's call |
-| `usage` | `turn`, `input_tokens`, `output_tokens`, and `cost_usd` when the model has a `price`. Turn 0, with `purpose: "plan"`, is the planning call, and with `purpose: "memory"` the call at the end of the run that notes what it learned; one with `purpose: "tool"` and the `tool`'s name is a call a tool made to the model during that turn (`search_products` picking products, `plan_trip` choosing a trip option) |
+| `usage` | `turn`, `input_tokens`, `output_tokens`, and `cost_usd` when the model has a `price`. Turn 0, with `purpose: "plan"`, is the planning call, and with `purpose: "memory"` the call that notes what the run learned, which comes after `run.completed`; one with `purpose: "tool"` and the `tool`'s name is a call a tool made to the model during that turn (`search_products` picking products, `plan_trip` choosing a trip option) |
 | `memory.recalled` | What the run was shown from memory at its start: `profile` (whether there is one), `cues` (`recall`, `time`), `left_out` (how many matched but didn't fit), `items: [{id, short_id, kind, why, score}]` with `why` `pinned`, `core`, `match` or `cue` (see [Memory](#memory)). Only when something was shown |
-| `memory.updated` | What the run noted once it was done: `saved: [{status, memory}]` (`status` `added`, `superseded` or `replaced`; facts the user stated, and a procedure the run learned), `skipped: [{text, reason}]` (what the model proposed and the checks refused, rows for records included), `episode` (the row for this conversation, or `null`), `records: [{set, added, updated}]` (data the user handed over, saved as records). After the last `assistant.text` |
+| `memory.updated` | What was noted of the run once it was done: `saved: [{status, memory}]` (`status` `added`, `superseded` or `replaced`; facts the user stated, and a procedure the run learned), `skipped: [{text, reason}]` (what the model proposed and the checks refused, rows for records included), `episode` (the row for this conversation, or `null`), `records: [{set, added, updated}]` (data the user handed over, saved as records). After `run.completed`, so a stream that ends there doesn't carry it: read the events again once the run's `noting` is `false` |
 | `records.updated` | `imported: [{file, set, added, updated, key}]`: the run's CSV and JSON attachments that went into record sets when it started (see [Records](#records)). Before the first turn, only when something was imported |
 | `skill.loaded` | `name`, `version`, `how`: a [skill](#skills)'s instructions were given to the run, because it named the skill (`named`, before the first turn) or because the model read it with `skill` (`read`) |
 | `run.completed` | `final_text`, `stop_reason` |
@@ -381,7 +386,8 @@ run goes on without one.
 up, reading, summarizing, writing), and yes when the plan makes a choice the user might make
 differently, when the request can be read in more than one way, or when a step sends, buys,
 deletes or otherwise changes something outside the conversation. A plan that needs no OK is
-shown and followed without waiting, in an interactive run too. A model that doesn't say is taken
+followed without waiting, in an interactive run too: its `plan` event has `awaiting: false`, and
+the web chat and the phone apps don't show it (the trace does). A model that doesn't say is taken
 to want the OK. `"plan_confirm": "always"` on a run asks about every plan (`auto` is the
 behaviour above; the default comes from `PLAN_CONFIRM`). This is about the plan only:
 risky calls wait for approval either way.
@@ -414,7 +420,7 @@ Each wait ends after `APPROVAL_TIMEOUT_SECS`: the plan as proposed is followed, 
 not made. A call that would have sent or changed something in one of your accounts (mail, the
 calendar, files, Slack) is not dropped then: it is kept in [the outbox](#the-outbox) for you to
 approve later. Time spent waiting doesn't count toward `RUN_TIMEOUT_SECS`. A run that isn't
-interactive (the default, and what unattended runs should use) shows its plan without waiting and
+interactive (the default, and what unattended runs should use) sends its plan without waiting and
 asks nothing; with `hold_writes` it holds what it would send (below).
 
 The rules (`TOOL_APPROVALS`, `on` for all of them, `off` for none, or a comma-separated list):
@@ -457,6 +463,40 @@ for it, an account that isn't connected, a site that refused it, a limit it hit.
 "category", "needed"?}, "note"}`, which a client shows as a card, and the user decides whether it
 is sent as feedback (cedar-chat keeps it [on its own server](chat/README.md#feedback)). `FEEDBACK=off`
 removes the tool.
+
+### Asking Cedar about Cedar
+
+"Can Cedar read my email?", "How do I set up voice?", "Why is there no web search?": the
+`cedar_help` tool lets the model look such things up instead of answering from what it remembers
+of some other version. This README and [the chat's](chat/README.md) are compiled into cedar, so
+the answer is the one for the version that runs, and nothing is fetched. The tool takes any of:
+
+- `question`: a few words. It returns up to six `passages` of the documentation that match them
+  (a paragraph, a list, a code block or one row of a table, each with the headings it is under;
+  6,000 characters in all), and the `features` the question touches.
+- `section`: a heading. It returns that section whole, with the ones under it (12,000 characters
+  at most).
+- `set_up`: a feature the user wants turned on, connected or changed (`voice_input`,
+  `read_aloud`, `pictures`, `web_search`, `google`, `slack`, `mcp`, `skills`, `models`, `memory`,
+  `agents`, `actions`, `phone`, `notifications`, `encryption`, `language`, `browser` or
+  `computer`).
+
+Without any of them it lists the features and the sections there are. A feature comes with where
+it is set up in the chat (`settings`, such as "Settings → Voice"), what that takes (`how`) and,
+where the server knows it, how it stands: `state` is `on`, `off` or `installing`, with `why`
+when it is off. The server speaks for speech to text, text to speech and image generation as
+they are at that moment, and for web search, memory, skills, the browser and the computer as
+they were when the tools were put together; what each person connects for themselves (a Google
+or Slack account) has no `state`.
+
+Like `suggest_follow_up`, the tool **changes nothing**. With `set_up` its result has `{"setup":
+{"feature", "title", "settings"?, "how", "state"?, "why"?, "one_click"?}, "note"}`, which a
+client shows as a card with a button that opens that page of its settings. `one_click` is there
+when the feature is off and this computer can run it itself (a model cedar downloads, where
+nothing leaves the computer): the card then has a button that turns it on, which is the client's
+own request to the admin API, made with the user's rights when they press it. A page or an
+email a run read can therefore make the model suggest a setting, but never change one.
+`HELP=off` removes the tool.
 
 The other answer to something the agent couldn't do is to show it: the user records their screen
 while they do it themselves, and the steps become a saved [action](#actions) that later runs
@@ -690,7 +730,10 @@ the research on agent memory says works (see [docs/design/memory.md](docs/design
   subject and relation, different text) supersedes the old one without being asked, as does a
   `supersedes` id: the old row is closed (`valid_until`, `superseded_by`) and kept as history.
   What was saved and what was refused goes out as `memory.updated`, and the call is in the trace
-  with `purpose: "memory"`. A failed call is logged and the run completes without.
+  with `purpose: "memory"`. The run is completed before the call is made, so nobody waits for it:
+  the run's `noting` is `true` until it is through, and a conversation started in that time may not
+  know the new facts yet. An owner's runs are noted one at a time, in the order they ended. A
+  failed call is logged and nothing is noted; a shutdown skips it.
 - **Consolidation.** After `MEMORY_CONSOLIDATE_AFTER` (5) finished runs of an owner, or an hour of
   idleness with runs since the last pass, the manager runs a background pass, never on the request
   path: temporary rows past their date are archived; raw episodes older than 30 days are rolled up
@@ -1134,6 +1177,7 @@ Settings come from environment variables. The important ones:
 | `ASK_USER` | `on` (set `off` to remove the `ask_user` tool, so the model never stops a run to ask a question) |
 | `FOLLOW_UPS` | `on` (set `off` to remove the `suggest_follow_up` tool, so the model can't suggest a later run) |
 | `FEEDBACK` | `on` (set `off` to remove the `report_limitation` tool, with which the model notes what it could not do) |
+| `HELP` | `on` (set `off` to remove the `cedar_help` tool, with which the model looks up what Cedar can do and how it is set up in Cedar's own documentation) |
 | `MEMORY` | `on` (set `off` to remove the `remember`, `forget` and `recall` tools and stop showing runs what they remember; see [Memory](#memory)) |
 | `MEMORY_MAX_ITEMS` | 500 (how many facts, preferences, instructions and temporary memories one API key keeps active; past it the lowest-ranked are archived) |
 | `MEMORY_EXTRACT` | `on` (set `off` to stop noting the facts the user states, from the model call at the end of every interactive run; see [Memory](#memory)) |
@@ -1155,6 +1199,10 @@ Settings come from environment variables. The important ones:
 | `SLACK_BOT_TOKEN` | empty (set it, or save one in the chat UI's Settings → Server, to offer the `slack_*` tools; the bot token, `xoxb-…`, of a Slack app installed to your workspace, see [Slack](#slack)) |
 | `SLACK` | `on` (set `off` to remove the `slack_*` tools even with a token) |
 | `SLACK_API_URL` | `https://slack.com/api` (the root of Slack's Web API) |
+| `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` | empty (the Slack app people connect [their own accounts](#your-own-slack-account) through; an admin can save one in the chat UI's Settings → MCP servers instead. Needs `CEDAR_SECRET_KEY`) |
+| `SLACK_MCP_TOOLS` | `search_public,search_public_and_private,search_channels,search_users,read_channel,read_thread,send_message` (the tools of Slack's MCP server offered for them; `*` for all) |
+| `SLACK_MCP_SCOPES` | what those tools need (the permissions asked of someone who connects) |
+| `SLACK_MCP_URL` | `https://mcp.slack.com/mcp` |
 | `MCP` | `on` (set `off` to turn off the [MCP servers](#mcp-servers) an admin adds: none is offered, and the admin routes refuse changes) |
 | `MCP_SERVERS_FILE` | empty (a JSON file in the usual `mcpServers` format, read at startup; `${VAR}` is replaced by the environment variable `VAR`) |
 | `MCP_ALLOW_PRIVATE` | `off` (`on` lets MCP servers be reached over `http` and at private addresses; for development) |
@@ -1170,12 +1218,13 @@ Settings come from environment variables. The important ones:
 | `CEDAR_SERVICE_KEYS` | empty (comma-separated subset of `CEDAR_API_KEYS` that may [act for users](#acting-for-users) with `X-Cedar-User`) |
 | `CEDAR_SECRET_KEY` | empty (64 hex characters, `openssl rand -hex 32`; encrypts integration credentials saved through the API, which can't be saved without it) |
 | `GOOGLE_SCOPES` | `openid email` plus `gmail.readonly`, `gmail.compose`, `calendar.readonly`, `calendar.events`, `tasks`, `drive.readonly`, `drive.file` (what "Connect Google" asks for; space- or comma-separated full scope URLs) |
-| `GMAIL_TOOLS` | `search_threads,get_thread,list_labels,list_drafts,get_draft,create_draft` (`*` for every tool cedar has, or with `GMAIL_BACKEND=mcp` or `GOOGLE_BACKEND=mcp` set, every tool Google's server lists, sending and deleting included) |
+| `GMAIL_TOOLS` | `search_threads,get_thread,list_labels,list_drafts,get_draft,create_draft` (`*` for these and `get_message`; with `GOOGLE_BACKEND=mcp`, for every tool Google's server lists, sending and deleting included) |
 | `CALENDAR_TOOLS` | `list_calendars,list_events,get_event,search_events,suggest_time,create_event` |
-| `TASKS` / `TASKS_TOOLS` / `TASKS_API_URL` | `on` / `list_task_lists,list_tasks,create_task` / `https://tasks.googleapis.com/tasks/v1` (see [Google Tasks](#google-tasks)) |
-| `GOOGLE_BACKEND` | `mcp` (Google's MCP servers; `api`, deprecated, for its REST APIs; see [Gmail and Calendar](#gmail-and-calendar)) |
-| `GMAIL_BACKEND` / `CALENDAR_BACKEND` / `DRIVE_BACKEND` / `SHEETS_BACKEND` / `SLIDES_BACKEND` / `TASKS_BACKEND` | what `GOOGLE_BACKEND` says (`mcp` or `api`, for one service) |
+| `TASKS` / `TASKS_TOOLS` | `on` / `list_task_lists,list_tasks,create_task` (see [Google Tasks](#google-tasks)) |
+| `GOOGLE_BACKEND` | empty (`mcp` makes `*` in `GMAIL_TOOLS` and the like mean every tool Google's server lists; see [Gmail and Calendar](#gmail-and-calendar)) |
+| `GMAIL_BACKEND` / `CALENDAR_BACKEND` / `DRIVE_BACKEND` / `SHEETS_BACKEND` / `SLIDES_BACKEND` / `TASKS_BACKEND` | empty (`mcp`: the same for one service) |
 | `GMAIL_MCP_URL` / `CALENDAR_MCP_URL` / `DRIVE_MCP_URL` / `SHEETS_MCP_URL` / `SLIDES_MCP_URL` / `TASKS_MCP_URL` | `https://gmailmcp.googleapis.com/mcp/v1`, and the same with `calendarmcp`, `drivemcp`, `sheetsmcp`, `slidesmcp` and `tasksmcp` |
+| `DRIVE_API_URL` | `https://www.googleapis.com/drive/v3` (Drive's REST API, which `drive_download_file` uses) |
 | `DOCKER_BIN` | `docker` (the Docker CLI, as a name on `PATH` or an absolute path; the desktop app sets it) |
 | `CEDAR_EXIT_ON_STDIN_EOF` | `off` (set `1` to shut down when stdin reaches end-of-file: a launcher holding a pipe to cedar then takes it down with itself) |
 | `SANDBOX_IMAGE` / `SANDBOX_NETWORK` | `cedar-sandbox:latest` / `none` (set `bridge` to let the agent `pip install` packages on Docker, where the container then reaches all of that network; on OpenShell a network means `SANDBOX_POLICY=packages`, and `none` means `offline`) |
@@ -1242,6 +1291,7 @@ produce its result from what it has, since a run that is stopped delivers nothin
 | `ask_user` | Asks the user clarifying questions when a request is ambiguous and the answer would change what the agent does. Takes `questions` (1–4 objects, each with a `question`, an optional short `header`, up to 8 `options` with a `label` and optional `description`, given as 2 or more or left out for an open question, and `multi_select` to let several options be chosen). An "Other" option is dropped, since the user can always answer in their own words. The run then ends as `completed` with `stop_reason: "ask_user"` and the questions as its `final_text`; the tool result holds them as JSON, which the chat interfaces draw as a form (radio buttons, or checkboxes with `multi_select`, plus a free-form answer). The answer is the prompt of the next run, started with `parent_id`. Unless `ASK_USER=off`. |
 | `suggest_follow_up` | Suggests running a prompt again later, for "remind me", "check again on Friday" and "tell me when it ships". Takes a `title`, a `prompt` that stands on its own (the follow-up starts in a new conversation), and when: `in_minutes` from now, or `at` as an exact time with its UTC offset (at least a minute and at most a year away). **It schedules nothing**: cedar has no scheduler. The result is `{"follow_up": {"title", "prompt", "at"}, "note"}` with `at` in UTC, which a client shows as a suggestion; [cedar-chat](chat/README.md#follow-ups-the-agent-suggests) draws a card and makes a one-off agent only when the user accepts it. So a page or a mail the run read can make the model suggest something, but not start anything. The run goes on after the call. Unless `FOLLOW_UPS=off`. |
 | `report_limitation` | Notes something the user asked for that the run could not do with what it has here. Takes a one-sentence `summary` without personal details, a `category` (`missing_tool`, `not_connected`, `blocked`, `limit` or `other`) and optionally what is `needed`. It records nothing: the result is `{"limitation": {...}, "note"}`, which the chat shows as a card with *Send feedback* and *Dismiss* (see [Saying what couldn't be done](#saying-what-couldnt-be-done)). Set `FEEDBACK=off` to remove it |
+| `cedar_help` | Looks up Cedar itself in its own documentation, which is compiled in: what it can do, how a feature works, where a setting is. Takes a `question` (returns the matching passages and the features it touches, each with where it is set up and how it stands on this server), a `section` to read whole, or `set_up` with a feature's id when the user wants it turned on or changed. It changes nothing: with `set_up` the result is `{"setup": {...}, "note"}`, which the chat shows as a card with a button that opens that page of Settings and, for what this computer can run itself, one that turns it on (see [Asking Cedar about Cedar](#asking-cedar-about-cedar)). No network; may be called outside a run. Set `HELP=off` to remove it. |
 | `gmail_*`, `calendar_*` | The Gmail and Calendar tools that `GMAIL_TOOLS` and `CALENDAR_TOOLS` allow (`gmail_search_threads`, `calendar_list_events`), answered by Google's MCP servers. Offered once a Google account is connected, unless `GMAIL=off` or `CALENDAR=off`; see [Gmail and Calendar](#gmail-and-calendar). |
 | `slack_*` | `slack_list_channels`, `slack_read_messages`, `slack_list_users` and `slack_send_message`: the team's Slack through Slack's Web API, as a Slack app. Only offered when a Slack bot token is set or saved; see [Slack](#slack). |
 | personal tools | Python scripts in `TOOLS_DIR`, one folder each, offered under the folder's name with the description and input schema its `tool.json` gives. Each call runs in a container (or OpenShell sandbox) of its own that sees the workspace and only that tool, with the call's input as JSON on stdin; stdout is the result, plus the workspace files the script created or modified. Only offered when `TOOLS_DIR` is set; see [Personal tools in Python](#personal-tools-in-python). |
@@ -1543,46 +1593,37 @@ cedar offers tools for one Google account's mail and calendar (and its files in 
 [Google Drive, Docs and Sheets](#google-drive-docs-and-sheets), presentations, see
 [Google Slides](#google-slides), and to-dos, see [Google Tasks](#google-tasks)) once a Google OAuth client is set
 up and an account connected through it; `GMAIL=off` or `CALENDAR=off` removes the tools. They run
-in the cedar process (the sandbox has no network, and the Google tokens stay out of it) and use
-one of two backends:
-
-- `mcp` (the default): cedar is the MCP client of
-  [Google's MCP servers](https://developers.google.com/workspace/guides/configure-mcp-servers),
-  the way Google wants AI agents to use Workspace from February 1, 2027. The Cloud project needs
-  the services' MCP servers enabled, and its OAuth client the *Use this client for an AI-powered
-  agent* setting (both in the steps below).
-- `api` (**deprecated**): cedar calls Google's REST APIs itself. cedar logs a warning at startup
-  when it is chosen, and a later release will remove it.
-
-`GOOGLE_BACKEND` chooses for every service, and `GMAIL_BACKEND`, `CALENDAR_BACKEND`,
-`DRIVE_BACKEND`, `SHEETS_BACKEND`, `SLIDES_BACKEND` and `TASKS_BACKEND` for one. One tool uses the
-REST API with either: `drive_download_file`, since the MCP server puts a file in its answer, and
-cedar takes at most 8 MiB of one.
+in the cedar process (the sandbox has no network, and the Google tokens stay out of it). cedar is
+the MCP client of
+[Google's MCP servers](https://developers.google.com/workspace/guides/configure-mcp-servers), the
+way Google wants AI agents to use Workspace from February 1, 2027. They serve personal Google
+accounts and Workspace ones. The Cloud project needs the services' MCP servers enabled, and its
+OAuth client the *Use this client for an AI-powered agent* setting (both in the steps below). One
+tool asks Google's REST API instead: `drive_download_file`, since the MCP server puts a file in its
+answer, and cedar takes at most 8 MiB of one.
 
 **Upgrading from 0.18.1 or earlier:** enable the MCP servers and tick the OAuth client's setting
 (steps 1 and 3), then connect Google again. Until then the Google tools fail with an error that
-says so; `GOOGLE_BACKEND=api` keeps things as they were.
-
-The tools have the same names, inputs and results with either backend (`gmail_search_threads`,
-`calendar_list_events`, ...), so `GMAIL_TOOLS`, `CALENDAR_TOOLS`, agents' tool selections and the
-chat's triggers mean the same. What differs with `mcp`:
+says so. The tools keep their names, so `GMAIL_TOOLS`, `CALENDAR_TOOLS`, agents' tool selections
+and the chat's triggers mean the same. `GOOGLE_BACKEND=api`, which chose the REST APIs, does nothing
+any more (nor does it for one service): cedar logs a warning at startup, and uses the MCP servers.
+What is different from the REST APIs:
 
 - `gmail_get_thread`, the Gmail draft and label tools and `calendar_suggest_time` take and return
   what Google's server does, and Google leaves out mail it takes for spam or an attack on the agent.
 - `calendar_search_events` without a calendar or dates searches the primary calendar only.
 - `drive_read_document` always reads as Google's server converts the file (no `format`), which
   includes PDFs and Office files; `sheets_read_range` has no `valueRender` (raw values, formulas).
-- `tasks_list_task_lists` gives different IDs than the REST API, so an ID saved from one backend
-  doesn't work with the other.
+- `tasks_list_task_lists` gives different IDs, so a list's or task's ID saved before doesn't work.
 - `slides_create_presentation` makes the file through Drive's MCP server, so that one has to be
   enabled for Slides too, even with `DRIVE=off`.
 
-Both backends act for one Google account, through an OAuth client of your own (Google has no
+cedar acts for a Google account through an OAuth client of your own (Google has no
 client that any cedar could ship: one for Gmail's scopes needs Google's app verification) and a
 refresh token for the account. The usual way is the chat UI, which the desktop app sets up for
 you; the environment works too, for a server without a chat or one you configure by hand.
 
-**From the chat UI** (Settings → Server, which needs `CEDAR_SECRET_KEY` and an admin key, see
+**From the chat UI** (Settings → MCP servers, which needs `CEDAR_SECRET_KEY` and an admin key, see
 [Integrations](#integrations); the desktop app has both):
 
 1. In a Google Cloud project, enable the Gmail, Google Calendar, Google Drive, Google Sheets,
@@ -1598,21 +1639,21 @@ you; the environment works too, for a server without a chat or one you configure
    through the "unverified app" warning once.
 3. Create an OAuth client (APIs & Services → Credentials) of the kind *Desktop app*, and tick
    *Use this client for an AI-powered agent*. Under
-   *OAuth client* on the Server page, choose *Add client* and enter its ID and secret, or paste
+   *Google* on that page, choose *Add client* and enter its ID and secret, or paste
    the JSON file the console offers to download into either field, which fills both. cedar
    checks the client with Google's token endpoint and keeps the secret encrypted.
 4. *Connect Google* sends you to Google's consent page and back; cedar keeps the refresh token it
    gets, with the account's address. A browser on the same computer (the desktop app's window)
    is sent back to the chat's loopback address, which a Desktop app client accepts without
    registering it. From another device, or with a *Web application* client, the chat sends
-   Google to `<CHAT_PUBLIC_URL>/api/oauth/google/callback`, which the Server page shows; add it
+   Google to `<CHAT_PUBLIC_URL>/api/oauth/google/callback`, which the page shows; add it
    to the client's authorized redirect URIs.
 
 Replacing the client with a different one, or removing it, disconnects the account, since the
 token belongs to the client that got it.
 
 **From the environment**: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to the client's ID
-and secret (the Server page then shows the client as managed by the environment and the account
+and secret (the page then shows the client as managed by the environment and the account
 can still be connected from it, given `CEDAR_SECRET_KEY`), and optionally `GOOGLE_REFRESH_TOKEN`
 to a token you got yourself, for example with the
 [OAuth 2.0 Playground](https://developers.google.com/oauthplayground): in its settings cog choose
@@ -1630,7 +1671,7 @@ cedar made).
 
 When a cedar upgrade asks for a scope the connected account didn't grant (0.3.7 added
 `drive.readonly`, the Slides tools `drive.file`, `calendar_create_event` `calendar.events`, and the Tasks tools `tasks`), the tools answer Google's "insufficient scopes" error until the account is
-connected again; the Server page says which scopes are missing, and *Reconnect* grants them.
+connected again; Settings → MCP servers says which scopes are missing, and *Reconnect* grants them.
 
 cedar trades the refresh token for an access token when it first needs one and again shortly
 before that expires, and asks for a new one once if Google rejects it.
@@ -1648,15 +1689,10 @@ your OK under the `email` [approval rule](#plans-and-approvals) (as does a call 
 deletes or answers an existing event, if you allow those tools), and a run with `hold_writes` keeps every
 new event in [the outbox](#the-outbox).
 
-With the `api` backend the tools cedar implements are `search_threads`, `get_thread`,
-`get_message`, `list_labels`, `list_drafts`, `get_draft`, and `create_draft` for Gmail, and
-`list_calendars`, `list_events`, `get_event`, `search_events`, `suggest_time`, and `create_event`
-for Calendar.
-Allowed names it doesn't implement are logged and skipped. Calendar times without a UTC offset
-are read in the calendar's time zone, and every Calendar result includes the current date and
-time, which the model otherwise doesn't know.
+Calendar times without a UTC offset are read in the user's time zone, and every Calendar result
+includes the current date and time, which the model otherwise doesn't know.
 
-With the `mcp` backend the tools are discovered when they are first needed (a run, a trigger's
+The tools are discovered when they are first needed (a run, a trigger's
 check, the tool list), not at startup, so a server that is down delays nothing: a run that can't
 reach it goes ahead without its tools (and cedar logs a warning), and the next one tries again.
 Once discovered, the list is kept until cedar restarts, and cedar runs the MCP `initialize`
@@ -1664,18 +1700,38 @@ handshake once, starting over if the server drops the session. Any tool the serv
 allowed by its name, including ones that send mail or change events; allowed names the server
 doesn't list are logged and skipped. A tool counts as one that only reads, and so needs no
 approval, only if Google's server marks it `readOnlyHint` and its name doesn't say otherwise.
-`*` allows every tool only where you set the backend to `mcp` yourself: with the default it
-stands for the tools cedar also has over REST, none of which send or delete.
+`*` stands for the tools cedar offers by default, and `gmail_get_message`: none of them send or
+delete. With `GOOGLE_BACKEND=mcp`, or `GMAIL_BACKEND=mcp` and so on for one service, it stands for
+every tool the server lists.
+
+### Several Google accounts
+
+One person can have several Google accounts connected at once, such as one for work and one of
+their own: under Settings → MCP servers (or Settings → Tools, for people who aren't the primary
+user), *Add another account* asks for a name, like `Personal`, and optionally for an OAuth client.
+
+- **Each account can go through a client of its own.** A company's client often signs in only that
+  company's accounts, and a company may allow only clients from its own Google Cloud projects. Make
+  the second client in a Google Cloud project of the other account, set up as for the first one
+  (the APIs, their MCP servers, the consent screen). Without one, the account goes through the
+  server's client, and is disconnected with it.
+- **The tools ask which account.** With more than one, every Google tool takes an `account`, one of
+  the names. A call that reads and leaves it out goes to the main account; one that writes is
+  refused. What asks for your OK names the account: *Send message in your Gmail ("Personal")*.
+- **Triggers** on mail, calendar and Drive watch the main account.
+
+With one account, nothing about the tools changes. Content read from one account is in the
+conversation, as with any tool, so a run can write it to the other: read what asks for your OK, or
+turn the Google tools' writing off where that must not happen.
 
 ### Google Drive, Docs and Sheets
 
 With the same account, cedar reads the user's files in Google Drive. The `drive` and `sheets` tool
 groups are on by default and need nothing beyond the Google client and account above (plus the
-Drive and Sheets APIs enabled in the Cloud project, and the `drive.readonly` scope, which
+Drive and Sheets APIs and their MCP servers enabled in the Cloud project, and the `drive.readonly` scope, which
 "Connect Google" asks for); `DRIVE=off` or `SHEETS=off` removes them, `DRIVE_TOOLS` and
 `SHEETS_TOOLS` choose single ones. They go through Google's MCP servers
-unless `DRIVE_BACKEND`, `SHEETS_BACKEND` or `GOOGLE_BACKEND` is `api`, which is deprecated (see
-[Gmail and Calendar](#gmail-and-calendar) for what differs).
+(see [Gmail and Calendar](#gmail-and-calendar)).
 
 - `drive_search_files` finds files (the user's own and ones shared with them) by words in the
   content or the name, kind (Google Doc, Sheet, Slides, folder, PDF, image), folder and
@@ -1683,19 +1739,14 @@ unless `DRIVE_BACKEND`, `SHEETS_BACKEND` or `GOOGLE_BACKEND` is `api`, which is 
 - `drive_get_file` is one file's details.
 - `drive_read_document` reads a file as Google's MCP server converts it to text, PDFs and Word,
   Excel and PowerPoint files included, in parts of 40,000 characters (`offset` and `maxChars` page
-  through them). With `DRIVE_BACKEND=api` it reads a Google Doc as Markdown (headings, lists and tables kept), Google
-  Slides as the text of every slide, and plain text, Markdown, CSV and JSON files as they are; a
-  Google Sheet gives its first tab as CSV and points to the Sheets tools. Long documents come in
-  parts of 40,000 characters (`offset` and `maxChars` page through them). PDFs, Word and Excel
-  files aren't read then: the tool says to save them first.
+  through them).
 - `drive_download_file` saves a file into the workspace (a Google Doc as docx, PDF, Markdown,
   text or HTML; a Sheet as xlsx, CSV, ODS or PDF; Slides as pptx, PDF or text; any other file as
   it is, up to 25 MB), where `read_document`, `run_python` and the other sandbox tools can work
   on it.
 - `sheets_get_spreadsheet` lists a spreadsheet's tabs with their sizes.
 - `sheets_read_range` reads a tab by name in windows of rows (`startRow`, `maxRows`, 100 by
-  default and at most 1000) or an A1 range as given, with the values as the server gives them
-  (with `SHEETS_BACKEND=api`: formatted as the sheet shows them, or raw, or as formulas).
+  default and at most 1000) or an A1 range as given, with the values as the server gives them.
 
 ### Google Tasks
 
@@ -1800,6 +1851,47 @@ a run that isn't interactive, a scheduled one included, posts without asking, so
 `slack_send_message` out of such a run's `tools` unless posting is what it is for. What people
 wrote in Slack reaches the model as information: the system prompt tells it not to take
 instructions from messages, but as with email, a channel anyone can post in is a way to try.
+
+#### Your own Slack account
+
+The tools above act as a bot, the same for everyone. Each person can also connect their own Slack
+account, through [Slack's MCP server](https://docs.slack.dev/ai/slack-mcp-server/). Their runs then
+get tools named `slack_as_user_…`, which search, read and post as them, with what they can see in
+Slack: private channels and direct messages included. Nobody else's runs get them, and there is no
+shared account. An API key connects one for its own runs in the same way. The bot's tools stay as
+they are; either works without the other, and `SLACK=off` removes both.
+
+To set it up, an admin:
+
+1. Opens a Slack app at [api.slack.com/apps](https://api.slack.com/apps): a new one, or the one
+   whose bot token is used above. It must be internal to your workspace (or in the Slack
+   Marketplace): Slack lets no other app use its MCP server.
+2. Turns on *Slack Model Context Protocol (MCP) Server* under *Agents*.
+3. Adds the *User Token Scopes* the tools need under *OAuth & Permissions*: `search:read.public`,
+   `search:read.private`, `search:read.mpim`, `search:read.im`, `search:read.users`,
+   `channels:history`, `groups:history`, `mpim:history`, `im:history` and `chat:write`.
+4. Adds the redirect URL there: the chat's `CHAT_PUBLIC_URL` with `/api/oauth/slack/callback`. Slack
+   takes only `https` addresses.
+5. Copies the *Client ID* and *Client Secret* from *Basic Information* to Settings → MCP servers in the
+   chat UI, or to `SLACK_CLIENT_ID` and `SLACK_CLIENT_SECRET`. Either way cedar needs
+   `CEDAR_SECRET_KEY`, which encrypts the accounts' tokens.
+
+Then everyone connects their account under Settings → Tools, or through the API:
+
+| Route | What it does |
+| --- | --- |
+| `GET /v1/slack` | The caller's own account: `{available, reason, connected, team?, user?, scopes?, missing_scopes?}`. |
+| `POST /v1/slack/authorize` | Start connecting: `{"redirect_uri"}` → `{url}` to send the person's browser to. `409` until a Slack app is set up. |
+| `POST /v1/slack/callback` | Finish with the `{"state", "code"}` Slack sent to the redirect URI: `{team, user}`. The single-use `state` says whose account it is, so a service calls this without `X-Cedar-User`. |
+| `DELETE /v1/slack` | Disconnect the caller's own account: cedar forgets its tokens. `404` when none is connected. To withdraw the permission in Slack too, remove the app from the account there. |
+
+By default the tools offered are those that search messages, channels and people, read channels and
+threads, and send a message. `SLACK_MCP_TOOLS` names others of Slack's tools (canvases, reactions
+and so on); add the scopes they need to `SLACK_MCP_SCOPES` and to the app, and everyone reconnects.
+A name Slack's server doesn't have is left out, and the log says which tools it does have.
+
+A message sent as you waits for your OK in an interactive run, like the bot's (the `slack` rule),
+and so does any other tool that Slack doesn't mark as only reading.
 
 The other way round, people can talk to Cedar *from* Slack: message the app or mention it in a
 channel, and the agent answers in the thread, with plans and approvals as buttons there. That is
@@ -2055,7 +2147,8 @@ Only x86_64 is covered so far. Every download is checked against a size and SHA-
 Instead of putting `SEARXNG_URL`, `LINKUP_API_KEY`, `BRAVE_API_KEY`, `BESTBUY_API_KEY`,
 `SERPAPI_API_KEY`, `SLACK_BOT_TOKEN`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and
 `GOOGLE_REFRESH_TOKEN` in the environment, an admin can set them up
-through the API, which is what the chat UI's Settings → Server does, next to the models:
+through the API, which is what the chat UI does: under Settings → Server for the search engines,
+the keys and the Slack bot token, under Settings → MCP servers for Google:
 
 1. Set `CEDAR_SECRET_KEY` (`openssl rand -hex 32`). Credentials saved through the API (a model
    server's API key included) are encrypted with it (XChaCha20-Poly1305) in cedar's database; keep
@@ -2064,7 +2157,7 @@ through the API, which is what the chat UI's Settings → Server does, next to t
    be registered without it, and the address of a SearXNG instance saved.
 2. List the keys that may manage models and integrations in `CEDAR_ADMIN_KEYS`. For the chat UI
    that is cedar-chat's `CEDAR_API_KEY`. Other keys get `403` on `/v1/admin/...`.
-3. For Google, save the OAuth client's ID and secret under *OAuth client* (`PUT
+3. For Google, save the OAuth client's ID and secret under *Google* (`PUT
    /v1/admin/integrations/google/client`), then "Connect Google" sends you to Google's consent
    page and cedar keeps the refresh token it gets back, along with the account's address. See
    [Gmail and Calendar](#gmail-and-calendar) for the client, and for the redirect URI a *Web
@@ -2292,7 +2385,8 @@ The agent runs arbitrary commands, so isolation is the point of the design:
 
 ## Operations
 
-- **Restarts:** SQLite file plus in-process queue means one instance only. Runs that were queued or running when the process stopped cannot be resumed, so at startup they are marked `failed` and leftover containers are removed. Workspace volumes that still belong to a run in the database are kept until `WORKSPACE_TTL_SECS` expires; any other workspace volume is removed.
+- **Restarts:** SQLite file plus in-process queue means one instance only. Runs that were queued or running when the process stopped cannot be resumed, so at startup they are marked `failed` and leftover containers are removed. Workspace volumes that still belong to a run in the database are kept until `WORKSPACE_TTL_SECS` expires; any other workspace volume of this cedar's is removed.
+- **Two cedars on one Docker:** each with its own `DATABASE_URL`, they leave each other's containers and workspaces alone. A cedar labels what it makes (`cedar.instance`) with an id it keeps beside its database, in `<database>.instance` (`cedar.db.instance`), and cleans up only what carries it. What an earlier version made has no label, and is only removed when its run or workspace is in this database. Both cedars have to be this version or newer: an older one still removes everything of cedar's that its own database doesn't know. When you copy a database to start a second cedar from it, leave the `.instance` file out, or both take the same things for theirs; when you move one, take it along. With [encryption](#encryption-at-rest), keep the two databases in different folders, since the sealed workspaces are in a folder beside them.
 - **Shutdown:** on SIGTERM or Ctrl-C cedar stops accepting connections, cancels active runs (they end as `cancelled` with reason `server shutting down`), waits up to 10 seconds for them to record their final state, and gives their webhooks two seconds to go out. What isn't delivered by then is sent at the next start.
 - **Locked:** with [encryption](#encryption-at-rest) on, every start is locked until someone unlocks it, so a reboot or a crash stops scheduled work until then (or set `CEDAR_UNLOCK_FILE`). A shutdown no longer waits longer than 10 seconds for connections that stay open.
 - **API errors:** requests to the LLM server time out and retry on 429, 5xx, and connection errors (up to 4 attempts, exponential backoff, honoring `retry-after`). Other 4xx errors fail the run immediately with the API's message.

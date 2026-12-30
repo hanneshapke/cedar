@@ -1,5 +1,6 @@
 //! Shared state and the launch sequence: find Docker, pull the images, start the servers,
-//! share the chat on the tailnet if asked, register the model, show the chat. With a chat server on
+//! share the chat on the tailnet if asked, register the model, show the chat (first of all when it
+//! is locked, for its password). With a chat server on
 //! another computer set (see remote.rs), only: check that it answers, show it. Everything the setup
 //! page shows comes from [`AppState::status`].
 
@@ -17,6 +18,7 @@ use crate::window;
 use anyhow::Result;
 use serde::Serialize;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
@@ -73,6 +75,9 @@ pub enum SetupStatus {
 pub enum ModelStatus {
     /// Nothing chosen yet.
     Unset,
+    /// cedar is encrypted and locked, and takes no model until its password was entered (see
+    /// [`register_or_wait`]).
+    Locked,
     Registering,
     Registered(String),
     Failed(String),
@@ -144,6 +149,8 @@ pub struct AppState {
     tailscale_setup: Mutex<SetupStatus>,
     images: Mutex<ImagesStatus>,
     model: Mutex<ModelStatus>,
+    /// A task waits for cedar to be unlocked, to register the models then ([`register_or_wait`]).
+    awaiting_unlock: AtomicBool,
     share: Mutex<ShareStatus>,
     remote: Mutex<RemoteStatus>,
     /// The remote chat didn't answer, and Tailscale here isn't connected and can be started.
@@ -239,6 +246,7 @@ impl AppState {
             tailscale_setup: Mutex::new(SetupStatus::Idle),
             images: Mutex::new(ImagesStatus::Waiting),
             model: Mutex::new(ModelStatus::Unset),
+            awaiting_unlock: AtomicBool::new(false),
             share: Mutex::new(ShareStatus::Off),
             remote: Mutex::new(RemoteStatus::Off),
             tailscale_offer: Mutex::new(false),
@@ -535,6 +543,17 @@ impl AppState {
         *self.chosen.lock().unwrap() = chosen;
     }
 
+    /// Whether this computer's cedar is encrypted and waits for its password. The page then says
+    /// so, and not that the model server is at fault.
+    async fn held_by_lock(&self) -> bool {
+        let cfg = self.config();
+        let locked = models::locked(&cfg.cedar_url(), &cfg.secrets.cedar_api_key).await == Some(true);
+        if locked {
+            self.set_model(ModelStatus::Locked);
+        }
+        locked
+    }
+
     /// Puts what the app manages into cedar's registry: the model it runs with llama.cpp (entry
     /// `llama`) and the model server named on the setup page (entry `default`), whichever there
     /// are. cedar must be running, and llama-server too if there is one. Neither is made the
@@ -797,6 +816,14 @@ pub async fn bootstrap(app: AppHandle) {
         eprintln!("starting the services: {e:#}");
         return;
     }
+    // Encrypted and locked: the password comes before everything else. The chat's lock screen
+    // asks for it, while the rest goes on behind it.
+    let lock_shown = state.held_by_lock().await && !state.config().asks_choice();
+    if lock_shown {
+        if let Err(e) = window::show_chat(&app) {
+            eprintln!("showing the lock screen: {e:#}");
+        }
+    }
     if let Some(url) = public_url {
         state.serve_share(&cfg, url).await;
     }
@@ -809,12 +836,55 @@ pub async fn bootstrap(app: AppHandle) {
 
     // 5. The models, into cedar's registry. A failure here (the model server is down, say) leaves
     //    the servers up: cedar keeps the last registered model, and the page says what's wrong.
-    //    While the setup page asks how Cedar is used, the window stays on the question.
-    if state.register_model().await && !state.config().asks_choice() {
+    //    While the setup page asks how Cedar is used, the window stays on the question. A chat
+    //    already shown for its password isn't brought forward a second time.
+    if register_or_wait(&app).await && !lock_shown && !state.config().asks_choice() {
         if let Err(e) = window::show_chat(&app) {
             eprintln!("showing the chat: {e:#}");
         }
     }
+}
+
+/// Registers the models with cedar, or, while it is locked, as soon as it is unlocked (on the
+/// chat's lock screen, from a phone, anywhere). `true` when the chat is what to show next: the
+/// models are registered, or its lock screen asks for the password.
+async fn register_or_wait(app: &AppHandle) -> bool {
+    let state = app.state::<AppState>();
+    if !state.held_by_lock().await {
+        return state.register_model().await;
+    }
+    if !state.awaiting_unlock.swap(true, Ordering::SeqCst) {
+        tauri::async_runtime::spawn(register_once_unlocked(app.clone()));
+    }
+    true
+}
+
+/// How often a locked cedar is asked whether it is unlocked.
+const UNLOCK_POLL: Duration = Duration::from_secs(1);
+
+/// Waits until cedar is unlocked, then registers the models. The window stays as it is: whoever
+/// unlocked Cedar is in the chat already, and the setup page says it if this fails.
+async fn register_once_unlocked(app: AppHandle) {
+    let state = app.state::<AppState>();
+    loop {
+        // No answer is cedar restarting, which it does to unlock.
+        loop {
+            let cfg = state.config();
+            if models::locked(&cfg.cedar_url(), &cfg.secrets.cedar_api_key).await == Some(false) {
+                break;
+            }
+            tokio::time::sleep(UNLOCK_POLL).await;
+        }
+        // Not while the launch sequence is at it, which may restart cedar, locked again.
+        let _one_at_a_time = state.bootstrap.lock().await;
+        if state.held_by_lock().await {
+            continue;
+        }
+        state.awaiting_unlock.store(false, Ordering::SeqCst);
+        state.register_model().await;
+        break;
+    }
+    window::push_llama(&app);
 }
 
 /// Starts the app's llama-server when the app runs a model with llama.cpp (downloading a build
@@ -865,7 +935,7 @@ pub async fn set_llama_stopped(app: AppHandle, stopped: bool) -> Result<()> {
         if state.supervisor.state() != ServiceState::Running {
             bootstrap(app.clone()).await;
         } else if start_llama(&state).await {
-            state.register_model().await;
+            register_or_wait(&app).await;
         }
         window::push_llama(&app);
     });
@@ -879,7 +949,8 @@ pub fn choose_local(app: AppHandle) -> Result<()> {
     let state = app.state::<AppState>();
     state.update_config(|c| c.run_locally = true)?;
     let launching = state.bootstrap.try_lock().is_err();
-    let registered = matches!(*state.model.lock().unwrap(), ModelStatus::Registered(_));
+    // Or cedar is locked, and the chat asks for the password.
+    let registered = matches!(*state.model.lock().unwrap(), ModelStatus::Registered(_) | ModelStatus::Locked);
     if launching {
         return Ok(());
     }
@@ -925,7 +996,7 @@ pub async fn apply_model_server(app: AppHandle) {
     if !start_llama(&state).await {
         return;
     }
-    let registered = state.register_model().await;
+    let registered = register_or_wait(&app).await;
     window::push_llama(&app);
     if registered {
         if let Err(e) = window::show_chat(&app) {
@@ -1165,6 +1236,24 @@ mod tests {
         let (port, seen) = cedar_listing(listing("qwen3.6-35b-a3b")).await;
         assert!(state(config(port)).register_model().await);
         assert!(puts(&seen)[0].contains(r#""max_tokens":8192"#));
+    }
+
+    /// A locked cedar is not asked to take a model: the page says that it is locked.
+    #[tokio::test]
+    async fn a_locked_cedar_is_told_apart_from_a_model_server_that_fails() {
+        let (port, seen) = cedar_listing(r#"{"enabled":true,"locked":true}"#.into()).await;
+        let app = state(Config { cedar_port: port, ..Config::default() });
+        assert!(app.held_by_lock().await);
+        assert_eq!(sent(&seen), ["GET /v1/vault"]);
+        assert_eq!(serde_json::to_value(app.status().model).unwrap(), serde_json::json!({ "state": "locked" }));
+
+        // Unlocked, or never encrypted; and one that doesn't answer isn't said to be locked.
+        let (port, _) = cedar_listing(r#"{"enabled":true,"locked":false}"#.into()).await;
+        let open = state(Config { cedar_port: port, ..Config::default() });
+        assert!(!open.held_by_lock().await);
+        assert!(matches!(open.status().model, ModelStatus::Unset));
+        let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        assert_eq!(models::locked(&format!("http://127.0.0.1:{gone}"), "k").await, None);
     }
 
     /// What goes into cedar's registry for a model server beside a model the app runs: two

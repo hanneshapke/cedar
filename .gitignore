@@ -26,6 +26,7 @@ rustc-ice-*.txt
 # cedar runtime state and local config
 cedar.db
 cedar.db-*
+cedar.db.instance
 .env
 cedar-chat.db
 cedar-chat.db-*

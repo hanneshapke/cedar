@@ -3,7 +3,6 @@ for an approval, and on the continuation writes the draft through the fixture se
 cedar's gmail_create_draft would."""
 
 import base64
-import email.message
 import json
 import threading
 import unittest
@@ -92,13 +91,12 @@ class FakeCedar(BaseHTTPRequestHandler):
                                        "input": {}, "rule": "email"})
             emit("tool.call", {"id": "c2", "name": "gmail_create_draft",
                                "input": {"to": ["sam@okoye-cpa.example"]}})
-            m = email.message.EmailMessage()
-            m["To"] = "sam@okoye-cpa.example"
-            m["Subject"] = "Q3 numbers"
-            m.set_content("Hi Sam, Q3 revenue was $61,400 and net income $43,150. Maya")
+            draft = {"to": ["sam@okoye-cpa.example"], "subject": "Q3 numbers",
+                     "body": "Hi Sam, Q3 revenue was $61,400 and net income $43,150. Maya"}
             req = urllib.request.Request(
-                self.fixtures_url + "/google/gmail/drafts",
-                data=json.dumps({"message": {"raw": base64.urlsafe_b64encode(m.as_bytes()).decode()}}).encode(),
+                self.fixtures_url + "/google/gmail/mcp",
+                data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                 "params": {"name": "create_draft", "arguments": draft}}).encode(),
                 headers={"Authorization": f"Bearer {fixtures.TOKEN}", "Content-Type": "application/json"})
             urllib.request.urlopen(req).read()
             emit("usage", {"turn": 2, "input_tokens": 1500, "output_tokens": 120, "cost_usd": 0.0004})

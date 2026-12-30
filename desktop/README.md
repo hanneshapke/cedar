@@ -209,7 +209,11 @@ Running everything here, the setup window shows three steps:
   and each conversation picks its model. The one chosen last here is the model new chats use,
   until another is made the default in the chat's Settings.
 
-The window switches to the chat once both servers answer and the model is registered.
+The window switches to the chat once both servers answer and the model is registered. When Cedar is
+encrypted (see [Encryption at rest](../README.md#encryption-at-rest)) it starts locked, so the
+window shows the chat's lock screen as soon as the servers answer. The model is registered once the
+password was entered; one the app runs with llama.cpp is loaded meanwhile, and the chat can be open
+a moment before it answers.
 
 *Open in Browser* opens the same chat in your default browser; it asks for an access token once,
 which *Copy Access Token* puts on the clipboard. Only this computer can reach the servers: both
@@ -223,13 +227,13 @@ where the download and *Remove* are. That option is greyed out while the app alr
 model: the GPU's memory holds one at a time. Settings → Skills suggests `~/.cedar/skills` (beside `~/.cedar/tools`;
 *Use suggested folder* makes it) and has *Choose folder…*, the system's
 folder picker for the folder of [skills](../README.md#skills) cedar reads (kept by cedar as its
-`skills_dir` setting, used from the next message, no restart), and *Open folder* (the suggested folder until one is chosen). Also, Settings → Server manages the web search engines and the Google account: cedar
+`skills_dir` setting, used from the next message, no restart), and *Open folder* (the suggested folder until one is chosen). Also, Settings → Server manages the web search engines and Settings → MCP servers the Google account: cedar
 runs with `CEDAR_SECRET_KEY`, the chat's key is an admin key, and the app hands the chat page its
 admin token, so Settings works without typing anything. A phone or a browser that connects with
 the access token can add models too (cedar-chat's default, `CHAT_MODELS_ACCESS=users`); the API
 keys and the Google account still need the admin token.
 
-**Gmail and Calendar.** No environment variables: under *OAuth client* on the Server page, follow
+**Gmail and Calendar.** No environment variables: under *Google* in Settings → MCP servers, follow
 the three steps (a Google Cloud project with the Google APIs and their MCP servers, a
 published consent screen, an OAuth client of the kind *Desktop app* marked for an AI-powered
 agent), paste the client's ID and secret or the JSON

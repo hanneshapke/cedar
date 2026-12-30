@@ -83,8 +83,10 @@ class Cedar:
 
     def events(self, run_id: str, deadline: float) -> Iterator[dict]:
         """The run's events, `{seq, type, data, created_at}`, from the first; ends after the
-        terminal one. Reconnects from the last seq seen if the stream drops."""
+        terminal one and, for a completed run, what cedar noted of it afterwards. Reconnects from
+        the last seq seen if the stream drops."""
         after = 0
+        completed = False
         while True:
             if time.monotonic() > deadline:
                 raise TimeoutError(f"run {run_id} did not finish in time")
@@ -97,12 +99,31 @@ class Cedar:
                     for event in _sse(resp):
                         after = max(after, event["seq"])
                         yield event
-                        if event["type"] in ("run.completed", "run.failed", "run.cancelled"):
+                        if event["type"] in ("run.failed", "run.cancelled"):
                             return
+                        if event["type"] == "run.completed":
+                            completed = True
+                            break
             except (urllib.error.URLError, ConnectionError, TimeoutError):
                 pass
+            if completed:
+                yield from self._noted(run_id, after, deadline)
+                return
             # Dropped, or closed without a terminal event (cedar restarted?): resume after `after`.
             time.sleep(1)
+
+    def _noted(self, run_id: str, after: int, deadline: float) -> list[dict]:
+        """Wait until cedar has noted what a completed run learned, so memory holds it, and return
+        the events that came with it (the notes and the tokens they took)."""
+        while (noting := self.run(run_id).get("noting")) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        if noting is None:  # a cedar from before `noting`: the notes came before the end
+            return []
+        req = urllib.request.Request(f"{self.base}/v1/runs/{run_id}/events?after={after}",
+                                     headers={"Authorization": f"Bearer {self.key}",
+                                              "Accept": "text/event-stream"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return [e for e in _sse(resp) if e["seq"] > after]
 
     def memory(self) -> list[dict]:
         """What cedar remembers for this key (`GET /v1/memory`), or nothing on a cedar without memory."""

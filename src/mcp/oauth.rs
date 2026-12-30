@@ -346,13 +346,15 @@ async fn challenge(http: &reqwest::Client, server: &Url) -> HashMap<String, Stri
 }
 
 /// Start signing in to the server at `server_url`: find its authorization server, check it takes
-/// PKCE, and make the link the admin's browser goes to. `state` comes back with the code.
+/// PKCE, and make the link the admin's browser goes to. `state` comes back with the code. With
+/// `scope`, that is what is asked for, whatever the server lists.
 pub async fn begin(
     http: &reqwest::Client,
     server_url: &str,
     client: &OAuthClient,
     redirect_uri: &str,
     state: &str,
+    scope: Option<&str>,
     allow_private: bool,
 ) -> Result<SignIn, String> {
     let server = Url::parse(server_url).map_err(|_| "the server's URL is not valid".to_string())?;
@@ -438,8 +440,9 @@ pub async fn begin(
         .unwrap_or_default();
     let basic_auth = methods.is_empty() || (methods.contains(&"client_secret_basic") && !methods.contains(&"client_secret_post"));
 
-    // The scope the challenge named, else every scope the server lists, else none.
-    let scope = asked.get("scope").cloned().filter(|s| !s.trim().is_empty()).or_else(|| {
+    // The scope the caller chose, else the one the challenge named, else every scope the server
+    // lists, else none.
+    let scope = scope.map(String::from).or_else(|| asked.get("scope").cloned()).filter(|s| !s.trim().is_empty()).or_else(|| {
         let all: Vec<&str> = metadata["scopes_supported"].as_array()?.iter().filter_map(Value::as_str).collect();
         (!all.is_empty()).then(|| all.join(" "))
     });
@@ -507,10 +510,10 @@ fn form_encoded(s: &str) -> String {
     out
 }
 
-/// One request to the token endpoint, its answer as [`Tokens`]. A refusal of the grant is
-/// `Refused`, so a refresh token the server no longer takes can be forgotten, and one of the
-/// client `ClientRefused`; any other error, such as a request put off (429), is worth trying
-/// again.
+/// One request to the token endpoint, its answer as [`Tokens`], with what else it says (never a
+/// token). A refusal of the grant is `Refused`, so a refresh token the server no longer takes can
+/// be forgotten, and one of the client `ClientRefused`; any other error, such as a request put off
+/// (429), is worth trying again.
 async fn token_request(
     http: &reqwest::Client,
     endpoint: &str,
@@ -519,7 +522,7 @@ async fn token_request(
     resource: &str,
     client: Credentials<'_>,
     issuer: &str,
-) -> Result<Tokens, TokenError> {
+) -> Result<(Tokens, Value), TokenError> {
     let mut form = form.to_vec();
     let mut request = http.post(endpoint).header(ACCEPT, "application/json");
     match (client.secret, client.basic) {
@@ -547,13 +550,28 @@ async fn token_request(
             _ => TokenError::Unreachable(message),
         });
     }
-    let answer: TokenAnswer = serde_json::from_slice(&body)
+    let mut said: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    // Slack refuses with a success status: `{"ok": false, "error": "..."}`.
+    if said["ok"] == false {
+        let why = said["error"].as_str().unwrap_or("no reason given");
+        let message = format!("the authorization server refused: {}", cut(why));
+        return Err(match why {
+            "invalid_grant" | "invalid_refresh_token" | "invalid_code" | "code_already_used" | "code_expired"
+            | "token_revoked" | "token_expired" | "account_inactive" => TokenError::Refused(message),
+            "invalid_client" | "invalid_client_id" | "bad_client_secret" => TokenError::ClientRefused(message),
+            _ => TokenError::Declined(message),
+        });
+    }
+    let answer: TokenAnswer = serde_json::from_value(said.clone())
         .map_err(|_| TokenError::Unreachable("the authorization server's answer has no access token".into()))?;
     if answer.token_type.as_deref().is_some_and(|t| !t.eq_ignore_ascii_case("bearer")) {
         // Neither the grant nor the client was refused: the refresh token is kept.
         return Err(TokenError::Unreachable("the authorization server gave a token that is not a bearer token".into()));
     }
-    Ok(Tokens {
+    if let Some(said) = said.as_object_mut() {
+        said.retain(|k, _| !k.ends_with("token"));
+    }
+    let tokens = Tokens {
         access_token: answer.access_token,
         // RFC 6749 §6: a renewal that gives no new refresh token leaves the old one valid.
         refresh_token: answer.refresh_token.or_else(|| keep.and_then(|t| t.refresh_token.clone())),
@@ -566,7 +584,8 @@ async fn token_request(
         client_id: client.id.into(),
         issuer: issuer.into(),
         basic_auth: client.basic,
-    })
+    };
+    Ok((tokens, said))
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -579,28 +598,32 @@ pub enum TokenError {
     /// is won't do either.
     #[error("{0}")]
     ClientRefused(String),
+    /// It answered, and refused for a reason of its own that says neither: worth trying later.
+    #[error("{0}")]
+    Declined(String),
     /// It could not be asked, put the request off, or did not answer properly: worth trying later.
     #[error("{0}")]
     Unreachable(String),
 }
 
 /// Finish a sign-in: the code the browser brought back, for tokens. `iss` is what the
-/// authorization server said it was, when it said.
+/// authorization server said it was, when it said. With the tokens comes what else the answer says
+/// (whose they are, say), never a token.
 pub async fn finish(
     http: &reqwest::Client,
     pending: &Pending,
     code: &str,
     iss: Option<&str>,
     client: &OAuthClient,
-) -> Result<Tokens, String> {
+) -> Result<(Tokens, Value), TokenError> {
     // RFC 9207 §2.4: an answer from another authorization server than the one asked is not used;
     // `iss` is compared as a string.
     match iss {
         Some(iss) if iss != pending.issuer => {
-            return Err("the sign-in came back from another authorization server than the one asked".into())
+            return Err(TokenError::Refused("the sign-in came back from another authorization server than the one asked".into()))
         }
         None if pending.iss_required => {
-            return Err("the authorization server did not say who it is in its answer".into())
+            return Err(TokenError::Refused("the authorization server did not say who it is in its answer".into()))
         }
         _ => {}
     }
@@ -612,9 +635,7 @@ pub async fn finish(
         ("resource", pending.resource.as_str()),
     ];
     let credentials = Credentials { id: &client.id, secret: client.secret.as_deref(), basic: pending.basic_auth };
-    token_request(http, &pending.token_endpoint, &form, None, &pending.resource, credentials, &pending.issuer)
-        .await
-        .map_err(|e| e.to_string())
+    token_request(http, &pending.token_endpoint, &form, None, &pending.resource, credentials, &pending.issuer).await
 }
 
 /// New tokens from the refresh token, for the same resource.
@@ -622,7 +643,8 @@ pub async fn renew(http: &reqwest::Client, tokens: &Tokens, client_secret: Optio
     let refresh = tokens.refresh_token.as_deref().ok_or_else(|| TokenError::Refused("there is no refresh token".into()))?;
     let form = [("grant_type", "refresh_token"), ("refresh_token", refresh), ("resource", tokens.resource.as_str())];
     let credentials = Credentials { id: &tokens.client_id, secret: client_secret, basic: tokens.basic_auth };
-    token_request(http, &tokens.token_endpoint, &form, Some(tokens), &tokens.resource, credentials, &tokens.issuer).await
+    let renewed = token_request(http, &tokens.token_endpoint, &form, Some(tokens), &tokens.resource, credentials, &tokens.issuer);
+    renewed.await.map(|(tokens, _)| tokens)
 }
 
 /// The client an admin saved for a server, if it signs in with OAuth.
@@ -640,23 +662,35 @@ pub async fn save_client(secrets: &SecretStore, server: &str, client: &OAuthClie
     secrets.put(&secrets::mcp_oauth_client(server), client.secret.as_deref().unwrap_or(""), &meta).await
 }
 
-pub async fn saved_tokens(secrets: &SecretStore, server: &str) -> Result<Option<Tokens>> {
-    match secrets.get(&secrets::mcp_oauth_tokens(server)).await? {
+/// The tokens saved under the secret `name`.
+async fn saved_tokens(secrets: &SecretStore, name: &str) -> Result<Option<Tokens>> {
+    match secrets.get(name).await? {
         Some(raw) => Ok(Some(serde_json::from_str(&raw)?)),
         None => Ok(None),
     }
 }
 
 pub async fn save_tokens(secrets: &SecretStore, server: &str, tokens: &Tokens) -> Result<()> {
-    let meta = json!({ "expires_at": tokens.expires_at, "renewable": tokens.refresh_token.is_some() });
-    secrets.put(&secrets::mcp_oauth_tokens(server), &serde_json::to_string(tokens)?, &meta).await
+    save_tokens_as(secrets, &secrets::mcp_oauth_tokens(server), tokens, Value::Null).await
+}
+
+/// Save the tokens of a sign-in under the secret `name`. `about` (an object, or null) says whose
+/// they are, for people to see.
+pub async fn save_tokens_as(secrets: &SecretStore, name: &str, tokens: &Tokens, about: Value) -> Result<()> {
+    let mut meta = if about.is_object() { about } else { json!({}) };
+    meta["expires_at"] = json!(tokens.expires_at);
+    meta["renewable"] = json!(tokens.refresh_token.is_some());
+    secrets.put(name, &serde_json::to_string(tokens)?, &meta).await
 }
 
 /// The access token of a server cedar signed in to, as `Authorization: Bearer`, renewed with the
 /// refresh token when it is about to expire or the server refused it. Without tokens (not signed
 /// in yet, or signed out) nothing is added, and the server refuses: an admin signs in again.
 pub struct OAuthAuth {
+    /// The server, or whose account it is, for the log.
     server: String,
+    /// The secret the tokens are saved under.
+    tokens: String,
     /// The URL this transport sends to: tokens asked for another one are not sent there.
     url: String,
     secrets: SecretStore,
@@ -671,7 +705,8 @@ pub struct OAuthAuth {
     refused: Mutex<Option<String>>,
     /// The same whatever the token: the client given with [`Self::as_client`] is to be tried.
     renew_first: AtomicBool,
-    /// The client to renew as, when it is not the saved one (yet): see [`Self::as_client`].
+    /// The client to renew as, when it is not the saved one (yet): see [`Self::as_client`] and
+    /// [`Self::for_account`].
     client: Option<OAuthClient>,
     /// The authorization server refused that client: see [`Self::refused_client`].
     client_refused: AtomicBool,
@@ -688,6 +723,7 @@ impl OAuthAuth {
     ) -> Self {
         Self {
             server: server.into(),
+            tokens: secrets::mcp_oauth_tokens(server),
             url: url.into(),
             secrets,
             http,
@@ -698,6 +734,20 @@ impl OAuthAuth {
             client: None,
             client_refused: AtomicBool::new(false),
         }
+    }
+
+    /// One person's account at the server at `url`, whose tokens are saved under the secret `tokens`
+    /// and given to `client`. `renewing` is the account's own lock.
+    pub fn for_account(
+        tokens: &str,
+        url: &str,
+        client: OAuthClient,
+        secrets: SecretStore,
+        http: reqwest::Client,
+        renewing: Arc<tokio::sync::Mutex<()>>,
+    ) -> Self {
+        let auth = Self::new(tokens, url, secrets, http, Vec::new(), renewing);
+        Self { tokens: tokens.into(), client: Some(client), ..auth }
     }
 
     /// Renew as `client` rather than the saved client: for a server being saved, whose new
@@ -717,7 +767,7 @@ impl OAuthAuth {
 
     /// The tokens saved for the server, if they are for this transport's URL.
     async fn tokens_for_url(&self) -> Result<Option<Tokens>> {
-        let Some(tokens) = saved_tokens(&self.secrets, &self.server).await? else { return Ok(None) };
+        let Some(tokens) = saved_tokens(&self.secrets, &self.tokens).await? else { return Ok(None) };
         // A transport left from before the server moved, with a call under way, gets none of the
         // tokens of a sign-in at its new address.
         if !Url::parse(&self.url).is_ok_and(|url| covers(&tokens.resource, &url)) {
@@ -773,13 +823,15 @@ impl OAuthAuth {
         // The tokens are renewed only as the client they were given to, at the authorization
         // server that gave them: whatever happened meanwhile, its secret goes nowhere else.
         let Some(client) = client.filter(|c| c.id == tokens.client_id && c.issuer == tokens.issuer) else {
-            tracing::warn!(server = %self.server, "an MCP server's OAuth tokens are not its client's; an admin signs in again");
-            self.secrets.delete(&secrets::mcp_oauth_tokens(&self.server)).await?;
+            tracing::warn!(server = %self.server, "an MCP server's OAuth tokens are not its client's; it has to be signed in to again");
+            self.secrets.delete(&self.tokens).await?;
             return Ok(None);
         };
         match renew(&self.http, &tokens, client.secret.as_deref()).await {
             Ok(fresh) => {
-                save_tokens(&self.secrets, &self.server, &fresh).await?;
+                // Whose account it is stays noted.
+                let about = self.secrets.meta(&self.tokens).await?.unwrap_or_default();
+                save_tokens_as(&self.secrets, &self.tokens, &fresh, about).await?;
                 self.renew_first.store(false, Ordering::SeqCst);
                 // The new token may be the same one, which the server is asked about again.
                 *self.refused.lock().unwrap() = None;
@@ -796,11 +848,11 @@ impl OAuthAuth {
             Err(TokenError::Refused(why) | TokenError::ClientRefused(why)) => {
                 // The refresh token is no good any more: only signing in again helps.
                 // `?`: what the authorization server says may run over several lines.
-                tracing::warn!(server = %self.server, error = ?why, "an MCP server's OAuth sign-in has ended; an admin signs in again");
-                self.secrets.delete(&secrets::mcp_oauth_tokens(&self.server)).await?;
+                tracing::warn!(server = %self.server, error = ?why, "an MCP server's OAuth sign-in has ended; it has to be signed in to again");
+                self.secrets.delete(&self.tokens).await?;
                 Ok(None)
             }
-            Err(TokenError::Unreachable(why)) => self.not_renewed(tokens, &why),
+            Err(TokenError::Declined(why) | TokenError::Unreachable(why)) => self.not_renewed(tokens, &why),
         }
     }
 }
@@ -814,7 +866,7 @@ impl McpAuth for OAuthAuth {
 
     async fn invalidate(&self, prepared: &Prepared) -> bool {
         // Read without the lock: a renewal under way replaces the token refused with another.
-        let Ok(Some(tokens)) = saved_tokens(&self.secrets, &self.server).await else { return false };
+        let Ok(Some(tokens)) = saved_tokens(&self.secrets, &self.tokens).await else { return false };
         // Renewed since this request was made ready, for another: the new token goes next.
         if prepared.token() != Some(tokens.access_token.as_str()) {
             return true;

@@ -134,8 +134,9 @@ async fn private_addresses_can_be_allowed_for_intranet_deployments() {
 async fn without_the_setting_there_is_no_browser_tool() {
     let app = run_calls(vec![("browser", json!({ "action": "snapshot" }))], &[]).await;
     let tools = app.llm.requests()[0]["tools"].clone();
+    // By name: `cedar_help` names the browser among the features it can say something about.
     assert!(
-        !tools.to_string().contains("\"browser\""),
+        !tools.as_array().unwrap().iter().any(|t| t["name"] == "browser"),
         "browser tool offered: {tools}"
     );
     let result = tool_result(&app, 1);

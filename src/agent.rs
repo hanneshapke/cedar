@@ -59,7 +59,7 @@ pub struct AgentEnv {
     pub pdf_preview_pages: usize,
     /// What owners remember across conversations; `None` when memory is turned off.
     pub memories: Option<Memories>,
-    /// Whether an interactive run ends with a call that notes the facts about the user its
+    /// Whether an interactive run is followed by a call that notes the facts about the user its
     /// conversation stated (see [`note_memory`]).
     pub memory_extract: bool,
     /// Whether that call also notes what the run did (an episode) and how a task went well (a
@@ -86,6 +86,17 @@ pub struct Completion {
     /// The text of the model's final turn.
     pub final_text: String,
     pub stop_reason: Option<String>,
+    /// What [`note_memory`] needs once the run is over; `None` for a run that leaves nothing in
+    /// memory.
+    pub learned: Option<Learned>,
+}
+
+/// A completed run as its memory notes are taken from it.
+#[derive(Debug)]
+pub struct Learned {
+    /// The run on the model it ended with.
+    run: Run,
+    messages: Vec<Value>,
 }
 
 #[derive(Debug)]
@@ -487,8 +498,8 @@ pub async fn run_agent(
 
     if plan::wanted(run.plan, &run.prompt) {
         let names: Vec<&str> = tool_defs.iter().filter_map(|d| d["name"].as_str()).collect();
-        if let Some(steps) = make_plan(env, run, &names, &messages, events, cancel).await? {
-            system = with_note(&system, &plan::note(&steps));
+        if let Some((steps, by)) = make_plan(env, run, &names, &messages, events, cancel).await? {
+            system = with_note(&system, &plan::note(&steps, by));
         }
     }
     push_message(env, run, &mut messages, "user", opening).await?;
@@ -703,16 +714,18 @@ pub async fn run_agent(
                     let done = Completion {
                         final_text: parts.join("\n\n"),
                         stop_reason: Some(ASK_USER.to_string()),
+                        learned: memory_on.then(|| Learned { run: run.clone(), messages }),
                     };
-                    return finish(env, run, memory_on, &messages, events, cancel, done).await;
+                    return Ok(done);
                 }
             }
             other => {
                 let done = Completion {
                     final_text,
                     stop_reason: other.map(String::from),
+                    learned: memory_on.then(|| Learned { run: run.clone(), messages }),
                 };
-                return finish(env, run, memory_on, &messages, events, cancel, done).await;
+                return Ok(done);
             }
         }
     }
@@ -797,40 +810,21 @@ fn calls_complex_tool(resp: &LlmResponse, tools: &ToolView<'_>) -> bool {
         .any(|name| tools.get(name).is_some_and(|t| routing::complex_tool(name, t.effects())))
 }
 
-/// The run's completion, after what it learned has been noted (see [`note_memory`]). The answer
-/// is already out, so being cancelled while noting only skips it.
-async fn finish(
-    env: &AgentEnv,
-    run: &Run,
-    memory_on: bool,
-    messages: &[Value],
-    events: &Emitter,
-    cancel: &CancellationToken,
-    done: Completion,
-) -> Result<Completion, AgentError> {
-    if memory_on {
-        match note_memory(env, run, messages, &done, events, cancel).await {
-            Ok(()) | Err(AgentError::Cancelled) => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(done)
-}
-
 /// Note what a run learned, with one tool-free model call over its conversation (see
 /// [`memory::extract`]): the facts the user stated (interactive runs, with `MEMORY_EXTRACT`),
 /// an episode and, when the work went well, a procedure (`MEMORY_EXPERIENCE`). An episode row is
 /// written even without the call. What was saved goes out as a `memory.updated` event. A failed
-/// call is logged and the run completes without.
-async fn note_memory(
+/// call is logged and nothing is noted.
+///
+/// The manager calls this after it has recorded the run as completed, so nobody waits for the
+/// notes: the call can take as long as the answer did.
+pub async fn note_memory(
     env: &AgentEnv,
-    run: &Run,
-    messages: &[Value],
     done: &Completion,
     events: &Emitter,
     cancel: &CancellationToken,
 ) -> Result<(), AgentError> {
-    let Some(memories) = &env.memories else {
+    let (Some(memories), Some(Learned { run, messages })) = (&env.memories, &done.learned) else {
         return Ok(());
     };
     let transcript = memory::extract::transcript(messages, &run.prompt);
@@ -1184,8 +1178,8 @@ fn usage_event(env: &AgentEnv, run: &Run, turn: u32, usage: Usage) -> Value {
 
 /// Ask the model for a plan and, in an interactive run, wait for the user to agree to it when
 /// it leaves them something to decide.
-/// Returns the steps to follow, or `None` when the model gave no usable plan; a failed planning
-/// call is logged and the run goes on without one.
+/// Returns the steps to follow and who settled them (see [`settle_plan`]), or `None` when the
+/// model gave no usable plan; a failed planning call is logged and the run goes on without one.
 async fn make_plan(
     env: &AgentEnv,
     run: &Run,
@@ -1193,7 +1187,7 @@ async fn make_plan(
     history: &[Value],
     events: &Emitter,
     cancel: &CancellationToken,
-) -> Result<Option<Vec<plan::Step>>, AgentError> {
+) -> Result<Option<(Vec<plan::Step>, Option<&'static str>)>, AgentError> {
     let Some(llm) = env.llm.client_for(&run.model_id) else {
         return Ok(None);
     };
@@ -1228,11 +1222,10 @@ async fn make_plan(
         tracing::info!(run_id = %run.id, "the planning call gave no usable plan");
         return Ok(None);
     };
-    let (steps, _) = settle_plan(env, run, proposal, None, events, cancel).await?;
-    Ok(Some(steps))
+    Ok(Some(settle_plan(env, run, proposal, None, events, cancel).await?))
 }
 
-/// Show the plan as a `plan` event and, in an interactive run, wait for the user to agree to it,
+/// Send the plan as a `plan` event and, in an interactive run, wait for the user to agree to it,
 /// unless the model said there is nothing in it for them to decide and the run leaves that to
 /// the model (`plan_confirm`). Returns the steps to follow and who settled them (`user` or `timeout`;
 /// `None` when nobody was asked). `origin` marks a plan the model proposed with [`plan::TOOL`].

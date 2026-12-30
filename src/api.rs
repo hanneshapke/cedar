@@ -11,9 +11,10 @@ use crate::config::Config;
 use crate::error::AppError;
 use crate::events::EventHub;
 use crate::images;
+use crate::instance::Instance;
 use crate::locale;
 use crate::timezone;
-use crate::integrations::{ApproveTool, Integrations, ModelSpec, ProbeServer, PutServer, ReviewTool, ServerModelsQuery};
+use crate::integrations::{AddGoogleAccount, ApproveTool, Integrations, ModelSpec, ProbeServer, PutServer, ReviewTool, ServerModelsQuery};
 use crate::llm::LlmRouter;
 use crate::manager::{self, RunManager};
 use crate::marketplace::{InstallRequest, Marketplace};
@@ -127,8 +128,13 @@ impl AppState {
         llm: Arc<LlmRouter>,
         sandboxes: Arc<dyn SandboxFactory>,
     ) -> Result<Self> {
-        let browsers = Arc::new(DockerBrowserFactory::new(cfg.browser.clone()));
-        Self::with_browsers(cfg, store, llm, sandboxes, browsers)
+        Self::with_owner(cfg, store, llm, sandboxes, Instance::default())
+    }
+
+    /// Like [`Self::new`], for a server that knows which containers are its own.
+    pub fn with_owner(cfg: Config, store: Store, llm: Arc<LlmRouter>, sandboxes: Arc<dyn SandboxFactory>, owner: Instance) -> Result<Self> {
+        let browsers = Arc::new(DockerBrowserFactory::new(cfg.browser.clone()).with_owner(owner.clone()));
+        Self::with_docker_computers(cfg, store, llm, sandboxes, browsers, owner)
     }
 
     /// Like [`Self::new`], with the browser factory injected too. It is only used if the
@@ -140,9 +146,20 @@ impl AppState {
         sandboxes: Arc<dyn SandboxFactory>,
         browsers: Arc<dyn BrowserFactory>,
     ) -> Result<Self> {
+        Self::with_docker_computers(cfg, store, llm, sandboxes, browsers, Instance::default())
+    }
+
+    fn with_docker_computers(
+        cfg: Config,
+        store: Store,
+        llm: Arc<LlmRouter>,
+        sandboxes: Arc<dyn SandboxFactory>,
+        browsers: Arc<dyn BrowserFactory>,
+        owner: Instance,
+    ) -> Result<Self> {
         // A desktop in a container per run, and, where this cedar can drive it, the computer it
         // runs on; `COMPUTER_RUNTIME` and the `computer_runtime` setting pick between them.
-        let computers = Arc::new(DockerComputerFactory::new(cfg.computer.clone()));
+        let computers = Arc::new(DockerComputerFactory::new(cfg.computer.clone()).with_owner(owner));
         let own: Option<Arc<dyn ComputerFactory>> = if cfg!(feature = "native-computer") {
             Some(Arc::new(NativeComputerFactory::new()?))
         } else {
@@ -289,6 +306,11 @@ pub fn router_with(
         .route("/google", get(get_own_google).delete(delete_own_google))
         .route("/google/authorize", post(authorize_own_google))
         .route("/google/callback", post(own_google_callback))
+        .route("/google/accounts/authorize", post(authorize_more_google))
+        .route("/google/accounts/{id}", axum::routing::delete(delete_more_google))
+        .route("/slack", get(get_own_slack).delete(delete_own_slack))
+        .route("/slack/authorize", post(authorize_own_slack))
+        .route("/slack/callback", post(own_slack_callback))
         .route("/tools/{name}/call", post(call_tool))
         .route("/tools/off", get(list_tools_off))
         .route("/tools/{name}/off", axum::routing::put(put_tool_off))
@@ -383,6 +405,10 @@ pub fn router_with(
             axum::routing::put(put_slack_token).delete(delete_slack_token),
         )
         .route(
+            "/admin/integrations/slack/client",
+            axum::routing::put(put_slack_client).delete(delete_slack_client),
+        )
+        .route(
             "/admin/integrations/google",
             axum::routing::delete(delete_google),
         )
@@ -395,6 +421,8 @@ pub fn router_with(
             post(authorize_google),
         )
         .route("/admin/integrations/google/callback", post(google_callback))
+        .route("/admin/integrations/google/accounts/authorize", post(authorize_server_google))
+        .route("/admin/integrations/google/accounts/{id}", axum::routing::delete(delete_server_google))
         .route("/admin/tools", get(get_personal_tools))
         .route("/admin/tools/{name}/setup", post(setup_personal_tool))
         .route(
@@ -2668,7 +2696,7 @@ async fn delete_model(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct GoogleClientBody {
+struct OAuthClientBody {
     client_id: String,
     client_secret: String,
 }
@@ -2676,7 +2704,7 @@ struct GoogleClientBody {
 async fn put_google_client(
     State(state): State<AppState>,
     Extension(admin): Extension<Admin>,
-    ApiJson(body): ApiJson<GoogleClientBody>,
+    ApiJson(body): ApiJson<OAuthClientBody>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     require_admin(admin)?;
     state
@@ -2770,11 +2798,107 @@ async fn delete_own_google(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `POST /v1/google/accounts/authorize`: start connecting another Google account of the user's
+/// own, through the server's client or one of its own. It ends at the same callback.
+async fn authorize_more_google(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    ApiJson(body): ApiJson<AddGoogleAccount>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let url = state.integrations.google_authorize_more(body, Some(own_account(&owner)?)).await?;
+    Ok(Json(json!({ "url": url })))
+}
+
+async fn delete_more_google(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    state.integrations.remove_more_google(&id, Some(own_account(&owner)?)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The same for the server's, which its keys' runs use.
+async fn authorize_server_google(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<AddGoogleAccount>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    let url = state.integrations.google_authorize_more(body, None).await?;
+    Ok(Json(json!({ "url": url })))
+}
+
+async fn delete_server_google(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_more_google(&id, None).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CallbackBody {
     state: String,
     code: String,
+}
+
+/// `GET /v1/slack`: the caller's own Slack account, the one their runs act for.
+async fn get_own_slack(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    Ok(Json(state.integrations.slack_status_for(&owner.0).await?))
+}
+
+/// `POST /v1/slack/authorize`: start connecting the caller's own Slack account.
+async fn authorize_own_slack(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    ApiJson(body): ApiJson<AuthorizeBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let url = state.integrations.slack_authorize(&owner.0, &body.redirect_uri).await?;
+    Ok(Json(json!({ "url": url })))
+}
+
+/// `POST /v1/slack/callback`: finish a sign-in with what Slack sent back. As for Google, the
+/// `state` names whose account it is.
+async fn own_slack_callback(
+    State(state): State<AppState>,
+    ApiJson(body): ApiJson<CallbackBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    Ok(Json(state.integrations.slack_callback(&body.state, &body.code).await?))
+}
+
+/// `DELETE /v1/slack`: disconnect the caller's own Slack account.
+async fn delete_own_slack(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+) -> Result<StatusCode, AppError> {
+    state.integrations.remove_slack_for(&owner.0).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn put_slack_client(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+    ApiJson(body): ApiJson<OAuthClientBody>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    require_admin(admin)?;
+    state.integrations.set_slack_client(&body.client_id, &body.client_secret).await?;
+    Ok(Json(state.integrations.status().await?))
+}
+
+async fn delete_slack_client(
+    State(state): State<AppState>,
+    Extension(admin): Extension<Admin>,
+) -> Result<StatusCode, AppError> {
+    require_admin(admin)?;
+    state.integrations.remove_slack_client().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn google_callback(
@@ -2849,8 +2973,12 @@ async fn get_run(
     State(state): State<AppState>,
     Extension(owner): Extension<Owner>,
     Path(id): Path<String>,
-) -> Result<Json<Run>, AppError> {
-    Ok(Json(owned_run(&state, &owner, &id).await?))
+) -> Result<Json<serde_json::Value>, AppError> {
+    let run = owned_run(&state, &owner, &id).await?;
+    let mut body = serde_json::to_value(&run).map_err(anyhow::Error::from)?;
+    // Asked after the run was read: a completed one was marked before its status changed.
+    body["noting"] = json!(state.manager.is_noting(run.id));
+    Ok(Json(body))
 }
 
 async fn get_messages(

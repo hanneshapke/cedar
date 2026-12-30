@@ -16,6 +16,7 @@
 
 use crate::config::{ComputerConfig, ComputerRuntime};
 use crate::store::Store;
+use crate::instance::Instance;
 use crate::sandbox::{
     docker_checked, docker_output, volume_name, DOCKER_CALL_TIMEOUT, DOCKER_CREATE_TIMEOUT,
 };
@@ -624,6 +625,7 @@ impl Computer for DockerComputer {
 pub struct DockerComputerFactory {
     docker: String,
     cfg: ComputerConfig,
+    owner: Instance,
 }
 
 impl DockerComputerFactory {
@@ -631,7 +633,14 @@ impl DockerComputerFactory {
         Self {
             docker: cfg.docker_bin.clone(),
             cfg,
+            owner: Instance::default(),
         }
+    }
+
+    /// Whose the computers are: only those are cleaned up.
+    pub fn with_owner(mut self, owner: Instance) -> Self {
+        self.owner = owner;
+        self
     }
 
     /// Wait until the screen answers, so the model's first look isn't at a desktop half drawn.
@@ -655,7 +664,7 @@ impl ComputerFactory for DockerComputerFactory {
     async fn create(&self, run_id: Uuid, workspace_id: Uuid) -> Result<Arc<dyn Computer>> {
         let container = container_name(run_id);
         let started = async {
-            let args = run_args(&self.cfg, run_id, workspace_id);
+            let args = self.owner.mark(run_args(&self.cfg, run_id, workspace_id));
             docker_checked(&self.docker, &args, DOCKER_CREATE_TIMEOUT).await?;
             self.wait_ready(&container).await
         };
@@ -682,9 +691,7 @@ impl ComputerFactory for DockerComputerFactory {
     }
 
     async fn cleanup_orphans(&self) -> Result<usize> {
-        let ps = ["ps", "-aq", "--filter", &format!("label={LABEL}")].map(String::from);
-        let ids = docker_checked(&self.docker, &ps, DOCKER_CALL_TIMEOUT).await?;
-        let ids: Vec<String> = ids.split_whitespace().map(String::from).collect();
+        let ids = self.owner.containers(&self.docker, LABEL).await?;
         if !ids.is_empty() {
             let mut args = vec!["rm".to_string(), "-f".into()];
             args.extend(ids.iter().cloned());

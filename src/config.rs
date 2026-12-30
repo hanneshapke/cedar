@@ -29,6 +29,14 @@ pub const DEFAULT_DRIVING_BASE_URL: &str = "https://router.project-osrm.org";
 pub const DEFAULT_FLIGHTS_API_URL: &str = "https://serpapi.com";
 /// Slack's Web API, which the `slack_*` tools call.
 pub const DEFAULT_SLACK_API_URL: &str = "https://slack.com/api";
+/// Slack's own MCP server, which people's own Slack accounts are used through.
+pub const DEFAULT_SLACK_MCP_URL: &str = "https://mcp.slack.com/mcp";
+/// The tools of it offered by default: searching, reading and sending messages.
+const DEFAULT_SLACK_MCP_TOOLS: &str = "search_public,search_public_and_private,search_channels,search_users,\
+     read_channel,read_thread,send_message";
+/// What [`DEFAULT_SLACK_MCP_TOOLS`] need, as Slack's documentation lists it, and nothing else.
+const DEFAULT_SLACK_MCP_SCOPES: &str = "search:read.public search:read.private search:read.mpim search:read.im \
+     search:read.users channels:history groups:history mpim:history im:history chat:write";
 pub const DEFAULT_STOCKS_CHART_URL: &str = "https://query1.finance.yahoo.com/v8/finance/chart";
 pub const DEFAULT_STOCKS_NEWS_URL: &str = "https://query1.finance.yahoo.com/v1/finance/search";
 /// Best Buy's Products API (the search filter goes after it in parentheses), which
@@ -51,11 +59,7 @@ pub const DEFAULT_DRIVE_MCP_URL: &str = "https://drivemcp.googleapis.com/mcp/v1"
 pub const DEFAULT_SHEETS_MCP_URL: &str = "https://sheetsmcp.googleapis.com/mcp/v1";
 pub const DEFAULT_SLIDES_MCP_URL: &str = "https://slidesmcp.googleapis.com/mcp/v1";
 pub const DEFAULT_TASKS_MCP_URL: &str = "https://tasksmcp.googleapis.com/mcp/v1";
-pub const DEFAULT_GMAIL_API_URL: &str = "https://gmail.googleapis.com/gmail/v1/users/me";
-pub const DEFAULT_CALENDAR_API_URL: &str = "https://www.googleapis.com/calendar/v3";
 pub const DEFAULT_DRIVE_API_URL: &str = "https://www.googleapis.com/drive/v3";
-pub const DEFAULT_SHEETS_API_URL: &str = "https://sheets.googleapis.com/v4/spreadsheets";
-pub const DEFAULT_SLIDES_API_URL: &str = "https://slides.googleapis.com/v1/presentations";
 /// The Gmail tools offered by default: reading mail and writing drafts, nothing that sends,
 /// deletes, or relabels.
 pub const DEFAULT_GMAIL_TOOLS: &str =
@@ -72,7 +76,6 @@ pub const DEFAULT_SHEETS_TOOLS: &str = "get_spreadsheet,read_range";
 /// The Slides tools: making a presentation, adding slides to one cedar made, and reading one's
 /// outline. With the `drive.file` scope they reach only the presentations cedar itself created.
 pub const DEFAULT_SLIDES_TOOLS: &str = "create_presentation,append_slides,get_presentation";
-pub const DEFAULT_TASKS_API_URL: &str = "https://tasks.googleapis.com/tasks/v1";
 /// The Google Tasks tools: reading the lists and their tasks, and adding a task. Nothing that
 /// completes, changes, or deletes one.
 pub const DEFAULT_TASKS_TOOLS: &str = "list_task_lists,list_tasks,create_task";
@@ -313,22 +316,41 @@ impl std::fmt::Debug for GoogleClientConfig {
     }
 }
 
-/// How cedar reaches a Google service. Unset is the MCP server too.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum GoogleBackend {
-    /// Google's REST API: deprecated.
-    Api,
-    /// Google's MCP server.
-    Mcp,
+/// People's own Slack accounts, through Slack's MCP server.
+#[derive(Debug, Clone)]
+pub struct SlackMcpConfig {
+    /// The server; overridable so tests can point at a mock. Its origin is the authorization
+    /// server people sign in at.
+    pub url: String,
+    /// The server's tools to offer, with or without the `slack_` their names start with; `*`
+    /// offers every tool it lists.
+    pub tools: Vec<String>,
+    /// The permissions asked of someone who connects their account.
+    pub scopes: Vec<String>,
+    /// The Slack app from the environment, if any. An admin can save one through the API instead.
+    pub client: Option<SlackClientConfig>,
 }
 
-/// A Google service, and what it uses unless the environment says otherwise.
+/// The Slack app people sign in to Slack through.
+#[derive(Clone, PartialEq)]
+pub struct SlackClientConfig {
+    pub client_id: String,
+    pub client_secret: String,
+}
+
+impl std::fmt::Debug for SlackClientConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The secret is never printed.
+        f.debug_struct("SlackClientConfig").field("client_id", &self.client_id).finish_non_exhaustive()
+    }
+}
+
+/// A Google service, reached through Google's MCP server, and what it uses unless the environment says otherwise.
 struct GoogleService {
     prefix: &'static str,
-    /// What its variables start with (`GMAIL`, `GMAIL_TOOLS`, `GMAIL_BACKEND`...).
+    /// What its variables start with (`GMAIL`, `GMAIL_TOOLS`, `GMAIL_MCP_URL`...).
     flag: &'static str,
     mcp_url: &'static str,
-    api_url: &'static str,
     tools: &'static str,
 }
 
@@ -337,42 +359,36 @@ const GOOGLE_SERVICES: &[GoogleService] = &[
         prefix: "gmail",
         flag: "GMAIL",
         mcp_url: DEFAULT_GMAIL_MCP_URL,
-        api_url: DEFAULT_GMAIL_API_URL,
         tools: DEFAULT_GMAIL_TOOLS,
     },
     GoogleService {
         prefix: "calendar",
         flag: "CALENDAR",
         mcp_url: DEFAULT_CALENDAR_MCP_URL,
-        api_url: DEFAULT_CALENDAR_API_URL,
         tools: DEFAULT_CALENDAR_TOOLS,
     },
     GoogleService {
         prefix: "drive",
         flag: "DRIVE",
         mcp_url: DEFAULT_DRIVE_MCP_URL,
-        api_url: DEFAULT_DRIVE_API_URL,
         tools: DEFAULT_DRIVE_TOOLS,
     },
     GoogleService {
         prefix: "sheets",
         flag: "SHEETS",
         mcp_url: DEFAULT_SHEETS_MCP_URL,
-        api_url: DEFAULT_SHEETS_API_URL,
         tools: DEFAULT_SHEETS_TOOLS,
     },
     GoogleService {
         prefix: "slides",
         flag: "SLIDES",
         mcp_url: DEFAULT_SLIDES_MCP_URL,
-        api_url: DEFAULT_SLIDES_API_URL,
         tools: DEFAULT_SLIDES_TOOLS,
     },
     GoogleService {
         prefix: "tasks",
         flag: "TASKS",
         mcp_url: DEFAULT_TASKS_MCP_URL,
-        api_url: DEFAULT_TASKS_API_URL,
         tools: DEFAULT_TASKS_TOOLS,
     },
 ];
@@ -517,17 +533,6 @@ pub fn parse_mcp_servers_file(
     Ok(out)
 }
 
-/// Gmail or Calendar through Google's REST API, with tools named like the MCP server's.
-#[derive(Debug, Clone, PartialEq)]
-pub struct GoogleApiConfig {
-    /// `gmail` or `calendar`; also the tool name prefix.
-    pub prefix: String,
-    /// The API's base URL (see `DEFAULT_GMAIL_API_URL` and `DEFAULT_CALENDAR_API_URL`).
-    pub url: String,
-    /// The tool names to offer; `*` offers every tool cedar implements for the API.
-    pub tools: Vec<String>,
-}
-
 #[derive(Debug, Clone)]
 pub struct Config {
     /// Brave Search API key, for `search_products` and as an engine of `web_search`. The model is
@@ -611,6 +616,8 @@ pub struct Config {
     pub slack_bot_token: Option<String>,
     /// The root of Slack's Web API; overridable so tests can point at a mock.
     pub slack_api_url: String,
+    /// People's own Slack accounts (off with `slack`).
+    pub slack_mcp: SlackMcpConfig,
     /// Offer the `compare_stocks` tool (on by default).
     pub stocks: bool,
     /// The chart API `compare_stocks` reads prices from, and the search API it reads news from.
@@ -630,6 +637,9 @@ pub struct Config {
     /// Offer the `report_limitation` tool (on by default), with which the model notes what it
     /// could not do; a client shows that as a card the user can send as feedback.
     pub feedback: bool,
+    /// Offer the `cedar_help` tool (on by default), with which the model looks up what Cedar
+    /// can do and how it is set up in Cedar's own documentation.
+    pub help: bool,
     /// Whether a record is kept of what cedar sends to outside APIs (`EGRESS_LOG`, on by
     /// default), for Settings -> External requests. `all` keeps requests to this computer too.
     pub egress_log: crate::egress::Mode,
@@ -680,15 +690,15 @@ pub struct Config {
     /// Google's token and consent endpoints and the scopes "Connect Google" asks for, for
     /// whichever client is used.
     pub google: GoogleEndpoints,
-    /// The services the environment keeps on Google's REST APIs (`GOOGLE_BACKEND=api`,
-    /// `GMAIL_BACKEND=api`...): deprecated, said at startup.
-    pub google_api_chosen: Vec<&'static str>,
+    /// The variables that still ask for Google's REST APIs (`GOOGLE_BACKEND=api`,
+    /// `GMAIL_BACKEND=api`...), which cedar no longer uses. A warning at startup names them.
+    pub google_api_ignored: Vec<String>,
     /// Drive's MCP server, which also makes the file of a new presentation, `DRIVE=off` or not.
     pub google_drive_mcp_url: String,
-    /// Google services through the deprecated REST APIs, and the Drive tool that saves a file to
-    /// the workspace, which only they can do.
-    pub google_apis: Vec<GoogleApiConfig>,
-    /// Google's MCP servers (unless the environment says otherwise), in the order their
+    /// Drive's REST API (`DRIVE_API_URL`), when `drive_download_file` is offered: the one Google
+    /// tool that no MCP server can answer.
+    pub google_drive_download: Option<String>,
+    /// Google's MCP servers, in the order their
     /// tools are offered.
     pub mcp_servers: Vec<McpServerConfig>,
     /// MCP servers an admin adds (`MCP`, on by default): through the API, Settings, or
@@ -792,6 +802,11 @@ fn sandbox_policy(get: &impl Fn(&str) -> Option<String>) -> Result<Option<Policy
 }
 
 impl Config {
+    /// Whether a Google service (`gmail`, `drive`...) has tools here.
+    pub fn google_on(&self, prefix: &str) -> bool {
+        self.mcp_servers.iter().any(|s| s.prefix == prefix) || (prefix == "drive" && self.google_drive_download.is_some())
+    }
+
     pub fn from_env() -> Result<Self> {
         Self::from_lookup(|k| std::env::var(k).ok())
     }
@@ -854,22 +869,25 @@ impl Config {
             bail!("CEDAR_API_KEYS must contain at least one comma-separated API key");
         }
 
-        // `GOOGLE_BACKEND` for every Google service, `<SERVICE>_BACKEND` for one: Google's
-        // MCP servers, unless the deprecated REST APIs are asked for.
-        let backend = |key: &str| -> Result<Option<GoogleBackend>> {
-            match get(key).map(|v| v.trim().to_ascii_lowercase()) {
-                None => Ok(None),
-                Some(v) if v == "api" => Ok(Some(GoogleBackend::Api)),
-                Some(v) if v == "mcp" => Ok(Some(GoogleBackend::Mcp)),
-                Some(v) => bail!("invalid {key}={v:?}: use api or mcp"),
+        // `GOOGLE_BACKEND=mcp` for every Google service, `<SERVICE>_BACKEND=mcp` for one, says that
+        // `*` means all the tools of Google's server. `api` chose the REST APIs, which are gone.
+        let mut google_api_ignored = Vec::new();
+        let mut asked = |key: String| -> Result<bool> {
+            match get(&key).map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+                None => Ok(false),
+                Some("mcp") => Ok(true),
+                Some("api") => {
+                    google_api_ignored.push(key);
+                    Ok(false)
+                }
+                Some(v) => bail!("invalid {key}={v:?}: use mcp, or leave it out"),
             }
         };
-        let google_backend = backend("GOOGLE_BACKEND")?;
+        let asked_for_all = asked("GOOGLE_BACKEND".into())?;
         let mcp_url = |s: &GoogleService| get(&format!("{}_MCP_URL", s.flag)).unwrap_or_else(|| s.mcp_url.into());
         let drive = GOOGLE_SERVICES.iter().find(|s| s.prefix == "drive").expect("Drive is a Google service");
         let google_drive_mcp_url = mcp_url(drive);
-        let mut google_api_chosen = Vec::new();
-        let mut google_apis = Vec::new();
+        let mut google_drive_download = None;
         let mut mcp_servers = Vec::new();
         for s in GOOGLE_SERVICES {
             // On unless turned off: the tools only appear once a Google OAuth client is there
@@ -877,37 +895,21 @@ impl Config {
             if !flag(s.flag, true)? {
                 continue;
             }
-            let chosen = backend(&format!("{}_BACKEND", s.flag))?.or(google_backend);
+            let asked = asked(format!("{}_BACKEND", s.flag))? || asked_for_all;
             let mut tools = list(&format!("{}_TOOLS", s.flag));
             if tools.is_empty() {
                 tools = s.tools.split(',').map(String::from).collect();
             }
-            let api = |tools| GoogleApiConfig {
-                prefix: s.prefix.into(),
-                url: get(&format!("{}_API_URL", s.flag))
-                    .map(|u| u.trim().trim_end_matches('/').to_string())
-                    .unwrap_or_else(|| s.api_url.into()),
-                tools,
-            };
-            if chosen == Some(GoogleBackend::Api) {
-                google_api_chosen.push(s.prefix);
-                google_apis.push(api(tools));
-                continue;
-            }
-            if chosen.is_none() && tools.iter().any(|t| t == "*") {
-                // `*` was written when it meant the tools cedar has over REST. Only somebody who
+            if !asked && tools.iter().any(|t| t == "*") {
+                // `*` was written when it meant the tools cedar has itself. Only somebody who
                 // asked for the MCP server gets all of its tools, which send and delete too.
-                tools = crate::tools::google_rest_tools(s.prefix).iter().map(|t| t.to_string()).collect();
+                tools = crate::tools::google_own_tools(s.prefix).iter().map(|t| t.to_string()).collect();
             }
-            // What no MCP server does stays with the REST API.
-            let kept: Vec<String> = crate::tools::google_rest_only(s.prefix)
-                .iter()
-                .filter(|op| tools.iter().any(|t| t == "*" || t == *op))
-                .map(|op| op.to_string())
-                .collect();
-            tools.retain(|t| !kept.contains(t));
-            if !kept.is_empty() {
-                google_apis.push(api(kept));
+            let download = crate::tools::DRIVE_DOWNLOAD;
+            if s.prefix == "drive" && tools.iter().any(|t| t == "*" || t == download) {
+                tools.retain(|t| t != download);
+                let url = get("DRIVE_API_URL").unwrap_or_else(|| DEFAULT_DRIVE_API_URL.into());
+                google_drive_download = Some(url.trim().trim_end_matches('/').to_string());
             }
             if !tools.is_empty() {
                 mcp_servers.push(McpServerConfig {
@@ -929,14 +931,12 @@ impl Config {
                 Some(<[u8; 32]>::try_from(bytes.as_slice()).expect("checked length"))
             }
         };
-        let scopes = match get("GOOGLE_SCOPES") {
-            Some(v) => v
-                .split([' ', ','])
-                .filter(|s| !s.is_empty())
-                .map(String::from)
-                .collect(),
-            None => DEFAULT_GOOGLE_SCOPES.split(' ').map(String::from).collect(),
+        // A list separated by spaces or commas.
+        let words = |set: Option<String>, default: &str| -> Vec<String> {
+            let list = set.unwrap_or_else(|| default.into());
+            list.split([' ', ',']).filter(|s| !s.is_empty()).map(String::from).collect()
         };
+        let scopes = words(get("GOOGLE_SCOPES"), DEFAULT_GOOGLE_SCOPES);
         let google = GoogleEndpoints {
             token_url: get("GOOGLE_TOKEN_URL").unwrap_or_else(|| DEFAULT_GOOGLE_TOKEN_URL.into()),
             auth_url: get("GOOGLE_AUTH_URL").unwrap_or_else(|| DEFAULT_GOOGLE_AUTH_URL.into()),
@@ -966,6 +966,24 @@ impl Config {
                 Some(client)
             }
         };
+        let slack_mcp = SlackMcpConfig {
+            url: get("SLACK_MCP_URL").unwrap_or_else(|| DEFAULT_SLACK_MCP_URL.into()),
+            tools: words(get("SLACK_MCP_TOOLS"), DEFAULT_SLACK_MCP_TOOLS),
+            scopes: words(get("SLACK_MCP_SCOPES"), DEFAULT_SLACK_MCP_SCOPES),
+            client: match (get("SLACK_CLIENT_ID"), get("SLACK_CLIENT_SECRET")) {
+                (None, None) => None,
+                (Some(id), Some(secret)) => {
+                    if secret_key.is_none() {
+                        bail!("SLACK_CLIENT_ID needs CEDAR_SECRET_KEY, which the accounts people connect are encrypted with");
+                    }
+                    Some(SlackClientConfig { client_id: id.trim().into(), client_secret: secret.trim().into() })
+                }
+                _ => bail!("SLACK_CLIENT_ID and SLACK_CLIENT_SECRET go together; one of them is not set"),
+            },
+        };
+        if !reqwest::Url::parse(&slack_mcp.url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host()) {
+            bail!("SLACK_MCP_URL must be an http(s) URL");
+        }
         let admin_keys = list("CEDAR_ADMIN_KEYS");
         if admin_keys.iter().any(|k| !api_keys.contains(k)) {
             bail!("every key in CEDAR_ADMIN_KEYS must also be in CEDAR_API_KEYS");
@@ -1069,6 +1087,7 @@ impl Config {
                 .map(|k| k.trim().to_string())
                 .filter(|k| !k.is_empty()),
             slack_api_url: get("SLACK_API_URL").unwrap_or_else(|| DEFAULT_SLACK_API_URL.into()),
+            slack_mcp,
             stocks: flag("STOCKS", true)?,
             stocks_chart_url: get("STOCKS_CHART_URL")
                 .unwrap_or_else(|| DEFAULT_STOCKS_CHART_URL.into()),
@@ -1083,6 +1102,7 @@ impl Config {
             ask_user: flag("ASK_USER", true)?,
             follow_ups: flag("FOLLOW_UPS", true)?,
             feedback: flag("FEEDBACK", true)?,
+            help: flag("HELP", true)?,
             egress_log: match get("EGRESS_LOG").map(|v| v.trim().to_ascii_lowercase()).as_deref() {
                 None | Some("1" | "true" | "on" | "yes") => crate::egress::Mode::On,
                 Some("0" | "false" | "off" | "no") => crate::egress::Mode::Off,
@@ -1117,9 +1137,9 @@ impl Config {
             )?,
             google_oauth,
             google,
-            google_api_chosen,
+            google_api_ignored,
             google_drive_mcp_url,
-            google_apis,
+            google_drive_download,
             mcp_servers,
             api_keys,
             admin_keys,
@@ -1543,6 +1563,24 @@ mod tests {
     }
 
     #[test]
+    fn a_slack_app_needs_its_secret_and_the_secret_key() {
+        let cfg = Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a")])).unwrap().slack_mcp;
+        assert_eq!((cfg.url.as_str(), &cfg.client), (DEFAULT_SLACK_MCP_URL, &None));
+        assert!(cfg.tools.iter().any(|t| t == "read_channel"), "{:?}", cfg.tools);
+        assert!(!cfg.tools.iter().chain(&cfg.scopes).any(|t| t.contains(char::is_whitespace)));
+        // Nothing that only tools left out need.
+        assert!(!cfg.scopes.iter().any(|s| s.contains("canvas") || s.contains("files") || s.contains("email")));
+        let key = "ab".repeat(32);
+        let app = [("CEDAR_API_KEYS", "a"), ("SLACK_CLIENT_ID", "1.2"), ("SLACK_CLIENT_SECRET", " s3cret "), ("CEDAR_SECRET_KEY", key.as_str())];
+        let cfg = Config::from_lookup(lookup(&app)).unwrap().slack_mcp;
+        assert_eq!(cfg.client, Some(SlackClientConfig { client_id: "1.2".into(), client_secret: "s3cret".into() }));
+        assert!(!format!("{cfg:?}").contains("s3cret"));
+        assert!(Config::from_lookup(lookup(&app[..3])).is_err(), "no CEDAR_SECRET_KEY");
+        assert!(Config::from_lookup(lookup(&[app[0], app[1], app[3]])).is_err(), "no client secret");
+        assert!(Config::from_lookup(lookup(&[app[0], ("SLACK_MCP_URL", "mcp.slack.com")])).is_err());
+    }
+
+    #[test]
     fn product_search_needs_a_key_and_its_api_can_be_moved() {
         let cfg = Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a")])).unwrap();
         assert!(cfg.products);
@@ -1770,8 +1808,7 @@ mod tests {
         let cfg = Config::from_lookup(lookup(&[("CEDAR_API_KEYS", "a")])).unwrap();
         let servers: Vec<&str> = cfg.mcp_servers.iter().map(|s| s.prefix.as_str()).collect();
         assert_eq!(servers, ["gmail", "calendar", "drive", "sheets", "slides", "tasks"]);
-        let prefixes: Vec<&str> = cfg.google_apis.iter().map(|a| a.prefix.as_str()).collect();
-        assert_eq!(prefixes, ["drive"], "drive_download_file");
+        assert_eq!(cfg.google_drive_download.as_deref(), Some(DEFAULT_DRIVE_API_URL));
         assert!(cfg.google_oauth.is_none());
         assert_eq!(cfg.google.auth_url, DEFAULT_GOOGLE_AUTH_URL);
         assert!(cfg.google.scopes.iter().any(|s| s == "email"));
@@ -1786,7 +1823,7 @@ mod tests {
             ("TASKS", "off"),
         ]))
         .unwrap();
-        assert!(cfg.google_apis.is_empty());
+        assert!(cfg.google_drive_download.is_none());
         assert!(cfg.mcp_servers.is_empty());
 
         let client = cfg.google.client("id".into(), "secret".into());
@@ -1892,9 +1929,8 @@ mod tests {
             .contains(&"https://www.googleapis.com/auth/gmail.readonly".to_string()));
         assert_eq!(oauth.token_url, DEFAULT_GOOGLE_TOKEN_URL);
         assert!(!format!("{oauth:?}").contains("secret"));
-        // Google's MCP servers by default; saving a Drive file stays with REST.
+        // Google's MCP servers; only saving a Drive file asks its REST API.
         let split = |s: &str| s.split(',').map(String::from).collect::<Vec<_>>();
-        let api = |prefix: &str, url: &str, tools: &str| GoogleApiConfig { prefix: prefix.into(), url: url.into(), tools: split(tools) };
         let mcp = |prefix: &str, url: &str, tools: &str| McpServerConfig { prefix: prefix.into(), url: url.into(), tools: split(tools) };
         let with = |extra: &[(&'static str, &'static str)]| Config::from_lookup(lookup(&[&google[..], extra].concat()));
         let servers = [
@@ -1906,28 +1942,29 @@ mod tests {
             mcp("tasks", DEFAULT_TASKS_MCP_URL, DEFAULT_TASKS_TOOLS),
         ];
         for cfg in [cfg, with(&[("GOOGLE_BACKEND", "mcp")]).unwrap()] {
-            assert_eq!(cfg.google_apis, [api("drive", DEFAULT_DRIVE_API_URL, "download_file")]);
+            assert_eq!(cfg.google_drive_download.as_deref(), Some(DEFAULT_DRIVE_API_URL));
             assert_eq!(cfg.mcp_servers, servers);
-            assert!(cfg.google_api_chosen.is_empty());
+            assert!(cfg.google_api_ignored.is_empty());
         }
+        let cfg = with(&[("DRIVE_TOOLS", "search_files"), ("DRIVE_API_URL", "http://localhost:9999/drive/")]).unwrap();
+        assert!(cfg.google_drive_download.is_none());
+        let cfg = with(&[("DRIVE_API_URL", "http://localhost:9999/drive/")]).unwrap();
+        assert_eq!(cfg.google_drive_download.as_deref(), Some("http://localhost:9999/drive"));
 
-        // The REST APIs still work, and are known to have been chosen. One service can differ.
-        let cfg = with(&[("GOOGLE_BACKEND", "api")]).unwrap();
-        assert!(cfg.mcp_servers.is_empty());
-        assert_eq!(cfg.google_apis.len(), 6);
-        assert_eq!(cfg.google_api_chosen, ["gmail", "calendar", "drive", "sheets", "slides", "tasks"]);
-        let cfg = with(&[("GMAIL_BACKEND", "api")]).unwrap();
-        assert_eq!((&cfg.mcp_servers[..], cfg.google_api_chosen), (&servers[1..], vec!["gmail"]));
-        let cfg = with(&[("GOOGLE_BACKEND", "api"), ("TASKS_BACKEND", "mcp")]).unwrap();
-        assert_eq!(cfg.mcp_servers, servers[5..]);
+        // An environment that still asks for the REST APIs gets the MCP servers, and is told.
+        let cfg = with(&[("GOOGLE_BACKEND", "api"), ("GMAIL_BACKEND", "API")]).unwrap();
+        assert_eq!(cfg.mcp_servers, servers);
+        assert_eq!(cfg.google_api_ignored, ["GOOGLE_BACKEND", "GMAIL_BACKEND"]);
 
         // `*` from before the MCP servers were the default doesn't start to mean sending mail.
-        let cfg = with(&[("GMAIL_TOOLS", "*")]).unwrap();
-        assert!(cfg.mcp_servers[0].tools.iter().any(|t| t == "create_draft"));
-        assert!(!cfg.mcp_servers[0].tools.iter().any(|t| t == "*"));
+        for extra in [&[("GMAIL_TOOLS", "*")][..], &[("GMAIL_TOOLS", "*"), ("GOOGLE_BACKEND", "api")]] {
+            let cfg = with(extra).unwrap();
+            assert!(cfg.mcp_servers[0].tools.iter().any(|t| t == "create_draft"));
+            assert!(!cfg.mcp_servers[0].tools.iter().any(|t| t == "*"));
+        }
         let cfg = with(&[("GMAIL_TOOLS", "*"), ("GMAIL_BACKEND", "mcp"), ("DRIVE_TOOLS", "*"), ("DRIVE_BACKEND", "mcp")]).unwrap();
         assert_eq!(cfg.mcp_servers[0].tools, ["*"]);
-        assert_eq!((&cfg.google_apis[0].tools, &cfg.mcp_servers[2].tools), (&split("download_file"), &split("*")));
+        assert_eq!((cfg.google_drive_download.is_some(), &cfg.mcp_servers[2].tools), (true, &split("*")));
 
         let cfg = Config::from_lookup(lookup(
             &[
@@ -1955,20 +1992,6 @@ mod tests {
             cfg.google_oauth.unwrap().token_url,
             "http://localhost:9999/token"
         );
-
-        let cfg = Config::from_lookup(lookup(
-            &[
-                &google[..],
-                &[
-                    ("GMAIL", "on"),
-                    ("GMAIL_BACKEND", "api"),
-                    ("GMAIL_API_URL", "http://localhost:9999/gmail/"),
-                ],
-            ]
-            .concat(),
-        ))
-        .unwrap();
-        assert_eq!(cfg.google_apis[0].url, "http://localhost:9999/gmail");
 
         let err = Config::from_lookup(lookup(
             &[&google[..], &[("GMAIL", "on"), ("GOOGLE_BACKEND", "rest")]].concat(),

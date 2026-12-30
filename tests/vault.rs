@@ -549,26 +549,36 @@ async fn a_lock_holds_against_the_unlock_file_until_somebody_unlocks() {
 async fn no_container_is_left_while_locked_or_stopped() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
+    const OTHERS: [&str; 4] = ["another-cedars", "another-files", "not-cedars", "unknown"];
     let (docker, containers) = (dir.path().join("docker"), dir.path().join("containers"));
     let down = dir.path().join("down");
     std::fs::create_dir(&containers).unwrap();
-    // `ps` finds a container by its label or volume, which is what its file holds.
+    // `ps` finds a container by its label or volume, which is the first line of its file; the second
+    // is the cedar that made it. The database's folder has that cedar's id.
     let script = format!(
         "#!/bin/sh\n[ -e '{down}' ] && exit 1\ncd '{containers}' || exit 1\ncase \"$1 $2\" in\n\
-         'volume ls') case \"$*\" in *cedar.workspace*) echo cedar-ws-1;; esac;;\n\
+         'volume ls') case \"$*\" in *cedar.workspace*) printf 'cedar-ws-1\\t%s\\t1\\ncedar-ws-2\\tanother\\t2\\n' \"$(cat '{dir}'/*.instance)\";; esac;;\n\
+         'ps -a') for c in $(grep -lxF -- \"$4\" *); do printf '%s\\t%s\\t\\n' \"$c\" \"$(sed -n 2p \"$c\")\"; done;;\n\
          'ps -aq') shift 2; while [ $# -gt 0 ]; do grep -lxF -- \"$2\" *; shift 2; done;;\n\
          'rm -f') rm \"$@\";;\nesac\nexit 0\n",
         down = down.display(),
-        containers = containers.display()
+        containers = containers.display(),
+        dir = dir.path().display()
     );
     std::fs::write(&docker, script).unwrap();
     std::fs::set_permissions(&docker, std::fs::Permissions::from_mode(0o755)).unwrap();
     let extra = [("DOCKER_BIN", docker.to_str().unwrap())];
     let leave = || {
         for (name, found_by) in [("run", "label=cedar.run"), ("browser", "label=cedar.browser"), ("desktop", "label=cedar.computer"), ("files", "volume=cedar-ws-1")] {
-            std::fs::write(containers.join(name), found_by).unwrap();
+            let id = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().path()).find(|p| p.extension().is_some_and(|e| e == "instance")).unwrap();
+            let id = std::fs::read_to_string(id).unwrap();
+            std::fs::write(containers.join(name), format!("{found_by}\n{id}")).unwrap();
         }
         std::fs::write(containers.join("not-cedars"), "label=other").unwrap();
+        // Another cedar on the same Docker, and one from before containers said whose they are.
+        std::fs::write(containers.join("another-cedars"), "label=cedar.run\nanother").unwrap();
+        std::fs::write(containers.join("another-files"), "volume=cedar-ws-2").unwrap();
+        std::fs::write(containers.join("unknown"), "label=cedar.run\n").unwrap();
     };
     let left = || {
         let mut names: Vec<_> = std::fs::read_dir(&containers).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
@@ -577,7 +587,7 @@ async fn no_container_is_left_while_locked_or_stopped() {
     };
     let gone = async || {
         let deadline = Instant::now() + Duration::from_secs(30);
-        while left() != ["not-cedars"] {
+        while left() != OTHERS {
             assert!(Instant::now() < deadline, "left: {:?}", left());
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
@@ -598,7 +608,7 @@ async fn no_container_is_left_while_locked_or_stopped() {
     let mut server = Server::start(dir.path(), &extra);
     server.wait_locked().await;
     tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(left().len(), 5);
+    assert_eq!(left().len(), 4 + OTHERS.len());
     std::fs::remove_file(&down).unwrap();
     gone().await;
     assert_eq!(server.get("/v1/vault").await.1["locked"], true);
@@ -610,5 +620,5 @@ async fn no_container_is_left_while_locked_or_stopped() {
     let pid = server.child.id().to_string();
     assert!(Command::new("kill").args(["-TERM", &pid]).status().unwrap().success());
     server.child.wait().unwrap();
-    assert_eq!(left(), ["not-cedars"]);
+    assert_eq!(left(), OTHERS);
 }

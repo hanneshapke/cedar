@@ -8,7 +8,7 @@ that point at them:
                                                           link here)
     /weather/forecast, /geocode  Open-Meteo              (WEATHER_BASE_URL, WEATHER_GEOCODING_BASE_URL)
     /stocks/chart/<sym>, /news   Yahoo Finance           (STOCKS_CHART_URL, STOCKS_NEWS_URL)
-    /google/token, /gmail, /calendar   Google OAuth and REST APIs over the active persona
+    /google/token, /gmail/mcp, /calendar/mcp   Google OAuth and MCP servers over the active persona
     /replay/<service>/<path>     recorded answers, for services too intricate to synthesize
                                  (transit, driving, ...); `--record service=URL` fills them
     /images/v1/models, /images/v1/images/generations
@@ -108,7 +108,7 @@ class Fixtures:
             "anchor": self.anchor.isoformat(),
             "base": self.public_url,
             "drafts": self.google.drafts if self.google else [],
-            "events": [g._event(e) for e in g.created] if (g := self.google) else [],
+            "events": [g.event(e) for e in g.created] if (g := self.google) else [],
             "images": self.images,
             "transcriptions": self.transcriptions,
             "requests": self.log,
@@ -453,19 +453,12 @@ class Handler(BaseHTTPRequestHandler):
         if g is None:
             return 403, *_json({"error": {"code": 403, "status": "PERMISSION_DENIED",
                                           "message": "No persona is loaded (POST /_admin/reset)."}})
-        with fx.lock:
-            if parts[:1] == ["gmail"]:
-                if method == "POST" and parts[1:] == ["drafts"]:
-                    return 200, *_json(g.gmail_create_draft(json.loads(body)))
-                if method == "GET":
-                    return 200, *_json(g.gmail_get(parts[1:], query))
-            if parts[:1] == ["calendar"]:
-                if method == "POST" and parts[1:] == ["freeBusy"]:
-                    return 200, *_json(g.free_busy(json.loads(body)))
-                if method == "POST" and parts[1:2] == ["calendars"] and parts[3:] == ["events"]:
-                    return 200, *_json(g.calendar_create_event(parts[2], json.loads(body)))
-                if method == "GET":
-                    return 200, *_json(g.calendar_get(parts[1:], query))
+        if len(parts) == 2 and parts[0] in ("gmail", "calendar") and parts[1] == "mcp":
+            if method != "POST":  # no stream of its own, no sessions
+                return 405, *_json({"error": {"code": 405, "message": "Method Not Allowed"}})
+            with fx.lock:
+                answer = g.rpc(parts[0], json.loads(body))
+            return (200, *_json(answer)) if answer else (202, b"", "application/json")
         raise NotFound("/".join(parts))
 
 
@@ -514,13 +507,16 @@ def cedar_env(base: str) -> dict[str, str]:
         "RECIPE_COMMONS_URL": f"{base}/replay/commons",
         "GMAIL": "on",
         "CALENDAR": "on",
-        "GOOGLE_BACKEND": "api",
+        "DRIVE": "off",
+        "SHEETS": "off",
+        "SLIDES": "off",
+        "TASKS": "off",
         "GOOGLE_CLIENT_ID": "cedar-bench",
         "GOOGLE_CLIENT_SECRET": "cedar-bench",
         "GOOGLE_REFRESH_TOKEN": "cedar-bench",
         "GOOGLE_TOKEN_URL": f"{base}/google/token",
-        "GMAIL_API_URL": f"{base}/google/gmail",
-        "CALENDAR_API_URL": f"{base}/google/calendar",
+        "GMAIL_MCP_URL": f"{base}/google/gmail/mcp",
+        "CALENDAR_MCP_URL": f"{base}/google/calendar/mcp",
         # Live services the hermetic track has no fixtures for yet.
         "FLIGHTS": "off",
         "PRODUCTS": "off",
