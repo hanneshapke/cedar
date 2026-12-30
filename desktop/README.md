@@ -349,7 +349,7 @@ On a Mac the GPU shares the computer's memory and macOS lets it have about two t
 memory that counts is two thirds of the Mac's: a 32 GB Mac gets Gemma 4 26B-A4B, a Mac with 36 to
 96 GB Qwen3.6 35B-A3B, a 128 GB one Qwen3.5 122B-A10B. A Mac with less than 32 GB is not offered
 a setup: the model would leave macOS and Docker too little. On Windows it is the memory of the graphics card
-with the most; several cards are not added up. Every model is under the Apache-2.0 license.
+with the most; several cards are not added up. Every one of these models is under the Apache-2.0 license.
 
 Under the offer is **Allow experimental models**, where one fits the GPU. Experimental models are
 newer ones that have not been run with Cedar for long, or whose support in llama.cpp is new
@@ -362,6 +362,7 @@ provider. Where several fit, a list beside the box picks one; Inkling 2 Mini is 
 | 21 to 80 GB (a Mac with 32 to 96 GB) | Inkling 2 Mini | 18 GB |
 | 23.5 to 80 GB (a Mac with 36 to 96 GB) | Muse Glimmer 1.5 30B | 21.5 GB |
 | 24 to 80 GB (a Mac with 36 to 96 GB) | Qwen4 35B-A3B | 33.5 GB |
+| 57 GB and more (a Mac with 96 GB or more) | NemoChonk Nano | 55 GB |
 
 Inkling 2 Mini is a looped model: half of its layers run three times for each word. Its makers
 say it can get stuck in long reasoning and may delete or overwrite files without asking.
@@ -378,7 +379,16 @@ others of its size, and on a Mac without a Max or Ultra chip a long reply can ru
 Nobody has run it with Cedar yet, and its memory at Cedar's context has not been measured: its
 files are the size of Qwen3.6 35B-A3B's, so it is offered where that one is. llama.cpp reads its
 images from b13556 on; this version of Cedar installs b13559.
-Where Qwen3.5 122B-A10B fits, that stays the offer. The box only changes what is offered: a model
+NemoChonk Nano (Mistral 5 Nano) is a preview Mistral published in December 2026: 95 billion
+parameters, of which 7 work on each word, with images and three levels of reasoning. It is the one
+experimental model still offered where Qwen3.5 122B-A10B fits, and a candidate to replace it: it
+is offered from 57 GB of memory, against 81 GB (llama.cpp counts 52 GB for it at Cedar's context). It has not
+replaced it because it has not been run with Cedar's llama.cpp on a GPU. `llama-server` is started
+with the sampling Mistral asks for, since its file carries none and llama.cpp's own makes endless
+answers more likely. It is under the Mistral 5 Ecosystem Open-Weight License, not Apache-2.0:
+companies with more than $1 billion in yearly revenue, and those that sell access to the model,
+need an agreement with Mistral.
+Where Qwen3.5 122B-A10B fits, the smaller experimental models are not offered. The box only changes what is offered: a model
 that is installed stays until you remove it.
 
 The button does this, with each step on the page:

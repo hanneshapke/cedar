@@ -14,7 +14,7 @@ pub const HEALTH_PATH: &str = "/health";
 /// GPU, the vision projector is loaded so the model reads images, the chat template runs through
 /// Jinja (which tool calling needs), and there is one slot so that it has the whole context.
 /// `--metrics` turns on `/metrics`, which cedar reads for the chat's Settings (how fast the model
-/// writes, how much it has written).
+/// writes, how much it has written). Last comes the sampling the model asks for, if it does.
 pub fn args(model: &Model, files: &ModelFiles, port: u16) -> Vec<String> {
     [
         "--model",
@@ -37,8 +37,10 @@ pub fn args(model: &Model, files: &ModelFiles, port: u16) -> Vec<String> {
         "--metrics",
         "--no-webui",
     ]
+    .into_iter()
+    .chain(model.sampling.iter().copied())
     .map(str::to_string)
-    .to_vec()
+    .collect()
 }
 
 /// The address cedar registers as the model server.
@@ -68,5 +70,10 @@ mod tests {
         // The key is never an argument.
         assert!(!line.contains("api-key"));
         assert_eq!(base_url(18081), "http://127.0.0.1:18081/v1");
+        // A model that asks for a sampling of its own is started with it.
+        let model = crate::catalog::by_id("nemochonk-nano").unwrap();
+        assert!(args(model, &files, 18081)
+            .join(" ")
+            .ends_with("--no-webui --temp 1.0 --top-p 1.0 --top-k 0 --min-p 0.005"));
     }
 }

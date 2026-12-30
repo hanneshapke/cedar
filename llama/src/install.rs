@@ -814,6 +814,7 @@ mod tests {
             min_budget_mb: model.min_budget_mb,
             max_tokens: model.max_tokens,
             reasoning_levels: model.reasoning_levels,
+            sampling: model.sampling,
             license: model.license,
             small: model.small,
             experimental: model.experimental,
