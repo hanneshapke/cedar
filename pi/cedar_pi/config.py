@@ -35,6 +35,14 @@ class Config:
     camera_rotation: int = 0
     # How long the viewfinder shows before the photo is taken.
     camera_countdown_seconds: float = 3
+    # Said to start a message without the button, such as "hey cedar"; empty for none.
+    wake_word: str = ""
+    # How sure the spotter must be, from 0 to 1: lower hears the word more easily, and more often by mistake.
+    wake_threshold: float = 0.25
+    # How long a message begun by the wake word waits for the tap that sends it.
+    wake_seconds: float = 30
+    # Where pi/install.sh --wake-word put the spotter and its model.
+    wake_dir: Path = Path("~/.local/share/cedar-pi")
     whisplay_dir: Path = Path("~/Whisplay")
 
 
@@ -103,5 +111,9 @@ def load(path: Path | None = None, environ: Mapping[str, str] = os.environ) -> C
         screen_off_seconds=number("CEDAR_SCREEN_OFF_SECONDS", Config.screen_off_seconds),
         camera_rotation=int(rotation),
         camera_countdown_seconds=number("CEDAR_CAMERA_COUNTDOWN_SECONDS", Config.camera_countdown_seconds),
+        wake_word=" ".join((values.get("CEDAR_WAKE_WORD") or "").split()),
+        wake_threshold=min(1.0, number("CEDAR_WAKE_THRESHOLD", Config.wake_threshold)),
+        wake_seconds=min(110.0, number("CEDAR_WAKE_SECONDS", Config.wake_seconds)),
+        wake_dir=Path(values.get("CEDAR_WAKE_DIR") or Config.wake_dir).expanduser(),
         whisplay_dir=Path(values.get("WHISPLAY_DIR") or Config.whisplay_dir).expanduser(),
     )

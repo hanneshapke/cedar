@@ -5,6 +5,7 @@
 #
 #   pi/install.sh           ask for the connection link, test everything, start at boot
 #   pi/install.sh --link    ask for the connection link again
+#   pi/install.sh --wake-word   also install what listens for "Hey Cedar", and turn it on
 set -euo pipefail
 
 DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -42,6 +43,25 @@ if [[ ! -f $CONFIG || ${1:-} == --link ]]; then
       printf '%s\n' "CEDAR_CHAT_URL=$url" "CEDAR_CHAT_TOKEN=$token" "WHISPLAY_DIR=$WHISPLAY_DIR" ${others:+"$others"} >"$CONFIG.new" )
     mv "$CONFIG.new" "$CONFIG"
     echo "Saved to $CONFIG"
+fi
+
+if [[ ${1:-} == --wake-word ]]; then
+    echo "==> Installing the wake word (about 60 MB)"
+    share=${CEDAR_WAKE_DIR:-$HOME/.local/share/cedar-pi}
+    model=sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
+    mkdir -p "$share/kws" "$share/lib"
+    python3 -m pip --version > /dev/null 2>&1 || sudo apt-get install -y python3-pip
+    # Into a folder of the bridge's own, not among the system's packages.
+    python3 -m pip install --quiet --upgrade --only-binary=:all: --target "$share/lib" sherpa-onnx==2.0.4 sentencepiece ||
+        die "the wake word's program could not be installed"
+    archive=$(mktemp)
+    curl -fL --retry 3 -o "$archive" "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/$model.tar.bz2" ||
+        die "the wake word's model could not be downloaded"
+    echo "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a  $archive" | sha256sum --check --quiet ||
+        die "the wake word's model is not the file that was expected"
+    tar -xjf "$archive" -C "$share/kws" --strip-components=1 --wildcards "$model/*.int8.onnx" "$model/tokens.txt" "$model/bpe.model"
+    rm -f "$archive"
+    grep -q '^CEDAR_WAKE_WORD=' "$CONFIG" || echo "CEDAR_WAKE_WORD=hey cedar" >> "$CONFIG"
 fi
 
 # As the Whisplay's own test sets them; `alsamixer -c whisplaysound` changes them later.

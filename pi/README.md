@@ -51,6 +51,30 @@ conversations are in the web chat and the phone apps like any other.
 | Tap three times | Start a new conversation. One also starts after 30 quiet minutes |
 | Tap three times again, right after | Take that new conversation off the record |
 
+### A wake word
+
+Instead of holding the button, say "Hey Cedar" and go on talking. A short tone and the red
+*Listening* screen say that it heard you; tap the button when you are done, and the message goes
+to Cedar. Without a tap within 30 seconds nothing is sent, so a word heard by mistake sends
+nothing. Turn it on with:
+
+```sh
+pi/install.sh --wake-word
+```
+
+That installs [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)'s keyword spotter and a small
+English model (about 60 MB) under `~/.local/share/cedar-pi`, and sets `CEDAR_WAKE_WORD=hey cedar`.
+Remove that line and restart to turn it off again.
+
+The word is listened for on the Pi itself, and nothing of it leaves the Pi. It is listened for
+while nothing else goes on: not while Cedar works or speaks (tap to stop it, as always), not while
+the camera is open, and not off the record. The Pi never rests while it listens, so the battery
+does not last as long.
+
+Other English words work as well (`CEDAR_WAKE_WORD=ok computer`); two or three words are told
+apart from other talk far better than one. If it hears the word too often or too rarely, change
+`CEDAR_WAKE_THRESHOLD`.
+
 ### Off the record
 
 A triple tap starts a new conversation, and the home screen then offers "Triple tap again: off
@@ -112,6 +136,9 @@ words on the screen are in English; Cedar answers in the language you speak.
 | `CEDAR_SCREEN_OFF_SECONDS` | `60` | When the screen goes dark; `0` leaves it on, and shows the logo after a minute |
 | `CEDAR_CAMERA_ROTATION` | `0` | `90`, `180` or `270` turns the picture clockwise, for a camera mounted on its side or upside down |
 | `CEDAR_CAMERA_COUNTDOWN_SECONDS` | `3` | How long the camera shows what it sees before it takes the photo |
+| `CEDAR_WAKE_WORD` | none | Said to start a message without the button, such as `hey cedar`; needs `pi/install.sh --wake-word` |
+| `CEDAR_WAKE_THRESHOLD` | `0.25` | How sure it must be, from 0 to 1: lower hears the word more easily, and more often by mistake |
+| `CEDAR_WAKE_SECONDS` | `30` | How long a message begun by the wake word waits for the tap that sends it |
 | `CEDAR_AUDIO_DEVICE` | `whisplaysound` | The ALSA device |
 | `WHISPLAY_DIR` | `~/Whisplay` | Where the Whisplay driver is |
 
@@ -128,9 +155,12 @@ rpicam-hello --list-cameras                  # the camera; none listed: check it
 
 ## Privacy
 
-A recording is made only while the button is held. It is kept in memory, never on the SD card,
-and goes to your cedar-chat alone. The camera is on only from a double tap until its photo is
-taken; a photo is kept in memory too, and goes to your cedar-chat only with a question. Neither it nor your words are logged on the Pi. Whoever holds
+A recording is made only while the button is held, or from the wake word until the tap that sends
+it. It is kept in memory, never on the SD card, and goes to your cedar-chat alone. With a wake
+word the Pi listens all the time, but only for that word and only on the Pi itself. The camera is
+on only from a double tap until its photo is taken; a photo is kept in memory too, and goes to
+your cedar-chat only with a question. Neither recordings, photos nor your words are logged on the
+Pi. Whoever holds
 the device can use your Cedar as you: if you lose it, change the access token.
 
 ## Development

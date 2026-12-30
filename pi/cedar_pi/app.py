@@ -6,11 +6,14 @@ on a thread of its own: write the recording down, send it, follow the answer, sa
 
 from __future__ import annotations
 
+import io
 import logging
 import math
 import queue
+import struct
 import threading
 import time
+import wave
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable
 
@@ -18,7 +21,7 @@ from .audio import AudioError
 from .camera import CameraError, upright
 from .client import TERMINAL, CedarError
 from .config import Config
-from .words import pieces, spoken, yes_or_no
+from .words import after_wake, pieces, spoken, yes_or_no
 
 log = logging.getLogger("cedar_pi")
 
@@ -37,17 +40,34 @@ DOING = {
 }
 
 
+def _blip() -> bytes:
+    """A short quiet tone: the wake word was heard."""
+    samples = [int(5000 * math.sin(2 * math.pi * 880 * n / 16000) * min(1, n / 160, (1440 - n) / 480)) for n in range(1440)]
+    out = io.BytesIO()
+    with wave.open(out, "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(16000)
+        f.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+    return out.getvalue()
+
+
+BLIP = _blip()
+
+
 def doing(tool: str) -> str:
     return DOING.get(tool) or tool.replace("__", " ").replace("_", " ").capitalize()
 
 
 class App:
-    def __init__(self, config: Config, client, audio, screen, camera=None, clock=time.monotonic):
+    def __init__(self, config: Config, client, audio, screen, camera=None, wake=None, clock=time.monotonic):
         self.config = config
         self.client = client
         self.audio = audio
         self.screen = screen
         self.camera = camera
+        self.wake = wake                 # listens for the wake word, if there is one
+        self._woken = False              # the wake word was said: what follows is recorded until a tap sends it
         self.clock = clock
         self.conversation: str | None = None
         self.last_used = 0.0
@@ -81,12 +101,20 @@ class App:
     def quit(self, *_) -> None:
         self._events.put(("quit", None))
 
+    def woke(self) -> None:
+        self._events.put(("wake", None))
+
+    def wake_over(self) -> None:
+        self._events.put(("wake_over", None))
+
     def run(self) -> None:
         self.home()
         if self.camera:
             threading.Thread(target=lambda: self._events.put(("camera", self.camera.available())), daemon=True).start()
         idle_since = self.clock()
         while True:
+            if self.wake:
+                self.wake.listen(self._woken or self._idle())
             try:
                 what, value = self._events.get(timeout=0.05 if self._taps else 1)
             except queue.Empty:
@@ -96,7 +124,7 @@ class App:
                         taps, self._taps = self._taps, 0
                         self._tapped(taps)
                     continue
-                busy = self._pressed_at is not None or self.viewfinder or (self.current and not self.current.done.is_set())
+                busy = self._pressed_at is not None or self.viewfinder or self._woken or (self.current and not self.current.done.is_set())
                 if busy:
                     idle_since = self.clock()
                     continue
@@ -115,6 +143,8 @@ class App:
                 self._recording = False
                 self.screen.show("error", str(e))
         self.audio.drop_recording()
+        if self.wake:
+            self.wake.stop()
         if self.viewfinder:
             self.viewfinder.cancel()
             self.viewfinder.join(timeout=5)
@@ -128,9 +158,17 @@ class App:
         if self.private:
             self.screen.show("home", line or "Off the record", "Hold to talk · Triple tap ends it")
         elif self._fresh:
-            self.screen.show("home", line or "Hold to talk", "Triple tap again: off the record")
+            self.screen.show("home", line or self._invitation(), "Triple tap again: off the record")
         else:
-            self.screen.show("home", line or "Hold to talk", "Double tap for the camera" if self.has_camera else "")
+            self.screen.show("home", line or self._invitation(), "Double tap for the camera" if self.has_camera else "")
+
+    def _invitation(self) -> str:
+        return f'Hold, or say "{self.config.wake_word.title()}"' if self.wake else "Hold to talk"
+
+    def _idle(self) -> bool:
+        """Nothing goes on, on the record: the wake word is listened for."""
+        return (self._pressed_at is None and not self._taps and not self.viewfinder and not self.private
+                and not (self.current and not self.current.done.is_set()))
 
     def forget(self) -> None:
         """Leaves the conversation. A private one is deleted: now, or as soon as Cedar is reached."""
@@ -198,6 +236,11 @@ class App:
         if self.viewfinder:
             self._tap = "cancel"
             return
+        if self._woken:
+            self._tap = "send"
+            return
+        if self.wake:
+            self.wake.listen(False)      # the microphone is the button's now
         exchange = self.current if self.current and self.current.active() else None
         phase = exchange.phase if exchange else ""
         if phase == "thinking":
@@ -228,6 +271,14 @@ class App:
                 self.viewfinder.cancel()
                 self.viewfinder = None
                 self.home("Cancelled.")
+            return
+        if self._tap == "send":
+            recording = self.wake.take() if self._woken else b""
+            self._woken = False
+            if recording:
+                self._fresh = False
+                self.current, self.photo = Exchange(self, recording, self.current, self.photo, woken=True), None
+                self.current.start()
             return
         recorded, self._recording = self._recording, False
         if recorded and held >= TAP_SECONDS:
@@ -275,6 +326,25 @@ class App:
             self.home("New conversation.")
 
     # What the other threads report.
+
+    def _wake(self, _) -> None:
+        if self._woken or not self._idle():
+            self.wake.drop()
+            return
+        self._woken, self._fresh = True, False
+        self.screen.show("listening", "", "Tap to send", picture=self.photo)
+        threading.Thread(target=self._blip, daemon=True).start()
+
+    def _blip(self) -> None:
+        try:
+            self.audio.play(BLIP, threading.Event())
+        except AudioError as e:
+            log.info("the sound for the wake word: %s", e)
+
+    def _wake_over(self, _) -> None:
+        if self._woken:
+            self._woken = False
+            self.review() if self.photo else self.home("Not sent.")
 
     def _camera(self, found: bool) -> None:
         self.has_camera = found
@@ -360,12 +430,13 @@ class Viewfinder(threading.Thread):
 class Exchange(threading.Thread):
     """One question and its answer."""
 
-    def __init__(self, app: App, recording: bytes, before: Exchange | None, photo: bytes | None = None):
+    def __init__(self, app: App, recording: bytes, before: Exchange | None, photo: bytes | None = None, woken: bool = False):
         super().__init__(daemon=True)
         self.app = app
         self.recording = recording
         self.before = before
         self.photo = photo               # goes with the message
+        self.woken = woken               # the recording starts with the wake word
         self.phase = "thinking"          # or "asking" (for an OK) or "speaking"
         self.approval: str | None = None
         self.reason = ""                 # what the approval is about
@@ -432,6 +503,8 @@ class Exchange(threading.Thread):
             return
         text = client.transcribe(self.recording)
         self.recording = b""
+        if self.woken:
+            text = after_wake(text, self.app.config.wake_word)
         if self.stopped.is_set():
             return
         if not text and self.photo:

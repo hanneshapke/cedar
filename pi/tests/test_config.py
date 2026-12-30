@@ -16,6 +16,8 @@ class ConfigTest(unittest.TestCase):
             with self.assertRaises(config.ConfigError):
                 config.load(path, {"CEDAR_SCREEN_OFF_SECONDS": "soon"})
             self.assertEqual(config.load(path, {"CEDAR_CAMERA_ROTATION": "270"}).camera_rotation, 270)
+            self.assertEqual(config.load(path, {}).wake_word, "")
+            self.assertEqual(config.load(path, {"CEDAR_WAKE_WORD": " Hey  Cedar "}).wake_word, "Hey Cedar")
             with self.assertRaises(config.ConfigError):
                 config.load(path, {"CEDAR_CAMERA_ROTATION": "45"})
             with self.assertRaises(config.ConfigError):

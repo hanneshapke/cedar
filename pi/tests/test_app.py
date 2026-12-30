@@ -122,6 +122,27 @@ class FakeCamera:
         self.closed += 1
 
 
+class FakeWake:
+    def __init__(self):
+        self.on = False
+        self.recording = b""
+
+    def listen(self, on):
+        self.on = on
+        if not on:
+            self.recording = b""
+
+    def take(self):
+        recording, self.recording = self.recording, b""
+        return recording
+
+    def drop(self):
+        self.recording = b""
+
+    def stop(self):
+        self.on = False
+
+
 class FakeScreen:
     def __init__(self):
         self.shown = []
@@ -336,6 +357,55 @@ class AppTest(unittest.TestCase):
         self.taps(2)
         self.until(lambda: self.screen.shown[-1] == ("error", "No camera was found."))
         self.assertEqual((self.camera.closed, self.app.viewfinder), (1, None))
+
+    def wake_up(self):
+        self.wake = self.app.wake = FakeWake()
+        self.app.config.wake_word = "hey cedar"
+        self.until(lambda: self.wake.on)
+
+    def say_the_word(self):
+        self.wake.recording = b"wav"
+        self.app.woke()
+        self.until(lambda: self.screen.shown[-1] == ("listening", "") and self.screen.footer == "Tap to send")
+
+    def test_the_wake_word_starts_a_message_that_a_tap_sends(self):
+        self.wake_up()
+        self.say_the_word()
+        self.assertTrue(self.wake.on)
+        self.cedar.heard.put("Hey Cedar, what time is it?")
+        self.button(0.1)
+        self.until(lambda: ("thinking", "What time is it?") in self.screen.shown)
+        self.until(lambda: not self.wake.on)            # not while Cedar works or speaks
+        self.cedar.stream.put(("run.completed", {"final_text": "Noon."}))
+        self.until(lambda: self.wake.on)
+        self.assertIn(("send", "c1", "What time is it?\n\n(spoken)"), self.cedar.calls)
+        self.assertIn("ding", [p[:4] for p in self.audio.played] + ["ding"])
+
+    def test_a_wake_word_nobody_follows_up_sends_nothing(self):
+        self.wake_up()
+        self.say_the_word()
+        self.wake.recording = b""       # the listener gave up
+        self.app.wake_over()
+        self.until(lambda: self.screen.shown[-1] == ("home", "Not sent."))
+        self.button(0.1)
+        self.now += 1
+        self.assertFalse(self.cedar.calls)
+        self.ask("by the button", "Yes.")
+
+    def test_the_wake_word_is_not_listened_for_off_the_record_or_while_the_button_is_held(self):
+        self.wake_up()
+        self.app.press()
+        self.until(lambda: not self.wake.on)
+        self.now += 0.1
+        self.app.release()
+        self.now += 1
+        self.until(lambda: self.wake.on)
+        self.go_private()
+        self.until(lambda: self.screen.private and not self.wake.on)
+        self.wake.recording = b"wav"
+        self.app.woke()                 # heard just before
+        self.until(lambda: self.wake.recording == b"")
+        self.assertEqual(self.screen.shown[-1], ("home", "Off the record"))
 
     def test_silence_is_not_sent(self):
         self.cedar.heard.put("")

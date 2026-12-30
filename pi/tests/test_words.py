@@ -1,6 +1,6 @@
 import unittest
 
-from cedar_pi.words import pieces, spoken, yes_or_no
+from cedar_pi.words import after_wake, pieces, spoken, yes_or_no
 
 
 class Spoken(unittest.TestCase):
@@ -34,6 +34,14 @@ class Pieces(unittest.TestCase):
         self.assertEqual(cut("word " * 100), [("word " * 60).strip(), ("word " * 40).strip()])
         self.assertEqual(cut("x" * 700), ["x" * 300, "x" * 300, "x" * 100])
         self.assertEqual(cut("a" * 299 + ". " + "b" * 50 + "."), ["a" * 299 + ".", "b" * 50 + "."])
+
+
+class AfterWake(unittest.TestCase):
+    def test_the_wake_word_is_not_part_of_the_message(self):
+        for text, rest in [("Hey Cedar, what is the weather?", "What is the weather?"), ("Hey, Cedar. remind me", "Remind me"),
+                           ("hey cedar", ""), ("So anyway. Hey Cedar what time is it", "What time is it"),
+                           ("What is a cedar tree?", "What is a cedar tree?"), ("Hey Seder, hi", "Hey Seder, hi")]:
+            self.assertEqual(after_wake(text, "hey cedar"), rest)
 
 
 class YesOrNo(unittest.TestCase):

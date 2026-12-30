@@ -30,6 +30,18 @@ def run(config: settings.Config) -> int:
     try:
         screen = Screen(board, image_to_rgb565_bytes, config.whisplay_dir / "daemon" / "fonts")
         app = App(config, Client(config.url, config.token), Audio(config.audio_device), screen, Camera())
+        if config.wake_word:
+            from .wake import Wake, WakeError
+
+            wake = Wake(config.audio_device, config.wake_word, config.wake_dir, config.wake_threshold, config.wake_seconds, app.woke, app.wake_over)
+            try:
+                wake.load()
+            except WakeError as e:
+                # The button works without it.
+                logging.getLogger("cedar_pi").warning("no wake word: %s", e)
+            else:
+                app.wake = wake
+                wake.start()
         board.on_button_press(app.press)
         board.on_button_release(app.release)
         for name in ("on_exit_request", "on_focus_revoked"):
@@ -98,6 +110,15 @@ def check(config: settings.Config) -> int:
             camera.close()
         return ""
 
+    def word() -> str:
+        from .wake import Wake, WakeError
+
+        try:
+            Wake(config.audio_device, config.wake_word, config.wake_dir, config.wake_threshold, config.wake_seconds, print, print).load()
+        except WakeError as e:
+            return str(e)
+        return ""
+
     step(f"cedar-chat at {config.url}", lambda: "it is locked" if client.config().get("locked") else "")
     if ok:
         step("speech to text", voice)
@@ -107,6 +128,8 @@ def check(config: settings.Config) -> int:
         print("      say something now, for three seconds")
         step("microphone", hear)
     step("camera", photo, optional=True)
+    if config.wake_word:
+        step(f'wake word "{config.wake_word}"', word, optional=True)
     return 0 if ok else 1
 
 

@@ -39,6 +39,16 @@ def _host(match: re.Match) -> str:
         return ""
 
 
+def after_wake(text: str, phrase: str) -> str:
+    """What was said after the wake word, which is at the start of a recording it began."""
+    words = [re.escape(word) for word in phrase.split()]
+    found = re.search(r"\b" + r"\W+".join(words) + r"\b\W*", text[:80], re.IGNORECASE) if words else None
+    if not found:
+        return text
+    rest = text[found.end():]
+    return rest[:1].upper() + rest[1:]
+
+
 PIECE_CHARS = 300
 
 
