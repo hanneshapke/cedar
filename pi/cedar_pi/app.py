@@ -25,6 +25,7 @@ log = logging.getLogger("cedar_pi")
 TAP_SECONDS = 0.35       # shorter than this is a tap, not talking
 TAP_GAP_SECONDS = 0.4    # how soon the next tap of a double or triple tap follows
 CAMERA_START_SECONDS = 10
+RETRY_SECONDS = 30
 HOME_SECONDS = 60
 STOP_SECONDS = 20        # how long a stopped answer gets to end
 
@@ -52,6 +53,10 @@ class App:
         self.last_used = 0.0
         self.current: Exchange | None = None
         self.has_camera = False
+        self.private = False         # off the record: the conversation is a private one of Cedar's
+        self.silent = False          # ... and nothing is read aloud, since the voice is made elsewhere
+        self._undeleted: list[str] = []   # private conversations Cedar could not be told to delete yet
+        self._tidied = 0.0
         self.photo: bytes | None = None      # taken, and waiting for the question it goes with
         self.viewfinder: Viewfinder | None = None
         # A SimpleQueue, since a signal handler (`quit`) may put to it while the main thread waits on it.
@@ -93,7 +98,9 @@ class App:
                 busy = self._pressed_at is not None or self.viewfinder or (self.current and not self.current.done.is_set())
                 if busy:
                     idle_since = self.clock()
-                elif self.clock() - idle_since > (self.config.screen_off_seconds or HOME_SECONDS):
+                    continue
+                self._tidy()
+                if self.clock() - idle_since > (self.config.screen_off_seconds or HOME_SECONDS):
                     # A photo nobody asked about is not kept. A screen that stays on goes back to the logo.
                     self.photo = None
                     (self.screen.sleep if self.config.screen_off_seconds else self.home)()
@@ -113,10 +120,69 @@ class App:
         if self.current:
             self.current.stop()
             self.current.join(timeout=5)
+        self.forget()
 
-    def home(self, line: str = "Hold to talk") -> None:
+    def home(self, line: str = "") -> None:
         self._home_line = line
-        self.screen.show("home", line, "Double tap for the camera" if self.has_camera else "")
+        if self.private:
+            self.screen.show("home", line or "Off the record", "Hold to talk · Triple tap ends it")
+        else:
+            self.screen.show("home", line or "Hold to talk", "Double tap for the camera" if self.has_camera else "")
+
+    def forget(self) -> None:
+        """Leaves the conversation. A private one is deleted: now, or as soon as Cedar is reached."""
+        conversation, self.conversation = self.conversation, None
+        if conversation and self.private:
+            self._undeleted.append(conversation)
+            self._delete()
+
+    def _delete(self) -> None:
+        for conversation in list(self._undeleted):
+            try:
+                self.client.delete_conversation(conversation)
+            except CedarError as e:
+                if e.status != 404:
+                    log.warning("a private conversation is not deleted yet: %s", e)
+                    continue
+            self._undeleted.remove(conversation)
+
+    def _tidy(self) -> None:
+        """While nothing goes on: a private conversation is not kept past the time a new one would start."""
+        now = self.clock()
+        if self.private and self.conversation and now - self.last_used > self.config.new_conversation_minutes * 60:
+            self.forget()
+        elif self._undeleted and now - self._tidied > RETRY_SECONDS:
+            self._delete()
+        else:
+            return
+        self._tidied = now
+
+    def _go_private(self) -> None:
+        try:
+            if not self.client.config().get("private_chats"):
+                raise CedarError("This Cedar has no private conversations yet. Update it.")
+            if self.client.voice().get("leaves_computer"):
+                raise CedarError("Off the record needs speech to text on Cedar's own computer: what you say goes to a provider now. "
+                                 "Change it in the web chat under Settings, Voice.")
+            self.silent = bool(self.client.tts().get("leaves_computer"))
+        except CedarError as e:
+            self.screen.show("error", str(e), "Still on the record")
+            return
+        self.conversation = self.photo = None
+        self.private = self.screen.private = True
+        self.home()
+
+    def _leave_private(self) -> None:
+        had = bool(self.conversation)
+        self.forget()
+        self.photo = None
+        self.private = self.screen.private = self.silent = False
+        if not had:
+            self.home("On the record again.")
+        elif self._undeleted:
+            self.home("Ended. Deleted once Cedar is reached.")
+        else:
+            self.home("Ended and deleted.")
 
     def review(self, footer: str = "Hold to ask · Tap to discard") -> None:
         self.screen.show("photo", "", footer, picture=self.photo)
@@ -193,9 +259,10 @@ class App:
             self.photo = None
             self.viewfinder = Viewfinder(self)
             self.viewfinder.start()
+        elif taps == 3 and self.private:
+            self._leave_private()
         elif taps == 3:
-            self.conversation = self.photo = None
-            self.home("New conversation.")
+            self._go_private()
 
     # What the other threads report.
 
@@ -229,7 +296,7 @@ class App:
     def send(self, text: str, photo: bytes | None = None) -> str:
         """Sends what was said to the conversation, or to a new one, and returns the turn."""
         if self.conversation and self.clock() - self.last_used > self.config.new_conversation_minutes * 60:
-            self.conversation = None
+            self.forget()
         if self.conversation:
             try:
                 return self.client.send(self.conversation, text, photo)
@@ -237,7 +304,7 @@ class App:
                 if e.status != 404:
                     raise
                 # It was deleted in the app meanwhile.
-        conversation = self.client.create_conversation()
+        conversation = self.client.create_conversation(private=True) if self.private else self.client.create_conversation()
         note = self.config.spoken_note
         turn = self.client.send(conversation, f"{text}\n\n{note}" if note else text, photo)
         self.conversation = conversation
@@ -466,7 +533,10 @@ class Exchange(threading.Thread):
             "speaking", words, "Tap to stop", at=at / len(words), unless=self._quiet))
         if said:
             # Where the voice ended.
-            self.app.screen.show("ready", words, "Triple tap: new conversation", at=1.0, unless=self.stopped)
+            footer = "Triple tap: end and delete" if self.app.private else "Triple tap: off the record"
+            self.app.screen.show("ready", words, footer, at=1.0, unless=self.stopped)
+        elif self.app.private and self.app.silent:
+            self._show("ready", words, "Not read aloud off the record")
         else:
             self._show("ready", words, "Couldn't read it aloud")
 
@@ -475,6 +545,8 @@ class Exchange(threading.Thread):
         `follow` is told which character the voice is at.
         Without a voice the words are still on the screen, so that is no reason to give up."""
         self._quiet.clear()
+        if self.app.private and self.app.silent:
+            return False
         client, audio, voice = self.app.client, self.app.audio, self.app.config.voice
         spans = pieces(text)
         ahead = ThreadPoolExecutor(1)

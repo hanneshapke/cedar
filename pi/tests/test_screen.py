@@ -5,7 +5,7 @@ import unittest
 from PIL import Image, ImageChops
 
 from cedar_pi.camera import upright
-from cedar_pi.screen import BACKGROUND, HEIGHT, LOGO, STATES, WIDTH, Screen
+from cedar_pi.screen import PRIVATE, BACKGROUND, HEIGHT, LOGO, STATES, WIDTH, Screen
 
 
 class Board:
@@ -62,6 +62,14 @@ class ScreenTest(unittest.TestCase):
         self.assertEqual(len(upright(out.getvalue(), 0)), len(out.getvalue()))
         with Image.open(io.BytesIO(upright(out.getvalue(), 90))) as tall:
             self.assertEqual(tall.size, (1080, 1440))
+
+    def test_off_the_record_is_marked_on_every_screen(self):
+        screen = Screen(Board(), lambda image: b"")
+        for private in (False, True):
+            screen.private = private
+            for state in ("home", "listening", "ready"):
+                screen.show(state, "text", "footer")
+                self.assertEqual(screen._page.draw(None).getpixel((120, 2)) == PRIVATE, private, state)
 
     def test_a_long_text_scrolls_to_its_end(self):
         board = Board()

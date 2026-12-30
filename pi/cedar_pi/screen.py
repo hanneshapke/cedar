@@ -15,6 +15,7 @@ WIDTH, HEIGHT = 240, 280
 MARGIN = 16
 TOP, STEP = 58, 22       # where the text begins, and the height of a line
 BACKGROUND, TEXT, QUIET = (12, 20, 16), (235, 240, 236), (140, 155, 146)
+PRIVATE = (170, 130, 255)
 
 # The heading, its color, and the light's (off while nothing happens).
 STATES = {
@@ -78,6 +79,7 @@ class Screen:
         self._lock = threading.RLock()
         self._lit = False
         self._page: Page | None = None
+        self.private = False         # off the record: a line along the top of every screen says so
         self._drawn: tuple | None = None
         self.wake()
 
@@ -117,7 +119,7 @@ class Screen:
             if unless and unless.is_set():
                 return
             self.wake()
-            key = (state, body, footer, picture, turn, badge)
+            key = (state, body, footer, picture, turn, badge, self.private)
             if not self._page or self._page.key != key:
                 self._page = Page(self, key)
                 self.board.set_rgb(*STATES[state][2])
@@ -133,11 +135,13 @@ class Page:
 
     def __init__(self, screen: Screen, key: tuple):
         self.key = key
-        state, body, footer, picture, turn, badge = key
+        state, body, footer, picture, turn, badge, private = key
         self._face = screen._body
         title, color, _ = STATES[state]
         self._frame = Image.new("RGB", (WIDTH, HEIGHT), BACKGROUND)
         draw = ImageDraw.Draw(self._frame)
+        if private:
+            draw.rectangle((0, 0, WIDTH, 5), fill=PRIVATE)
         self._lines: list[str] = []
         self._text: Image.Image | None = None
         self._room = (HEIGHT - TOP - (36 if footer else 16)) // STEP

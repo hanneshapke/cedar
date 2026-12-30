@@ -89,8 +89,12 @@ class Client:
 
     # Conversations
 
-    def create_conversation(self) -> str:
-        return self._json("POST", "/api/conversations", {})["id"]
+    def create_conversation(self, private: bool = False) -> str:
+        """A private one is in no list, is not remembered, and is deleted when it is left."""
+        return self._json("POST", "/api/conversations", {"private": True} if private else {})["id"]
+
+    def delete_conversation(self, conversation: str) -> None:
+        self._json("DELETE", f"/api/conversations/{conversation}")
 
     def send(self, conversation: str, content: str, photo: bytes | None = None) -> str:
         """Sends a message, with a JPEG photo if there is one; the answer is the id of the turn that answers it."""

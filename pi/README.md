@@ -48,7 +48,22 @@ conversations are in the web chat and the phone apps like any other.
 | Hold, talk, let go | Ask something, from the home screen with the logo or any other. While Cedar speaks, this interrupts it |
 | Tap | Stop the answer Cedar is working on or reading |
 | Tap twice | Take a photo, with a camera connected |
-| Tap three times | Start a new conversation. One also starts after 30 quiet minutes |
+| Tap three times | Go off the record, or back on. Either way a new conversation starts; one also starts after 30 quiet minutes |
+
+### Off the record
+
+A triple tap starts one of Cedar's private conversations: it is in no list or search, Cedar
+remembers nothing from it and keeps no records or trace of it, and no notifications are sent. A
+violet line along the top of every screen says that you are off the record.
+
+Another triple tap ends it: the conversation is deleted, and you are on the record again. It is
+also deleted after 30 quiet minutes and when the bridge stops; the next question then starts
+another private one, until you triple tap. If Cedar can't be reached, it is deleted as soon as it
+can be, and by Cedar itself within a day.
+
+What you say never goes to a provider off the record. If Cedar's speech to text is a provider's,
+the triple tap is refused and says so; if its text to speech is, answers are shown and not read.
+The model that answers is the one Cedar uses anyway.
 
 ### Photos
 

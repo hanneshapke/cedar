@@ -19,6 +19,7 @@ class FakeCedar:
         self.conversations = 0
         self.gone = set()
         self.down = False
+        self.voice_away = self.tts_away = False
 
     def transcribe(self, wav):
         text = self.heard.get(timeout=2)
@@ -26,9 +27,23 @@ class FakeCedar:
             raise text
         return text
 
-    def create_conversation(self):
+    def create_conversation(self, private=False):
         self.conversations += 1
-        return f"c{self.conversations}"
+        return f"{'p' if private else 'c'}{self.conversations}"
+
+    def delete_conversation(self, conversation):
+        if self.down:
+            raise CedarError("Can't reach Cedar")
+        self.calls.append(("delete", conversation))
+
+    def config(self):
+        return {"private_chats": True}
+
+    def voice(self):
+        return {"leaves_computer": self.voice_away}
+
+    def tts(self):
+        return {"leaves_computer": self.tts_away}
 
     def send(self, conversation, content, photo=None):
         if conversation in self.gone:
@@ -113,6 +128,7 @@ class FakeScreen:
         self.scrolled = []
         self.pictures = []
         self.footer = ''
+        self.private = False
         self.asleep = False
 
     def showing(self, state):
@@ -206,14 +222,56 @@ class AppTest(unittest.TestCase):
         self.ask("two")
         self.now += 31 * 60
         self.ask("three")
+        self.taps(3)        # into off the record and out again: a new conversation
+        self.until(lambda: self.screen.private)
         self.taps(3)
-        self.until(lambda: self.screen.shown[-1] == ("home", "New conversation."))
+        self.until(lambda: self.screen.shown[-1] == ("home", "On the record again."))
         self.ask("four")
         self.cedar.gone.add("c3")
         self.ask("five")
         sent = [c[1:] for c in self.cedar.calls if c[0] == "send"]
         self.assertEqual(sent, [("c1", "one\n\n(spoken)"), ("c1", "two"), ("c2", "three\n\n(spoken)"),
                                 ("c3", "four\n\n(spoken)"), ("c4", "five\n\n(spoken)")])
+
+    def test_a_triple_tap_goes_off_the_record_and_back(self):
+        self.ask("one")
+        self.taps(3)
+        self.until(lambda: self.screen.shown[-1] == ("home", "Off the record") and self.screen.private)
+        self.ask("a secret", "Kept.")
+        self.assertEqual(self.screen.footer, "Triple tap: end and delete")
+        self.ask("more of it")
+        self.taps(3)
+        self.until(lambda: self.screen.shown[-1] == ("home", "Ended and deleted.") and not self.screen.private)
+        self.ask("two")
+        calls = [c for c in self.cedar.calls if c[0] in ("send", "delete")]
+        self.assertEqual(calls, [("send", "c1", "one\n\n(spoken)"), ("send", "p2", "a secret\n\n(spoken)"),
+                                 ("send", "p2", "more of it"), ("delete", "p2"), ("send", "c3", "two\n\n(spoken)")])
+
+    def test_a_quiet_private_conversation_is_deleted_and_the_next_is_private_too(self):
+        self.taps(3)
+        self.until(lambda: self.screen.private)
+        self.ask("a secret")
+        self.cedar.down = True
+        self.now += 31 * 60
+        self.until(lambda: self.app._undeleted == ["p1"])
+        self.cedar.down = False
+        self.now += 60
+        self.until(lambda: ("delete", "p1") in self.cedar.calls)
+        self.ask("another")
+        self.assertIn(("send", "p2", "another\n\n(spoken)"), self.cedar.calls)
+        self.assertTrue(self.screen.private)
+
+    def test_off_the_record_sends_no_voice_to_a_provider(self):
+        self.cedar.voice_away = True
+        self.taps(3)
+        self.until(lambda: self.screen.shown[-1][0] == "error" and self.screen.footer == "Still on the record")
+        self.assertFalse(self.app.private or self.screen.private)
+        self.cedar.voice_away, self.cedar.tts_away = False, True
+        self.taps(3)
+        self.until(lambda: self.screen.private)
+        self.ask("a secret", "Kept.")
+        self.assertEqual(self.screen.footer, "Not read aloud off the record")
+        self.assertFalse([c for c in self.cedar.calls if c[0] == "speak"])
 
     def test_a_double_tap_takes_a_photo_that_goes_with_the_question(self):
         photo = self.snap()
