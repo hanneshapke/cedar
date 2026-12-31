@@ -1119,6 +1119,13 @@ Google's FCM or, without Google, through ntfy (UnifiedPush). Each GitHub Release
 `Cedar-<version>-android.apk`; `android/build-apk.sh` builds one locally. See
 [android/README.md](android/README.md).
 
+## Voice device (Raspberry Pi)
+
+`pi/` makes a Raspberry Pi with a PiSugar Whisplay HAT a device you talk to: hold its button, ask,
+and Cedar's answer is read aloud. With a camera, a double tap takes a photo to ask about. It is a client of cedar-chat like the phone apps, and uses the
+server's own [speech to text and text to speech](#speech-and-pictures). See
+[pi/README.md](pi/README.md).
+
 ## Configuration
 
 Settings come from environment variables. The important ones:

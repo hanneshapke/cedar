@@ -50,6 +50,7 @@ jobs:
               - '!iOS/**'
               - '!*.md'
               - '!bench/**'
+              - '!pi/**'
               - '!.github/workflows/android.yml'
               - '!.github/workflows/ios.yml'
               - '!.github/workflows/pages.yml'
@@ -218,6 +219,20 @@ jobs:
       - run: pip install -e bench          # the dependencies come from bench/pyproject.toml
       - run: cedar-bench validate
       - run: python -m unittest discover -s bench/tests
+
+  # The voice bridge for a Raspberry Pi (pi/), with a scripted Cedar and no hardware.
+  pi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"   # what Raspberry Pi OS Bookworm has
+      - run: pip install Pillow
+      - run: python -m unittest discover -s tests
+        working-directory: pi
+      - run: bash -n pi/install.sh
 
   registry:
     runs-on: ubuntu-latest
