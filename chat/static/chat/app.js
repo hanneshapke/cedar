@@ -297,12 +297,11 @@ function renderMarkdown(src) {
 // -- API ---------------------------------------------------------------------------------------
 
 let tokenPrompt = null;
-function askToken(rejected) {
+/** Ask for the access token: this browser has none, or the server refused the one it has. */
+function askToken() {
   if (!tokenPrompt) {
     tokenPrompt = new Promise((resolve) => {
-      els.tokenMessage.textContent = rejected
-        ? tr('v3.token.rejected')
-        : tr('v3.token.required');
+      els.tokenMessage.textContent = tr(memoryToken ? 'v3.token.rejected' : 'v3.token.required');
       els.tokenInput.value = '';
       els.tokenForm.onsubmit = () => {
         memoryToken = els.tokenInput.value.trim();
@@ -321,7 +320,7 @@ async function api(method, path, body) {
   const headers = authHeaders();
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  if (res.status === 401) { await askToken(true); return api(method, path, body); }
+  if (res.status === 401) { await askToken(); return api(method, path, body); }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(data?.error?.message || tr('v3.requestFailed', { status: String(res.status) }));
@@ -898,7 +897,7 @@ async function followEvents(view) {
   while (!view.done) {
     try {
       const res = await fetch(`/api/turns/${view.turn.id}/events?after=${after}`, { headers: authHeaders(), signal: view.abort.signal });
-      if (res.status === 401) { await askToken(true); continue; }
+      if (res.status === 401) { await askToken(); continue; }
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         const err = new Error(data?.error?.message || tr('v3.loadResponseFailed', { status: String(res.status) }));
@@ -1383,7 +1382,7 @@ function openFiles() {
 async function fetchWorkspaceFile(path) {
   if (!state.current) throw new Error(tr('v3.noConversationOpen'));
   let res = await fetch(`/api${filesPath(path)}`, { headers: authHeaders() });
-  if (res.status === 401) { await askToken(true); res = await fetch(`/api${filesPath(path)}`, { headers: authHeaders() }); }
+  if (res.status === 401) { await askToken(); res = await fetch(`/api${filesPath(path)}`, { headers: authHeaders() }); }
   if (!res.ok) { const data = await res.json().catch(() => null); throw new Error(data?.error?.message || tr('v3.fetchFileFailed', { status: String(res.status) })); }
   return res;
 }
@@ -1706,7 +1705,7 @@ async function init() {
   cedarLock.init({ toast });
   cedarSlack.init({ api, toast, authHeaders });
   cedarMcp.init({ api, toast, authHeaders, config: () => state.config });
-  if (state.config.auth_required && !memoryToken) await askToken(false);
+  if (state.config.auth_required && !memoryToken) await askToken();
   // A browser with no language of its own takes the one another device saved on the server
   // (and reloads in it); nobody is asked.
   try { if (cedarI18n.adopt((await api('GET', '/settings'))?.locale)) return; } catch { /* the browser's own language stays */ }
