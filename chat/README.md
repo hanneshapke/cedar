@@ -1099,7 +1099,9 @@ the file.
 
 A server that asks to sign in (MCP authorization) gets **Sign in with OAuth** in its form: the
 client ID registered for Cedar at its authorization server, that authorization server (its issuer),
-and the client's secret if it has one. The form shows the redirect URI to register there,
+the client's secret if it has one, and the scope to ask for, when it isn't the one the server names
+(`offline_access` keeps Cedar signed in after your own session, see
+[cedar's README](../README.md#mcp-servers)). The form shows the redirect URI to register there,
 `<CHAT_PUBLIC_URL>/api/oauth/mcp/callback` (or this computer's address, when the page was opened at
 one), and warns when it is plain http on another computer, which cedar refuses. **Sign in** sends
 the browser to the authorization server, which sends it back to Settings on the server's tools,

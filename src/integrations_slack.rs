@@ -67,6 +67,7 @@ impl Integrations {
             id: client.client_id.clone(),
             secret: Some(client.client_secret.clone()),
             issuer: url.origin().ascii_serialization(),
+            scope: Some(self.cfg.slack_mcp.scopes.join(" ")),
         })
     }
 
@@ -75,7 +76,7 @@ impl Integrations {
         let http = account_mcp_client()?;
         // Slack's own server is https; a mock on this computer needn't be.
         let private = cfg.url.starts_with("http://");
-        oauth::begin(&http, &cfg.url, client, redirect_uri, state, Some(&cfg.scopes.join(" ")), private)
+        oauth::begin(&http, &cfg.url, client, redirect_uri, state, private)
             .await
             .map_err(|e| AppError::BadGateway(format!("could not start signing in to Slack: {e}")))
     }

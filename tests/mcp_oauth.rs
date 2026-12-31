@@ -968,7 +968,10 @@ async fn a_server_changed_without_its_client_secret_keeps_it() {
     let body = json!({ "label": "Tickets", "url": url, "oauth": { "client_id": "cedar-test", "issuer": authority.base } });
     let (status, server) = admin(&app, Method::PUT, "/trk", Some(body)).await;
     assert_eq!(status, StatusCode::OK, "{server}");
-    assert_eq!(server["oauth"], json!({ "client_id": "cedar-test", "issuer": authority.base, "secret_saved": true, "signed_in": false }));
+    assert_eq!(
+        server["oauth"],
+        json!({ "client_id": "cedar-test", "issuer": authority.base, "scope": null, "secret_saved": true, "signed_in": false })
+    );
     let (_, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
     let asked = query(&link["url"]);
     let code = authority.approve(&asked);
@@ -1301,6 +1304,71 @@ async fn a_sign_in_started_before_its_client_moved_to_another_authorization_serv
         admin(&app, Method::POST, "/trk/callback", Some(json!({ "state": asked["state"], "code": code }))).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert!(authority.requests().is_empty(), "the new client secret was not sent to the first authorization server");
+}
+
+#[tokio::test]
+async fn cedar_asks_for_the_scope_an_admin_gave_in_place_of_the_one_the_server_names() {
+    let authority = Authority::start(Options::default()).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let mut client = json!({ "client_id": "cedar-test", "issuer": authority.base });
+    // The server as saved with `client`, and what its sign-in link asks for.
+    let asked = async |client: &Value| {
+        let (status, server) = admin(&app, Method::PUT, "/trk", Some(json!({ "label": "Tracker", "url": url, "oauth": client }))).await;
+        assert_eq!(status, StatusCode::OK, "{server}");
+        let (_, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+        (server["oauth"]["scope"].clone(), query(&link["url"]))
+    };
+    client["scope"] = json!(" tracker.read  offline_access ");
+    let (saved, link) = asked(&client).await;
+    assert_eq!(saved, "tracker.read offline_access");
+    assert_eq!(link["scope"], "tracker.read offline_access");
+    assert_eq!(link["prompt"], "consent", "offline access is asked for with the person's consent (OpenID Connect Core §11)");
+    // Left out, it is kept.
+    client.as_object_mut().unwrap().remove("scope");
+    assert_eq!(asked(&client).await.1["scope"], "tracker.read offline_access");
+    client["scope"] = json!("tracker.write");
+    let (_, link) = asked(&client).await;
+    assert_eq!(link["scope"], "tracker.write");
+    assert!(!link.contains_key("prompt"), "{link:?}");
+    // Taken back, the server's challenge says again.
+    client["scope"] = Value::Null;
+    let (saved, link) = asked(&client).await;
+    assert_eq!((saved, link["scope"].as_str()), (Value::Null, "tracker.read"));
+    client["scope"] = json!("tracker\"read");
+    let (status, body) = admin(&app, Method::PUT, "/trk", Some(json!({ "label": "Tracker", "url": url, "oauth": client }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body["error"]["message"].as_str().unwrap().contains("oauth.scope"), "{body}");
+}
+
+#[tokio::test]
+async fn another_scope_needs_a_new_sign_in() {
+    let authority = Authority::start(Options { refresh: true, ..Options::default() }).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    signed_in_server(&app, &authority, &url).await;
+    let save = async |client: Value| admin(&app, Method::PUT, "/trk", Some(json!({ "label": "Tracker", "url": url, "oauth": client }))).await.1;
+    let same = save(json!({ "client_id": "cedar-test", "issuer": authority.base })).await;
+    assert_eq!(same["oauth"]["signed_in"], true, "{same}");
+    let other = save(json!({ "client_id": "cedar-test", "issuer": authority.base, "scope": "tracker.write" })).await;
+    assert_eq!(other["oauth"]["signed_in"], false, "the tokens were for another scope: {other}");
+}
+
+#[tokio::test]
+async fn a_sign_in_started_before_its_scope_changed_is_refused() {
+    let authority = Authority::start(Options::default()).await;
+    let url = protected(Remote::default(), &authority).await;
+    let app = app_with(vec![]).await;
+    let client = |scope: &str| json!({ "client_id": "cedar-test", "issuer": authority.base, "scope": scope });
+    let body = |scope: &str| Some(json!({ "label": "Tracker", "url": url, "oauth": client(scope) }));
+    assert_eq!(admin(&app, Method::PUT, "/trk", body("tracker.read")).await.0, StatusCode::OK);
+    let (_, link) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
+    let asked = query(&link["url"]);
+    let code = authority.approve(&asked);
+    assert_eq!(admin(&app, Method::PUT, "/trk", body("tracker.write")).await.0, StatusCode::OK);
+    let (status, body) =
+        admin(&app, Method::POST, "/trk/callback", Some(json!({ "state": asked["state"], "code": code }))).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
 }
 
 #[tokio::test]
@@ -2324,7 +2392,11 @@ async fn tokens_go_only_to_the_server_they_were_given_for() {
     signed_in_server(&app, &authority, &url).await;
     let (status, server) = admin(&app, Method::PUT, "/trk", Some(json!({ "label": "Tracker", "url": other }))).await;
     assert_eq!(status, StatusCode::OK, "{server}");
-    assert_eq!(server["oauth"], json!({ "client_id": "cedar-test", "issuer": authority.base, "secret_saved": false, "signed_in": false }), "{server}");
+    assert_eq!(
+        server["oauth"],
+        json!({ "client_id": "cedar-test", "issuer": authority.base, "scope": null, "secret_saved": false, "signed_in": false }),
+        "{server}"
+    );
 }
 
 #[tokio::test]
@@ -2400,7 +2472,11 @@ async fn an_admin_signs_cedar_in_with_pkce_for_this_server_and_its_tools_then_wa
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{server}");
-    assert_eq!(server["oauth"], json!({ "client_id": "cedar-test", "issuer": authority.base, "secret_saved": false, "signed_in": false }), "{server}");
+    assert_eq!(
+        server["oauth"],
+        json!({ "client_id": "cedar-test", "issuer": authority.base, "scope": null, "secret_saved": false, "signed_in": false }),
+        "{server}"
+    );
 
     let (status, body) = admin(&app, Method::POST, "/trk/authorize", Some(json!({ "redirect_uri": REDIRECT }))).await;
     assert_eq!(status, StatusCode::OK, "{body}");

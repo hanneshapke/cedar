@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Stay signed in to an MCP server.** Many authorization servers end Cedar's sign-in with your own session, unless it asks for `offline_access`, which an MCP server doesn't name. The form of a server that signs in with OAuth now takes the scope to ask for (`"scope"` in `oauth`, `PUT /v1/admin/mcp/{id}`); empty, Cedar asks for what the server names, as before. With `offline_access`, it asks for your consent too. Changing the scope needs a new sign-in.
+
 ## 0.19.1
 
 - **Summon Cedar with a shortcut, on a Mac.** Ctrl+Cmd+C brings Cedar up from any application, on a new chat with the cursor in the message box. Where that would lose something, such as a private chat, attached files or a form you began, Cedar comes up as you left it. Pressed again, the shortcut puts Cedar away and gives the keyboard back to the application you were in. macOS asks for no permission, and the menu shows the shortcut beside *Open Cedar*. Settings → **Shortcut** changes the keys, turns the shortcut off, and says each time Cedar hears it. However you open it, the window now comes up on the desktop you are on.

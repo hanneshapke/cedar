@@ -411,6 +411,7 @@
 .cedar-mcp-form .cedar-set-field-head { color: var(--ink-2, var(--ink)); }
 .cedar-mcp-form .cedar-set-field-note { font-size: 12px; line-height: 1.4; }
 .cedar-mcp-form input:disabled { opacity: .6; cursor: default; }
+.cedar-mcp-oauth { display: flex; flex-direction: column; gap: 14px; }
 .cedar-mcp-headers { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; font-size: 13px; color: var(--muted); }
 .cedar-mcp-headers legend { padding: 0; margin-bottom: 4px; }
 .cedar-mcp-header-rows { display: flex; flex-direction: column; gap: 6px; }
