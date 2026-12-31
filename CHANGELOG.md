@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A message sent before the page is ready shows up.** Sent while the page was still loading, a message reached Cedar, but the page stayed empty until it was loaded again. Sent while a conversation was opening, from a link for example, it went to a new conversation, or to the one open before. It now waits for that moment, goes to the conversation in the address and shows there. If that conversation doesn't open, or you go elsewhere first, the message stays in the box.
+
 ## 0.19.1
 
 - **Summon Cedar with a shortcut, on a Mac.** Ctrl+Cmd+C brings Cedar up from any application, on a new chat with the cursor in the message box. Where that would lose something, such as a private chat, attached files or a form you began, Cedar comes up as you left it. Pressed again, the shortcut puts Cedar away and gives the keyboard back to the application you were in. macOS asks for no permission, and the menu shows the shortcut beside *Open Cedar*. Settings → **Shortcut** changes the keys, turns the shortcut off, and says each time Cedar hears it. However you open it, the window now comes up on the desktop you are on.
