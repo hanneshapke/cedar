@@ -25,14 +25,24 @@ RUN apt-get update \
 RUN pip install --no-cache-dir weasyprint markdown
 COPY --chmod=0755 render_pdf.py /usr/local/bin/cedar-render-pdf
 
-# The libraries behind `generate_chart` (matplotlib), `read_document` (pypdf, python-docx,
-# openpyxl, python-pptx), and the page images of attached PDFs (pypdfium2, pillow). They are
-# ordinary packages too, so the agent can also use them directly from `run_python`. MPLBACKEND
-# keeps matplotlib off any display backend.
-RUN pip install --no-cache-dir matplotlib pypdf python-docx openpyxl python-pptx pypdfium2 pillow
+# The libraries behind `generate_chart` (matplotlib), `read_document` (pypdf, openpyxl, python-pptx,
+# and lxml, which cedar_office below parses XML with), and the page images of attached PDFs
+# (pypdfium2, pillow), and python-docx for the scripts the agent writes. They are ordinary packages
+# too, so the agent can also use them directly from `run_python`. MPLBACKEND keeps matplotlib off any
+# display backend.
+RUN pip install --no-cache-dir matplotlib pypdf python-docx openpyxl python-pptx lxml pypdfium2 pillow
 COPY --chmod=0755 render_chart.py /usr/local/bin/cedar-render-chart
 COPY --chmod=0755 read_document.py /usr/local/bin/cedar-read-document
 COPY --chmod=0755 render_pages.py /usr/local/bin/cedar-render-pages
+
+# cedar_office is what `cedar-read-document` opens and reads Word, Excel and PowerPoint files with:
+# limits on how many parts and how large a file may be, and no external XML entity. It goes where
+# pip puts packages, so `run_python` can import it too.
+COPY cedar_office /tmp/cedar_office
+RUN dir="$(python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" \
+    && mv /tmp/cedar_office "$dir/cedar_office" \
+    && chmod -R a+rX "$dir/cedar_office" \
+    && python3 -m compileall -q "$dir/cedar_office"
 
 # ffmpeg reads the audio and video files `transcribe_audio` is given, and turns their sound into
 # the plain WAV that cedar's speech model takes. It runs here, not on the host, because such a

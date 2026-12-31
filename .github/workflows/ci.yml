@@ -33,6 +33,7 @@ jobs:
       rust: ${{ steps.filter.outputs.rust }}
       computer: ${{ steps.computer.outputs.computer }}
       native: ${{ steps.computer.outputs.native }}
+      sandbox: ${{ steps.computer.outputs.sandbox }}
     steps:
       # On a pull request the filter asks the API for the changed files, so it needs no checkout.
       - if: github.event_name == 'pull_request'
@@ -56,6 +57,8 @@ jobs:
               - '!.github/workflows/testflight.yml'
       # computer: what the computer image is built from, and the code and tests that drive its
       # container. native: the native driver, what calls it, and the dependencies it is built with.
+      # sandbox: what the sandbox image is built from, and the code and tests that read documents
+      # in it.
       - if: github.event_name == 'pull_request'
         uses: dorny/paths-filter@v3
         id: computer
@@ -72,6 +75,13 @@ jobs:
               - 'Cargo.toml'
               - 'Cargo.lock'
               - '.github/workflows/ci.yml'
+            sandbox:
+              - 'sandbox/**'
+              - 'src/tools/document.rs'
+              - 'src/sandbox.rs'
+              - 'src/sandbox/**'
+              - 'tests/docker_documents.rs'
+              - 'tests/docker.rs'
 
   clippy:
     needs: changes
@@ -202,6 +212,31 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked --test docker_computer -- --ignored --test-threads 1
+
+  # The sandbox image (sandbox/): it builds on both architectures the release publishes, and the
+  # real image reads Word, Excel and PowerPoint files (tests/docker_documents.rs, which removes only
+  # the containers it made, so it is safe anywhere) and still gives read_document's old output
+  # (the one test of tests/docker.rs that reads the documents; the others stay with whoever has
+  # Docker at hand). Nothing else builds this image before a release does, so only pull requests
+  # that touch it, and manual runs, pay for it.
+  sandbox-image:
+    needs: changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.sandbox == 'true')
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t cedar-sandbox sandbox/
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --test docker_documents -- --ignored --test-threads 1
+      - run: cargo test --locked --test docker -- --ignored --exact read_document_extracts_office_files_csv_and_pdf
 
   # The community tool registry (registry/): every tool follows the rules and the index is up to
   # date. cedar's own checks run on the tools too, in `tests/registry.rs` under `test`.
