@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **A message sent before the page is ready shows up.** Sent while the page was still loading, a message reached Cedar, but the page stayed empty until it was loaded again. Sent while a conversation was opening, from a link for example, it went to a new conversation, or to the one open before. It now waits for that moment, goes to the conversation in the address and shows there. If that conversation doesn't open, or you go elsewhere first, the message stays in the box.
+- **A message sent before the page is ready shows up.** Sent while the page was still loading, a message reached Cedar, but the page stayed empty until it was loaded again. Sent while a conversation was opening, from a link for example, it went to a new conversation, or to the one open before. It now waits for that moment, goes to the conversation in the address and shows there. If that conversation doesn't open, or you go elsewhere first, the message stays in the box. And a private chat you leave while its first message is on its way is deleted at once, instead of a day later.
 
 ## 0.19.1
 

@@ -1571,8 +1571,12 @@ async function sendMessage(answer, asked) {
       cedarAttach.clear(attachments);
       autosize();
     }
-    // Elsewhere by now: only the list has to know.
-    if (token !== state.loadToken) { loadConversations(); return true; }
+    // Elsewhere by now: only the list has to know. A private chat is in none, and ends when left.
+    if (token !== state.loadToken) {
+      if (inPrivate) cedarPrivate.leave(conversation);
+      loadConversations();
+      return true;
+    }
     if (!conversation.title) conversation.title = turn.prompt.split('\n').find((l) => l.trim())?.trim().slice(0, 60);
     if (!conversation.private) state.conversations = [conversation, ...state.conversations.filter((c) => c.id !== conversation.id)];
     addTurn(turn);
