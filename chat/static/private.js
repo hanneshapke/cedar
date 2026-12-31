@@ -71,7 +71,8 @@ const cedarPrivate = (() => {
     end.hidden = !open;
   }
 
-  /** Delete a private conversation that was left. One the page already deleted is fine. */
+  /** Delete a private conversation that was left. One the page already deleted is fine. Apps call
+   *  this for one that was left before setCurrent() knew of it. */
   async function leave(conversation) {
     try {
       await deps.api('DELETE', `/conversations/${conversation.id}`);
@@ -136,5 +137,5 @@ const cedarPrivate = (() => {
     render();
   }
 
-  return { init, setCurrent, want, wanted: () => wanted && !current };
+  return { init, setCurrent, leave, want, wanted: () => wanted && !current };
 })();

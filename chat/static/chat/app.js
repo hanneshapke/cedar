@@ -71,6 +71,8 @@ const state = {
   order: [],          // turn ids, oldest first
   activeTurn: null,
   sending: false,
+  started: null,      // the page's own start: resolves to false when it loads again instead
+  opening: null,      // while a conversation opens: resolves once it has, or can't
   loadToken: 0,
   unseen: 0,          // cards that landed on the stage while a narrow screen showed the conversation
 };
@@ -1211,6 +1213,7 @@ function resetView() {
 function showNewChat() {
   state.loadToken++;
   resetView();
+  state.opening = null;
   state.current = null;
   cedarSettings.conversationChanged();
   cedarAttach.clear();
@@ -1230,6 +1233,7 @@ async function openConversation(id) {
     return;
   }
   if (token !== state.loadToken) return;
+  state.opening = null;
   state.current = detail.conversation;
   // The agent whose run this is, if it is one: the badge in the header links to it.
   state.current.agent = detail.agent;
@@ -1245,6 +1249,20 @@ async function openConversation(id) {
   if (narrow.matches) setPane('talk');
   els.input.focus();
   markSeen();
+}
+
+/**
+ * Wait for what the address names to be open, while the page starts or a conversation loads.
+ * Resolves to false if the address is another one by then: the conversation isn't there, or the
+ * person went elsewhere.
+ */
+async function arrived() {
+  const going = location.hash;
+  if (await state.started === false) return false;
+  // There and back in the meantime: the first opening came to nothing, a later one is under way.
+  let at;
+  do { at = state.loadToken; await state.opening; } while (at !== state.loadToken);
+  return location.hash === going;
 }
 
 // -- the model and reasoning pickers -----------------------------------------------------------
@@ -1291,7 +1309,8 @@ function route() {
   syncNewChat();
   if (state.onPage) return;
   const m = location.hash.match(/^#\/c\/([0-9a-f-]{36})$/i);
-  if (m) { if (state.current?.id !== m[1]) openConversation(m[1]); } else showNewChat();
+  // (While a conversation opens, `current` is still the one before.)
+  if (m) { if (state.opening || state.current?.id !== m[1]) state.opening = openConversation(m[1]); } else showNewChat();
 }
 
 /** To a new chat, from anywhere, with the cursor in the message box. */
@@ -1509,21 +1528,28 @@ async function sendMessage(answer, asked) {
   if (needsTask) { toast(needsTask); els.input.focus(); return false; }
   state.sending = true;
   updateChrome();
-  const token = state.loadToken;
+  const attachments = typed ? cedarAttach.payload() : [];
+  const inPrivate = cedarPrivate.wanted();
   try {
+    // While the page starts or a conversation opens, the message waits for it. It stays in the box
+    // if it can't go there: a response is running, or it was for a private chat.
+    if (!(await arrived()) || state.activeTurn || (inPrivate && state.current)) return false;
+    const token = state.loadToken;
     let conversation = state.current;
     if (!conversation) {
       // A private chat (private.js) is in no list, here as on the server.
-      conversation = await api('POST', '/conversations', cedarPrivate.wanted() ? { private: true } : {});
-      state.current = conversation;
+      conversation = await api('POST', '/conversations', inPrivate ? { private: true } : {});
+      // Elsewhere by now: the message still goes, and the page stays there.
+      if (token === state.loadToken) state.current = conversation;
       await cedarSettings.beforeSend(conversation);
-      history.pushState(null, '', `#/c/${conversation.id}`);
-      route();   // pushState fires no hashchange, and the pages note here which chat "Back to chat" opens
+      if (token === state.loadToken) {
+        history.pushState(null, '', `#/c/${conversation.id}`);
+        route();   // pushState fires no hashchange, and the pages note here which chat "Back to chat" opens
+      }
     }
     const body = { content, locale: cedarI18n.locale, timezone: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; } })() };
     if (els.model.value) body.model = els.model.value;
     if (els.reasoning.value) body.reasoning = els.reasoning.value;
-    const attachments = typed ? cedarAttach.payload() : [];
     if (attachments.length) body.attachments = attachments;
     // `/name` words anywhere in the text invoke skills (skills.js); the text is sent as typed.
     const skills = typed ? cedarSkills.invoked(content) : [];
@@ -1545,8 +1571,12 @@ async function sendMessage(answer, asked) {
       cedarAttach.clear(attachments);
       autosize();
     }
-    // Elsewhere by now: only the list has to know.
-    if (token !== state.loadToken) { loadConversations(); return true; }
+    // Elsewhere by now: only the list has to know. A private chat is in none, and ends when left.
+    if (token !== state.loadToken) {
+      if (inPrivate) cedarPrivate.leave(conversation);
+      loadConversations();
+      return true;
+    }
     if (!conversation.title) conversation.title = turn.prompt.split('\n').find((l) => l.trim())?.trim().slice(0, 60);
     if (!conversation.private) state.conversations = [conversation, ...state.conversations.filter((c) => c.id !== conversation.id)];
     addTurn(turn);
@@ -1709,7 +1739,7 @@ async function init() {
   if (state.config.auth_required && !memoryToken) await askToken(false);
   // A browser with no language of its own takes the one another device saved on the server
   // (and reloads in it); nobody is asked.
-  try { if (cedarI18n.adopt((await api('GET', '/settings'))?.locale)) return; } catch { /* the browser's own language stays */ }
+  try { if (cedarI18n.adopt((await api('GET', '/settings'))?.locale)) return false; } catch { /* the browser's own language stays */ }
   await loadModels();
   // Cedar can't answer without a model: before anything else, the page helps find or add one
   // and ends on a first task, the morning briefing (setup.js). It is skipped when cedar could
@@ -1747,4 +1777,5 @@ async function init() {
   cedarSummon.start(els.input, summoned);
 }
 
-init();
+// A start that fails holds no message back.
+state.started = init().catch((e) => { console.error(e); });
