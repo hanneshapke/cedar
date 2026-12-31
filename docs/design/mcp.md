@@ -59,10 +59,10 @@ Status: implemented, December 2026 (issue #294). How to use it is in the README'
 9. A server's tools are named `<id>__<name>`; ids can't take the prefix of one of cedar's groups.
 10. A tool keeps its name for as long as its server lists it.
 11. An OAuth token is asked for one server (`resource`) and sent to that server alone, even by a
-    call still under way at the URL it had before; another URL, another client or another issuer
-    forgets it. A sign-in is finished once, by an admin, within
-    10 minutes, and only with the PKCE verifier of the request that started it, for the server and
-    client it started with. A client's secret, its codes and its refresh token go only to the
+    call still under way at the URL it had before; another URL, another client, another issuer or
+    another scope forgets it. A sign-in is finished once, by an admin, within
+    10 minutes, and only with the PKCE verifier of the request that started it, for the server,
+    client and scope it started with. A client's secret, its codes and its refresh token go only to the
     authorization server the admin named as its issuer; its secret follows the server to another
     host, or the client to another issuer, only when the admin gives it again. Tokens note the
     client and the issuer that gave them, and are renewed only as that client, there, whatever two
@@ -89,4 +89,7 @@ and a run nobody watches doesn't make them unless it holds them.
   MCP server names: the client and its secret belong to that authorization server, and an MCP
   server naming another one would otherwise collect them, with the code where the authorization
   server doesn't send `iss` (a mix-up).
+- An admin may give the scope to ask for, in place of the one the MCP server names: the MCP
+  specification tells servers not to name `offline_access`, and without it many authorization
+  servers end cedar's tokens with the person's own session.
 - The run's taint lives in the agent loop's `Breaker`, with its other per-run state.

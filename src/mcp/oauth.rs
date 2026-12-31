@@ -31,6 +31,8 @@ use std::sync::{Arc, Mutex};
 const EXPIRY_MARGIN_MS: i64 = 60_000;
 /// The most a metadata document or a token answer may weigh.
 const MAX_DOCUMENT_BYTES: usize = 256 * 1024;
+/// The longest scope an admin may give.
+const MAX_SCOPE_LEN: usize = 1000;
 
 /// The client cedar is at the authorization server, as the admin registered it.
 #[derive(Clone, PartialEq, Eq)]
@@ -41,6 +43,8 @@ pub struct OAuthClient {
     /// The authorization server the client is registered with: the only one cedar signs in to as
     /// this client, so its secret goes nowhere else (see [`issuer`]).
     pub issuer: String,
+    /// What signing in asks for (see [`scope`]). None: what the server names.
+    pub scope: Option<String>,
 }
 
 impl std::fmt::Debug for OAuthClient {
@@ -50,6 +54,7 @@ impl std::fmt::Debug for OAuthClient {
             .field("id", &self.id)
             .field("secret", &self.secret.as_ref().map(|_| "…"))
             .field("issuer", &self.issuer)
+            .field("scope", &self.scope)
             .finish()
     }
 }
@@ -62,6 +67,18 @@ pub fn issuer(raw: &str, allow_private: bool) -> Result<String, String> {
         return Err("the authorization server's issuer has no query or fragment".into());
     }
     Ok(raw.to_string())
+}
+
+/// A scope as an admin gives it (RFC 6749 §3.3): names separated by spaces. None when it has none.
+pub fn scope(raw: &str) -> Result<Option<String>, String> {
+    let names: Vec<&str> = raw.split_whitespace().collect();
+    let allowed = |c: char| matches!(c, '!' | '#'..='[' | ']'..='~');
+    if raw.len() > MAX_SCOPE_LEN || !names.iter().all(|n| n.chars().all(allowed)) {
+        return Err(format!(
+            "oauth.scope must be at most {MAX_SCOPE_LEN} characters: names separated by spaces, without accents, double quotes or backslashes"
+        ));
+    }
+    Ok((!names.is_empty()).then(|| names.join(" ")))
 }
 
 /// What cedar keeps of a sign-in, encrypted (see [`secrets::mcp_oauth_tokens`]).
@@ -114,6 +131,8 @@ pub struct Pending {
     iss_required: bool,
     pub resource: String,
     pub client_id: String,
+    /// The client's [`OAuthClient::scope`] when the sign-in started.
+    pub scope: Option<String>,
     /// The client secret goes in Basic authentication: the token endpoint lists no way for a
     /// client to prove itself, so it takes that one (RFC 8414 §2), or lists it and not the form.
     basic_auth: bool,
@@ -130,6 +149,7 @@ impl std::fmt::Debug for Pending {
             .field("iss_required", &self.iss_required)
             .field("resource", &self.resource)
             .field("client_id", &self.client_id)
+            .field("scope", &self.scope)
             .field("basic_auth", &self.basic_auth)
             .finish_non_exhaustive()
     }
@@ -346,15 +366,14 @@ async fn challenge(http: &reqwest::Client, server: &Url) -> HashMap<String, Stri
 }
 
 /// Start signing in to the server at `server_url`: find its authorization server, check it takes
-/// PKCE, and make the link the admin's browser goes to. `state` comes back with the code. With
-/// `scope`, that is what is asked for, whatever the server lists.
+/// PKCE, and make the link the admin's browser goes to. `state` comes back with the code. With a
+/// scope, the client asks for that one, whatever the server names.
 pub async fn begin(
     http: &reqwest::Client,
     server_url: &str,
     client: &OAuthClient,
     redirect_uri: &str,
     state: &str,
-    scope: Option<&str>,
     allow_private: bool,
 ) -> Result<SignIn, String> {
     let server = Url::parse(server_url).map_err(|_| "the server's URL is not valid".to_string())?;
@@ -440,9 +459,9 @@ pub async fn begin(
         .unwrap_or_default();
     let basic_auth = methods.is_empty() || (methods.contains(&"client_secret_basic") && !methods.contains(&"client_secret_post"));
 
-    // The scope the caller chose, else the one the challenge named, else every scope the server
-    // lists, else none.
-    let scope = scope.map(String::from).or_else(|| asked.get("scope").cloned()).filter(|s| !s.trim().is_empty()).or_else(|| {
+    // The client's scope, else the one the challenge named, else every scope the server lists, else
+    // none.
+    let scope = client.scope.clone().or_else(|| asked.get("scope").cloned()).filter(|s| !s.trim().is_empty()).or_else(|| {
         let all: Vec<&str> = metadata["scopes_supported"].as_array()?.iter().filter_map(Value::as_str).collect();
         (!all.is_empty()).then(|| all.join(" "))
     });
@@ -461,6 +480,11 @@ pub async fn begin(
             .append_pair("resource", &resource);
         if let Some(scope) = &scope {
             q.append_pair("scope", scope);
+            // OpenID Connect Core §11: access that outlasts the person's session is asked for with
+            // their consent, or the authorization server may leave it out.
+            if scope.split_whitespace().any(|name| name == "offline_access") {
+                q.append_pair("prompt", "consent");
+            }
         }
     }
     Ok(SignIn {
@@ -474,6 +498,7 @@ pub async fn begin(
             iss_required: auth["authorization_response_iss_parameter_supported"] == true,
             resource,
             client_id: client.id.clone(),
+            scope: client.scope.clone(),
             basic_auth,
         },
     })
@@ -653,12 +678,13 @@ pub async fn saved_client(secrets: &SecretStore, server: &str) -> Result<Option<
     let Some(meta) = secrets.meta(&name).await? else { return Ok(None) };
     let id = meta["client_id"].as_str().ok_or_else(|| anyhow!("the OAuth client of {server} has no id"))?;
     let issuer = meta["issuer"].as_str().ok_or_else(|| anyhow!("the OAuth client of {server} has no issuer"))?;
+    let scope = meta["scope"].as_str().map(String::from);
     let secret = secrets.get(&name).await?.filter(|s| !s.is_empty());
-    Ok(Some(OAuthClient { id: id.into(), secret, issuer: issuer.into() }))
+    Ok(Some(OAuthClient { id: id.into(), secret, issuer: issuer.into(), scope }))
 }
 
 pub async fn save_client(secrets: &SecretStore, server: &str, client: &OAuthClient) -> Result<()> {
-    let meta = json!({ "client_id": client.id, "issuer": client.issuer });
+    let meta = json!({ "client_id": client.id, "issuer": client.issuer, "scope": client.scope });
     secrets.put(&secrets::mcp_oauth_client(server), client.secret.as_deref().unwrap_or(""), &meta).await
 }
 
@@ -893,6 +919,7 @@ pub async fn status(secrets: Option<&SecretStore>, server: &str) -> Result<Value
     Ok(json!({
         "client_id": client.id,
         "issuer": client.issuer,
+        "scope": client.scope,
         "secret_saved": client.secret.is_some(),
         "signed_in": signed_in(secrets, server).await?,
     }))
@@ -938,6 +965,16 @@ mod tests {
     }
 
     #[test]
+    fn a_scope_is_names_separated_by_spaces() {
+        assert_eq!(scope(" openid  offline_access\n").unwrap().as_deref(), Some("openid offline_access"));
+        assert_eq!(scope("https://api.example.com/tracker:read").unwrap().as_deref(), Some("https://api.example.com/tracker:read"));
+        assert_eq!(scope("  ").unwrap(), None);
+        for wrong in ["a\"b", "a\\b", "lecture-privée", "a\u{7f}", &"a".repeat(MAX_SCOPE_LEN + 1)] {
+            assert!(scope(wrong).is_err(), "{wrong:?}");
+        }
+    }
+
+    #[test]
     fn a_state_names_its_server() {
         let state = new_state("trk");
         assert_eq!(state_server(&state), Some("trk"));
@@ -946,7 +983,12 @@ mod tests {
 
     #[test]
     fn secrets_and_tokens_stay_out_of_debug_output() {
-        let client = OAuthClient { id: "cedar".into(), secret: Some("the-client-secret".into()), issuer: "https://sso.example.com".into() };
+        let client = OAuthClient {
+            id: "cedar".into(),
+            secret: Some("the-client-secret".into()),
+            issuer: "https://sso.example.com".into(),
+            scope: None,
+        };
         let tokens = Tokens {
             access_token: "the-access-token".into(),
             refresh_token: Some("the-refresh-token".into()),
@@ -966,6 +1008,7 @@ mod tests {
             iss_required: true,
             resource: "https://mcp.example.com/mcp".into(),
             client_id: "cedar".into(),
+            scope: None,
             basic_auth: false,
         };
         let shown = format!("{client:?} {tokens:?} {pending:?}");

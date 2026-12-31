@@ -52,6 +52,10 @@ pub struct OAuthSetting {
     pub client_secret: Option<Option<String>>,
     /// The authorization server the client is registered with (its issuer): required.
     pub issuer: Option<String>,
+    /// What signing in asks for, names separated by spaces, in place of what the server names.
+    /// Left out, the saved one is kept; `null`, cedar asks for what the server names.
+    #[serde(default, deserialize_with = "some")]
+    pub scope: Option<Option<String>>,
 }
 
 impl std::fmt::Debug for OAuthSetting {
@@ -61,6 +65,7 @@ impl std::fmt::Debug for OAuthSetting {
             .field("client_id", &self.client_id)
             .field("client_secret", &self.client_secret.as_ref().map(|s| s.as_ref().map(|_| "…")))
             .field("issuer", &self.issuer)
+            .field("scope", &self.scope)
             .finish()
     }
 }
@@ -77,6 +82,10 @@ impl OAuthSetting {
             Some(i) => oauth::issuer(i.trim(), allow_private).map_err(bad)?,
             None => return Err(bad("oauth.issuer must be the address of the authorization server the client is registered with")),
         };
+        let scope = match &self.scope {
+            Some(given) => oauth::scope(given.as_deref().unwrap_or_default()).map_err(bad)?,
+            None => saved.and_then(|c| c.scope.clone()),
+        };
         let (secret, kept) = match &self.client_secret {
             Some(Some(s)) if !fine(s) => {
                 return Err(bad("oauth.client_secret must be 1 to 500 characters, without control characters"))
@@ -91,7 +100,7 @@ impl OAuthSetting {
                 None => (None, false),
             },
         };
-        Ok((OAuthClient { id, secret, issuer }, kept))
+        Ok((OAuthClient { id, secret, issuer, scope }, kept))
     }
 }
 
@@ -408,11 +417,11 @@ impl Integrations {
         if client.is_some() && headers.iter().any(|(k, _, _)| k == "authorization") {
             return Err(bad("a server cedar signs in to with OAuth gets its Authorization header from the sign-in; remove that header"));
         }
-        // Tokens are for one client at one authorization server, and one server: another of any
-        // needs signing in again.
+        // Tokens are for one client at one authorization server, what it asked for, and one server:
+        // another of any needs signing in again.
         let mut keep_tokens = match (&client, &saved_client) {
             (Some(c), Some(s)) => {
-                c.id == s.id && c.issuer == s.issuer && old.as_ref().is_some_and(|o| o.url == url)
+                c.id == s.id && c.issuer == s.issuer && c.scope == s.scope && old.as_ref().is_some_and(|o| o.url == url)
             }
             _ => false,
         };
@@ -507,8 +516,9 @@ impl Integrations {
         let fingerprint = review::fingerprint(&url, &identity, &tools);
         let mut row = server_row(old.as_ref(), id, &body.label, &url, names, tools.clone(), &approvals, enabled, "api", fingerprint.clone());
         if client.is_some() && !keep_tokens {
-            // Signed in as another client or at another authorization server, if at all: what the
-            // server last answered is not what it will answer now, and Cedar waits for a sign-in.
+            // Signed in as another client, at another authorization server or for another scope, if
+            // at all: what the server last answered is not what it will answer now, and Cedar waits
+            // for a sign-in.
             row.last_checked_at = None;
             row.last_error = None;
             row.last_error_kind = None;
@@ -595,7 +605,7 @@ impl Integrations {
             .ok_or_else(|| bad("redirect_uri must be an https URL, or an http one on this computer (localhost)"))?;
         let state = oauth::new_state(id);
         let http = crate::mcp::http::mcp_http_client(self.cfg.mcp_allow_private)?;
-        let sign_in = oauth::begin(&http, &row.url, &client, redirect.as_str(), &state, None, self.cfg.mcp_allow_private)
+        let sign_in = oauth::begin(&http, &row.url, &client, redirect.as_str(), &state, self.cfg.mcp_allow_private)
             .await
             .map_err(bad)?;
         let mut pending = self.mcp_sign_ins.lock().unwrap();
@@ -625,9 +635,10 @@ impl Integrations {
         let unchanged = || async {
             let row = self.server_row(id).await?;
             let client = oauth::saved_client(secrets, id).await?.filter(|c| c.id == pending.client_id);
-            // The client moved to another authorization server: its secret is not for this one.
+            // The client moved to another authorization server: its secret is not for this one. Or it
+            // asks for another scope now: the tokens would be for the one before.
             match client {
-                Some(client) if row.url == pending.server_url && client.issuer == pending.issuer => {
+                Some(client) if row.url == pending.server_url && client.issuer == pending.issuer && client.scope == pending.scope => {
                     Ok(client)
                 }
                 _ => Err(AppError::Conflict("the server changed since this sign-in started; start again".into())),

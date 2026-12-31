@@ -1943,7 +1943,13 @@ curl -X POST localhost:8080/v1/admin/mcp/tracker/callback -H "Authorization: Bea
   the link to open in a browser: cedar checks the server names the client's authorization server
   (RFC 9728) and reads its metadata (RFC 8414 or OpenID Connect discovery), refuses one without
   PKCE (S256), and asks for a token
-  for this server alone (`resource`, RFC 8707) with the scope the server asks for. A client
+  for this server alone (`resource`, RFC 8707) with the scope the server asks for, or the one you
+  give as `"scope"` in `oauth`, names separated by spaces (left out of a later `PUT`, the saved one
+  is kept; `null` goes back to the server's). Many authorization servers end a sign-in with your own
+  session unless the scope has `offline_access`: a server doesn't name it, so give it with the names
+  the server needs, `"openid email offline_access"` for instance, and let the client ask for it at
+  the authorization server. cedar then asks for your consent too (`prompt=consent`, OpenID Connect
+  Core §11). A client
   secret goes in Basic authentication (RFC 6749 §2.3.1), which is what the token endpoint takes
   when its metadata lists no `token_endpoint_auth_methods_supported` (RFC 8414 §2); in the form
   when that list names `client_secret_post`, or not `client_secret_basic`. The browser
@@ -1959,8 +1965,8 @@ curl -X POST localhost:8080/v1/admin/mcp/tracker/callback -H "Authorization: Bea
   client secret renews the token with it at once, even one that still holds, and is refused if the
   authorization server refuses that secret (`invalid_client`), the sign-in staying as it was. Any other failure to check the server (a token it refuses, an authorization
   server out of reach) is saved with it as its `last_error`, and its tools are listed once it
-  answers. Another URL, another client or another issuer forgets the tokens; `"oauth": null`
-  stops signing in.
+  answers. Another URL, another client, another issuer or another scope forgets the tokens;
+  `"oauth": null` stops signing in.
 - **Reviewing.** `GET /v1/admin/mcp/{id}/tools` shows each tool as the server describes it, as the
   model will see it, what a lint found in it (hidden instructions, phrases that try to steer the
   model, links, invisible characters...), and, for one that changed, the definition approved

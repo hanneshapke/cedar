@@ -386,8 +386,13 @@ const cedarMcp = (() => {
     issuer.placeholder = 'https://sso.example.com';
     const clientSecret = input('', 'password');
     clientSecret.placeholder = server?.oauth?.secret_saved ? '••••' : tr('mcp.oauth.secretNone');
+    const scope = input(server?.oauth?.scope);
+    scope.placeholder = tr('mcp.oauth.scopeNone');
     const oauthBox = el('div', 'cedar-mcp-oauth');
-    oauthBox.append(pair(field('mcp.oauth.clientId', clientId), field('mcp.oauth.issuer', issuer, 'mcp.oauth.issuerHint')), field('mcp.oauth.clientSecret', clientSecret));
+    oauthBox.append(
+      pair(field('mcp.oauth.clientId', clientId), field('mcp.oauth.issuer', issuer, 'mcp.oauth.issuerHint')),
+      pair(field('mcp.oauth.clientSecret', clientSecret), field('mcp.oauth.scope', scope, 'mcp.oauth.scopeHint')),
+    );
     if (info?.redirect_uri) {
       oauthBox.append(note(tr('mcp.oauth.help', { uri: info.redirect_uri })));
       if (plainHttpElsewhere(info.redirect_uri)) oauthBox.append(note(tr('mcp.oauth.redirectHttp'), 'cedar-set-note cedar-set-warn'));
@@ -396,7 +401,7 @@ const cedarMcp = (() => {
     // stop Save without a word, from a field that can't be seen.
     const showOauth = () => {
       oauthBox.hidden = !oauthOn.checked;
-      for (const i of [clientId, issuer, clientSecret]) i.disabled = !oauthOn.checked;
+      for (const i of [clientId, issuer, clientSecret, scope]) i.disabled = !oauthOn.checked;
     };
     showOauth();
     oauthOn.addEventListener('change', showOauth);
@@ -442,7 +447,7 @@ const cedarMcp = (() => {
         enabled: enabled.checked,
       };
       if (oauthOn.checked) {
-        body.oauth = { client_id: clientId.value.trim(), issuer: issuer.value.trim() };
+        body.oauth = { client_id: clientId.value.trim(), issuer: issuer.value.trim(), scope: scope.value.trim() || null };
         if (clientSecret.value) body.oauth.client_secret = clientSecret.value;
       } else if (server?.oauth) {
         body.oauth = null;
