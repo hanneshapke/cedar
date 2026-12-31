@@ -204,6 +204,7 @@ const cedarSlack = (() => {
       return;
     }
     render(target);
+    shell()?.setStatus('slack', '');
     shell()?.refresh('slack');
   }
 
@@ -234,6 +235,8 @@ const cedarSlack = (() => {
     });
     // The nav's line, before the page is first opened.
     deps.api('GET', '/slack').then((loaded) => { info = loaded; s.refresh('slack'); }).catch(() => {});
+    // The admin token was typed under Settings → Server, or forgotten.
+    document.addEventListener('cedar-admin-changed', () => { if (section) renderPage(section); });
   }
 
   function init(helpers) {

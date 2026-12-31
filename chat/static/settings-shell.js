@@ -18,10 +18,11 @@
 //     save() -> Promise                           what the footer's Save does
 //   })
 //
-// Pages report their state with setDirty(id, count) and setStatus(id, text, kind), and call
-// refresh(id) when their summary changed. A click on #settings-btn opens the dialog on the page
-// last used in this session, or on the one named in the button's data-page (the inbox's "Change
-// in Settings" asks for 'notify', the Google redirect for 'server', What Cedar knows for 'tools').
+// Pages report their state with setDirty(id, count) and setStatus(id, text, kind), whose text the
+// footer shows, with Save or without it, and call refresh(id) when their summary changed. A click
+// on #settings-btn opens the dialog on the page last used in this session, or on the one named in
+// the button's data-page (the inbox's "Change in Settings" asks for 'notify', the Google redirect
+// for 'server', What Cedar knows for 'tools').
 // While Cedar has no model, it opens on Models, since nothing else works until there is one.
 //
 // On a phone the dialog shows one thing at a time: the list of pages, each with its current
@@ -195,10 +196,12 @@ const cedarSettingsShell = (() => {
   function updateFoot() {
     if (!foot) return;
     const page = pages.get(current);
-    foot.hidden = !hasFooter(page);
-    if (foot.hidden) return;
-    const d = dirty.get(current) || 0;
     const note = notes.get(current);
+    // A page that saves nothing here still has its say: why what was entered on it was refused.
+    foot.hidden = !hasFooter(page) && !note;
+    if (foot.hidden) return;
+    saveBtn.hidden = !hasFooter(page);
+    const d = dirty.get(current) || 0;
     if (discardBtn) discardBtn.hidden = !closing || saving;
     let text = '';
     if (saving) text = tr('shell.saving');
