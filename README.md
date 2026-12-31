@@ -1021,7 +1021,8 @@ The instructions may take 32 KB, and a skill up to 50 other files of at most 2 M
 all. Hidden files are skipped, and a folder with a link in it (which could point out of it) is
 left out. A folder that can't be used is logged at startup with the reason (`skill left out`)
 and listed under `left_out` in `GET /v1/skills` for admins; the others are used. [examples/skills](examples/skills)
-holds `csv-report`; `SKILLS_DIR=examples/skills` tries it out.
+holds `csv-report` and `fitness-coach` (instructions and a reference text only, for coaching the
+user's training); `SKILLS_DIR=examples/skills` tries them out.
 
 - **Runs are told what there is.** A run whose tools include the `skills` group gets a list of
   the skills it can use, by name and description (40 at most, or 8 with a small context window;

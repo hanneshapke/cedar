@@ -213,6 +213,10 @@ fn the_example_skills_load() {
     assert!(report.description.starts_with("Turn a CSV file into a short written report"), "{}", report.description);
     let paths: Vec<&str> = report.files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(paths, ["references/layout.md", "scripts/profile.py"]);
+    let coach = skills.iter().find(|s| s.name == "fitness-coach").unwrap();
+    assert!(coach.description.starts_with("Coach the user on exercise"), "{}", coach.description);
+    let paths: Vec<&str> = coach.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["references/programming.md"]);
 }
 
 #[tokio::test]
