@@ -1,10 +1,10 @@
-//! The shortcut that summons Cedar from any application, Ctrl+Cmd+C until the person picks other
-//! keys: it hears them, asks the rules what they come to (summon.rs), and has the window do it
-//! (window.rs, front.rs).
+//! The shortcut that summons Cedar from any application, Ctrl+Cmd+C on a Mac and Win+Alt+C on
+//! Windows until the person picks other keys: it hears them, asks the rules what they come to
+//! (summon.rs), and has the window do it (window.rs, front.rs).
 //!
-//! macOS is asked for this one combination (Carbon's hot keys, the only way it has) rather than
-//! for every key pressed. That takes no permission, says when the keys are let go, and leaves
-//! the application in front out of it. Only on a Mac so far.
+//! The system is asked for this one combination rather than for every key pressed: macOS for one
+//! of Carbon's hot keys, the only way it has, and Windows for one of its own (shortcut/windows.rs).
+//! That takes no permission, and leaves the application in front out of it.
 //!
 //! The chat's page (chat/static/summon.js) says through the window (see `window::PageAction`)
 //!
@@ -19,8 +19,9 @@
 //!   /__cedar-app/shortcut/hide            it no longer is
 //!   /__cedar-app/shortcut/on              the shortcut, on
 //!   /__cedar-app/shortcut/off             or off
-//!   /__cedar-app/shortcut/keys?value=…    these keys, as summon/keys.rs writes them; also with
-//!                                         &anyway=1, though macOS uses them itself
+//!   /__cedar-app/shortcut/keys?value=…    these keys, as summon/keys.rs writes them on a Mac; also
+//!                                         with &anyway=1, though macOS uses them itself, or they
+//!                                         write something
 //!
 //! and hears back as `cedar-shortcut` events, each with a `detail` that says how things stand (the
 //! first one comes when the page is ready):
@@ -32,29 +33,38 @@
 //!
 //!   {"value": "Ctrl+Option+Space", "keys": ["Ctrl", "Option", "Space"], "refused": "macos"}
 //!
-//! with the reason they are not the shortcut, "few", "key", "macos" or "taken" (see `Refusal`), or
-//! null when they are.
+//! with the reason they are not the shortcut, "few", "key", "macos", "writes" or "taken" (see
+//! `Refusal`), or null when they are.
 //!
 //! What is chosen is kept in this computer's config.json, whichever computer the chat is on.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#![cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 
 use crate::app::AppState;
 use crate::config::Config;
 use crate::summon::keys::{Keys, Refusal, Shortcut};
 use crate::summon::{Action, Event, Rules};
 use crate::{front, window};
-use mac::Carbon;
+#[cfg(target_os = "macos")]
+use mac::{listen, Carbon as Os};
+#[cfg(not(any(target_os = "macos", windows)))]
+use nowhere::{listen, Nowhere as Os};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 use std::time::Instant;
 use tauri::{AppHandle, Manager};
+#[cfg(windows)]
+use windows::{listen, User32 as Os};
 
-/// The keys in service. All of this runs on the main thread, the only one Carbon answers.
-type InService = Mutex<Shortcut<Carbon>>;
+#[cfg(windows)]
+mod windows;
 
-/// Whether the app has a shortcut to summon it: on a Mac.
+/// The keys in service. All of this runs on the main thread, the only one Carbon answers, and the
+/// only one that Windows takes a hot key back from.
+type InService = Mutex<Shortcut<Os>>;
+
+/// Whether the app has a shortcut to summon it: on a Mac, and on Windows.
 pub fn available() -> bool {
-    cfg!(target_os = "macos")
+    cfg!(any(target_os = "macos", windows))
 }
 
 /// Listens for the shortcut from now on, unless it is turned off.
@@ -63,10 +73,10 @@ pub fn start(app: &AppHandle) {
         return;
     }
     app.manage(Mutex::new(Rules::default()));
-    app.manage(InService::new(Shortcut::new(Carbon)));
+    app.manage(InService::new(Shortcut::new(Os)));
     front::watch();
-    if let Err(status) = mac::listen(app) {
-        eprintln!("macOS tells of no shortcut: {status}");
+    if let Err(status) = listen(app) {
+        eprintln!("the system tells of no shortcut: {status}");
     }
     serve(app);
 }
@@ -122,15 +132,15 @@ pub fn turn(app: &AppHandle, on: bool) {
     answer(app, Value::Null);
 }
 
-/// The person pressed these keys for the shortcut; `anyway`, though macOS uses them itself. When
+/// The person pressed these keys for the shortcut; `anyway`, though they have another use. When
 /// they will do they summon Cedar at once, even where the shortcut was turned off.
 pub fn change(app: &AppHandle, pressed: &str, anyway: bool) {
     let keys = Keys::parse(pressed);
-    let names = keys.as_ref().map(|keys| keys.names(&Carbon)).unwrap_or_default();
+    let names = keys.as_ref().map(|keys| keys.names(&Os)).unwrap_or_default();
     let changed = keys.and_then(|keys| {
         app.state::<InService>().lock().unwrap().change(keys.clone(), anyway)?;
         keep(app, |cfg| {
-            cfg.shortcut = keys.to_string();
+            cfg.shortcut = keys.written::<Os>();
             cfg.shortcut_off = false;
         });
         Ok(())
@@ -140,11 +150,21 @@ pub fn change(app: &AppHandle, pressed: &str, anyway: bool) {
 
 /// What a menu shows beside the item that opens Cedar (see `Keys::in_menu`), as things stand now;
 /// `None` while nothing summons it.
+#[cfg(target_os = "macos")]
 pub fn in_menu(app: &AppHandle) -> Option<(String, usize)> {
     let in_service = app.try_state::<InService>()?;
     serve(app);
     let shortcut = in_service.lock().unwrap();
-    shortcut.heard().map(|keys| keys.in_menu(&Carbon))
+    shortcut.heard().map(|keys| keys.in_menu(&Os))
+}
+
+/// The same on Windows, whose menus take a text.
+#[cfg(windows)]
+pub fn in_menu(app: &AppHandle) -> Option<String> {
+    let in_service = app.try_state::<InService>()?;
+    let shortcut = in_service.lock().unwrap();
+    let names = shortcut.heard()?.names(&Os);
+    Some(names.iter().map(|name| crate::i18n::key_name(name)).collect::<Vec<_>>().join("+"))
 }
 
 /// Has the keys that were chosen summon Cedar, or none while the shortcut is turned off.
@@ -160,7 +180,7 @@ fn serve(app: &AppHandle) {
 }
 
 fn chosen(cfg: &Config) -> Keys {
-    Keys::parse(&cfg.shortcut).unwrap_or_default()
+    Keys::chosen::<Os>(&cfg.shortcut)
 }
 
 fn keep(app: &AppHandle, change: impl FnOnce(&mut Config)) {
@@ -169,12 +189,15 @@ fn keep(app: &AppHandle, change: impl FnOnce(&mut Config)) {
     }
 }
 
-/// Tells the setting how things stand, and what became of the keys it asked for, if it did.
+/// Tells the setting how things stand, and what became of the keys it asked for, if it did. The
+/// menu shows it on Windows; on a Mac it asks each time it opens.
 fn answer(app: &AppHandle, asked: Value) {
+    #[cfg(windows)]
+    crate::tray::show_shortcut(app);
     let cfg = app.state::<AppState>().config();
     let detail = json!({
         "on": !cfg.shortcut_off,
-        "keys": chosen(&cfg).names(&Carbon),
+        "keys": chosen(&cfg).names(&Os),
         "heard": app.state::<InService>().lock().unwrap().heard().is_some(),
         "asked": asked,
     });
@@ -189,6 +212,7 @@ fn why(refusal: Refusal) -> &'static str {
         Refusal::Few => "few",
         Refusal::Key => "key",
         Refusal::MacOs => "macos",
+        Refusal::Writes => "writes",
         Refusal::Taken => "taken",
     }
 }
@@ -196,7 +220,7 @@ fn why(refusal: Refusal) -> &'static str {
 #[cfg(target_os = "macos")]
 mod mac {
     use super::{heard, Event};
-    use crate::summon::keys::{Keys, MacOs, ALL_HELD};
+    use crate::summon::keys::{Conventions, Keys, System, ALL_HELD, MAC};
     use objc2::msg_send;
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
@@ -278,8 +302,9 @@ mod mac {
     // SAFETY: nothing but Carbon looks behind the address, and it is asked on the main thread.
     unsafe impl Send for HotKey {}
 
-    impl MacOs for Carbon {
+    impl System for Carbon {
         type Given = HotKey;
+        const CONVENTIONS: Conventions = MAC;
 
         fn writes(&self, key: u32) -> Option<String> {
             let (mut text, mut length, mut dead_keys) = ([0u16; 8], 0, 0);
@@ -383,15 +408,16 @@ mod mac {
 }
 
 /// No shortcut summons Cedar here, and nothing asks for one.
-#[cfg(not(target_os = "macos"))]
-mod mac {
-    use crate::summon::keys::{Keys, MacOs};
+#[cfg(not(any(target_os = "macos", windows)))]
+mod nowhere {
+    use crate::summon::keys::{Conventions, Keys, System, WINDOWS};
     use tauri::AppHandle;
 
-    pub struct Carbon;
+    pub struct Nowhere;
 
-    impl MacOs for Carbon {
+    impl System for Nowhere {
         type Given = ();
+        const CONVENTIONS: Conventions = WINDOWS;
 
         fn writes(&self, _: u32) -> Option<String> {
             None

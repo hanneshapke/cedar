@@ -246,7 +246,7 @@ enum PageAction {
     ShortcutSetting(bool),
     /// Its switch: the shortcut summons Cedar, or nothing does.
     ShortcutTurn(bool),
-    /// These keys, pressed there, are to be the shortcut; `true`: even though macOS uses them.
+    /// These keys, pressed there, are to be the shortcut; `true`: though they have another use.
     ShortcutKeys(String, bool),
     /// A request caught but not acted on.
     Ignore,
@@ -306,7 +306,7 @@ fn page_action(url: &Url, chat: &str, remote: bool) -> Option<PageAction> {
         "guide/show" => Some(json_query(url, "step").map_or(PageAction::Ignore, PageAction::GuideShow)),
         "guide/wait" => Some(PageAction::GuideWait),
         "guide/end" => Some(PageAction::GuideEnd),
-        // The shortcut brings the window up whichever computer the chat is on; nowhere but on a Mac.
+        // The shortcut brings the window up whichever computer the chat is on, where the app has one.
         "summon/ready" | "shortcut/show" | "shortcut/hide" | "shortcut/on" | "shortcut/off" | "shortcut/keys"
             if !crate::shortcut::available() =>
         {
@@ -458,6 +458,8 @@ pub fn present(win: &WebviewWindow) -> Result<()> {
     win.show()?;
     win.unminimize()?;
     win.set_focus()?;
+    #[cfg(windows)]
+    crate::front::to_dialog(win)?;
     Ok(())
 }
 

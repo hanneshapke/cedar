@@ -19,7 +19,14 @@
   let presses = 0;        // how many presses of the shortcut that was, in a row
   let draw = () => {};
 
-  const tr = (key, vars) => cedarI18n.t(key, vars);
+  const WINDOWS = /^Win/.test(navigator.platform);
+
+  /** A text, with what this system and the keys that are held are called. */
+  const tr = (key, vars) => cedarI18n.t(key, {
+    ctrl: names(['Ctrl']),
+    ...(WINDOWS ? { system: 'Windows', option: 'Alt', cmd: 'Win' } : { system: 'macOS', option: 'Option', cmd: 'Cmd' }),
+    ...vars,
+  });
 
   function el(tag, className, text) {
     const e = document.createElement(tag);
@@ -34,10 +41,11 @@
   const ask = (what) => cedarAskApp(`/__cedar-app/shortcut/${what}`);
 
   /** The keys for someone to read. The app names each after what it writes; those that write
-   *  nothing (Shift, Space, an arrow) have a name in the person's language. */
+   *  nothing (Shift, Space, an arrow) have a name in the person's language. So has Ctrl, but not
+   *  on a Mac. */
   const names = (keys) => keys.map((key) => {
-    const name = tr(`summon.key.${key}`);
-    return name === `summon.key.${key}` ? key : name;
+    const name = cedarI18n.t(`summon.key.${key}`);
+    return name === `summon.key.${key}` || (key === 'Ctrl' && !WINDOWS) ? key : name;
   }).join('+');
 
   /** Something happened: `text` says what came of it, and `offer` which keys can be had anyway. */
@@ -48,7 +56,8 @@
     draw();
   }
 
-  /** Asks for these keys, as summon/keys.rs writes them; `anyway`, though macOS uses them itself. */
+  /** Asks for these keys, as summon/keys.rs writes them on a Mac; `anyway`, though they have
+   *  another use. */
   function want(keys, anyway = false) {
     say('');
     ask(`keys?value=${encodeURIComponent(keys)}${anyway ? '&anyway=1' : ''}`);
@@ -65,8 +74,12 @@
       if (!listening || (e.key === 'Tab' && !e.ctrlKey && !e.metaKey)) return; // Tab moves on, as ever
       e.preventDefault();
       e.stopPropagation();
-      if (e.repeat || ['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
-      const held = [e.ctrlKey && 'Ctrl', e.altKey && 'Option', e.shiftKey && 'Shift', e.metaKey && 'Cmd'].filter(Boolean);
+      // The one without a name comes from the app, when it hears the shortcut on Windows.
+      if (e.repeat || ['Control', 'Alt', 'AltGraph', 'Shift', 'Meta', 'Unidentified'].includes(e.key)) return;
+      // Windows takes AltGr for Ctrl and Alt. Where the two write something, a browser tells of it
+      // alone.
+      const altGr = WINDOWS && e.getModifierState('AltGraph');
+      const held = [(e.ctrlKey || altGr) && 'Ctrl', (e.altKey || altGr) && 'Option', e.shiftKey && 'Shift', e.metaKey && 'Cmd'].filter(Boolean);
       if (e.key === 'Escape' && !held.length) listen(false);
       else want([...held, e.code].join('+'));
     });
@@ -119,7 +132,7 @@
     side.append(change, anyway, turn);
     card.append(main, side);
     const notes = el('ul', 'cedar-voice-notes');
-    notes.append(el('li', '', tr('summon.note.try')), el('li', '', tr('summon.note.kept')));
+    notes.append(el('li', '', tr('summon.note.try')), el('li', '', tr(WINDOWS ? 'summon.note.kept.pc' : 'summon.note.kept')));
     section.replaceChildren(card, notes);
 
     draw = () => {
@@ -145,7 +158,9 @@
     if (!asked) {
       draw();
     } else if (asked.refused) {
-      say(tr(`summon.refused.${asked.refused}`, { keys: names(asked.keys) }), asked.refused === 'macos' ? asked.value : '');
+      // Windows refuses its own keys like those of an application.
+      const why = asked.refused === 'taken' && WINDOWS ? 'windows' : asked.refused;
+      say(tr(`summon.refused.${why}`, { keys: names(asked.keys) }), ['macos', 'writes'].includes(why) ? asked.value : '');
     } else {
       listening = false;
       say(state.heard ? tr('summon.changed') : '');

@@ -81,9 +81,10 @@ const SAID = 'What I said';
 /**
  * A page whose conversation is the made-up one, with these events; without a last event the run goes on.
  * With `heard`, a list, the page is in the Cedar app, and the list gets what it asks the app for:
- * only what the app says it `can` do. With `hangs`, a picture on the page never comes.
+ * only what the app says it `can` do. With `hangs`, a picture on the page never comes. `platform` is
+ * what the browser says it runs on.
  */
-async function open(browser, path, { events = [...WORK, DONE], status = 'completed', prompt, setup = false, voice = false, heard = null, can = 'GUIDE', isPrivate = false, hangs = false, ...options } = {}) {
+async function open(browser, path, { events = [...WORK, DONE], status = 'completed', prompt, setup = false, voice = false, heard = null, can = 'GUIDE', isPrivate = false, hangs = false, platform = null, ...options } = {}) {
   const context = await browser.newContext({ viewport: WIDE, serviceWorkers: 'block', locale: 'en-US', ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
@@ -118,6 +119,7 @@ async function open(browser, path, { events = [...WORK, DONE], status = 'complet
       return r.fulfill({ response, json: { ...json, defaults: { ...json.defaults, guide: true } } });
     });
   }
+  if (platform) await page.addInitScript((platform) => Object.defineProperty(navigator, 'platform', { value: platform }), platform);
   // Without a model every page leads to the setup, which is checked by itself.
   if (!setup) await page.route('**/api/models', (r) => r.fulfill({ json: { models: [MODEL], selection: true } }));
   if (hangs) {
@@ -559,6 +561,10 @@ async function summoned(browser) {
   await close(page);
 }
 
+/** What the app answers the setting with: these keys summon Cedar, unless `answer` has it otherwise. */
+const saysOfShortcut = (page, keys, answer) => page.evaluate((detail) => window.dispatchEvent(new CustomEvent('cedar-shortcut', { detail })),
+  { on: true, keys, heard: true, asked: null, ...answer });
+
 /**
  * The shortcut that summons Cedar has a page of its own in Settings, used here with the keyboard
  * alone, where there is an app that has one. The page asks and the app answers: here, the test does.
@@ -574,9 +580,8 @@ async function shortcut(browser) {
   }
 
   const heard = [];
-  const page = await open(browser, '/chat/', { heard, can: 'SUMMON' });
-  const answers = (answer) => page.evaluate((detail) => window.dispatchEvent(new CustomEvent('cedar-shortcut', { detail })),
-    { on: true, keys: ['Ctrl', 'Cmd', 'C'], heard: true, asked: null, ...answer });
+  const page = await open(browser, '/chat/', { heard, can: 'SUMMON', platform: 'MacIntel' });
+  const answers = (answer) => saysOfShortcut(page, ['Ctrl', 'Cmd', 'C'], answer);
   await hears(page, heard, ['summon/ready'], 'a page that can be summoned');
   await answers({});
   await openSettings(page);
@@ -608,6 +613,8 @@ async function shortcut(browser) {
   };
   await step('the settings, on another page', async () => {}, { shows: '' });
   await step('the setting', () => page.getByRole('button', { name: /^Shortcut/ }).press('Enter'), { asks: ['shortcut/show'], answer: {} });
+  const notes = (await page.locator('#shortcut-section li').allInnerTexts()).join(' ');
+  check(/macOS or another application .* on this Mac\. Another Mac /.test(notes), `on a Mac, the setting notes "${notes}"`);
 
   // A press doesn't put Cedar away then: it shows, and so does the next.
   const press = () => page.evaluate(() => window.dispatchEvent(new Event('cedar-summon')));
@@ -710,6 +717,64 @@ async function shortcut(browser) {
   await close(page);
 }
 
+/**
+ * On Windows the setting calls the keys what they are called there, in every language, and says
+ * nothing of a Mac. Keys that write something on one of the person's keyboards are to be had, once
+ * one knows.
+ */
+async function shortcutOnWindows(browser) {
+  const inSetting = async (locale) => {
+    const heard = [];
+    const page = await open(browser, '/chat/', { heard, can: 'SUMMON', platform: 'Win32', locale });
+    await openSettings(page);
+    await page.click('#settings-nav [data-page="shortcut"]');
+    await hears(page, heard, ['summon/ready', 'shortcut/show'], `the setting on Windows, ${locale}`);
+    /** The app says how things stand; the setting `reads` this among the rest. */
+    const answers = async (answer, reads) => {
+      await saysOfShortcut(page, ['Win', 'Alt', 'C'], answer);
+      const text = await page.locator('#shortcut-section').innerText();
+      check(text.includes(reads), `on Windows, ${locale}: the setting has no "${reads}" but "${text}"`);
+      check(!/\bmac|\boption\b|\bcmd\b|summon\./i.test(text), `on Windows, ${locale}: the setting says "${text}"`);
+    };
+    return { page, heard, answers };
+  };
+  const refused = (why, keys = []) => ({ asked: { value: 'Ctrl+Option+KeyC', keys, refused: why } });
+  for (const [locale, all, few] of [
+    ['en-US', 'Win+Ctrl+Alt+Shift+Space', 'Ctrl, Alt and Win'],
+    ['de-DE', 'Win+Strg+Alt+Umschalt+Leertaste', 'Strg, Alt und Win'],
+    ['es-ES', 'Win+Ctrl+Alt+Mayús+Espacio', 'Ctrl, Alt y Win'],
+    ['fr-FR', 'Win+Ctrl+Alt+Maj+Espace', 'Ctrl, Alt et Win'],
+  ]) {
+    const { page, answers } = await inSetting(locale);
+    const keys = ['Win', 'Ctrl', 'Alt', 'Shift', 'Space'];
+    await answers({ keys }, all);
+    await answers({}, ' PC');
+    await answers({ heard: false }, 'Windows');
+    await answers(refused('few'), few);
+    for (const why of ['writes', 'taken']) await answers(refused(why, keys), all);
+    await close(page);
+  }
+
+  const { page, heard, answers } = await inSetting('en-US');
+  const change = page.getByRole('button', { name: 'Change the keys' });
+  const presses = async (on, act, asks) => {
+    heard.length = 0;
+    await act();
+    await hears(page, heard, asks, `on Windows, ${on}`);
+  };
+  await change.press('Enter');
+  await presses('keys held as on a Mac', () => page.keyboard.press('Alt+Meta+KeyK'), ['shortcut/keys?value=Option%2BCmd%2BKeyK']);
+  await answers(refused('taken', ['Win', 'Alt', 'K']), 'Windows or another application has Win+Alt+K to itself.');
+  // Ctrl and Alt together are AltGr where that writes: a browser tells of neither then. The key
+  // before them is the one the app presses for Windows when it hears the shortcut.
+  await presses('keys that write', () => change.evaluate((button) => {
+    for (const [key, code] of [['Unidentified', ''], ['AltGraph', 'AltRight'], ['ć', 'KeyC']]) button.dispatchEvent(new KeyboardEvent('keydown', { key, code, modifierAltGraph: true, cancelable: true }));
+  }), ['shortcut/keys?value=Ctrl%2BOption%2BKeyC']);
+  await answers(refused('writes', ['Ctrl', 'Alt', 'C']), 'On one of your keyboards, Ctrl+Alt+C writes a character, which you could no longer type.');
+  await presses('having them anyway', () => page.getByRole('button', { name: 'Use them anyway' }).press('Enter'), ['shortcut/keys?value=Ctrl%2BOption%2BKeyC&anyway=1']);
+  await close(page);
+}
+
 /** Nothing on a page zoomed to 400% is beyond its edge. */
 async function fits(page, what) {
   const off = await page.evaluate(() => [...document.querySelectorAll('button, a, input, textarea')]
@@ -729,7 +794,7 @@ async function zoomed(browser) {
 (async () => {
   // With Chromium's fake microphone, which beeps, and without its question whether a page may use it.
   const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
-  await Promise.all([pages(browser, 'light'), pages(browser, 'dark'), settings(browser, 'light'), settings(browser, 'dark'), tools(browser), attachments(browser, 'light'), attachments(browser, 'dark'), announcements(browser), keyboard(browser), formatting(browser), askingTheApp(browser), summoned(browser), shortcut(browser), zoomed(browser)]);
+  await Promise.all([pages(browser, 'light'), pages(browser, 'dark'), settings(browser, 'light'), settings(browser, 'dark'), tools(browser), attachments(browser, 'light'), attachments(browser, 'dark'), announcements(browser), keyboard(browser), formatting(browser), askingTheApp(browser), summoned(browser), shortcut(browser), shortcutOnWindows(browser), zoomed(browser)]);
   await microphone(browser); // by itself: it records as time goes by
   await browser.close();
   if (problems.length) {

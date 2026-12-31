@@ -159,8 +159,8 @@ jobs:
           cargo clippy --manifest-path desktop/Cargo.toml --all-targets --locked -- -D warnings
       # The PowerShell the Docker and Tailscale setups run (desktop/src/winsetup.rs, tssetup.rs)
       # parses on a real Windows, and the window knows the setup page by its address there
-      # (window.rs). The rules of summoning Cedar (summon.rs), and what its page asks for, are the
-      # Mac's, but run on any system, and no other job builds the app on a pull request.
+      # (window.rs). The rules of summoning Cedar (summon.rs), and what its page asks for, run on
+      # any system, and no other job builds the app on a pull request.
       - run: cargo test --manifest-path desktop/Cargo.toml --locked -- setup summon
 
   # The driver of the computer's own screen, mouse and keyboard (src/native.rs) on a Mac, where

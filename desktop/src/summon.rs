@@ -1,8 +1,8 @@
 //! Summoning Cedar with a shortcut: what each press of it does. Only the rules: they are told what
 //! the keys and the page did, what the app sees and what time it is, and answer with what to do.
 //! They know neither the keyboard nor the window (see shortcut.rs, window.rs and front.rs), so
-//! their tests run on any system. Only a Mac has the shortcut so far.
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+//! their tests run on any system. Only a Mac and Windows have the shortcut.
+#![cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 
 pub mod keys;
 

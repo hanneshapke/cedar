@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Summon Cedar with a shortcut, on Windows too.** Win+Alt+C does there what Ctrl+Cmd+C does on a Mac: it brings Cedar up from any application, ready to type, and pressed again it puts Cedar away and gives the keyboard back to the application you were in. The menu beside the clock shows it, and Settings → **Shortcut** changes the keys or turns it off.
+
 ## 0.19.1
 
 - **Summon Cedar with a shortcut, on a Mac.** Ctrl+Cmd+C brings Cedar up from any application, on a new chat with the cursor in the message box. Where that would lose something, such as a private chat, attached files or a form you began, Cedar comes up as you left it. Pressed again, the shortcut puts Cedar away and gives the keyboard back to the application you were in. macOS asks for no permission, and the menu shows the shortcut beside *Open Cedar*. Settings → **Shortcut** changes the keys, turns the shortcut off, and says each time Cedar hears it. However you open it, the window now comes up on the desktop you are on.

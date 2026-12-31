@@ -99,6 +99,18 @@ pub fn known(english: &str) -> String {
     }
 }
 
+/// What a key of the keyboard is called in the current language (see `Keys::names`): Shift, say.
+/// One that is named after what it writes is called that in all of them.
+#[cfg(windows)]
+pub fn key_name(name: &str) -> String {
+    let key = format!("key.{name}");
+    if STRINGS.iter().any(|(k, _)| *k == key) {
+        t(&key)
+    } else {
+        name.to_string()
+    }
+}
+
 /// Every text as `(key, [English, Deutsch, Français, Español])`. German says *du*, French *vous*
 /// with a no-break space (U+00A0) before `: ; ? !`, Spanish *tú* with `¿ ¡` and «así». The
 /// Spanish is neutral Latin American (*computadora*, *celular*, *esta Mac*); a Windows PC is
@@ -129,6 +141,14 @@ const STRINGS: &[(&str, [&str; 4])] = &[
     ("tray.installing_update", ["Installing the Update…", "Update wird installiert…", "Installation de la mise à jour…", "Instalando la actualización…"]),
     ("tray.update_to", ["Update to Cedar {version}…", "Auf Cedar {version} aktualisieren…", "Mettre à jour vers Cedar {version}…", "Actualizar a Cedar {version}…"]),
     ("tray.quit", ["Quit Cedar", "Cedar beenden", "Quitter Cedar", "Salir de Cedar"]),
+    // The keys beside "Open Cedar" there on Windows, called as in the chat's Settings → Shortcut.
+    ("key.Ctrl", ["Ctrl", "Strg", "Ctrl", "Ctrl"]),
+    ("key.Shift", ["Shift", "Umschalt", "Maj", "Mayús"]),
+    ("key.Space", ["Space", "Leertaste", "Espace", "Espacio"]),
+    ("key.ArrowLeft", ["Left", "Pfeil nach links", "Gauche", "Flecha izquierda"]),
+    ("key.ArrowRight", ["Right", "Pfeil nach rechts", "Droite", "Flecha derecha"]),
+    ("key.ArrowUp", ["Up", "Pfeil nach oben", "Haut", "Flecha arriba"]),
+    ("key.ArrowDown", ["Down", "Pfeil nach unten", "Bas", "Flecha abajo"]),
     // The item that is in the menu bar while the screen is recorded for the chat's Actions page.
     ("tray.stop_recording", ["Stop Recording", "Aufnahme stoppen", "Arrêter l’enregistrement", "Detener la grabación"]),
     // Commands the setup page calls.
@@ -329,7 +349,8 @@ mod tests {
     fn german_and_spanish_have_their_own_words() {
         for (key, texts) in STRINGS {
             assert_ne!(texts[1], texts[0], "{key} is English in German");
-            assert_ne!(texts[3], texts[0], "{key} is English in Spanish");
+            // A Spanish keyboard says Ctrl too.
+            assert!(texts[3] != texts[0] || *key == "key.Ctrl", "{key} is English in Spanish");
         }
     }
 
