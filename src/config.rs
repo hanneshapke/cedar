@@ -568,6 +568,12 @@ pub struct Config {
     /// Let those tools reach loopback, private, and link-local addresses. Off by default, since
     /// the requests come from the cedar host.
     pub web_fetch_allow_private: bool,
+    /// `CREDENTIAL_BROKER_ADDR`: where the credential broker listens for code in sandboxes (see
+    /// `credentials::broker`). Unset: no listener; the model's `api_request` tool works all the same.
+    pub credential_broker_addr: Option<SocketAddr>,
+    /// `CREDENTIAL_BROKER_URL`: how a sandbox reaches that listener (say
+    /// `http://host.docker.internal:8791`). By default `http://<CREDENTIAL_BROKER_ADDR>`.
+    pub credential_broker_url: Option<String>,
     /// Offer the `weather_forecast` tool (on by default).
     /// Whether the agent may write recordings down (`TRANSCRIPTION`), once speech to text is
     /// turned on (see [`crate::media::speech`]).
@@ -1059,6 +1065,10 @@ impl Config {
                 .unwrap_or_else(|| DEFAULT_LINKUP_BASE_URL.into()),
             web_fetch: flag("WEB_FETCH", true)?,
             web_fetch_allow_private: flag("WEB_FETCH_ALLOW_PRIVATE", false)?,
+            credential_broker_addr: get("CREDENTIAL_BROKER_ADDR")
+                .map(|raw| raw.parse().map_err(|_| anyhow!("CREDENTIAL_BROKER_ADDR: {raw:?} is not an address like 127.0.0.1:8791")))
+                .transpose()?,
+            credential_broker_url: get("CREDENTIAL_BROKER_URL").map(|u| u.trim_end_matches('/').to_string()),
             transcription: flag("TRANSCRIPTION", true)?,
             voice_dir: get("VOICE_DIR")
                 .map(|d| std::path::PathBuf::from(d.trim()))

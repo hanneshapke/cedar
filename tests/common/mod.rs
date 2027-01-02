@@ -864,6 +864,11 @@ impl TestApp {
         factory: Arc<FakeFactory>,
         extra: &[(&str, &str)],
     ) -> Self {
+        Self::build_with(store, llm, factory, test_config(extra)).await
+    }
+
+    /// [`Self::build`] with a configuration the test put together itself.
+    pub async fn build_with(store: Store, llm: Arc<ScriptedLlm>, factory: Arc<FakeFactory>, config: Config) -> Self {
         if store.get_model(TEST_MODEL).await.unwrap().is_none() {
             register_model(&store, TEST_MODEL, TEST_MODEL, &TEST_MODEL_LEVELS).await;
         }
@@ -873,7 +878,7 @@ impl TestApp {
         let browsers = Arc::new(FakeBrowserFactory::default());
         let computers = Arc::new(FakeComputerFactory::default());
         let state = AppState::with_containers(
-            test_config(extra),
+            config,
             store,
             clients,
             factory.clone(),

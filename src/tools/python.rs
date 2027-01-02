@@ -65,7 +65,7 @@ impl Tool for RunPython {
         let out = ctx
             .sandbox
             .exec(
-                &run_command(&script, &marker, &args),
+                &super::with_run_env(ctx, &run_command(&script, &marker, &args)),
                 ctx.timeout,
                 ctx.max_output,
             )

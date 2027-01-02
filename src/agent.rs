@@ -73,6 +73,9 @@ pub struct AgentEnv {
     pub actions: Option<Actions>,
     /// The server's skills; `None` when skills are turned off.
     pub skills: Option<Skills>,
+    /// The saved credentials runs may use, and what makes requests with them; `None` when the
+    /// server has no key to keep them under.
+    pub credentials: Option<(crate::credentials::Credentials, Arc<crate::credentials::broker::Broker>)>,
     /// Where the records of what a run sends to outside APIs go; `None` with `EGRESS_LOG=off`.
     pub egress: Option<Arc<dyn cedar_egress::Sink>>,
     /// `RUN_TIMEOUT_SECS`: how long a run may take (time spent waiting for the user not counted)
@@ -183,6 +186,9 @@ pub async fn run_agent(
         }),
         // Which skills the run may read is known once its tools are (see below).
         skills: None,
+        credentials: env.credentials.as_ref().map(|(credentials, broker)| {
+            crate::credentials::CredentialsContext::new(credentials.clone(), broker.clone(), run.owner.clone(), Some(run.id))
+        }),
     };
     // Connections the key's owner always allows, which the sandbox's base policy doesn't. Only an
     // OpenShell policy can let them through one by one.
@@ -238,6 +244,11 @@ pub async fn run_agent(
     // all of them would take too much of the window (see `crate::mcp::budget`).
     // What the owner switched off (Settings -> External requests), whatever the run selects.
     let tools_off = env.store.tools_off(&run.owner).await?;
+    // `saved_credentials` and `api_request`, for an owner who saved something a run may use.
+    let tool_set = match &env.credentials {
+        Some((credentials, _)) if !credentials.for_runs(&run.owner).await?.is_empty() => Arc::new(tool_set.with_credentials()),
+        _ => tool_set,
+    };
     let mcp_plan = plan_mcp(&tool_set, &tool_set.select(allow).without(&kept_private).without_tools(&tools_off), &budget, run, created.tools.as_deref(), &messages);
     let tool_set = match &mcp_plan.search {
         Some(search) => Arc::new(tool_set.with_mcp_search(search.clone())),
@@ -383,6 +394,14 @@ pub async fn run_agent(
         if !saved.is_empty() {
             note.push_str("\n\n");
             note.push_str(&crate::actions::note(&saved, hands));
+        }
+    }
+    // What the owner saved for the agent to sign in and call APIs with, by name; never a value.
+    if let (Some(c), true) = (&ctx.credentials, tools.get(crate::tools::credentials::SAVED_CREDENTIALS).is_some() || tools.get("browser").is_some()) {
+        let saved = c.credentials.for_runs(&run.owner).await?;
+        if !saved.is_empty() {
+            note.push_str("\n\n");
+            note.push_str(&crate::credentials::note(&saved));
         }
     }
     // Skills: those the run named, whole, and the others it may read, by name and description.
@@ -1410,6 +1429,11 @@ async fn approve(
     // never held: it needs a sandbox to run.
     let holdable = tools.get(name).is_some_and(|t| t.holdable());
     let mcp = tools.get(name).and_then(|t| t.mcp());
+    // A saved credential whose owner wants to be asked: before anything else, and in every kind
+    // of run, since a run nobody watches has nobody to ask and so doesn't get to use it.
+    if let Some(verdict) = approve_credential(env, ctx, run, events, cancel, call_id, name, input).await? {
+        return Ok(verdict);
+    }
     if !run.interactive {
         if run.hold_writes && holdable {
             return hold(env, tools, run, events, call_id, name, input, "unattended").await;
@@ -1507,6 +1531,62 @@ async fn approve(
         Decision::Timeout => Ok(Verdict::Refused(NOT_APPROVED.into())),
         Decision::Deny => Ok(Verdict::Refused(DECLINED.into())),
     }
+}
+
+/// The question a saved credential's policy puts before a call that would use it (the browser
+/// typing one, `api_request` sending one). `None`: the call uses none, or none that asks, and the
+/// other rules decide.
+#[allow(clippy::too_many_arguments)]
+async fn approve_credential(
+    env: &AgentEnv,
+    ctx: &ToolContext,
+    run: &Run,
+    events: &Emitter,
+    cancel: &CancellationToken,
+    call_id: &str,
+    name: &str,
+    input: &Value,
+) -> Result<Option<Verdict>, AgentError> {
+    use crate::credentials::Use;
+    let Some(c) = &ctx.credentials else { return Ok(None) };
+    let (reference, how, place) = match name {
+        "browser" => match crate::tools::typed_credential(ctx, input).await? {
+            Some(reference) => (reference, Use::Type, None),
+            None => return Ok(None),
+        },
+        crate::tools::credentials::API_REQUEST => match input["credential"].as_str() {
+            Some(reference) => (reference, Use::Request, input["url"].as_str()),
+            None => return Ok(None),
+        },
+        _ => return Ok(None),
+    };
+    let Some(question) = c.credentials.question(&run.owner, reference, how, name, place).await? else {
+        return Ok(None);
+    };
+    let rule = Rule::Credentials.as_str();
+    let grants = vec![question.grant.clone()];
+    if question.always.is_some() && env.store.granted(&run.owner, rule, &grants).await? {
+        return Ok(None);
+    }
+    if !run.interactive {
+        return Ok(Some(Verdict::Refused(
+            "This saved credential asks its owner before it is used, and nobody is here to ask in this run. \
+             Say so in your answer; the owner can allow it from a conversation, or set it to be used without asking."
+                .into(),
+        )));
+    }
+    let gate = Gate { rule: Rule::Credentials, reason: question.reason, scope: question.always, grants };
+    Ok(Some(match ask(env, run, events, cancel, call_id, name, input, &gate).await? {
+        Decision::Allow => Verdict::Go,
+        Decision::Always => {
+            if gate.scope.is_some() {
+                env.store.grant(&run.owner, rule, &gate.grants).await?;
+            }
+            Verdict::Go
+        }
+        Decision::Timeout => Verdict::Refused(NOT_APPROVED.into()),
+        Decision::Deny => Verdict::Refused(DECLINED.into()),
+    }))
 }
 
 /// Keep a call in its owner's outbox instead of making it, and say so with a `call.held` event.
@@ -2089,6 +2169,11 @@ async fn finish_call(
         // Errors go back to the model so it can recover.
         Err(e) => (format!("{e:#}"), Vec::new(), true),
     };
+    // A credential the run typed somewhere never comes back in what a tool returns (a page that
+    // shows the password it was given, a command that printed it).
+    if let Some(c) = &ctx.credentials {
+        output = c.scrub(&output);
+    }
     if call.refused.is_none() && call.held.is_none() && tools.server_of(name).is_some() {
         let n = breaker.repeats.entry((name.to_string(), crate::mcp::review::canonical(input))).or_default();
         *n += 1;

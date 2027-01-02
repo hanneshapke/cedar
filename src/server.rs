@@ -341,6 +341,18 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
         .with_context(|| format!("binding {bind_addr}"))?;
     tracing::info!(%bind_addr, "listening");
 
+    // The credential broker has a listener of its own, so a sandbox allowed to reach it can
+    // reach nothing else of cedar.
+    if let Some(addr) = state.cfg.credential_broker_addr {
+        let broker = state.broker.clone();
+        let listener = tokio::net::TcpListener::bind(addr).await.with_context(|| format!("CREDENTIAL_BROKER_ADDR: binding {addr}"))?;
+        tracing::info!(%addr, "the credential broker is listening, for code in sandboxes");
+        tokio::spawn(async move {
+            if let Err(e) = axum::serve(listener, crate::credentials::broker::routes(broker)).await {
+                tracing::error!(error = %e, "the credential broker stopped");
+            }
+        });
+    }
     let manager = state.manager.clone();
     let on_signal = manager.clone();
     let state_for_shutdown = state.webhooks.clone();

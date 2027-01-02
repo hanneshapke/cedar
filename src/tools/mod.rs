@@ -21,6 +21,7 @@ mod drive;
 mod changes;
 mod chart;
 mod computer;
+pub mod credentials;
 pub mod custom;
 mod document;
 pub(crate) mod fetch;
@@ -55,6 +56,8 @@ mod web_search;
 
 pub use accounts::{GoogleAccount, MAIN as MAIN_GOOGLE_ACCOUNT};
 pub use actions::{SavedActions, NAME as SAVED_ACTIONS};
+pub(crate) use fetch::check_public_url as check_public;
+pub(crate) use browser::typed_credential;
 pub use ask_user::{as_text as question_text, AskUser, NAME as ASK_USER};
 pub use follow_up::{SuggestFollowUp, NAME as SUGGEST_FOLLOW_UP};
 pub use limitation::{ReportLimitation, CATEGORIES as LIMITATION_CATEGORIES, NAME as REPORT_LIMITATION};
@@ -112,6 +115,23 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// A shell command with the variables a run's commands get put before it: where the credential
+/// broker is and the run's token for it, when there is a broker (see
+/// [`crate::credentials::broker`]).
+pub(crate) fn with_run_env(ctx: &ToolContext, command: &str) -> String {
+    let env = ctx.credentials.as_ref().map(|c| c.broker_env()).unwrap_or_default();
+    if env.is_empty() {
+        return command.to_string();
+    }
+    let mut out = String::new();
+    for (name, value) in env {
+        // Both are cedar's own: a URL from its settings and a hex token.
+        out.push_str(&format!("export {name}='{}'; ", value.replace('\'', "'\\''")));
+    }
+    out.push_str(command);
+    out
+}
+
 /// Everything a tool needs to do its work for one run.
 #[derive(Clone)]
 pub struct ToolContext {
@@ -147,6 +167,9 @@ pub struct ToolContext {
     /// The run owner's saved actions, for `saved_actions` and the secrets the browser types for
     /// them. `None` when actions are turned off, or outside a run.
     pub actions: Option<ActionsContext>,
+    /// The run owner's saved credentials, for `saved_credentials`, `api_request` and what the
+    /// browser types for them. `None` when the server can keep none, or outside a run.
+    pub credentials: Option<crate::credentials::CredentialsContext>,
     /// The skills the run may read, for `skill`. `None` when skills are turned off, or outside
     /// a run.
     pub skills: Option<SkillsContext>,
@@ -443,6 +466,9 @@ pub struct ToolSet {
     mcp_search: Option<Arc<crate::mcp::budget::McpSearch>>,
     /// The engines set up for `web_search`: the first is the one it uses.
     search_engines: Vec<EngineId>,
+    /// `saved_credentials` and `api_request`, for a run whose owner saved credentials (see
+    /// [`Self::with_credentials`]).
+    credentials: Vec<Arc<dyn Tool>>,
 }
 
 impl ToolSet {
@@ -458,6 +484,7 @@ impl ToolSet {
             mcp_servers: Vec::new(),
             mcp_search: None,
             search_engines: Vec::new(),
+            credentials: Vec::new(),
         }
     }
 
@@ -729,6 +756,7 @@ impl ToolSet {
             mcp_servers: self.mcp_servers.clone(),
             mcp_search: self.mcp_search.clone(),
             search_engines: self.search_engines.clone(),
+            credentials: self.credentials.clone(),
         }
     }
 
@@ -740,6 +768,13 @@ impl ToolSet {
     /// The one of them `web_search` uses.
     pub fn search_engine(&self) -> Option<EngineId> {
         self.search_engines.first().copied()
+    }
+
+    /// The same set with the tools that use saved credentials, for a run whose owner has some.
+    pub fn with_credentials(&self) -> Self {
+        let mut set = self.with_account(&AccountTools::none());
+        set.credentials = vec![Arc::new(credentials::SavedCredentials), Arc::new(credentials::ApiRequest)];
+        set
     }
 
     /// The same set with `mcp_search`, for one run.
@@ -843,6 +878,7 @@ impl ToolSet {
             .chain(self.remote.iter().flat_map(|s| s.tools().iter().map(|t| t as &dyn Tool)))
             .chain(self.mcp.iter().map(|t| t.as_ref() as &dyn Tool))
             .chain(self.mcp_search.iter().map(|t| t.as_ref() as &dyn Tool))
+            .chain(self.credentials.iter().map(|t| t.as_ref()))
     }
 
     /// The tools a run may use. `None` (or an entry `*`) means every tool; otherwise each entry
@@ -1093,6 +1129,7 @@ pub const GROUPS: &[(&str, &str)] = &[
     ("memory", "Memory"),
     ("records", "Records"),
     ("actions", "Saved actions"),
+    (credentials::GROUP, "Saved credentials"),
     (crate::skills::GROUP, "Skills"),
     ("browser", "Browser"),
     ("computer", "Computer use"),
@@ -1158,6 +1195,7 @@ pub fn group_of(name: &str) -> &'static str {
         REMEMBER | FORGET | RECALL => "memory",
         RECORDS_LIST | RECORDS_DESCRIBE | RECORDS_SAVE | RECORDS_LOOKUP | RECORDS_DROP => "records",
         SAVED_ACTIONS => "actions",
+        credentials::SAVED_CREDENTIALS | credentials::API_REQUEST => credentials::GROUP,
         SKILL => crate::skills::GROUP,
         "browser" => "browser",
         "computer" => "computer",

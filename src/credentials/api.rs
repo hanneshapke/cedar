@@ -283,8 +283,18 @@ struct LogQuery {
     scope: Option<String>,
 }
 
-async fn log(State(state): State<AppState>, Extension(owner): Extension<Owner>, ApiQuery(query): ApiQuery<LogQuery>) -> Result<Json<Value>, AppError> {
-    let whose = if query.scope.as_deref() == Some("server") { SERVER } else { owner.0.as_str() };
+async fn log(
+    State(state): State<AppState>,
+    Extension(owner): Extension<Owner>,
+    Extension(admin): Extension<Admin>,
+    ApiQuery(query): ApiQuery<LogQuery>,
+) -> Result<Json<Value>, AppError> {
+    let whose = if query.scope.as_deref() == Some("server") {
+        server_admin(admin)?;
+        SERVER
+    } else {
+        owner.0.as_str()
+    };
     let entries = state.credentials.audit().list(whose, query.credential, query.before, query.limit.unwrap_or(50)).await?;
     let next_before = entries.last().map(|e| e.seq);
     Ok(Json(json!({ "entries": entries, "next_before": next_before })))

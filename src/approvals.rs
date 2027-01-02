@@ -46,6 +46,10 @@ pub enum Rule {
     /// Once a run read what others wrote (mail, web pages, an MCP server's results), "always"
     /// answers for MCP tools stop counting and are not offered.
     Taint,
+    /// A saved credential whose owner wants to be asked before it is used (see
+    /// [`crate::credentials`]). Not one of `TOOL_APPROVALS`' rules: each credential says for
+    /// itself whether to ask, and "always" covers that credential with that tool.
+    Credentials,
 }
 
 impl Rule {
@@ -74,6 +78,7 @@ impl Rule {
             Rule::Computer => "computer",
             Rule::Mcp => "mcp",
             Rule::Taint => "taint",
+            Rule::Credentials => crate::credentials::GRANT_RULE,
         }
     }
 

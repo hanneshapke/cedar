@@ -20,6 +20,7 @@
 
 pub mod api;
 pub mod audit;
+pub mod broker;
 pub mod import;
 pub mod totp;
 
@@ -262,6 +263,22 @@ pub struct Used {
     pub value: Zeroizing<String>,
 }
 
+/// What the user is asked before a credential is used (see [`Credentials::question`]).
+pub struct Question {
+    pub reason: String,
+    /// What "always allow" would cover, as shown; `None` when it is asked every time.
+    pub always: Option<String>,
+    /// What an "always" is remembered as.
+    pub grant: String,
+}
+
+/// The approval rule "always" answers for credentials are remembered under.
+pub const GRANT_RULE: &str = "credentials";
+
+fn grant(credential: &Credential, tool: &str) -> String {
+    format!("{}:{tool}", credential.id)
+}
+
 /// Why a credential was not used, in words the model can act on. Never holds a value.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
@@ -288,11 +305,13 @@ pub struct Credentials {
     /// Encryption at rest is on.
     encrypted: bool,
     audit: audit::Log,
+    /// Hosts tests stand in for: reached over http, at an address of their choosing.
+    test_hosts: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
 }
 
 impl Credentials {
     pub fn new(store: Store, keys: Option<Keyring>, encrypted: bool) -> Self {
-        Self { audit: audit::Log::new(store.clone()), store, keys: keys.map(Arc::new), encrypted }
+        Self { audit: audit::Log::new(store.clone()), store, keys: keys.map(Arc::new), encrypted, test_hosts: Arc::default() }
     }
 
     /// Whether anything can be kept here: there is a key to encrypt it under.
@@ -303,6 +322,21 @@ impl Credentials {
     /// Whether logins, cards and bank details can be kept: encryption at rest is on.
     pub fn encrypted(&self) -> bool {
         self.encrypted
+    }
+
+    /// For tests: `host` is a stand-in on this machine, reached over http.
+    #[doc(hidden)]
+    pub fn trust_for_tests(&self, host: &str) {
+        self.test_hosts.lock().unwrap().insert(host.to_string());
+    }
+
+    pub(crate) fn resolves_for_tests(&self, host: &str) -> bool {
+        self.test_hosts.lock().unwrap().contains(host)
+    }
+
+    /// Whether `url` is on `host` (or below it), over https.
+    fn on(&self, url: &str, host: &str) -> bool {
+        on_host(url, host) || (self.resolves_for_tests(host) && host_of(url).as_deref() == Some(host))
     }
 
     pub(crate) fn store(&self) -> &Store {
@@ -646,7 +680,7 @@ impl Credentials {
         }
         if matches!(request.how, Use::Type | Use::Request) {
             let hosts = &credential.policy.hosts;
-            let on = request.url.is_some_and(|url| hosts.iter().any(|h| on_host(url, h)));
+            let on = request.url.is_some_and(|url| hosts.iter().any(|h| self.on(url, h)));
             if !on {
                 let place = if request.how == Use::Type { "typed on" } else { "sent to" };
                 return Err(Refused(format!(
@@ -685,6 +719,43 @@ impl Credentials {
         sqlx::query("UPDATE credentials SET last_used_at = ? WHERE id = ?").bind(now_ms()).bind(credential.id.to_string()).execute(self.store.pool()).await?;
         self.log(audit::Entry::new(&credential, "used").actor(owner).run(request.run_id).detail(detail)).await?;
         Ok(Used { credential, field, value })
+    }
+
+    /// Whether `tool` may use `credential` without the user being asked now: its policy asks
+    /// never, or asks until "always" and that was answered for this tool.
+    pub async fn standing(&self, owner: &str, credential: &Credential, tool: &str) -> Result<bool> {
+        match credential.policy.approval {
+            Approval::Never => Ok(true),
+            Approval::Always => Ok(false),
+            Approval::First => self.store.granted(owner, GRANT_RULE, &[grant(credential, tool)]).await,
+        }
+    }
+
+    /// What the user is asked before `tool` uses the credential `reference` names, if its
+    /// policy says to ask: what the card says, and what "always" would be remembered as (`None`
+    /// for a credential that asks every time). `Ok(None)`: nothing to ask, or nothing to find,
+    /// which the tool then says in its own words.
+    pub async fn question(&self, owner: &str, reference: &str, how: Use, tool: &str, place: Option<&str>) -> Result<Option<Question>> {
+        let Ok((credential, field)) = self.resolve(owner, reference, how).await else { return Ok(None) };
+        if credential.policy.approval == Approval::Never {
+            return Ok(None);
+        }
+        let what = match credential.kind {
+            Kind::ApiKey => "API key",
+            Kind::Login => "login",
+            Kind::Card => "card",
+            Kind::Bank => "bank details",
+            Kind::Note | Kind::System => "secret",
+        };
+        let at = place.and_then(host_of).or_else(|| credential.policy.hosts.first().cloned()).unwrap_or_else(|| "its site".into());
+        let title = if credential.label.is_empty() { credential.name.clone() } else { credential.label.clone() };
+        let reason = match how {
+            Use::Type => format!("Type the {field} of your saved {what} “{title}” on {at}"),
+            Use::Request => format!("Send a request to {at} with your saved {what} “{title}”"),
+            Use::Env => format!("Hand your saved {what} “{title}” to the tool {tool}"),
+        };
+        let always = (credential.policy.approval == Approval::First).then(|| format!("“{title}” with {tool}"));
+        Ok(Some(Question { reason, always, grant: grant(&credential, tool) }))
     }
 
     /// What `owner`'s runs may use, for the prompt's note and `saved_credentials`.
@@ -1275,19 +1346,45 @@ pub fn on_host(url: &str, host: &str) -> bool {
     on == host || on.ends_with(&format!(".{host}"))
 }
 
+/// A run's way to the broker; the token stops working when the run's context goes.
+struct BrokerEnv {
+    env: Vec<(String, String)>,
+    broker: Arc<broker::Broker>,
+    run_id: Uuid,
+}
+
+impl Drop for BrokerEnv {
+    fn drop(&mut self) {
+        self.broker.forget_run(self.run_id);
+    }
+}
+
 /// A run's way to its owner's credentials.
 #[derive(Clone)]
 pub struct CredentialsContext {
     pub credentials: Credentials,
+    /// Makes requests with them (`api_request`), and gives code in the sandbox its way to ask.
+    pub broker: Arc<broker::Broker>,
     pub owner: String,
     pub run_id: Option<Uuid>,
     /// Values this run used, to take out of whatever a tool returns afterwards.
     pub used: Arc<std::sync::Mutex<Vec<Zeroizing<String>>>>,
+    broker_env: Arc<std::sync::OnceLock<BrokerEnv>>,
 }
 
 impl CredentialsContext {
-    pub fn new(credentials: Credentials, owner: String, run_id: Option<Uuid>) -> Self {
-        Self { credentials, owner, run_id, used: Arc::default() }
+    pub fn new(credentials: Credentials, broker: Arc<broker::Broker>, owner: String, run_id: Option<Uuid>) -> Self {
+        Self { credentials, broker, owner, run_id, used: Arc::default(), broker_env: Arc::default() }
+    }
+
+    /// The variables this run's commands get to reach the broker: made once, and good until the
+    /// run's context is dropped. Empty without a broker listener, or outside a run.
+    pub fn broker_env(&self) -> Vec<(String, String)> {
+        let Some(run_id) = self.run_id else { return Vec::new() };
+        self.broker_env
+            .get_or_init(|| BrokerEnv { env: self.broker.env_for(&self.owner, run_id), broker: self.broker.clone(), run_id })
+            .env
+            .clone()
     }
 
     /// Remember a value this run used, so [`Self::scrub`] takes it out from now on.

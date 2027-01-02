@@ -110,6 +110,8 @@ pub struct AppState {
     pub polls: Arc<Polls>,
     /// Everybody's saved credentials, and what cedar keeps for itself.
     pub credentials: crate::credentials::Credentials,
+    /// Makes requests with saved credentials, for the model's `api_request` and for sandboxes.
+    pub broker: Arc<crate::credentials::broker::Broker>,
     /// Encryption at rest: the key file and locking. Off unless `server::serve` wires it in.
     pub vault: Arc<crate::vault::VaultCtl>,
     /// Where the server's skills are kept: `SKILLS_DIR`, or the folder an admin chose since
@@ -189,6 +191,8 @@ impl AppState {
         let hub = Arc::new(EventHub::new());
         let cfg = Arc::new(cfg);
         let credentials = crate::credentials::Credentials::new(store.clone(), cfg.credential_keys(), cfg.encrypted());
+        let broker_url = cfg.credential_broker_addr.map(|addr| cfg.credential_broker_url.clone().unwrap_or_else(|| format!("http://{addr}")));
+        let broker = Arc::new(crate::credentials::broker::Broker::new(credentials.clone(), cfg.web_fetch_allow_private, broker_url)?);
         let integrations = Arc::new(Integrations::new(cfg.clone(), store.clone(), &credentials)?);
         let skills = crate::skills::Skills::new(cfg.skills_dir.clone());
         let memories = Memories::new(
@@ -222,6 +226,7 @@ impl AppState {
             records: cfg.records.then(|| records.clone()),
             actions: cfg.actions.then(|| actions.clone()),
             skills: cfg.skills.then(|| skills.clone()),
+            credentials: credentials.available().then(|| (credentials.clone(), broker.clone())),
             egress: egress.clone(),
         };
         let manager = RunManager::new(
@@ -261,6 +266,7 @@ impl AppState {
             actions,
             polls,
             credentials,
+            broker,
             vault: Arc::new(crate::vault::VaultCtl::off()),
             skills,
             egress,

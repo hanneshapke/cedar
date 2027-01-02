@@ -55,7 +55,7 @@ impl Tool for BrowserTool {
                     "ref": { "type": "integer", "description": "click, type, scroll: an element number from the latest result." },
                     "text": { "type": "string", "description": "type: the text to enter." },
                     "secret": { "type": "string",
-                                "description": "type, in place of `text`: a secret saved with one of the user's actions, as saved_actions names it (\"sign_in/password\"). You never see its value, and it is only typed on that action's site." },
+                                "description": "type, in place of `text`: a secret the user saved, which you never see. Either one kept with a saved action, as saved_actions names it (\"sign_in/password\"), typed only on that action's site; or a saved credential's field, as saved_credentials names it (\"my-bank/password\"; a field named totp types the current one-time code), typed only on that credential's hosts." },
                     "submit": { "type": "boolean", "description": "type: press Enter afterwards (default false)." },
                     "direction": { "type": "string", "enum": ["down", "up"], "description": "scroll: default down." },
                     "start": { "type": "integer", "minimum": 0,
@@ -84,19 +84,63 @@ impl Tool for BrowserTool {
         // A saved secret is typed only on its action's site, so where the browser is comes
         // first. Its value goes to the browser apart from the request and is taken out of what
         // comes back, should the page show it.
-        let actions = ctx
-            .actions
-            .as_ref()
-            .ok_or_else(|| anyhow!("saved secrets are not available in this run; ask the user"))?;
         let page = session.call(&json!({ "action": "snapshot" }), CALL_TIMEOUT).await?;
         let url = page["url"].as_str().unwrap_or_default();
-        let value = actions.actions.secret_for(&actions.owner, reference, url).await?;
+        let value = match secret_source(ctx, reference).await? {
+            // A secret kept with a saved action, typed on that action's site.
+            SecretSource::Action => {
+                let actions = ctx.actions.as_ref().ok_or_else(|| anyhow!("saved secrets are not available in this run; ask the user"))?;
+                cedar_vault::zeroize::Zeroizing::new(actions.actions.secret_for(&actions.owner, reference, url).await?)
+            }
+            // A saved credential, typed on one of its hosts. The run remembers the value, to
+            // take it out of whatever a later call returns.
+            SecretSource::Credential => {
+                let c = ctx.credentials.as_ref().ok_or_else(|| anyhow!("saved secrets are not available in this run; ask the user"))?;
+                let request = crate::credentials::UseRequest { how: crate::credentials::Use::Type, tool: "browser", url: Some(url), run_id: c.run_id };
+                let used = c.credentials.use_field(&c.owner, reference, request).await.map_err(|e| anyhow!("{}", e.0))?;
+                c.note_used(&used.value);
+                used.value
+            }
+        };
         let reply = session
             .call_with_text(&request, &value, CALL_TIMEOUT)
             .await
             .map_err(|e| anyhow!("{}", redact(&e.to_string(), &value)))?;
         Ok(redact(&format_reply(&reply, start, ctx.max_output), &value))
     }
+}
+
+/// Where the secret a `type` call names is kept.
+pub(crate) enum SecretSource {
+    /// With one of the owner's saved actions.
+    Action,
+    /// Among the owner's saved credentials.
+    Credential,
+}
+
+/// Which of the two `reference` (`name`, or `name/field`) means: a saved action of that name
+/// comes first, as it did before there were credentials; a name that is neither is the action's
+/// to report.
+pub(crate) async fn secret_source(ctx: &ToolContext, reference: &str) -> Result<SecretSource> {
+    let name = reference.trim().split('/').next().unwrap_or_default().trim();
+    if let Some(a) = &ctx.actions {
+        if a.actions.find(&a.owner, name).await?.is_some() {
+            return Ok(SecretSource::Action);
+        }
+    }
+    if let Some(c) = &ctx.credentials {
+        if c.credentials.find(&c.owner, name).await?.is_some() {
+            return Ok(SecretSource::Credential);
+        }
+    }
+    Ok(if ctx.actions.is_some() || ctx.credentials.is_none() { SecretSource::Action } else { SecretSource::Credential })
+}
+
+/// The saved credential a browser call would type, if it names one (and not a saved action's
+/// secret): what the user may be asked about first.
+pub(crate) async fn typed_credential<'a>(ctx: &ToolContext, input: &'a Value) -> Result<Option<&'a str>> {
+    let Ok(Some(reference)) = secret_of(input) else { return Ok(None) };
+    Ok(matches!(secret_source(ctx, reference).await?, SecretSource::Credential).then_some(reference))
 }
 
 /// What stands in for a saved secret wherever a page shows it.
