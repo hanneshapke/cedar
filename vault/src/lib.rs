@@ -5,11 +5,16 @@
 //!   (what a phone releases after Face ID). Nothing in the file opens the databases by itself.
 //! * [`db`]: SQLite databases encrypted with SQLCipher under a key derived from the master key.
 //! * [`stream`]: a stream (an archive of a workspace's files) encrypted in authenticated chunks.
+//! * [`envelope`]: single secrets (an API key, a password), each under a key of its own that is
+//!   wrapped under a key derived from the master key.
+//! * [`pq`]: what is sealed to, or signed with, a key pair, with post-quantum algorithms.
 //! * [`restart`]: how a server gets back to its locked state, by starting itself afresh, so no
 //!   background task is left holding the database or the key.
 
 pub mod db;
+pub mod envelope;
 mod keyfile;
+pub mod pq;
 mod restart;
 pub mod stream;
 
@@ -24,3 +29,5 @@ pub const CEDAR_DB: &str = "db:cedar";
 pub const CHAT_DB: &str = "db:chat";
 /// The purpose the key of cedar's sealed workspaces is derived for (see [`stream`]).
 pub const WORKSPACES: &str = "workspaces";
+/// The purpose the key that wraps the keys of saved credentials is derived for (see [`envelope`]).
+pub const CREDENTIALS: &str = "credentials";
