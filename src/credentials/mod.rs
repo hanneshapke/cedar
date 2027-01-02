@@ -440,6 +440,8 @@ impl Credentials {
             }
         }
         let mut changed: Vec<&str> = Vec::new();
+        // Read before the transaction begins, which holds a memory database's one connection.
+        let item = if change.fields.is_empty() { None } else { Some(self.item_key(keys, id).await?) };
         let mut tx = self.store.pool().begin().await?;
         if let Some(label) = &label {
             sqlx::query("UPDATE credentials SET label = ? WHERE id = ?").bind(label).bind(id.to_string()).execute(&mut *tx).await?;
@@ -462,13 +464,12 @@ impl Credentials {
             changed.push("expires_at");
         }
         let mut fields: Vec<String> = Vec::new();
-        if !change.fields.is_empty() {
-            let item = self.item_key(keys, id).await?;
+        if let Some(item) = &item {
             for (field, value) in &change.fields {
                 if value.is_empty() {
                     sqlx::query("DELETE FROM credential_fields WHERE credential_id = ? AND field = ?").bind(id.to_string()).bind(field).execute(&mut *tx).await?;
                 } else {
-                    put_field(&mut tx, id, &item, field, value.as_bytes(), now).await?;
+                    put_field(&mut tx, id, item, field, value.as_bytes(), now).await?;
                 }
                 fields.push(field.clone());
             }
@@ -521,7 +522,7 @@ impl Credentials {
             .await?;
         let mut out = Vec::with_capacity(rows.len());
         for row in rows {
-            out.push(self.from_row(&row, owner).await?);
+            out.push(self.read_row(&row).await?);
         }
         Ok(out)
     }
@@ -530,8 +531,7 @@ impl Credentials {
         let row = sqlx::query(&format!("{SELECT} WHERE id = ?")).bind(id.to_string()).fetch_optional(self.store.pool()).await?;
         match row {
             Some(row) => {
-                let owner: String = row.try_get("owner")?;
-                Ok(Some(self.from_row(&row, &owner).await?))
+                Ok(Some(self.read_row(&row).await?))
             }
             None => Ok(None),
         }
@@ -540,7 +540,7 @@ impl Credentials {
     /// The credential `id` if `owner` may see it: their own, or the server's.
     pub async fn get(&self, owner: &str, id: Uuid) -> Result<Option<Credential>> {
         Ok(self.load(id).await?.filter(|c| c.owner == owner || c.owner == SERVER).map(|mut c| {
-            c.scope = scope_for(&c.owner, owner);
+            c.scope = scope_for(&c.owner);
             c
         }))
     }
@@ -553,12 +553,12 @@ impl Credentials {
             .fetch_optional(self.store.pool())
             .await?;
         match row {
-            Some(row) => Ok(Some(self.from_row(&row, owner).await?)),
+            Some(row) => Ok(Some(self.read_row(&row).await?)),
             None => Ok(None),
         }
     }
 
-    async fn from_row(&self, row: &sqlx::sqlite::SqliteRow, viewer: &str) -> Result<Credential> {
+    async fn read_row(&self, row: &sqlx::sqlite::SqliteRow) -> Result<Credential> {
         let id: String = row.try_get("id")?;
         let kind: String = row.try_get("kind")?;
         let kind = Kind::parse(&kind).ok_or_else(|| anyhow!("unknown credential kind {kind:?}"))?;
@@ -571,7 +571,7 @@ impl Credentials {
         let policy = serde_json::from_str(&policy).unwrap_or_else(|_| Policy { hosts: vec![], uses: vec![], approval: kind.default_approval(), inject: None, tools: None });
         Ok(Credential {
             id: Uuid::parse_str(&id)?,
-            scope: scope_for(&owner, viewer),
+            scope: scope_for(&owner),
             owner,
             slot: row.try_get("slot")?,
             kind,
@@ -773,12 +773,20 @@ impl Credentials {
         let keys = self.keyring()?;
         let now = now_ms();
         let existing: Option<String> = sqlx::query_scalar("SELECT id FROM credentials WHERE slot = ?").bind(slot).fetch_optional(self.store.pool()).await?;
+        // Read before the transaction begins: a database in memory has one connection, which
+        // the transaction then holds.
+        let existing = match existing {
+            Some(id) => {
+                let id = Uuid::parse_str(&id)?;
+                Some((id, self.item_key(keys, id).await))
+            }
+            None => None,
+        };
         let mut tx = self.store.pool().begin().await?;
         let (id, item) = match existing {
             // A key that no longer opens (another CEDAR_SECRET_KEY) is replaced with the value.
-            Some(id) => {
-                let id = Uuid::parse_str(&id)?;
-                let item = match self.item_key(keys, id).await {
+            Some((id, opened)) => {
+                let item = match opened {
                     Ok(item) => item,
                     Err(_) => {
                         let item = ItemKey::random();
@@ -1120,8 +1128,8 @@ const SLOT_FIELD: &str = "value";
 
 const SELECT: &str = "SELECT id, owner, slot, kind, name, label, meta, policy, created_at, updated_at, last_used_at, expires_at FROM credentials";
 
-fn scope_for(owner: &str, viewer: &str) -> &'static str {
-    if owner == SERVER && viewer != SERVER { "server" } else if owner == SERVER { "server" } else { "mine" }
+fn scope_for(owner: &str) -> &'static str {
+    if owner == SERVER { "server" } else { "mine" }
 }
 
 fn plural(n: usize) -> &'static str {

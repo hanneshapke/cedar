@@ -23,6 +23,14 @@ async fn main() -> Result<()> {
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,sqlx=warn")))
         .init();
 
+    // Before any connection is made or key is read: the TLS provider with the post-quantum key
+    // exchange, and no core dumps of a process that holds the database's key.
+    cedar_vault::tls::install();
+    tracing::info!(
+        memory = cedar_vault::harden::process(),
+        tls_key_exchange = cedar_vault::tls::preferred_key_exchange().as_deref().unwrap_or("default"),
+        "process hardened"
+    );
     let cfg = Config::from_env()?;
     let bind_addr = cfg.bind_addr;
     if cfg.access_token.is_none() && !bind_addr.ip().is_loopback() {

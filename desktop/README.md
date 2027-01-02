@@ -928,7 +928,9 @@ against the sidecars in `binaries/` without bundling.
 
 Needs the [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 (*Desktop development with C++*) and [Strawberry Perl](https://strawberryperl.com/), which builds
-the OpenSSL that cedar-chat links statically (Git's own Perl can't). In PowerShell:
+the OpenSSL that cedar-chat links statically (Git's own Perl can't). The Build Tools' compiler
+also builds AWS-LC, which the saved credentials' post-quantum keys come from; NASM is used for its
+assembly if it is installed and is not needed. In PowerShell:
 
 ```powershell
 # From the repository root.

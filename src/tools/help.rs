@@ -201,6 +201,18 @@ const FEATURES: &[Feature] = &[
         section: "Actions",
     },
     Feature {
+        id: "credentials",
+        title: "Saved credentials",
+        words: &["credential", "password", "login", "key", "token", "secret", "vault", "bank", "card", "totp", "2fa"],
+        settings: "Settings → Credentials",
+        how: "Settings → Credentials keeps the API keys, logins, cards and bank details Cedar may \
+              use for you. A value is typed once and never shown again, to you or to the model: \
+              Cedar types it on the site it belongs to, or adds it to a request to the host it \
+              belongs to. Logins, cards and bank details need encryption turned on first \
+              (Settings → Encryption).",
+        section: "Credentials",
+    },
+    Feature {
         id: "phone",
         title: "The iOS and Android apps",
         words: &["phone", "iphone", "ios", "ipad", "android", "mobile", "pair", "pairing", "qr"],

@@ -14,7 +14,9 @@
 pub mod db;
 pub mod envelope;
 mod keyfile;
+pub mod harden;
 pub mod pq;
+pub mod tls;
 mod restart;
 pub mod stream;
 

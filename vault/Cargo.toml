@@ -28,9 +28,19 @@ tokio = { version = "1", features = ["io-util", "time"] }
 uuid = { version = "1", features = ["v4"] }
 zeroize = "1"
 # ML-KEM, ML-DSA, X25519, Ed25519, SHA-3 and AES-GCM for what is sealed or signed with a key pair
-# ([`pq`]): AWS-LC is FIPS-validated and audited, which the pure-Rust ML-KEM crates are not yet.
-# Needs a C compiler and CMake to build (and NASM on Windows, unless `prebuilt-nasm`).
-aws-lc-rs = "1.20"
+# (`pq`): AWS-LC's implementations are formally verified in part and FIPS 140-3 validated, which
+# the pure-Rust ML-KEM crates are not (they say of themselves that they were never audited).
+# It is C and assembly, built from source by the `cc` crate: a C compiler is all it needs on
+# Linux and macOS (the one that already builds OpenSSL for SQLCipher), no CMake and no Go. On
+# Windows its assembly wants NASM; `prebuilt-nasm` lets a machine without NASM use the objects
+# the crate ships (checked against a fresh build by its CI) and changes nothing where NASM is.
+aws-lc-rs = { version = "1.20", features = ["prebuilt-nasm"] }
+# The TLS provider both servers install (`tls`): AWS-LC's, with X25519MLKEM768 offered first.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
+
+# `harden`: no core dumps, not readable by other processes.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

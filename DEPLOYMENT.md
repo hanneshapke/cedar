@@ -40,6 +40,8 @@ The Spark is an ARM64 (aarch64) machine running DGX OS. Everything here builds n
 ```sh
 sudo apt update
 # pkg-config and libssl-dev: cedar-chat's Web Push encryption links OpenSSL
+# build-essential: the C compiler that builds SQLCipher, and AWS-LC for the credentials'
+# post-quantum keys (no CMake needed)
 sudo apt install -y build-essential pkg-config libssl-dev git curl jq openssl
 
 # Rust (cedar needs a recent stable toolchain)

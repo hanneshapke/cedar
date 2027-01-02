@@ -113,8 +113,9 @@ pub struct Log {
     writing: Arc<tokio::sync::Mutex<()>>,
 }
 
-fn entry_hash(prev: &[u8], at: i64, owner: &str, credential_id: Option<&str>, name: &str, event: &str, run_id: Option<&str>, detail: &str) -> Vec<u8> {
-    let body = json!([at, owner, credential_id, name, event, run_id, detail]).to_string();
+/// The hash of an entry whose fields are `body` (see [`entry_body`]), after the entry hashed `prev`.
+fn entry_hash(prev: &[u8], body: &Value) -> Vec<u8> {
+    let body = body.to_string();
     let mut hasher = Sha256::new();
     hasher.update(b"cedar-credentials-log:v1:");
     hasher.update(prev);
@@ -146,7 +147,7 @@ impl Log {
         let credential_id = entry.credential_id.map(|id| id.to_string());
         let run_id = entry.run_id.map(|id| id.to_string());
         let detail = entry.detail.to_string();
-        let hash = entry_hash(&prev, at, &entry.owner, credential_id.as_deref(), &entry.credential_name, entry.event, run_id.as_deref(), &detail);
+        let hash = entry_hash(&prev, &json!([at, entry.owner, credential_id, entry.credential_name, entry.event, run_id, detail]));
         let done = sqlx::query(
             "INSERT INTO credential_audit (at, owner, credential_id, credential_name, event, run_id, detail, prev_hash, hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
@@ -236,16 +237,10 @@ impl Log {
             let seq: i64 = r.try_get("seq")?;
             let stored_prev: Vec<u8> = r.try_get("prev_hash")?;
             let hash: Vec<u8> = r.try_get("hash")?;
-            let computed = entry_hash(
-                &prev,
-                r.try_get("at")?,
-                r.try_get("owner")?,
-                r.try_get("credential_id")?,
-                r.try_get("credential_name")?,
-                r.try_get("event")?,
-                r.try_get("run_id")?,
-                r.try_get("detail")?,
-            );
+            let (at, owner, name, event, detail): (i64, String, String, String, String) =
+                (r.try_get("at")?, r.try_get("owner")?, r.try_get("credential_name")?, r.try_get("event")?, r.try_get("detail")?);
+            let (credential_id, run_id): (Option<String>, Option<String>) = (r.try_get("credential_id")?, r.try_get("run_id")?);
+            let computed = entry_hash(&prev, &json!([at, owner, credential_id, name, event, run_id, detail]));
             if expected_seq.is_some_and(|e| e != seq) {
                 fail(&mut verdict, format!("an entry is missing before entry {seq}"));
             }

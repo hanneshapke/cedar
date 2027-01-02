@@ -622,3 +622,73 @@ async fn no_container_is_left_while_locked_or_stopped() {
     server.child.wait().unwrap();
     assert_eq!(left(), OTHERS);
 }
+
+/// Saved credentials through the whole life of the lock: an API key saved under
+/// `CEDAR_SECRET_KEY` moves under the master key, a login can be saved once encryption is on and
+/// read back only with the password, both survive a new master key, and encryption can't be
+/// turned off while the login is there.
+#[tokio::test(flavor = "multi_thread")]
+async fn credentials_follow_the_lock_and_keep_encryption_on() {
+    use reqwest::Method;
+    const ENV_KEY: &str = "0202020202020202020202020202020202020202020202020202020202020202";
+    let dir = tempfile::tempdir().unwrap();
+    let password = json!({ "password": "correct horse battery" });
+    let login = json!({ "kind": "login", "name": "bank", "about": { "username": "alice" },
+                        "fields": { "password": "hunter2-hunter2" }, "policy": { "hosts": ["bank.example"] } });
+    let server = Server::start(dir.path(), &[("CEDAR_SECRET_KEY", ENV_KEY)]);
+    server.wait_for("ready", |s| s["locked"] == false).await;
+
+    // Before encryption: an API key is taken, a login is not.
+    let api_key = json!({ "kind": "api_key", "name": "search", "fields": { "value": "srch-key-abcdef" }, "policy": { "hosts": ["api.search.example"], "approval": "never" } });
+    let (code, saved) = server.post("/v1/credentials", api_key).await;
+    assert_eq!(code, 201, "{saved}");
+    let (code, refused) = server.post("/v1/credentials", login.clone()).await;
+    assert_eq!((code, refused["error"]["code"].as_str()), (409, Some("encryption_required")), "{refused}");
+
+    assert_eq!(server.post("/v1/vault", password.clone()).await.0, 202);
+    server.wait_locked().await;
+    // Locked: nothing of the store answers.
+    assert_eq!(server.get("/v1/credentials").await.0, 423);
+    assert_eq!(server.post("/v1/vault/unlock", password.clone()).await.0, 202);
+    server.wait_unlocked().await;
+
+    let (_, listed) = server.get("/v1/credentials").await;
+    assert_eq!(listed["encrypted"], true);
+    assert_eq!(listed["credentials"][0]["name"], "search", "what was saved before is still there: {listed}");
+    let (code, saved) = server.post("/v1/credentials", login).await;
+    assert_eq!(code, 201, "{saved}");
+    let id = saved["id"].as_str().unwrap().to_string();
+    for name in ["hunter2-hunter2", "srch-key-abcdef"] {
+        assert!(!file_contains(&dir.path().join("cedar.db"), name) && !file_contains(&dir.path().join("cedar.db-wal"), name));
+    }
+
+    // Read back only by whoever could unlock.
+    let reveal = format!("/v1/credentials/{id}/reveal");
+    assert_eq!(server.post(&reveal, json!({ "password": "not the password" })).await.0, 403);
+    let (code, values) = server.post(&reveal, password.clone()).await;
+    assert_eq!((code, values["fields"]["password"].as_str()), (200, Some("hunter2-hunter2")), "{values}");
+
+    // A new master key: both are readable after it, under the new key.
+    let mut rotate = password.clone();
+    rotate["new_password"] = json!("a much better one");
+    assert_eq!(server.post("/v1/vault/rotate", rotate).await.0, 202);
+    server.wait_locked().await;
+    let password = json!({ "password": "a much better one" });
+    assert_eq!(server.post("/v1/vault/unlock", password.clone()).await.0, 202);
+    server.wait_unlocked().await;
+    let (code, values) = server.post(&reveal, password.clone()).await;
+    assert_eq!((code, values["fields"]["password"].as_str()), (200, Some("hunter2-hunter2")), "{values}");
+    let (_, verdict) = server.get("/v1/credentials/log/verify").await;
+    assert_eq!(verdict["ok"], true, "{verdict}");
+
+    // Encryption stays on while the login is there; without it, it can go, and the API key
+    // is then kept under CEDAR_SECRET_KEY again.
+    let (code, refused) = server.call(Method::DELETE, "/v1/vault", KEY, Some(password.clone())).await.unwrap();
+    assert_eq!((code, refused["error"]["code"].as_str()), (409, Some("encryption_required")), "{refused}");
+    assert_eq!(server.call(Method::DELETE, &format!("/v1/credentials/{id}"), KEY, None).await.unwrap().0, 204);
+    let (code, body) = server.call(Method::DELETE, "/v1/vault", KEY, Some(password)).await.unwrap();
+    assert_eq!(code, 202, "{body}");
+    server.wait_for("plain again", |s| s["enabled"] == false && s["locked"] == false).await;
+    let (_, listed) = server.get("/v1/credentials").await;
+    assert_eq!((listed["encrypted"].as_bool(), listed["credentials"][0]["name"].as_str()), (Some(false), Some("search")), "{listed}");
+}

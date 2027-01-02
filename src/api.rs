@@ -184,6 +184,8 @@ impl AppState {
         computers: Arc<dyn ComputerFactory>,
         own_computer: Option<Arc<dyn ComputerFactory>>,
     ) -> Result<Self> {
+        // For whoever gets here without `main` (tests, an embedding binary).
+        cedar_vault::tls::install();
         let browsers = cfg.browser.enabled.then_some(browsers);
         let computers = cfg.computer.enabled.then(|| {
             Arc::new(Computers::new(computers, own_computer, store.clone(), cfg.computer.runtime))
