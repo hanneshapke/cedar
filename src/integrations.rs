@@ -253,7 +253,7 @@ struct TokenResponse {
 
 impl Integrations {
     /// Starts with the tools the environment configures; [`Self::reload`] adds saved credentials.
-    pub fn new(cfg: Arc<Config>, store: Store) -> Result<Self> {
+    pub fn new(cfg: Arc<Config>, store: Store, credentials: &crate::credentials::Credentials) -> Result<Self> {
         let media = Media::open(&cfg)?;
         let overrides = Overrides { media: Some(media.clone()), ..Overrides::default() };
         let (shared, account) = ToolSet::build_parts(&cfg, &overrides)?;
@@ -266,10 +266,7 @@ impl Integrations {
             media,
             shared: ArcSwap::from_pointee(shared),
             accounts: Mutex::default(),
-            secrets: cfg
-                .secret_key
-                .as_ref()
-                .map(|k| SecretStore::new(store.clone(), k)),
+            secrets: SecretStore::of(credentials),
             store,
             google_client: ArcSwapOption::from(cfg.google_oauth.clone().map(Arc::new)),
             tools: Arc::new(ArcSwap::from_pointee(tools)),
@@ -1565,7 +1562,7 @@ impl Integrations {
     fn writable(&self, in_env: bool) -> Result<&SecretStore, AppError> {
         not_in_env(in_env)?;
         self.secrets.as_ref().ok_or_else(|| {
-            AppError::Conflict("saving integrations needs CEDAR_SECRET_KEY on the server".into())
+            AppError::Conflict("saving integrations needs encryption turned on (Settings → Encryption), or CEDAR_SECRET_KEY on the server".into())
         })
     }
 

@@ -1,13 +1,13 @@
-//! Integration credentials saved through the admin API, encrypted at rest with
-//! XChaCha20-Poly1305 under `CEDAR_SECRET_KEY`. Each value has a fresh random nonce, and its name
-//! is bound in as associated data, so a ciphertext can't be moved to another name.
+//! What cedar keeps for itself: the keys of integrations saved through the admin API, the tokens
+//! of accounts people connected, the secrets of tools and saved actions. They live in the
+//! credentials store ([`crate::credentials`]) with everybody's credentials, each under a key of
+//! its own that is wrapped under the server's key; this module names them and reads them by name.
 
+use crate::credentials::Credentials;
 use crate::store::Store;
 use anyhow::{anyhow, Result};
-use chacha20poly1305::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
-use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use cedar_vault::envelope::{Kek, Keyring};
 use serde_json::Value;
-use sqlx::Row;
 
 pub const BRAVE_API_KEY: &str = "brave_api_key";
 pub const LINKUP_API_KEY: &str = "linkup_api_key";
@@ -91,113 +91,51 @@ pub fn model_api_key(model_id: &str) -> String {
     format!("model_api_key:{model_id}")
 }
 
+/// What cedar keeps for itself, by name: a view of the [`Credentials`] store, where these are the
+/// rows with a `slot`.
 #[derive(Clone)]
 pub struct SecretStore {
-    store: Store,
-    cipher: XChaCha20Poly1305,
+    credentials: Credentials,
 }
 
 impl SecretStore {
+    /// A store under one key (`CEDAR_SECRET_KEY`).
     pub fn new(store: Store, key: &[u8; 32]) -> Self {
-        Self {
-            store,
-            cipher: XChaCha20Poly1305::new(key.into()),
-        }
+        Self { credentials: Credentials::new(store, Some(Keyring::new(Kek::new(key))), false) }
+    }
+
+    /// The view of `credentials`, or `None` if it has no key to save anything under.
+    pub fn of(credentials: &Credentials) -> Option<Self> {
+        credentials.available().then(|| Self { credentials: credentials.clone() })
     }
 
     /// Encrypt and save `value` under `name`, with `meta` (shown to admins, so never secret).
     pub async fn put(&self, name: &str, value: &str, meta: &Value) -> Result<()> {
-        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
-        let ciphertext = self
-            .cipher
-            .encrypt(
-                &nonce,
-                Payload {
-                    msg: value.as_bytes(),
-                    aad: name.as_bytes(),
-                },
-            )
-            .map_err(|_| anyhow!("encrypting {name}"))?;
-        sqlx::query(
-            "INSERT INTO secrets (name, nonce, ciphertext, meta, updated_at) VALUES (?, ?, ?, ?, ?) \
-             ON CONFLICT (name) DO UPDATE SET nonce = excluded.nonce, ciphertext = excluded.ciphertext, \
-             meta = excluded.meta, updated_at = excluded.updated_at",
-        )
-        .bind(name)
-        .bind(nonce.as_slice())
-        .bind(ciphertext)
-        .bind(meta.to_string())
-        .bind(chrono::Utc::now().timestamp_millis())
-        .execute(self.store.pool())
-        .await?;
-        Ok(())
+        self.credentials.put_slot(name, value, meta).await
     }
 
     /// The decrypted value, or `None` if nothing is saved under `name`. Fails if the value can't
     /// be decrypted (a different `CEDAR_SECRET_KEY`, or a tampered row).
     pub async fn get(&self, name: &str) -> Result<Option<String>> {
-        let Some(row) = sqlx::query("SELECT nonce, ciphertext FROM secrets WHERE name = ?")
-            .bind(name)
-            .fetch_optional(self.store.pool())
-            .await?
-        else {
-            return Ok(None);
-        };
-        let nonce: Vec<u8> = row.try_get("nonce")?;
-        let ciphertext: Vec<u8> = row.try_get("ciphertext")?;
-        if nonce.len() != 24 {
-            return Err(anyhow!("stored {name} has a malformed nonce"));
+        match self.credentials.get_slot(name).await {
+            Ok(value) => Ok(value.map(|v| v.to_string())),
+            Err(e) => Err(anyhow!("cannot decrypt the saved {name}: was CEDAR_SECRET_KEY changed? ({e})")),
         }
-        let plain = self
-            .cipher
-            .decrypt(
-                XNonce::from_slice(&nonce),
-                Payload {
-                    msg: &ciphertext,
-                    aad: name.as_bytes(),
-                },
-            )
-            .map_err(|_| {
-                anyhow!("cannot decrypt the saved {name}: was CEDAR_SECRET_KEY changed?")
-            })?;
-        Ok(Some(String::from_utf8(plain)?))
     }
 
     /// The non-secret details saved with `name`, if it is saved.
     pub async fn meta(&self, name: &str) -> Result<Option<Value>> {
-        let row = sqlx::query("SELECT meta FROM secrets WHERE name = ?")
-            .bind(name)
-            .fetch_optional(self.store.pool())
-            .await?;
-        row.map(|r| Ok(serde_json::from_str(r.try_get("meta")?)?))
-            .transpose()
+        self.credentials.slot_meta(name).await
     }
 
     /// The names saved under `prefix`, sorted.
     pub async fn names_with_prefix(&self, prefix: &str) -> Result<Vec<String>> {
-        // `prefix` comes from cedar's own constants, so LIKE wildcards in it are not a concern;
-        // the check below keeps a `_` from matching any character anyway.
-        let rows = sqlx::query("SELECT name FROM secrets WHERE name LIKE ? ORDER BY name")
-            .bind(format!("{prefix}%"))
-            .fetch_all(self.store.pool())
-            .await?;
-        let mut names = Vec::new();
-        for row in rows {
-            let name: String = row.try_get("name")?;
-            if name.starts_with(prefix) {
-                names.push(name);
-            }
-        }
-        Ok(names)
+        self.credentials.slots_with_prefix(prefix).await
     }
 
     /// Remove `name`. Returns whether anything was saved under it.
     pub async fn delete(&self, name: &str) -> Result<bool> {
-        let res = sqlx::query("DELETE FROM secrets WHERE name = ?")
-            .bind(name)
-            .execute(self.store.pool())
-            .await?;
-        Ok(res.rows_affected() > 0)
+        self.credentials.store().delete_secret(name).await
     }
 }
 
@@ -230,7 +168,7 @@ mod tests {
             secrets.meta(BRAVE_API_KEY).await.unwrap(),
             Some(json!({ "last4": "1234" }))
         );
-        let raw: Vec<u8> = sqlx::query_scalar("SELECT ciphertext FROM secrets")
+        let raw: Vec<u8> = sqlx::query_scalar("SELECT ciphertext FROM credential_fields")
             .fetch_one(store.pool())
             .await
             .unwrap();
@@ -264,18 +202,21 @@ mod tests {
             .unwrap_err();
         assert!(err.to_string().contains("CEDAR_SECRET_KEY"), "{err}");
 
-        // A ciphertext copied to another name fails too.
+        // A ciphertext copied to another name fails too: it is bound to its own row.
+        let one = SecretStore::new(store.clone(), &[1; 32]);
+        one.put(BRAVE_API_KEY, "other", &json!({})).await.unwrap();
         sqlx::query(
-            "INSERT INTO secrets SELECT ?, nonce, ciphertext, meta, updated_at FROM secrets",
+            "UPDATE credential_fields SET nonce = f.nonce, ciphertext = f.ciphertext FROM \
+             (SELECT nonce, ciphertext FROM credential_fields WHERE credential_id = (SELECT id FROM credentials WHERE slot = ?)) AS f \
+             WHERE credential_id = (SELECT id FROM credentials WHERE slot = ?)",
         )
+        .bind(GOOGLE_REFRESH_TOKEN)
         .bind(BRAVE_API_KEY)
         .execute(store.pool())
         .await
         .unwrap();
-        assert!(SecretStore::new(store, &[1; 32])
-            .get(BRAVE_API_KEY)
-            .await
-            .is_err());
+        assert!(one.get(BRAVE_API_KEY).await.is_err());
+        assert_eq!(one.get(GOOGLE_REFRESH_TOKEN).await.unwrap().as_deref(), Some("token"));
     }
 
     #[test]

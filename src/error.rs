@@ -29,6 +29,10 @@ pub enum AppError {
     /// The password, recovery key or device key presented does not unlock.
     #[error("that password or key does not unlock Cedar")]
     WrongCredential,
+    /// Logins, cards and bank details are only kept while encryption at rest is on; the message
+    /// says why, for the app to show.
+    #[error("{0}")]
+    EncryptionRequired(String),
     /// The LLM server failed or answered with something unusable.
     #[error("{0}")]
     BadGateway(String),
@@ -76,6 +80,7 @@ impl IntoResponse for AppError {
                 "payload_too_large",
                 m.clone(),
             ),
+            AppError::EncryptionRequired(m) => (StatusCode::CONFLICT, "encryption_required", m.clone()),
             AppError::Locked => (StatusCode::LOCKED, "locked", self.to_string()),
             AppError::WrongCredential => (StatusCode::FORBIDDEN, "wrong_credential", self.to_string()),
             AppError::BadGateway(m) => {

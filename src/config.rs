@@ -533,6 +533,21 @@ pub fn parse_mcp_servers_file(
     Ok(out)
 }
 
+/// The keys derived from the master key for saved credentials (see [`crate::credentials`]).
+#[derive(Clone, Default)]
+pub struct VaultKeys {
+    /// The current one; `None` while encryption at rest is off.
+    pub current: Option<[u8; 32]>,
+    /// Those from before the master key was rotated, which still open what has not moved yet.
+    pub previous: Vec<[u8; 32]>,
+}
+
+impl std::fmt::Debug for VaultKeys {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "VaultKeys {{ current: {}, previous: {} }}", if self.current.is_some() { "set" } else { "none" }, self.previous.len())
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Config {
     /// Brave Search API key, for `search_products` and as an engine of `web_search`. The model is
@@ -716,8 +731,12 @@ pub struct Config {
     /// The subset of `api_keys` that may act for users (`X-Cedar-User`): a service with users of
     /// its own in front of cedar, such as cedar-chat.
     pub service_keys: Vec<String>,
-    /// Encrypts integration secrets saved through the admin API. Without it they can't be saved.
+    /// Encrypts integration secrets saved through the admin API. Without it, and without
+    /// encryption at rest, they can't be saved.
     pub secret_key: Option<[u8; 32]>,
+    /// The keys saved credentials are under while encryption at rest is on. Not read from the
+    /// environment: `server::serve` fills it in once the key file is open.
+    pub vault_keys: VaultKeys,
     /// A file holding the password or the recovery key, read at start to unlock an encrypted
     /// database without anyone typing it (see `crate::vault`). For servers that must come back
     /// by themselves; whoever can read the file can read the database.
@@ -802,6 +821,25 @@ fn sandbox_policy(get: &impl Fn(&str) -> Option<String>) -> Result<Option<Policy
 }
 
 impl Config {
+    /// Whether encryption at rest is on (and unlocked, or this code would not run).
+    pub fn encrypted(&self) -> bool {
+        self.vault_keys.current.is_some()
+    }
+
+    /// The keys saved credentials are wrapped under: new ones under the key derived from the
+    /// master key while encryption at rest is on, else under `CEDAR_SECRET_KEY`; whichever of
+    /// the two is not first, and the keys from before a rotation, still open what they wrapped.
+    /// `None` when there is neither: nothing can be saved then.
+    pub fn credential_keys(&self) -> Option<cedar_vault::envelope::Keyring> {
+        use cedar_vault::envelope::{Kek, Keyring};
+        let mut keys = self.vault_keys.current.iter().chain(self.secret_key.iter()).chain(self.vault_keys.previous.iter());
+        let mut ring = Keyring::new(Kek::new(keys.next()?));
+        for key in keys {
+            ring = ring.with(Kek::new(key));
+        }
+        Some(ring)
+    }
+
     /// Whether a Google service (`gmail`, `drive`...) has tools here.
     pub fn google_on(&self, prefix: &str) -> bool {
         self.mcp_servers.iter().any(|s| s.prefix == prefix) || (prefix == "drive" && self.google_drive_download.is_some())
@@ -1145,6 +1183,7 @@ impl Config {
             admin_keys,
             service_keys,
             secret_key,
+            vault_keys: VaultKeys::default(),
             unlock_file: get("CEDAR_UNLOCK_FILE").map(|v| v.trim().into()),
             encrypted_workspace_size: {
                 let size = get("ENCRYPTED_WORKSPACE_SIZE").unwrap_or_else(|| "2g".into());

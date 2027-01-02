@@ -198,6 +198,13 @@ impl VaultCtl {
         self.guard.unlock(source, vault, credential).await
     }
 
+    /// Whether `proof` is the password, the recovery key or an enrolled device's key: for what
+    /// is only done for somebody who could unlock (reading a saved credential back). Fails when
+    /// encryption is off, since there is nothing to prove then.
+    pub(crate) async fn prove(&self, source: &Source, proof: Proof) -> Result<(), AppError> {
+        self.verify(source, proof.credential()?).await.map(|_| ())
+    }
+
     /// Change the key file, or ask for the restart that does: one at a time, and none once a
     /// restart is under way. `f` uses the master key it finds, which may be newer than the one its
     /// caller verified a password with.
@@ -359,11 +366,11 @@ impl Attempts {
 
 /// What a request proves it may unlock with: exactly one of the three.
 #[derive(Deserialize, Default)]
-struct Proof {
-    password: Option<String>,
-    recovery_key: Option<String>,
-    device_id: Option<String>,
-    device_secret: Option<String>,
+pub(crate) struct Proof {
+    pub(crate) password: Option<String>,
+    pub(crate) recovery_key: Option<String>,
+    pub(crate) device_id: Option<String>,
+    pub(crate) device_secret: Option<String>,
 }
 
 impl Proof {
@@ -605,6 +612,9 @@ async fn disable(
     admin_only(admin)?;
     let Json(proof) = body?;
     state.vault.verify(&source, proof.owner_credential()?).await?;
+    // Logins and bank details are not kept without encryption, and everything else moves under
+    // CEDAR_SECRET_KEY: refused here, with the reason, if that can't be.
+    state.credentials.before_encryption_off(state.cfg.secret_key.as_ref(), false).await?;
     state.vault.change(|_| {
         *state.vault.after.lock().unwrap() = Some(After::Decrypt);
         state.vault.restart.cancel();
@@ -663,6 +673,8 @@ async fn chat_state(
     let Json(body) = body?;
     if !body.encrypted {
         state.vault.verify(&source, body.proof.owner_credential()?).await?;
+        // Before the chat decrypts its database: what would stop cedar from following it.
+        state.credentials.before_encryption_off(state.cfg.secret_key.as_ref(), true).await?;
     }
     state.vault.change(|open| {
         // Not on the word of a chat that got its key before a rotation and says so after it: the

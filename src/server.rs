@@ -186,6 +186,37 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
         }
         _ => None,
     };
+    // Saved credentials are under a key derived from the master key while encryption is on.
+    let mut cfg = cfg;
+    if let Some((key_file, master)) = &opened {
+        cfg.vault_keys.current = Some(*master.db_key(cedar_vault::CREDENTIALS).bytes());
+        cfg.vault_keys.previous = key_file.previous_keys(master, cedar_vault::CREDENTIALS)?.iter().map(|k| *k.bytes()).collect();
+    }
+    {
+        let credentials = crate::credentials::Credentials::new(store.clone(), cfg.credential_keys(), cfg.encrypted());
+        // What earlier versions kept in their own table moves into the store.
+        match credentials.adopt_legacy(cfg.secret_key.as_ref()).await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(count = n, "saved integration secrets moved into the credentials store"),
+            Err(e) => tracing::error!(error = %format!("{e:#}"), "could not move the saved integration secrets into the credentials store; tried again at the next start"),
+        }
+        // After encryption was turned on, or the master key rotated: under the current key.
+        match credentials.rewrap().await {
+            Ok((moved, left)) => {
+                if moved > 0 {
+                    tracing::info!(count = moved, "saved credentials are wrapped under the current key");
+                }
+                if left > 0 {
+                    tracing::error!(count = left, "saved credentials are under a key this server does not have (another CEDAR_SECRET_KEY?) and can't be read");
+                } else if let Some((key_file, _)) = &mut opened {
+                    if let Err(e) = key_file.forget_previous_keys(cedar_vault::CREDENTIALS) {
+                        tracing::error!(error = %format!("{e:#}"), "could not remove the credentials' old key from the key file; tried again at the next start");
+                    }
+                }
+            }
+            Err(e) => tracing::error!(error = %format!("{e:#}"), "could not move saved credentials under the current key; tried again at the next start"),
+        }
+    }
     let vault = Arc::new(crate::vault::VaultCtl::new(keys_path, opened).with_unlock_file(cfg.unlock_file.is_some()));
     let database_url = cfg.database_url.clone();
     let store_at_exit = store.clone();
@@ -266,7 +297,7 @@ pub async fn serve(cfg: Config, ext: Extensions) -> Result<()> {
     state.integrations.reload().await?;
     let engine = state.integrations.tools().load().search_engine();
     tracing::info!(engine = engine.map_or("none", |e| e.name()), "web_search configured");
-    if engine.is_none() && state.cfg.secret_key.is_none() {
+    if engine.is_none() && !state.credentials.available() {
         tracing::warn!(
             "none of SEARXNG_URL, LINKUP_API_KEY and BRAVE_API_KEY is set: web_search is disabled \
              and the model cannot search the web"

@@ -152,7 +152,7 @@ async fn actions_belong_to_their_owner_and_never_show_a_password() {
 
     let (status, _) = app.json(Method::DELETE, &format!("/v1/actions/{id}"), Some(KEY_A), None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM secrets WHERE name LIKE 'action_secret:%'")
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM credentials WHERE slot LIKE 'action_secret:%'")
         .fetch_one(app.state.store.pool())
         .await
         .unwrap();
