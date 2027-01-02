@@ -1695,6 +1695,8 @@ async function init() {
   cedarSkills.init({ api, toast, authHeaders, textarea: els.input });
   // Settings -> External requests: what was sent to outside APIs, and the switch per tool.
   cedarEgress.init({ api, toast });
+  // Settings -> Credentials: the API keys and logins kept for Cedar to use.
+  cedarCredentials.init({ api, toast });
   // The Private button goes after the paperclip; its note sits above the message box.
   cedarPrivate.init({ api, toast, form: els.composer, anchor: els.reasoning, before: els.input });
   cedarGuide.init({ api, toast, form: els.composer, before: els.send, stop: stopActive });

@@ -422,6 +422,19 @@ impl CedarClient {
         Ok(())
     }
 
+    // -- saved credentials (cedar keeps them; see cedar's src/credentials) -----------------------
+
+    /// A request to `/v1/credentials{path}` for the user. What cedar answers comes back as it
+    /// is: it never holds a value.
+    pub async fn credentials_call(&self, method: reqwest::Method, path: &str, body: Option<&Value>) -> Result<Value, AppError> {
+        let mut req = self.http.request(method, self.url(&format!("/credentials{path}"))).timeout(REQUEST_TIMEOUT);
+        if let Some(body) = body {
+            req = req.json(body);
+        }
+        let resp = self.send(req).await?;
+        Ok(resp.json().await.unwrap_or(Value::Null))
+    }
+
     // -- speech to text (cedar runs it; see cedar's src/media/speech) ----------------------------
 
     /// Where recordings are written down, and how far the download for this computer is.

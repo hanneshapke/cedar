@@ -722,6 +722,26 @@ async fn call_tool(State(s): State<Shared>, Path(name): Path<String>, headers: H
 }
 
 /// An unknown route on cedar: a bare 404, as axum answers it.
+/// The server's own credential in the fake cedar, and one of the user's.
+const SERVER_CREDENTIAL: &str = "0198c0de-0000-7000-8000-000000000001";
+const OWN_CREDENTIAL: &str = "0198c0de-0000-7000-8000-000000000002";
+
+/// cedar's `/v1/credentials`, noting each call as `"<METHOD> <path>"` with its body.
+async fn credentials_any(State(s): State<Shared>, method: Method, uri: axum::http::Uri, body: axum::body::Bytes) -> axum::response::Response {
+    let path = uri.path().trim_start_matches("/v1/credentials").to_string();
+    let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    s.admin_calls.lock().unwrap().push((format!("{method} credentials{path}"), body.clone()));
+    let one = |id: &str| json!({ "id": id, "scope": if id == SERVER_CREDENTIAL { "server" } else { "mine" }, "kind": "api_key", "name": "search", "fields": ["value"] });
+    match (method.as_str(), path.as_str()) {
+        ("GET", "") => Json(json!({ "available": true, "encrypted": false, "can_manage_server": true, "credentials": [one(OWN_CREDENTIAL), one(SERVER_CREDENTIAL)] })).into_response(),
+        ("POST", "") => (StatusCode::CREATED, Json(one(OWN_CREDENTIAL))).into_response(),
+        ("GET", "/sealing-key") => Json(json!({ "alg": "hpke-xwing-hkdfsha256-aes256gcm", "key_id": "k1", "public_key": "AAAA", "info": "cedar-credentials:v1:seal" })).into_response(),
+        ("GET", "/log") => Json(json!({ "entries": [], "scope": uri.query() })).into_response(),
+        ("DELETE", _) => StatusCode::NO_CONTENT.into_response(),
+        (_, path) => Json(one(path.trim_start_matches('/').split('/').next().unwrap_or_default())).into_response(),
+    }
+}
+
 fn no_route() -> axum::response::Response {
     StatusCode::NOT_FOUND.into_response()
 }
@@ -1137,6 +1157,8 @@ impl Harness {
             .route("/v1/admin/skills/{name}", axum::routing::put(admin_edit_skill).delete(admin_delete_skill))
             .route("/v1/tools/{name}/call", post(call_tool))
             .route("/v1/models", get(models))
+            .route("/v1/credentials", get(credentials_any).post(credentials_any))
+            .route("/v1/credentials/{*rest}", get(credentials_any).post(credentials_any).patch(credentials_any).delete(credentials_any))
             .route("/v1/memory", get(list_memory).post(add_memory).delete(forget_all_memory))
             .route("/v1/memory/graph", get(memory_graph))
             .route("/v1/memory/export", post(export_memory))
@@ -7043,4 +7065,60 @@ async fn a_saved_selection_may_still_name_a_server_that_was_removed() {
     // Anything else cedar doesn't offer is refused as before.
     let (status, _) = h.json(Method::PUT, "/api/settings", Some(json!({ "tools": ["mcp:linear", "mcp:nope"] }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+/// Everyone keeps credentials of their own; the server's set is changed by whoever runs the
+/// server, and an id is an id, not a path on cedar.
+#[tokio::test]
+async fn credentials_are_passed_on_and_the_servers_need_the_admin_token() {
+    let h = Harness::new(&[("CHAT_ACCESS_TOKEN", "access"), ("CHAT_ADMIN_TOKEN", "admin")]).await;
+    let calls = |h: &Harness| h.cedar.admin_calls.lock().unwrap().iter().map(|(route, _)| route.clone()).collect::<Vec<_>>();
+
+    // Without the access token, nothing.
+    let (status, _) = h.call(Method::GET, "/api/credentials", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // The list says whether this person may change the server's set.
+    let (status, list) = admin_call(&h, Method::GET, "/api/credentials", None, None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!((list["supported"].as_bool(), list["can_manage_server"].as_bool()), (Some(true), Some(false)));
+    assert_eq!(admin_call(&h, Method::GET, "/api/credentials", Some("admin"), None).await.1["can_manage_server"], true);
+
+    // One's own is saved as sent: a sealed value is not opened, or looked at, on the way.
+    let sealed = json!({ "kind": "api_key", "name": "search", "sealed": { "key_id": "k1", "enc": "AA==", "ciphertext": "BB==" } });
+    let (status, saved) = admin_call(&h, Method::POST, "/api/credentials", None, Some(sealed.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    assert_eq!(h.cedar.admin_calls.lock().unwrap().last().unwrap(), &("POST credentials".to_string(), sealed));
+    let (status, key) = admin_call(&h, Method::GET, "/api/credentials/sealing-key", None, None).await;
+    assert_eq!((status, key["key_id"].as_str()), (StatusCode::OK, Some("k1")));
+
+    // The server's: not saved, changed, deleted or read about without the admin token.
+    let before = calls(&h).len();
+    let server = format!("/api/credentials/{SERVER_CREDENTIAL}");
+    for (method, uri, body) in [
+        (Method::POST, "/api/credentials".to_string(), Some(json!({ "scope": "server", "kind": "api_key", "name": "shared", "fields": { "value": "k" } }))),
+        (Method::PATCH, server.clone(), Some(json!({ "label": "Mine now" }))),
+        (Method::DELETE, server.clone(), None),
+        (Method::DELETE, format!("{server}/grants"), None),
+        (Method::GET, "/api/credentials/log?scope=server".to_string(), None),
+    ] {
+        let (status, body) = admin_call(&h, method.clone(), &uri, None, body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}: {body}");
+    }
+    assert!(calls(&h)[before..].iter().all(|route| route.starts_with("GET ")), "nothing was changed: {:?}", &calls(&h)[before..]);
+    let (status, _) = admin_call(&h, Method::DELETE, &server, Some("admin"), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    // One's own needs no more than being signed in.
+    let (status, changed) = admin_call(&h, Method::PATCH, &format!("/api/credentials/{OWN_CREDENTIAL}"), None, Some(json!({ "label": "Search" }))).await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+
+    // What is not an id never becomes part of an address on cedar.
+    let before = calls(&h).len();
+    for id in ["..%2Fadmin%2Fmodels", "log%2F..%2F..%2Fvault", "not-an-id"] {
+        for method in [Method::PATCH, Method::DELETE] {
+            let (status, _) = admin_call(&h, method, &format!("/api/credentials/{id}"), Some("admin"), Some(json!({}))).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{id}");
+        }
+    }
+    assert_eq!(calls(&h).len(), before);
 }

@@ -34,7 +34,7 @@ const cedarSettingsShell = (() => {
   const GROUPS = [
     { label: 'shell.group.does', pages: ['tools', 'skills', 'mcp', 'slack'] },
     { label: 'shell.group.here', pages: ['model', 'voice', 'pictures', 'iphone', 'shortcut', 'notify', 'language', 'expert'] },
-    { label: 'shell.group.privacy', pages: ['security', 'egress', 'feedback'] },
+    { label: 'shell.group.privacy', pages: ['security', 'credentials', 'egress', 'feedback'] },
     { label: 'shell.group.expert', pages: ['advanced', 'server'] },
   ];
   /** The page the dialog opens on when nothing asks for another. */
