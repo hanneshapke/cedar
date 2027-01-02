@@ -128,7 +128,9 @@ jobs:
           node chat/a11y/check.js || { cat cedar.log cedar-chat.log; exit 1; }
 
   # The servers and the desktop app on Windows (desktop/README.md). Steps run in PowerShell, so
-  # the Perl that builds cedar-chat's static OpenSSL is Strawberry Perl, not Git's.
+  # the Perl that builds cedar-chat's static OpenSSL is Strawberry Perl, not Git's. AWS-LC
+  # (cedar-vault's post-quantum keys) is built by MSVC; its assembly uses NASM where the runner
+  # has it and the objects the crate ships where not (`prebuilt-nasm` in vault/Cargo.toml).
   windows:
     needs: changes
     if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true'

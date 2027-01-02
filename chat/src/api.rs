@@ -37,6 +37,7 @@ use tower_http::trace::TraceLayer;
 use uuid::Uuid;
 
 mod actions;
+mod credentials;
 mod agents;
 mod asks;
 mod outcome;
@@ -193,6 +194,7 @@ const I18N_CATALOGS: &[(&str, &str)] = &[
     ("lock.js", include_str!("../static/i18n/lock.js")),
     ("skills.js", include_str!("../static/i18n/skills.js")),
     ("egress.js", include_str!("../static/i18n/egress.js")),
+    ("credentials.js", include_str!("../static/i18n/credentials.js")),
     ("guide.js", include_str!("../static/i18n/guide.js")),
 ];
 /// The lock screen every page shows on a locked server, and the Encryption page of
@@ -216,6 +218,9 @@ const SKILLS_JS: &str = include_str!("../static/skills.js");
 const SKILLS_CSS: &str = include_str!("../static/skills.css");
 /// Settings -> External requests: what was sent to outside APIs, and the switch per tool.
 const EGRESS_JS: &str = include_str!("../static/egress.js");
+const CREDENTIALS_JS: &str = include_str!("../static/credentials.js");
+const CREDENTIALS_CSS: &str = include_str!("../static/credentials.css");
+const SEAL_JS: &str = include_str!("../static/seal.js");
 const VOICE_JS: &str = include_str!("../static/voice.js");
 const VOICE_CSS: &str = include_str!("../static/voice.css");
 const ATTACH_JS: &str = include_str!("../static/attach.js");
@@ -400,6 +405,8 @@ type SignInsEnded = std::sync::Mutex<Vec<(String, Result<(), String>)>>;
 
 impl AppState {
     pub fn new(cfg: Config, store: Store) -> anyhow::Result<Self> {
+        // For whoever gets here without `main` (tests, the desktop app).
+        cedar_vault::tls::install();
         let cedar = CedarClient::new(&cfg.cedar_url, &cfg.cedar_api_key)?;
         let token_digest = cfg.access_token.as_deref().map(|t| Sha256::digest(t.as_bytes()).into());
         let admin_digest = cfg.admin_token.as_deref().map(|t| Sha256::digest(t.as_bytes()).into());
@@ -532,6 +539,14 @@ pub fn router(state: AppState) -> Router {
         .route("/tools", get(list_tools))
         .route("/tools/{name}/off", put(put_tool_off))
         .route("/egress", get(list_egress).delete(clear_egress))
+        .route("/credentials", get(credentials::list).post(credentials::create))
+        .route("/credentials/log", get(credentials::log))
+        .route("/credentials/log/verify", get(credentials::verify_log))
+        .route("/credentials/sealing-key", get(credentials::sealing_key))
+        .route("/credentials/import", post(credentials::import).layer(DefaultBodyLimit::max(credentials::MAX_IMPORT_BODY_BYTES)))
+        .route("/credentials/{id}", axum::routing::patch(credentials::update).delete(credentials::delete))
+        .route("/credentials/{id}/reveal", post(credentials::reveal))
+        .route("/credentials/{id}/grants", axum::routing::delete(credentials::forget_grants))
         .route("/skills", get(list_skills).post(create_skill))
         .route("/skills/{name}", get(get_skill).put(put_skill).delete(delete_skill))
         .route("/skills/{name}/text", put(edit_skill))
@@ -664,6 +679,9 @@ pub(crate) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
         .route("/skills.js", get(|| async { asset(JS, SKILLS_JS) }))
         .route("/skills.css", get(|| async { asset(CSS, SKILLS_CSS) }))
         .route("/egress.js", get(|| async { asset(JS, EGRESS_JS) }))
+        .route("/credentials.js", get(|| async { asset(JS, CREDENTIALS_JS) }))
+        .route("/credentials.css", get(|| async { asset(CSS, CREDENTIALS_CSS) }))
+        .route("/seal.js", get(|| async { asset(JS, SEAL_JS) }))
         .route("/knows.css", get(|| async { asset(CSS, KNOWS_CSS) }))
         .route("/trace-view.js", get(|| async { asset(JS, TRACE_VIEW_JS) }))
         .route("/trace-view.css", get(|| async { asset(CSS, TRACE_VIEW_CSS) }))
@@ -901,6 +919,8 @@ pub(crate) fn config_json(cfg: &Config, locked: bool) -> serde_json::Value {
         "memory": true,
         // Likewise the /api/records routes (whether cedar has records is in their answer).
         "records": true,
+        // Likewise the /api/credentials routes (Settings -> Credentials).
+        "credentials": true,
         // This chat server has the /api/egress routes: Settings -> External requests, what was
         // sent to outside APIs and the switch that turns the sending tool off.
         "egress": true,

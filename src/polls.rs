@@ -205,6 +205,7 @@ async fn call_tool(
         records: None,
         actions: None,
         skills: None,
+        credentials: None,
     };
     if tool.personal().is_none() {
         return tool.call(&context(Arc::new(NoSandbox)), input).await;
@@ -241,6 +242,7 @@ pub async fn call_without_run(cfg: &Config, tool: &dyn Tool, input: &Value) -> R
         records: None,
         actions: None,
         skills: None,
+        credentials: None,
     };
     let limit = cfg.tool_timeout * 2 + Duration::from_secs(60);
     match tokio::time::timeout(limit, cedar_egress::with_tool(tool.name(), tool.call(&ctx, input))).await {

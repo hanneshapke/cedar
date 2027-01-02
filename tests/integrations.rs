@@ -222,6 +222,7 @@ async fn the_catalog_lists_every_group_and_why_some_are_missing() {
             "memory",
             "records",
             "actions",
+            "credentials",
             "skills",
             "browser",
             "computer",

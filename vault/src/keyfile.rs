@@ -316,7 +316,7 @@ impl Vault {
         let mut file = KeyFile { version: VERSION, created_at: now(), slots: Vec::new(), may_be_plain: BTreeMap::new(), previous: BTreeMap::new() };
         file.slots.push(password_slot(&next, password, self.kdf)?);
         file.slots.push(random_key_slot(&next, RECOVERY_SLOT, Kind::Recovery, None, recovery.as_ref())?);
-        for purpose in [crate::CEDAR_DB, crate::CHAT_DB, crate::WORKSPACES] {
+        for purpose in [crate::CEDAR_DB, crate::CHAT_DB, crate::WORKSPACES, crate::CREDENTIALS] {
             // What an earlier rotation has not moved yet needs its key still.
             let mut keys = self.previous_keys(master, purpose)?;
             keys.push(master.db_key(purpose));
@@ -718,7 +718,7 @@ mod tests {
         // Again before anything has moved: both earlier keys are there, and only for the new key.
         let (third, _) = vault.rotate(&second, "battery staple").unwrap();
         assert!(vault.previous_keys(&second, crate::CHAT_DB).is_err());
-        for purpose in [crate::CEDAR_DB, crate::CHAT_DB, crate::WORKSPACES] {
+        for purpose in [crate::CEDAR_DB, crate::CHAT_DB, crate::WORKSPACES, crate::CREDENTIALS] {
             let ids = |keys: Vec<DbKey>| keys.iter().map(DbKey::id).collect::<Vec<_>>();
             assert_eq!(ids(vault.previous_keys(&third, purpose).unwrap()), ids(vec![first.db_key(purpose), second.db_key(purpose)]));
             assert_eq!(Vault::load(&path).unwrap().unwrap().file.version, VERSION_ROTATING);

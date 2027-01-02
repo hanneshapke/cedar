@@ -7,6 +7,8 @@ enum ChatError: LocalizedError, Equatable {
     case unauthorized
     case api(status: Int, code: String, message: String)
     case badResponse(String)
+    /// A secret could not be sealed to the server's key, so it was not sent.
+    case notSealed
 
     var errorDescription: String? {
         switch self {
@@ -17,6 +19,7 @@ enum ChatError: LocalizedError, Equatable {
         case .api(423, _, _): return L10n.string("Cedar is locked. Enter its password to open it.")
         // The server's own messages are for developers and stay in English.
         case .api(_, _, let message): return message
+        case .notSealed: return L10n.string("This value couldn't be encrypted here, so it was not sent. Try again.")
         case .badResponse(let detail): return L10n.format("Your Cedar sent an answer the app didn't understand: %@", detail)
         }
     }
@@ -206,6 +209,62 @@ struct ChatClient: Sendable {
         var request = makeRequest("api/memory/import", method: "POST", json: ["encrypted": encrypted, "passphrase": passphrase])
         request.timeoutInterval = Self.memoryFileTimeout
         return try await decode(request)
+    }
+
+    // MARK: Credentials
+
+    /// The credentials the person may use, without values. A server without the route reads as not supported.
+    func credentials() async throws -> CredentialsList {
+        do {
+            return try await decode(makeRequest("api/credentials"))
+        } catch let error as ChatError where error.status == 404 {
+            return .unsupported
+        }
+    }
+
+    /// Saves a new credential, or a change to one. Where this device can seal, the secrets are
+    /// sealed to the server's key first; if that fails nothing is sent, rather than sent unsealed.
+    func saveCredential(_ draft: CredentialDraft) async throws {
+        var body = draft.body
+        let secrets = draft.secrets
+        if !secrets.isEmpty {
+            if Sealing.isAvailable {
+                let key: SealingKey = try await decode(makeRequest("api/credentials/sealing-key"))
+                guard let sealed = try? Sealing.seal(["fields": secrets], to: key) else { throw ChatError.notSealed }
+                body["sealed"] = .object([
+                    "key_id": .string(sealed.keyId), "enc": .string(sealed.enc), "ciphertext": .string(sealed.ciphertext),
+                ])
+            } else {
+                body["fields"] = .object(secrets.mapValues(JSONValue.string))
+            }
+        }
+        if let current = draft.current {
+            _ = try await send(makeRequest("api/credentials/\(current.id)", method: "PATCH", json: body))
+        } else {
+            _ = try await send(makeRequest("api/credentials", method: "POST", json: body))
+        }
+    }
+
+    /// Deletes one: its values are gone, and Cedar can no longer use it.
+    func deleteCredential(id: String) async throws {
+        _ = try await send(makeRequest("api/credentials/\(id)", method: "DELETE"))
+    }
+
+    /// Takes back every "always allow" given for one, so Cedar asks again.
+    func forgetCredentialGrants(id: String) async throws {
+        _ = try await send(makeRequest("api/credentials/\(id)/grants", method: "DELETE"))
+    }
+
+    /// Reads one's values back, for what unlocks Cedar. Only while encryption at rest is on.
+    func revealCredential(id: String, proof: CredentialProof) async throws -> RevealedCredential {
+        try await decode(makeRequest("api/credentials/\(id)/reveal", method: "POST", json: proof.json))
+    }
+
+    /// What was saved, changed, used and refused, newest first; `server` for the server's own.
+    func credentialLog(server: Bool = false, before: Int64? = nil) async throws -> CredentialLog {
+        var query = [URLQueryItem(name: "scope", value: server ? "server" : "mine")]
+        if let before { query.append(URLQueryItem(name: "before", value: String(before))) }
+        return try await decode(makeRequest("api/credentials/log", query: query))
     }
 
     // MARK: Records

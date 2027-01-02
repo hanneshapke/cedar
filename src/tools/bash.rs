@@ -30,7 +30,7 @@ impl Tool for Bash {
         // The command runs as given; the marker is touched, and the changes listed, around it.
         let marker = format!("/tmp/cedar-bash-{}.mark", Uuid::new_v4());
         changes::touch(ctx, &marker).await?;
-        let out = ctx.sandbox.exec(cmd, ctx.timeout, ctx.max_output).await?;
+        let out = ctx.sandbox.exec(&super::with_run_env(ctx, cmd), ctx.timeout, ctx.max_output).await?;
         let mut report = exec_report(&out, ctx);
         report.push_str(&changes::section(ctx, &marker).await?);
         Ok(report)

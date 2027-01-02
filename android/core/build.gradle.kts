@@ -19,7 +19,11 @@ dependencies {
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
     api(libs.okhttp)
+    // Sealing credentials to the server's key (Sealing.kt). The app brings Conscrypt's Android
+    // build, the tests the one for the computer; the classes used here are the same.
+    compileOnly(libs.conscrypt.openjdk)
 
+    testImplementation(libs.conscrypt.openjdk)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

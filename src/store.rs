@@ -1627,9 +1627,9 @@ impl Store {
         Ok(())
     }
 
-    /// Whether anything is saved under `name` in the secrets table (without decrypting it).
+    /// Whether cedar keeps a secret as `name` (without decrypting it).
     pub async fn has_secret(&self, name: &str) -> Result<bool> {
-        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM secrets WHERE name = ?")
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM credentials WHERE slot = ?")
             .bind(name)
             .fetch_one(&self.pool)
             .await?;
@@ -1638,7 +1638,7 @@ impl Store {
 
     /// Remove a saved secret, whether or not it can be decrypted. Returns whether there was one.
     pub async fn delete_secret(&self, name: &str) -> Result<bool> {
-        let res = sqlx::query("DELETE FROM secrets WHERE name = ?")
+        let res = sqlx::query("DELETE FROM credentials WHERE slot = ?")
             .bind(name)
             .execute(&self.pool)
             .await?;

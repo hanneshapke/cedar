@@ -975,6 +975,73 @@ What it does not cover:
 - **Someone who can write to the disk** can still remove the key file along with the database and leave a plain one. cedar then starts as if encryption had never been on: an encrypted cedar that no longer asks for its password is not yours any more.
 - **Old copies.** Turning encryption on rewrites the database, but blocks of the old plain file can stay on the disk until they are overwritten, and earlier backups stay plain.
 
+## Credentials
+
+cedar keeps the API keys, logins, cards and bank details its agent should be able to use for
+you, in one place, with the secrets its integrations need. **A value goes in and is used; the
+model never gets it**, and only its owner can read it back, with the password that unlocks
+Cedar: the agent names a credential, and cedar
+itself types it into a page or adds it to a request, only on the hosts that credential names.
+[docs/credentials.md](docs/credentials.md) has the design and the threat model.
+
+- **Whose.** Each person has their own (an API key's, or a [user's](#acting-for-users)), and
+  the server has a set every run may use, which admins manage (`"scope": "server"`). A person's
+  own credential comes before the server's of the same name.
+- **Kinds.** `api_key`, `login`, `card`, `bank` and `note`. Each has secret `fields` (`value`;
+  `password`, `totp`; `number`, `expiry`, `cvc`; ...) and an `about` anyone may read, the model
+  included (a user name, say).
+- **Encryption.** Every credential is encrypted under a key of its own (XChaCha20-Poly1305),
+  which is wrapped under the server's key: the one derived from the master key while
+  [encryption at rest](#encryption-at-rest) is on, otherwise `CEDAR_SECRET_KEY`.
+  **Logins, cards and bank details are only kept while encryption at rest is on** (`409`,
+  `"code": "encryption_required"` otherwise): with only `CEDAR_SECRET_KEY`, the key that opens
+  them is on the same machine as the database, so a copy of the disk would give them away.
+  Encryption can't be turned off while any are saved.
+- **Where it may be used.** `policy.hosts` names the sites or API hosts. cedar types or sends
+  the value there and on their subdomains, over https, and nowhere else, whatever a page or the
+  model says. `policy.uses` says how: `type` (the browser types it into a page) and `request`
+  (cedar adds it to an HTTP request).
+- **Asking first.** `policy.approval` is `always` (ask every time; the default for logins, cards
+  and bank details), `first` (ask until you answer "always" for that tool; the default for API
+  keys) or `never`. It arrives as an `approval.required` event with `"rule": "credentials"` (see
+  [Plans and approvals](#plans-and-approvals)). A run nobody watches can only use a credential
+  that is used without asking.
+- **In a run.** `saved_credentials` lists what there is, without values. The browser's `type`
+  takes `"secret": "name/field"`; a field named `totp` types the current one-time code, worked
+  out on the server from the saved setup key. `api_request` sends an HTTPS request with the key
+  added (`Authorization: Bearer` unless `policy.inject` says a header, a URL parameter or
+  Basic); redirects are returned, not followed. What comes back has the value taken out
+  wherever it repeats it, for the rest of the run.
+- **Code in a sandbox** asks the broker when `CREDENTIAL_BROKER_ADDR` is set:
+  `curl -H "Authorization: Bearer $CEDAR_BROKER_TOKEN" "$CEDAR_BROKER_URL/<credential>/<path>"`.
+  The code gets the answer and never the key. Only credentials that need no question are
+  served there.
+- **Post-quantum.** A client can encrypt values to the server's key before sending them
+  (`sealed`; HPKE with X-Wing: ML-KEM-768 and X25519), which the web chat does where the
+  browser can, the Android app always and the iOS app from iOS 26 on. The log is signed with ML-DSA-65 and Ed25519. cedar's own outbound TLS offers
+  X25519MLKEM768 first.
+- **Reading one back.** While encryption at rest is on, `POST /v1/credentials/{id}/reveal` gives
+  its owner the values for the password that unlocks Cedar, the recovery key or an enrolled
+  phone. The web chat and the apps show them for a minute and keep them nowhere. It is logged.
+- **The log.** Every save, change, use, refusal and reading back, with the tool, the host and the run, never
+  a value. It is hash-chained and signed, and `GET /v1/credentials/log/verify` checks it.
+- **What was saved before.** Integration secrets saved through the API (a Brave key, the Google
+  sign-in, MCP tokens, action passwords) moved into this store when cedar first started with
+  it; nothing has to be entered again.
+
+| Route | Who | What it does |
+| --- | --- | --- |
+| `GET /v1/credentials` | any key | `{available, encrypted, encryption_required, kinds, sealing, can_manage_server, credentials}`: yours and the server's, without values. |
+| `POST /v1/credentials` | any key (admin for `"scope": "server"`) | `{kind, name, label, about, fields, policy, expires_at}`; `fields` plain, or `sealed`. `201`. |
+| `GET` / `PATCH` / `DELETE /v1/credentials/{id}` | owner (admin for the server's) | Read, change (a field sent empty is removed, one left out is kept) or delete. |
+| `POST /v1/credentials/{id}/reveal` | owner | The values, with the `password`, `recovery_key` or device that unlocks Cedar. Only while encryption at rest is on; logged. |
+| `DELETE /v1/credentials/{id}/grants` | owner | Take back every "always allow", so cedar asks again. |
+| `GET /v1/credentials/log` | any key | `?credential=&before=&limit=`; `?scope=server` for admins. |
+| `GET /v1/credentials/log/verify` | any key | `{ok, entries, checkpoints, signed_through, problem}`. |
+| `GET /v1/credentials/sealing-key` | any key | `{alg, key_id, public_key, info}` to seal to: the plaintext is the JSON `{"fields": {...}}`, the result goes in `sealed: {key_id, enc, ciphertext}` (base64). |
+| `POST /v1/credentials/import` | any key | `{format: "bitwarden" \| "1password" \| "csv", data}` (or `sealed`): the logins of a password manager's export. Needs encryption at rest. |
+| `POST /v1/credentials/keys/rotate` | admin | New sealing and signing key pairs. |
+
 ## Skills
 
 A skill is a folder of instructions for one kind of task, with the scripts, reference texts and
@@ -1209,7 +1276,10 @@ Settings come from environment variables. The important ones:
 | `GOOGLE_REFRESH_TOKEN` | empty (required when `GMAIL` or `CALENDAR` is on, unless the account is connected from the chat UI; see [Integrations](#integrations)) |
 | `CEDAR_ADMIN_KEYS` | empty (comma-separated subset of `CEDAR_API_KEYS` that may manage [integrations](#integrations)) |
 | `CEDAR_SERVICE_KEYS` | empty (comma-separated subset of `CEDAR_API_KEYS` that may [act for users](#acting-for-users) with `X-Cedar-User`) |
-| `CEDAR_SECRET_KEY` | empty (64 hex characters, `openssl rand -hex 32`; encrypts integration credentials saved through the API, which can't be saved without it) |
+| `CEDAR_SECRET_KEY` | empty (64 hex characters, `openssl rand -hex 32`; encrypts [credentials](#credentials) saved through the API while [encryption at rest](#encryption-at-rest) is off; nothing can be saved with neither) |
+| `CREDENTIAL_BROKER_ADDR` | empty (an address such as `127.0.0.1:8791` where code in sandboxes asks for requests to be made with a saved [credential](#credentials)) |
+| `CREDENTIAL_BROKER_URL` | `http://<CREDENTIAL_BROKER_ADDR>` (how a sandbox reaches that address, e.g. `http://host.docker.internal:8791`) |
+| `CEDAR_ALLOW_CORE_DUMPS` | empty (`1` lets the process leave core dumps and be inspected by a debugger, which it otherwise prevents because it holds keys) |
 | `GOOGLE_SCOPES` | `openid email` plus `gmail.readonly`, `gmail.compose`, `calendar.readonly`, `calendar.events`, `tasks`, `drive.readonly`, `drive.file` (what "Connect Google" asks for; space- or comma-separated full scope URLs) |
 | `GMAIL_TOOLS` | `search_threads,get_thread,list_labels,list_drafts,get_draft,create_draft` (`*` for these and `get_message`; with `GOOGLE_BACKEND=mcp`, for every tool Google's server lists, sending and deleting included) |
 | `CALENDAR_TOOLS` | `list_calendars,list_events,get_event,search_events,suggest_time,create_event` |

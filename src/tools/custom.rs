@@ -566,6 +566,11 @@ impl Tool for PythonTool {
         if let Some(tz) = &ctx.timezone {
             env.push(("CEDAR_TIMEZONE".into(), tz.clone()));
         }
+        // Where the tool can ask for a request to be made with a saved credential, in place of
+        // holding the key itself.
+        if let Some(c) = &ctx.credentials {
+            env.extend(c.broker_env());
+        }
         let call = ToolRun {
             name: &self.name,
             dir: &self.dir,

@@ -422,6 +422,27 @@ impl CedarClient {
         Ok(())
     }
 
+    // -- saved credentials (cedar keeps them; see cedar's src/credentials) -----------------------
+
+    /// A request to `/v1/credentials{path}` for the user. What cedar answers comes back as it
+    /// is: it never holds a value.
+    pub async fn credentials_call(&self, method: reqwest::Method, path: &str, body: Option<&Value>) -> Result<Value, AppError> {
+        let mut req = self.http.request(method, self.url(&format!("/credentials{path}"))).timeout(REQUEST_TIMEOUT);
+        if let Some(body) = body {
+            req = req.json(body);
+        }
+        let resp = self.send(req).await?;
+        Ok(resp.json().await.unwrap_or(Value::Null))
+    }
+
+    /// A credential's values, for what unlocks cedar (`proof`). Wrong ones count for this client's
+    /// user, as in [`Self::vault_call`], so guessing here locks nobody else out.
+    pub async fn reveal_credential(&self, id: Uuid, proof: &Value) -> Result<Value, AppError> {
+        let source = format!("user {}", self.user.map_or_else(|| "primary".to_string(), |user| user.to_string()));
+        let req = self.http.post(self.url(&format!("/credentials/{id}/reveal"))).header(SOURCE_HEADER, source).timeout(REQUEST_TIMEOUT).json(proof);
+        self.json(req).await
+    }
+
     // -- speech to text (cedar runs it; see cedar's src/media/speech) ----------------------------
 
     /// Where recordings are written down, and how far the download for this computer is.

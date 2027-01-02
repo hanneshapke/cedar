@@ -33,6 +33,14 @@ async fn main() -> Result<()> {
         )
         .init();
 
+    // Before any connection is made or key is read: the TLS provider with the post-quantum key
+    // exchange, and no core dumps of a process that holds keys.
+    cedar_vault::tls::install();
+    tracing::info!(
+        memory = cedar_vault::harden::process(),
+        tls_key_exchange = cedar_vault::tls::preferred_key_exchange().as_deref().unwrap_or("default"),
+        "process hardened"
+    );
     let cfg = Config::from_env()?;
     serve(cfg, Extensions::default()).await
 }

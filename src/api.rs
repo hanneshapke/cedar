@@ -108,6 +108,10 @@ pub struct AppState {
     pub actions: Actions,
     /// Tool calls outside a run (`POST /v1/tools/{name}/call`).
     pub polls: Arc<Polls>,
+    /// Everybody's saved credentials, and what cedar keeps for itself.
+    pub credentials: crate::credentials::Credentials,
+    /// Makes requests with saved credentials, for the model's `api_request` and for sandboxes.
+    pub broker: Arc<crate::credentials::broker::Broker>,
     /// Encryption at rest: the key file and locking. Off unless `server::serve` wires it in.
     pub vault: Arc<crate::vault::VaultCtl>,
     /// Where the server's skills are kept: `SKILLS_DIR`, or the folder an admin chose since
@@ -180,13 +184,18 @@ impl AppState {
         computers: Arc<dyn ComputerFactory>,
         own_computer: Option<Arc<dyn ComputerFactory>>,
     ) -> Result<Self> {
+        // For whoever gets here without `main` (tests, an embedding binary).
+        cedar_vault::tls::install();
         let browsers = cfg.browser.enabled.then_some(browsers);
         let computers = cfg.computer.enabled.then(|| {
             Arc::new(Computers::new(computers, own_computer, store.clone(), cfg.computer.runtime))
         });
         let hub = Arc::new(EventHub::new());
         let cfg = Arc::new(cfg);
-        let integrations = Arc::new(Integrations::new(cfg.clone(), store.clone())?);
+        let credentials = crate::credentials::Credentials::new(store.clone(), cfg.credential_keys(), cfg.encrypted());
+        let broker_url = cfg.credential_broker_addr.map(|addr| cfg.credential_broker_url.clone().unwrap_or_else(|| format!("http://{addr}")));
+        let broker = Arc::new(crate::credentials::broker::Broker::new(credentials.clone(), cfg.web_fetch_allow_private, broker_url)?);
+        let integrations = Arc::new(Integrations::new(cfg.clone(), store.clone(), &credentials)?);
         let skills = crate::skills::Skills::new(cfg.skills_dir.clone());
         let memories = Memories::new(
             store.clone(),
@@ -197,7 +206,7 @@ impl AppState {
             },
         );
         let records = Records::new(store.clone(), cfg.records_max_sets, cfg.records_max_items);
-        let actions = Actions::new(store.clone(), cfg.secret_key.as_ref());
+        let actions = Actions::new(store.clone(), &credentials);
         let egress = crate::egress::Log::sink(store.clone(), cfg.egress_log);
         let env = AgentEnv {
             llm: llm.clone(),
@@ -219,6 +228,7 @@ impl AppState {
             records: cfg.records.then(|| records.clone()),
             actions: cfg.actions.then(|| actions.clone()),
             skills: cfg.skills.then(|| skills.clone()),
+            credentials: credentials.available().then(|| (credentials.clone(), broker.clone())),
             egress: egress.clone(),
         };
         let manager = RunManager::new(
@@ -257,6 +267,8 @@ impl AppState {
             records,
             actions,
             polls,
+            credentials,
+            broker,
             vault: Arc::new(crate::vault::VaultCtl::off()),
             skills,
             egress,
@@ -436,6 +448,7 @@ pub fn router_with(
         )
         .route("/admin/marketplace/{name}/install", post(install_tool))
         .merge(crate::vault::routes())
+        .merge(crate::credentials::api::routes())
         .route("/admin/mcp", get(list_mcp_servers))
         .route("/admin/mcp/probe", post(probe_mcp_server))
         .route("/admin/mcp/{id}", axum::routing::put(put_mcp_server).delete(delete_mcp_server))
@@ -470,11 +483,11 @@ pub fn router_with(
 /// `Json` / `Query` that report malformed input in our own error format.
 #[derive(FromRequest)]
 #[from_request(via(axum::Json), rejection(AppError))]
-struct ApiJson<T>(T);
+pub(crate) struct ApiJson<T>(pub(crate) T);
 
 #[derive(FromRequestParts)]
 #[from_request(via(axum::extract::Query), rejection(AppError))]
-struct ApiQuery<T>(T);
+pub(crate) struct ApiQuery<T>(pub(crate) T);
 
 fn parse_run_id(raw: &str) -> Result<Uuid, AppError> {
     Uuid::parse_str(raw).map_err(|_| AppError::NotFound("run not found"))

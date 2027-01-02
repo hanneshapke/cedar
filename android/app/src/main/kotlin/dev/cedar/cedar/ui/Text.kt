@@ -48,6 +48,7 @@ fun plural(@PluralsRes id: Int, count: Int, vararg args: Any): String = pluralSt
 fun Context.describe(error: Throwable): String = when (error) {
     ChatException.NotConfigured -> getString(R.string.error_not_configured)
     ChatException.InvalidURL -> getString(R.string.error_invalid_url)
+    ChatException.NotSealed -> getString(R.string.cred_seal_failed)
     ChatException.Unauthorized -> getString(R.string.error_unauthorized)
     is ChatException.Unreachable -> getString(
         R.string.error_unreachable,

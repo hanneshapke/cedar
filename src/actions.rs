@@ -491,16 +491,14 @@ async fn small_frames(sent: Vec<(String, Vec<u8>)>) -> Result<Result<Vec<Referen
 #[derive(Clone)]
 pub struct Actions {
     store: Store,
-    /// `None` without `CEDAR_SECRET_KEY`: actions work, but keep no passwords.
+    /// `None` without a key to save them under (`CEDAR_SECRET_KEY`, or encryption at rest):
+    /// actions work, but keep no passwords.
     secrets: Option<SecretStore>,
 }
 
 impl Actions {
-    pub fn new(store: Store, secret_key: Option<&[u8; 32]>) -> Self {
-        Self {
-            secrets: secret_key.map(|k| SecretStore::new(store.clone(), k)),
-            store,
-        }
+    pub fn new(store: Store, credentials: &crate::credentials::Credentials) -> Self {
+        Self { secrets: SecretStore::of(credentials), store }
     }
 
     /// Whether a password can be kept with an action here.
@@ -1334,7 +1332,8 @@ mod tests {
 
     async fn actions(key: bool) -> Actions {
         let store = Store::connect_memory().await.unwrap();
-        Actions::new(store, key.then_some(&[9; 32]))
+        let keys = key.then(|| cedar_vault::envelope::Keyring::new(cedar_vault::envelope::Kek::new(&[9; 32])));
+        Actions::new(store.clone(), &crate::credentials::Credentials::new(store, keys, false))
     }
 
     #[test]
@@ -1417,7 +1416,7 @@ mod tests {
         let shown = for_model(&saved, BROWSER).to_string();
         assert!(!shown.contains("hunter22"));
         assert!(shown.contains("sign_in/password"));
-        let raw: Vec<u8> = sqlx::query_scalar("SELECT ciphertext FROM secrets").fetch_one(a.store.pool()).await.unwrap();
+        let raw: Vec<u8> = sqlx::query_scalar("SELECT ciphertext FROM credential_fields").fetch_one(a.store.pool()).await.unwrap();
         assert!(!String::from_utf8_lossy(&raw).contains("hunter22"));
 
         let on = "https://portal.example.com/login";
@@ -1444,7 +1443,7 @@ mod tests {
         i.secrets = vec![SecretInput { value: Some("hunter22".into()), ..Default::default() }];
         a.update("alice", saved.id, &i).await.unwrap().unwrap().unwrap();
         assert!(a.delete("alice", saved.id).await.unwrap());
-        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM secrets").fetch_one(a.store.pool()).await.unwrap();
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM credentials").fetch_one(a.store.pool()).await.unwrap();
         assert_eq!(left, 0);
     }
 
