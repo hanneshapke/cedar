@@ -26,6 +26,8 @@ data class ServerConfig(
     val memory: Boolean = false,
     /** The server has `/api/records`; an older one leaves it out, so Settings hides Records. */
     val records: Boolean = false,
+    /** The server has `/api/credentials`; an older one leaves it out, so Settings hides Credentials. */
+    val credentials: Boolean = false,
     /** The server has `/api/egress`; an older one leaves it out, so Settings hides External Requests. */
     val egress: Boolean = false,
     /** The server can send a conversation to a training corpus (`CHAT_CONTRIBUTIONS_URL`). */

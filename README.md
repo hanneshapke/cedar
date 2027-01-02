@@ -978,8 +978,9 @@ What it does not cover:
 ## Credentials
 
 cedar keeps the API keys, logins, cards and bank details its agent should be able to use for
-you, in one place, with the secrets its integrations need. **A value goes in and is used; it
-never comes back out.** The model is not given it: the agent names a credential, and cedar
+you, in one place, with the secrets its integrations need. **A value goes in and is used; the
+model never gets it**, and only its owner can read it back, with the password that unlocks
+Cedar: the agent names a credential, and cedar
 itself types it into a page or adds it to a request, only on the hosts that credential names.
 [docs/credentials.md](docs/credentials.md) has the design and the threat model.
 
@@ -1017,9 +1018,12 @@ itself types it into a page or adds it to a request, only on the hosts that cred
   served there.
 - **Post-quantum.** A client can encrypt values to the server's key before sending them
   (`sealed`; HPKE with X-Wing: ML-KEM-768 and X25519), which the web chat does where the
-  browser can. The log is signed with ML-DSA-65 and Ed25519. cedar's own outbound TLS offers
+  browser can, the Android app always and the iOS app from iOS 26 on. The log is signed with ML-DSA-65 and Ed25519. cedar's own outbound TLS offers
   X25519MLKEM768 first.
-- **The log.** Every save, change, use and refusal, with the tool, the host and the run, never
+- **Reading one back.** While encryption at rest is on, `POST /v1/credentials/{id}/reveal` gives
+  its owner the values for the password that unlocks Cedar, the recovery key or an enrolled
+  phone. The web chat and the apps show them for a minute and keep them nowhere. It is logged.
+- **The log.** Every save, change, use, refusal and reading back, with the tool, the host and the run, never
   a value. It is hash-chained and signed, and `GET /v1/credentials/log/verify` checks it.
 - **What was saved before.** Integration secrets saved through the API (a Brave key, the Google
   sign-in, MCP tokens, action passwords) moved into this store when cedar first started with

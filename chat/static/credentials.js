@@ -1,9 +1,10 @@
 'use strict';
 
 // Settings → Credentials: the API keys, logins, cards and bank details the person keeps for
-// Cedar to use (`/api/credentials`). A value is typed here once and never shown again, to the
-// person or to the model: Cedar types it into a page of the credential's own site, or sends it
-// with a request to the credential's own host, and says in the activity log each time it did.
+// Cedar to use (`/api/credentials`). The model never sees a value: Cedar types it into a page of
+// the credential's own site, or sends it with a request to the credential's own host, and says in
+// the activity log each time it did. The person can read one back while encryption at rest is on,
+// for the password that unlocks Cedar; it is shown for a minute and kept nowhere.
 //
 // Before a value leaves this page it is sealed to the server's key (seal.js), where the browser
 // can; the page says which way it went. Logins, cards and bank details are only taken while
@@ -16,14 +17,18 @@ const cedarCredentials = (() => {
   let data = null;
   let loading = false;
   let error = '';
-  /** Whether this browser can seal (null: not known yet), and the key to seal to. */
+  /** Whether this browser can seal (null: not known yet). */
   let canSeal = null;
-  let sealingKey = null;
   /** The form that is open: { id (null for a new one), kind, scope, error, busy }. */
   let form = null;
   /** The activity log, once asked for: { entries, nextBefore, verdict, scope }. */
   let activity = null;
   let importing = null; // { error, result, busy }
+  /** The values being read back: { id, busy, error, fields (once shown), timer }. */
+  let reveal = null;
+  const REVEALED_FOR_MS = 60000;
+  // The uses the form offers; what else a credential has (`env`) stays as it is.
+  const FORM_USES = ['type', 'request'];
 
   // What each kind keeps: `about` is shown (to the person and to Cedar), `fields` are secret.
   const KINDS = {
@@ -75,13 +80,13 @@ const cedarCredentials = (() => {
   /** `values` ({field: text}) as a request carries them: sealed where this browser can. */
   async function carried(values, key = 'fields') {
     if (!Object.keys(values).length) return {};
-    if (canSeal && data?.available) {
+    if (canSeal) {
+      const sealingKey = await api('GET', '/credentials/sealing-key');
       try {
-        if (!sealingKey) sealingKey = await api('GET', '/credentials/sealing-key');
         return { sealed: await cedarSeal.seal(sealingKey, { [key]: key === 'fields' ? values : values.data }) };
       } catch {
-        // The server's key changed, or can't be had: the next try fetches it again.
-        sealingKey = null;
+        // The page says that values are sealed, so one that can't be is not sent in the clear.
+        throw new Error(tr('credentials.sealFailed'));
       }
     }
     return key === 'fields' ? { fields: values } : { data: values.data };
@@ -130,6 +135,12 @@ const cedarCredentials = (() => {
     const acts = el('div', 'cedar-cred-acts');
     if (mayChange) {
       acts.append(button(tr('credentials.edit'), () => openForm(c)));
+      // Without encryption there is no password that proves the person may read it.
+      if (data.encrypted) {
+        const show = button(tr('credentials.reveal'), () => (reveal?.id === c.id ? hide() : openReveal(c)));
+        show.setAttribute('aria-expanded', String(reveal?.id === c.id));
+        acts.append(show);
+      }
       if (c.policy.approval === 'first') {
         const again = button(tr('credentials.askAgain'), () => forget(c));
         again.title = tr('credentials.askAgain.hint');
@@ -138,7 +149,101 @@ const cedarCredentials = (() => {
       acts.append(button(tr('credentials.delete'), () => remove(c), 'copy-btn danger'));
     }
     item.append(acts);
-    return item;
+    if (reveal?.id !== c.id) return item;
+    const both = el('div', 'cedar-cred-open');
+    both.append(item, revealView(c));
+    return both;
+  }
+
+  // -- reading values back ------------------------------------------------------------------------
+
+  function hide() {
+    clearTimeout(reveal?.timer);
+    reveal = null;
+    redraw();
+  }
+
+  function openReveal(c) {
+    clearTimeout(reveal?.timer);
+    reveal = { id: c.id, busy: false, error: '', fields: null };
+    form = null;
+    redraw();
+    section()?.querySelector('.cedar-cred-reveal input')?.focus();
+  }
+
+  /** A recovery key's shape: 52 letters and digits of base32, however they are grouped. */
+  const likeRecoveryKey = (text) => /^[A-Z2-7]{52}$/i.test(text.replace(/[^A-Za-z0-9]/g, ''));
+
+  async function readBack(c, secret) {
+    const mine = reveal;
+    mine.busy = true;
+    mine.error = '';
+    redraw();
+    const ask = (proof) => api('POST', `/credentials/${c.id}/reveal`, proof);
+    try {
+      let answer;
+      try {
+        answer = await ask({ password: secret });
+      } catch (e) {
+        // Each try counts as a guess, so only what could be a recovery key is tried as one.
+        if (e.code !== 'wrong_credential' || !likeRecoveryKey(secret)) throw e;
+        answer = await ask({ recovery_key: secret });
+      }
+      if (reveal !== mine) return; // closed meanwhile
+      mine.fields = answer.fields || {};
+      mine.timer = setTimeout(() => { if (reveal === mine) hide(); }, REVEALED_FOR_MS);
+      // The log now says so too.
+      if (activity) loadActivity(false);
+    } catch (e) {
+      mine.error = e.code === 'wrong_credential' ? tr('credentials.reveal.wrong') : e.message;
+    }
+    if (reveal !== mine) return;
+    mine.busy = false;
+    redraw();
+    section()?.querySelector(mine.fields ? '.cedar-cred-reveal button' : '.cedar-cred-reveal input')?.focus();
+  }
+
+  function revealView(c) {
+    const f = el('form', 'cedar-cred-form cedar-cred-reveal');
+    f.append(el('div', 'cedar-cred-form-title', tr('credentials.reveal.title', { title: title(c) })));
+    if (reveal.fields) {
+      const values = el('dl', 'cedar-cred-values');
+      for (const [name, value] of Object.entries(reveal.fields)) {
+        const label = named('credentials.field', name);
+        const copy = button(tr('credentials.reveal.copy', { field: label }), async () => {
+          try { await navigator.clipboard.writeText(value); toast(tr('credentials.reveal.copied')); } catch { toast(tr('credentials.reveal.copyFailed')); }
+        });
+        const dd = el('dd');
+        dd.append(el('code', '', value), copy);
+        values.append(el('dt', '', label), dd);
+      }
+      const acts = el('div', 'cedar-cred-form-acts');
+      acts.append(button(tr('credentials.reveal.hide'), hide), el('span', 'cedar-cred-sub', tr('credentials.reveal.note')));
+      f.append(values, acts);
+      f.addEventListener('submit', (e) => e.preventDefault());
+      return f;
+    }
+    f.append(el('p', 'cedar-set-note', tr('credentials.reveal.text')));
+    const secret = input('unlock', '', { secret: true });
+    secret.autocomplete = 'current-password';
+    secret.disabled = reveal.busy;
+    f.append(field(tr('credentials.reveal.label'), secret));
+    if (reveal.error) {
+      const wrong = el('p', 'cedar-set-error', reveal.error);
+      wrong.setAttribute('role', 'alert');
+      f.append(wrong);
+    }
+    const go = el('button', 'copy-btn primary', tr(reveal.busy ? 'credentials.reveal.busy' : 'credentials.reveal.go'));
+    go.type = 'submit';
+    go.disabled = reveal.busy;
+    const acts = el('div', 'cedar-cred-form-acts');
+    acts.append(go, button(tr('credentials.cancel'), hide));
+    f.append(acts);
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!reveal.busy && secret.value) readBack(c, secret.value);
+    });
+    return f;
   }
 
   async function remove(c) {
@@ -164,6 +269,8 @@ const cedarCredentials = (() => {
   // -- the form ---------------------------------------------------------------------------------
 
   function openForm(c) {
+    clearTimeout(reveal?.timer);
+    reveal = null;
     form = c
       ? { id: c.id, kind: c.kind, scope: c.scope, current: c, error: '', busy: false }
       : { id: null, kind: 'api_key', scope: 'mine', current: null, error: '', busy: false };
@@ -248,7 +355,7 @@ const cedarCredentials = (() => {
     const defaults = data.kinds?.find((x) => x.id === form.kind) || { uses: [], approval: 'first' };
     const uses = new Set(c?.policy.uses || defaults.uses);
     const ways = el('div', 'cedar-cred-ways');
-    for (const way of ['type', 'request']) {
+    for (const way of FORM_USES) {
       const check = el('label', 'cedar-set-check');
       const box = el('input');
       box.type = 'checkbox';
@@ -264,14 +371,15 @@ const cedarCredentials = (() => {
     const approval = select('approval', ['always', 'first', 'never'].map((a) => [a, tr(`credentials.approval.${a}`)]), c?.policy.approval || defaults.approval);
     f.append(field(tr('credentials.form.approval'), approval, tr('credentials.form.approvalHelp')));
 
-    if (form.kind === 'api_key') {
+    // HTTP Basic is set through the API; the form leaves it as it is.
+    if (form.kind === 'api_key' && c?.policy.inject !== 'basic') {
       const inject = c?.policy.inject || { header: { name: 'Authorization', prefix: 'Bearer ' } };
-      const how = inject === 'basic' ? 'basic' : inject.query ? 'query' : 'header';
+      const how = inject.query ? 'query' : 'header';
       const more = el('details', 'cedar-cred-more');
       more.append(el('summary', '', tr('credentials.form.inject')));
       const grid = el('div', 'cedar-cred-grid');
       grid.append(
-        field(tr('credentials.form.inject.how'), select('inject', [['header', tr('credentials.form.inject.header')], ['query', tr('credentials.form.inject.query')]], how === 'basic' ? 'header' : how)),
+        field(tr('credentials.form.inject.how'), select('inject', [['header', tr('credentials.form.inject.header')], ['query', tr('credentials.form.inject.query')]], how)),
         field(tr('credentials.form.inject.name'), input('inject:name', inject.header?.name || inject.query?.name || 'Authorization')),
         field(tr('credentials.form.inject.prefix'), input('inject:prefix', inject.header ? (inject.header.prefix ?? '') : ''), tr('credentials.form.inject.prefixHelp')),
       );
@@ -327,11 +435,15 @@ const cedarCredentials = (() => {
       form.error = tr('credentials.form.noLabel');
       return redraw();
     }
-    const about = {};
+    // What the form doesn't show (an import's address and notes) stays.
+    const about = { ...form.current?.about };
     for (const key of kind.about) about[key] = get(`about:${key}`).trim();
     const policy = {
       hosts: get('hosts').split(/[\s,]+/).map((h) => h.trim()).filter(Boolean),
-      uses: ['type', 'request'].filter((way) => f.elements[`use:${way}`]?.checked),
+      uses: [
+        ...FORM_USES.filter((way) => f.elements[`use:${way}`]?.checked),
+        ...(form.current?.policy.uses || []).filter((way) => !FORM_USES.includes(way)),
+      ],
       approval: get('approval'),
     };
     if (form.kind === 'api_key') {
@@ -573,7 +685,7 @@ const cedarCredentials = (() => {
       render(s) {
         render(s);
         // An open form is left alone: loading again would empty what was typed.
-        if (!loading && !form) load();
+        if (!loading && !form && !reveal) load();
       },
       summary,
       footer: false,

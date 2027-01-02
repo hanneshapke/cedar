@@ -144,6 +144,14 @@ iPhone  ──/api (Bearer CHAT_ACCESS_TOKEN)──▶  cedar-chat  ──/v1─
   most recently saved first; a tap opens the set's rows, newest first, each with when it was saved
   and a tap to open the conversation it came from. Swipe to delete a set, or **Delete All**;
   deletions apply at once. Shown only when the server has records (`records` in `GET /api/config`)
+- Settings → Credentials: the API keys, logins, cards and bank details Cedar may use for
+  you (see [Credentials](../README.md#credentials)), yours and the server's: add, change and
+  delete them, say where and how each may be used, and read the activity log. **Show values**
+  (while encryption is on) asks for the Face ID or Touch ID that unlocks Cedar, its
+  password or the recovery key, and shows
+  them for a minute. From iOS 26 on, what you type is encrypted on the phone to the
+  server's key before it is sent; before that the page says it isn't. Importing from a password manager is in the
+  browser. Shown only when the server has credentials (`credentials` in `GET /api/config`)
 - Settings → External Requests: what Cedar sent to services outside your server (see
   [External requests](../chat/README.md#external-requests)), newest first, each with the tool
   that sent it (if one did), the API and its host, the request, how it ended and when; a tap
@@ -352,6 +360,12 @@ simulator, which the layout code's unit tests (`FoldLayoutTests`) cover for the 
 - Settings → Records reads `GET /api/records`, a set's rows with `GET /api/records/{name}`, and
   deletes with `DELETE /api/records/{name}` and `DELETE /api/records`; the `records` flag in
   `GET /api/config`, or a 404, hides the section or says the server is older than records.
+- Settings → Credentials reads `GET /api/credentials`, saves with `POST` and
+  `PATCH /api/credentials/{id}`, reads back with `POST …/reveal` and shows
+  `GET /api/credentials/log`. `Networking/Sealing.swift` seals the secrets to
+  `GET /api/credentials/sealing-key` (HPKE with X-Wing from CryptoKit, iOS 26); if that fails,
+  nothing is sent. The `credentials` flag in `GET /api/config`, or a 404, hides the section or
+  says the server is older.
 - Settings → External Requests reads `GET /api/egress` (`before` pages back), clears with
   `DELETE /api/egress` and switches a tool with `PUT /api/tools/{name}/off`; the `egress` flag
   in `GET /api/config` shows the section.

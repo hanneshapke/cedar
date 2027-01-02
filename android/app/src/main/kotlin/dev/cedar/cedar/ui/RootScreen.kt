@@ -61,6 +61,9 @@ fun RootScreen(app: AppModel, onAllowNotifications: () -> Unit) {
         } else if (app.showingRecords) {
             BackHandler { if (app.showingRecordSet != null) app.showingRecordSet = null else app.showingRecords = false }
             RecordsScreen(app)
+        } else if (app.showingCredentials) {
+            BackHandler(enabled = app.credentialForm == null) { app.showingCredentials = false }
+            CredentialsScreen(app)
         } else if (app.showingEgress) {
             BackHandler { app.showingEgress = false }
             ExternalRequestsScreen(app)

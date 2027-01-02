@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Error
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
@@ -178,6 +179,8 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
     LaunchedEffect(app.serverHasMemory) { if (app.serverHasMemory) app.refreshMemory() }
     // And on the Records row.
     LaunchedEffect(app.serverHasRecords) { if (app.serverHasRecords) app.refreshRecords() }
+    // And on the Credentials row.
+    LaunchedEffect(app.serverHasCredentials) { if (app.serverHasCredentials) app.refreshCredentials() }
     // For the On/Off on the Contribute row.
     LaunchedEffect(app.serverHasContributions) { if (app.serverHasContributions) app.refreshContributions() }
     // A cedar://connect link opened from another app (or the camera's QR reader).
@@ -365,6 +368,17 @@ fun SettingsScreen(app: AppModel, onAllowNotifications: () -> Unit) {
                         value = if (app.recordsLoaded && app.recordsSupported) plural(R.plurals.records_count, app.recordSets.size, app.recordSets.size) else null,
                     ) { app.showingRecords = true }
                     Footnote(stringResource(R.string.records_settings_footnote))
+                }
+
+                if (app.serverHasCredentials) {
+                    HorizontalDivider()
+                    Section(stringResource(R.string.cred_title))
+                    // Opens its own screen; what is saved there applies at once, not on Save.
+                    SettingsRow(
+                        stringResource(R.string.cred_settings_row), Icons.Outlined.Key, MaterialTheme.colorScheme.primary,
+                        value = app.credentials?.takeIf { it.supported && it.available }?.credentials?.size?.let { plural(R.plurals.cred_count, it, it) },
+                    ) { app.showingCredentials = true }
+                    Footnote(stringResource(R.string.cred_description))
                 }
 
                 if (app.serverHasEgress) {

@@ -1,7 +1,7 @@
 //! Saved credentials (`/api/credentials`): the API keys, logins and cards the person keeps for
-//! Cedar to use. cedar keeps and encrypts them (see `credentials` in cedar's README) and never
-//! gives a value back; this service passes the requests on for whoever is signed in. A value the
-//! page sealed to cedar's key passes through here unread.
+//! Cedar to use. cedar keeps and encrypts them (see `credentials` in cedar's README); this service
+//! passes the requests on for whoever is signed in. A value the page sealed to cedar's key passes
+//! through here unread. cedar gives a value back only for what unlocks it (`reveal`).
 //!
 //! The server's own set (`scope: server`) is for every user's runs, so only whoever runs this
 //! server changes it: the admin token where there is one, otherwise the primary user.
@@ -63,6 +63,15 @@ pub(super) async fn delete(Scoped(state): Scoped, headers: HeaderMap, Path(id): 
     let id = editable(&state, &headers, &id).await?;
     state.cedar.credentials_call(reqwest::Method::DELETE, &format!("/{id}"), None).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /api/credentials/{id}/reveal`: one's values, for the password that unlocks Cedar, the
+/// recovery key or an enrolled device's secret. cedar checks it, counts wrong ones and notes it
+/// in the log; the answer is kept nowhere on the way.
+pub(super) async fn reveal(Scoped(state): Scoped, headers: HeaderMap, Path(id): Path<String>, ApiJson(proof): ApiJson<Value>) -> Result<Response, AppError> {
+    let id = editable(&state, &headers, &id).await?;
+    let values = state.cedar.reveal_credential(id, &proof).await?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(values)).into_response())
 }
 
 /// `DELETE /api/credentials/{id}/grants`: take back every "always allow", so Cedar asks again.

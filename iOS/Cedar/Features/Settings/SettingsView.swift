@@ -49,6 +49,7 @@ struct SettingsView: View {
                     planConfirm
                     if app.serverHasMemory { memory }
                     if app.serverHasRecords { records }
+                    if app.serverHasCredentials { credentials }
                     if app.serverHasEgress { externalRequests }
                     if app.serverHasContributions { contribute }
                     if app.serverHasVault { encryption }
@@ -358,6 +359,26 @@ struct SettingsView: View {
         } footer: {
             Text("Data Cedar keeps for you across conversations, like a running log or weekly measurements, to compare with later. Deleting a set applies from your next message.")
         }
+    }
+
+    private var credentials: some View {
+        Section {
+            // Its own screen; what is saved there applies at once, not on Save.
+            NavigationLink {
+                CredentialsView()
+            } label: {
+                SettingsRow("Keys and Logins", systemImage: "key", tint: Theme.accent) {
+                    if let list = app.credentials, list.supported, list.available {
+                        Text(verbatim: L10n.format("%lld saved", list.credentials.count))
+                    }
+                }
+            }
+        } header: {
+            Text("Credentials")
+        } footer: {
+            Text("API keys, logins and cards Cedar may use for you, and never shows to the AI model.")
+        }
+        .task { await app.refreshCredentials() }
     }
 
     private var externalRequests: some View {

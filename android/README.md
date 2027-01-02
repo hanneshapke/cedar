@@ -142,6 +142,14 @@ The same as the iOS app:
   and a tap to open the conversation it came from; long-press a set to delete it, or **Delete
   all**. Deletions apply at once. Shown only when the server has records (`records` in
   `GET /api/config`)
+- **Settings → Credentials**: the API keys, logins, cards and bank details Cedar may use for
+  you (see [Credentials](../README.md#credentials)), yours and the server's: add, change and
+  delete them, say where and how each may be used, and read the activity log. **Show values**
+  (while encryption is on) asks for the fingerprint or face that unlocks Cedar, its
+  password or the recovery key, and shows
+  them for a minute. What you type is encrypted on the phone to the server's key before it
+  is sent. Importing from a password manager is in the
+  browser. Shown only when the server has credentials (`credentials` in `GET /api/config`)
 - **Settings → External Requests**: what Cedar sent to services outside your server (see
   [External requests](../chat/README.md#external-requests)), newest first, each with the tool
   that sent it (if one did), the API and its host, the request, how it ended and when; tap one
@@ -359,6 +367,11 @@ language (`PUT /api/settings/locale`, and `locale` with each message), Today (`G
 laid out in `core`'s `MemoryGraph.kt` as the web's `memory-graph.js` does, and a 404 or `supported: false` there means a server from before it).
 Records come from `GET /api/records`, a set's rows from `GET /api/records/{name}`, and go with
 `DELETE /api/records/{name}` and `DELETE /api/records` (a 404 means an older server).
+Credentials come from `GET /api/credentials`, are saved with `POST` and
+`PATCH /api/credentials/{id}`, sealed to `GET /api/credentials/sealing-key` by `core`'s
+`Sealing.kt` (HPKE with X-Wing from Conscrypt, which the app brings along since no Android
+version it runs on can be relied on to have ML-KEM), read back with `POST …/reveal`, and their log is
+`GET /api/credentials/log` (a 404 means an older server).
 External requests come from `GET /api/egress` (`before` pages back), are cleared with
 `DELETE /api/egress`, and a tool is switched with `PUT /api/tools/{name}/off`.
 The push token or endpoint goes to `POST /api/notifications/android/devices`. The lock as on

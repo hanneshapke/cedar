@@ -727,7 +727,7 @@ const SERVER_CREDENTIAL: &str = "0198c0de-0000-7000-8000-000000000001";
 const OWN_CREDENTIAL: &str = "0198c0de-0000-7000-8000-000000000002";
 
 /// cedar's `/v1/credentials`, noting each call as `"<METHOD> <path>"` with its body.
-async fn credentials_any(State(s): State<Shared>, method: Method, uri: axum::http::Uri, body: axum::body::Bytes) -> axum::response::Response {
+async fn credentials_any(State(s): State<Shared>, method: Method, uri: axum::http::Uri, headers: HeaderMap, body: axum::body::Bytes) -> axum::response::Response {
     let path = uri.path().trim_start_matches("/v1/credentials").to_string();
     let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     s.admin_calls.lock().unwrap().push((format!("{method} credentials{path}"), body.clone()));
@@ -738,6 +738,14 @@ async fn credentials_any(State(s): State<Shared>, method: Method, uri: axum::htt
         ("GET", "/sealing-key") => Json(json!({ "alg": "hpke-xwing-hkdfsha256-aes256gcm", "key_id": "k1", "public_key": "AAAA", "info": "cedar-credentials:v1:seal" })).into_response(),
         ("GET", "/log") => Json(json!({ "entries": [], "scope": uri.query() })).into_response(),
         ("DELETE", _) => StatusCode::NO_CONTENT.into_response(),
+        ("POST", path) if path.ends_with("/reveal") => {
+            // Wrong passwords have to count for whoever typed them.
+            assert!(headers["x-cedar-attempt-from"].to_str().unwrap().starts_with("user "));
+            if body != json!({ "password": "open sesame" }) {
+                return cedar_error(StatusCode::FORBIDDEN, "wrong_credential", "wrong password");
+            }
+            Json(json!({ "id": OWN_CREDENTIAL, "name": "search", "fields": { "value": "s3cret" } })).into_response()
+        }
         (_, path) => Json(one(path.trim_start_matches('/').split('/').next().unwrap_or_default())).into_response(),
     }
 }
@@ -1961,7 +1969,7 @@ async fn validation_and_upstream_errors() {
 
     let (_, cfg) = h.json(Method::GET, "/api/config", None).await;
     assert_eq!(cfg["feedback_issues_url"], "https://github.com/hanneshapke/cedar/issues/new", "where a report can be filed as an issue");
-    assert_eq!(cfg, json!({ "auth_required": false, "admin_enabled": false, "vault": true, "locked": false, "models_access": "users", "memory": true, "records": true, "egress": true, "contributions": false, "private_chats": true, "feedback_issues_url": "https://github.com/hanneshapke/cedar/issues/new", "voice": true }));
+    assert_eq!(cfg, json!({ "auth_required": false, "admin_enabled": false, "vault": true, "locked": false, "models_access": "users", "memory": true, "records": true, "credentials": true, "egress": true, "contributions": false, "private_chats": true, "feedback_issues_url": "https://github.com/hanneshapke/cedar/issues/new", "voice": true }));
     // The pickers take cedar's registry, relayed.
     let (status, listed) = h.json(Method::GET, "/api/models", None).await;
     assert_eq!(status, StatusCode::OK);
@@ -7100,6 +7108,7 @@ async fn credentials_are_passed_on_and_the_servers_need_the_admin_token() {
         (Method::PATCH, server.clone(), Some(json!({ "label": "Mine now" }))),
         (Method::DELETE, server.clone(), None),
         (Method::DELETE, format!("{server}/grants"), None),
+        (Method::POST, format!("{server}/reveal"), Some(json!({ "password": "open sesame" }))),
         (Method::GET, "/api/credentials/log?scope=server".to_string(), None),
     ] {
         let (status, body) = admin_call(&h, method.clone(), &uri, None, body).await;
@@ -7111,6 +7120,16 @@ async fn credentials_are_passed_on_and_the_servers_need_the_admin_token() {
     // One's own needs no more than being signed in.
     let (status, changed) = admin_call(&h, Method::PATCH, &format!("/api/credentials/{OWN_CREDENTIAL}"), None, Some(json!({ "label": "Search" }))).await;
     assert_eq!(status, StatusCode::OK, "{changed}");
+
+    // Reading one back: for the password, with cedar's word on a wrong one, and not to be cached.
+    let own = format!("/api/credentials/{OWN_CREDENTIAL}/reveal");
+    let (status, wrong) = admin_call(&h, Method::POST, &own, None, Some(json!({ "password": "guess" }))).await;
+    assert_eq!((status, wrong["error"]["code"].as_str()), (StatusCode::FORBIDDEN, Some("wrong_credential")), "{wrong}");
+    let req = Request::builder().method(Method::POST).uri(&own).header("authorization", "Bearer access").header("content-type", "application/json");
+    let (status, headers, shown) = h.call_full(req.body(Body::from(r#"{"password":"open sesame"}"#)).unwrap()).await;
+    assert_eq!(status, StatusCode::OK, "{shown}");
+    assert!(shown.contains("s3cret"), "{shown}");
+    assert_eq!(headers["cache-control"], "no-store");
 
     // What is not an id never becomes part of an address on cedar.
     let before = calls(&h).len();

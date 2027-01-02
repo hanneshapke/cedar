@@ -65,7 +65,10 @@ one together, so it holds as long as either does.
   from request logs, and against somebody who records the connection now to decrypt it once
   quantum computers exist. `GET /v1/credentials/sealing-key` gives the key; `sealed` in a
   request carries the result. The web chat seals in the browser with WebCrypto where the
-  browser has ML-KEM (Chrome and Edge do), and says on the page whether it did.
+  browser has ML-KEM (Chrome and Edge do), the Android app with Conscrypt (which it brings
+  along), and the iOS app with CryptoKit from iOS 26 on. Each says on its page whether it does;
+  where one can but sealing fails, nothing is sent. `vault/tests/interop.rs` opens a value
+  sealed by each of the three.
 - **Signing the log.** Checkpoints are signed with **ML-DSA-65 and Ed25519**, both of which
   must verify.
 - **Outbound TLS.** Connections cedar and cedar-chat open (model providers, tool APIs,
@@ -152,7 +155,9 @@ checks both.
 
 - **Device-held credentials**: values that only a phone can decrypt, released per use with Face
   ID or a fingerprint, so that even an unlocked server can't open them on its own.
-- **Sealing from the iOS and Android apps**, which don't have a credentials page yet.
+- **Sealing on iPhones before iOS 26**, whose CryptoKit has no ML-KEM: a value goes there as
+  the connection carries it, and the page says so.
+- **Importing in the apps.** A password manager's export is read in the browser only.
 - **A hardware key** (TPM, Secure Enclave, a cloud KMS) for the server's key.
 - **The computer tool** does not type credentials: it sees a screen, not an address, so it
   can't check where it is typing.

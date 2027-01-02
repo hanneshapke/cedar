@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -35,6 +36,9 @@ sealed class ChatException(message: String) : Exception(message) {
     data object NotConfigured : ChatException("Add your cedar-chat server in Settings.")
 
     data object InvalidURL : ChatException("The server URL is not valid.")
+
+    /** A secret could not be sealed to the server's key, so it was not sent ([ChatClient.saveCredential]). */
+    data object NotSealed : ChatException("The value could not be encrypted, so it was not sent.")
 
     /**
      * `detail` says what went wrong in English; a `hint`, when there is one, is advice the app words
@@ -154,6 +158,64 @@ class ChatClient(val baseURL: HttpUrl, val accessToken: String, private val http
             MemoryImported.serializer(),
             slowHttp,
         )
+
+    // Credentials
+
+    /** The credentials the person may use, without values. A server without the route reads as not supported. */
+    suspend fun credentials(): CredentialsList = try {
+        decode(request("api/credentials"), CredentialsList.serializer())
+    } catch (e: ChatException.Api) {
+        if (e.status == 404) CredentialsList(supported = false) else throw e
+    }
+
+    /**
+     * Saves a new credential, or a change to one. On a phone that can seal, the secrets are sealed
+     * to the server's key first; if that fails nothing is sent, rather than sent unsealed.
+     */
+    suspend fun saveCredential(draft: CredentialDraft) {
+        val secrets = draft.secrets()
+        val carried = withContext(Dispatchers.Default) {
+            when {
+                secrets.isEmpty() -> emptyMap()
+                Sealing.available() -> {
+                    val key = decode(request("api/credentials/sealing-key"), SealingKey.serializer())
+                    val sealed = try {
+                        Sealing.seal(key, JsonObject(mapOf("fields" to secrets)))
+                    } catch (_: Exception) {
+                        throw ChatException.NotSealed
+                    }
+                    mapOf("sealed" to sealed)
+                }
+                else -> mapOf("fields" to secrets)
+            }
+        }
+        val body = JsonObject(draft.body() + carried)
+        val current = draft.current
+        if (current == null) send(request("api/credentials", "POST", body)) else send(request("api/credentials/${current.id}", "PATCH", body))
+    }
+
+    /** Deletes one: its values are gone, and Cedar can no longer use it. */
+    suspend fun deleteCredential(id: String) {
+        send(request("api/credentials/$id", "DELETE"))
+    }
+
+    /** Takes back every "always allow" given for one, so Cedar asks again. */
+    suspend fun forgetCredentialGrants(id: String) {
+        send(request("api/credentials/$id/grants", "DELETE"))
+    }
+
+    /** Reads one's values back, for what unlocks Cedar. Only while encryption at rest is on. */
+    suspend fun revealCredential(id: String, proof: CredentialProof): RevealedCredential =
+        decode(request("api/credentials/$id/reveal", "POST", proof.toJson()), RevealedCredential.serializer())
+
+    /** What was saved, changed, used and refused, newest first; `server` for the server's own. */
+    suspend fun credentialLog(server: Boolean = false, before: Long? = null): CredentialLog {
+        val query = buildMap {
+            put("scope", if (server) "server" else "mine")
+            before?.let { put("before", it.toString()) }
+        }
+        return decode(request("api/credentials/log", query = query), CredentialLog.serializer())
+    }
 
     // Records
 

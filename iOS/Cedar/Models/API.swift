@@ -11,6 +11,8 @@ struct ServerConfig: Decodable, Sendable {
     let memory: Bool
     /// The server has `/api/records`; an older one leaves it out, so Settings hides Records.
     let records: Bool
+    /// The server has `/api/credentials`; an older one leaves it out, so Settings hides Credentials.
+    let credentials: Bool
     /// The server has `/api/egress`; an older one leaves it out, so Settings hides External Requests.
     let egress: Bool
     /// The server can send a conversation to a training corpus (`CHAT_CONTRIBUTIONS_URL`).
@@ -25,7 +27,7 @@ struct ServerConfig: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case authRequired = "auth_required"
         case adminEnabled = "admin_enabled"
-        case memory, records, egress, contributions
+        case memory, records, credentials, egress, contributions
         case privateChats = "private_chats"
         case vault, locked
     }
@@ -36,6 +38,7 @@ struct ServerConfig: Decodable, Sendable {
         adminEnabled = try c.decode(Bool.self, forKey: .adminEnabled)
         memory = try c.decodeIfPresent(Bool.self, forKey: .memory) ?? false
         records = try c.decodeIfPresent(Bool.self, forKey: .records) ?? false
+        credentials = try c.decodeIfPresent(Bool.self, forKey: .credentials) ?? false
         egress = try c.decodeIfPresent(Bool.self, forKey: .egress) ?? false
         contributions = try c.decodeIfPresent(Bool.self, forKey: .contributions) ?? false
         privateChats = try c.decodeIfPresent(Bool.self, forKey: .privateChats) ?? false

@@ -109,6 +109,11 @@ final class AppModel {
     /// False when the chat server's cedar has no records yet.
     private(set) var recordsSupported = true
     private(set) var recordsLimits: RecordsList.Limits?
+    /// The server has `/api/credentials` (its `/api/config` says so); Settings shows Credentials only then.
+    private(set) var serverHasCredentials = false
+    /// The keys and logins Cedar may use, without their values, once loaded (Settings → Credentials).
+    private(set) var credentials: CredentialsList?
+    private(set) var credentialsError: String?
     /// The server has `/api/egress` (its `/api/config` says so); Settings shows External Requests only then.
     private(set) var serverHasEgress = false
     /// What was sent to outside APIs for the user, newest first, as far as it is loaded
@@ -254,6 +259,9 @@ final class AppModel {
             recordsError = nil
             recordsSupported = true
             recordsLimits = nil
+            serverHasCredentials = false
+            credentials = nil
+            credentialsError = nil
             serverHasEgress = false
             egressCalls = []
             egressNextBefore = nil
@@ -402,6 +410,87 @@ final class AppModel {
         let imported = try await client.importMemory(encrypted: encrypted, passphrase: passphrase)
         await refreshMemory()
         return imported
+    }
+
+    // MARK: Credentials
+
+    func refreshCredentials() async {
+        guard let client else { return }
+        do {
+            credentials = try await client.credentials()
+            credentialsError = nil
+        } catch is CancellationError {
+        } catch let error as URLError where error.code == .cancelled {
+        } catch {
+            credentialsError = error.localizedDescription
+        }
+    }
+
+    /// Saves the form, its secrets sealed where this device can.
+    func saveCredential(_ draft: CredentialDraft) async throws {
+        guard let client else { throw ChatError.notConfigured }
+        try await client.saveCredential(draft)
+        await refreshCredentials()
+    }
+
+    func deleteCredential(_ credential: Credential) async throws {
+        guard let client else { throw ChatError.notConfigured }
+        do {
+            try await client.deleteCredential(id: credential.id)
+        } catch let error as ChatError where error.status == 404 {
+            // Already gone (another device).
+        }
+        credentials?.credentials.removeAll { $0.id == credential.id }
+    }
+
+    /// Takes back every "always allow" given for it.
+    func askAgain(for credential: Credential) async throws {
+        guard let client else { throw ChatError.notConfigured }
+        try await client.forgetCredentialGrants(id: credential.id)
+    }
+
+    func loadCredentialLog(server: Bool, before: Int64? = nil) async throws -> CredentialLog {
+        guard let client else { throw ChatError.notConfigured }
+        return try await client.credentialLog(server: server, before: before)
+    }
+
+    /// Reads a credential's values back, for the password that unlocks Cedar or its recovery key:
+    /// whichever `secret` is. The values go to the caller and nowhere else.
+    func revealCredential(_ credential: Credential, secret: String) async throws -> RevealedCredential {
+        guard let client else { throw ChatError.notConfigured }
+        do {
+            return try await client.revealCredential(id: credential.id, proof: .password(secret))
+        } catch let error as ChatError where error.isWrongCredential && CredentialProof.looksLikeRecoveryKey(secret) {
+            // Only what could be a recovery key is tried as one: each try counts as a guess.
+            return try await client.revealCredential(id: credential.id, proof: .recoveryKey(secret))
+        }
+    }
+
+    /// The same with Face ID, if this device is enrolled to unlock Cedar; `nil` when it can't be
+    /// used or the person chose the password.
+    func revealCredentialWithBiometrics(_ credential: Credential) async throws -> RevealedCredential? {
+        guard let client, let enrollment = DeviceUnlock.enrollment(server: serverKey) else { return nil }
+        let secret: String?
+        do {
+            secret = try await DeviceUnlock.secret(
+                for: enrollment,
+                reason: L10n.string("Shows the saved values on this device"),
+                fallback: L10n.string("Use Password")
+            )
+        } catch {
+            // The faces or fingers changed, or the check failed for good: the password it is.
+            enrollmentVersion += 1
+            return nil
+        }
+        guard let secret else { return nil }
+        do {
+            return try await client.revealCredential(id: credential.id, proof: .device(id: enrollment.deviceId, secret: secret))
+        } catch let error as ChatError where error.isWrongCredential {
+            // The server no longer knows this device (removed in the browser).
+            DeviceUnlock.forget()
+            enrollmentVersion += 1
+            return nil
+        }
     }
 
     // MARK: Records
@@ -562,6 +651,7 @@ final class AppModel {
                 let config = try? await client.config()
                 serverHasMemory = config?.memory ?? false
                 serverHasRecords = config?.records ?? false
+                serverHasCredentials = config?.credentials ?? false
                 serverHasEgress = config?.egress ?? false
                 serverHasContributions = config?.contributions ?? false
                 serverHasPrivateChats = config?.privateChats ?? false

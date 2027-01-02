@@ -1315,6 +1315,27 @@ became of each: received, accepted by its screening, held for a reviewer, reject
 (with the release's version). Deleting the conversation keeps the receipt. The withdraw token is
 kept in the chat's database like its other credentials.
 
+### Credentials
+
+Settings → Credentials keeps the API keys, logins, cards and bank details Cedar may use for you
+(cedar's [credentials](../README.md#credentials), which this page drives): yours, and for whoever
+runs the server a set for everyone. What you type is sealed to cedar's key in the browser before
+it is sent where the browser can (the page says whether it did; if it fails, nothing is sent).
+**Show values**, while [encryption](#lock-and-encryption) is on, asks for the password that
+unlocks Cedar or the recovery key and shows that credential's values for a minute; the page
+keeps them nowhere else. Below the list are the activity log and the import from a password
+manager. The iOS and Android apps have the same page without the import, and can show values
+with Face ID, Touch ID or a fingerprint where that unlocks Cedar.
+
+| Route | What it does |
+| --- | --- |
+| `GET` / `POST /api/credentials`, `PATCH` / `DELETE /api/credentials/{id}` | cedar's `/v1/credentials`, for the caller; `supported` is `false` on a cedar from before it. The server's own are changed only by whoever may manage it. |
+| `GET /api/credentials/sealing-key` | The key to seal to. |
+| `POST /api/credentials/{id}/reveal` | The values, for `{"password"}`, `{"recovery_key"}` or `{"device_id", "device_secret"}`. `no-store`. Wrong: `403` (`"code": "wrong_credential"`), counted as a guess as when unlocking. |
+| `DELETE /api/credentials/{id}/grants` | Take back every "always allow". |
+| `GET /api/credentials/log` | What was saved, changed, used, refused and read back. `?scope=server` for whoever manages those. |
+| `POST /api/credentials/import` | The logins of a password manager's export. |
+
 ### Lock and encryption
 
 Settings → Encryption encrypts what Cedar keeps on its computer and puts a password in front of it
@@ -1657,7 +1678,7 @@ All routes are under `/api`. When `CHAT_ACCESS_TOKEN` is set, they need
 | `GET /api/egress` | [What left the server](#external-requests) for the caller, cedar's records and this server's own merged, newest first: `{supported, calls: [{id, tool, tool_off, api, host, method, url, request, status, response, error, started_at, started_ms, duration_ms}], next_before, recording, keep_days}`. `?limit=` (50, at most 200), `?before=` the `next_before` of the page before. `supported` is `false` on a cedar from before the list; ids start with `c` (cedar's) or `s` (this server's) |
 | `DELETE /api/egress` | Forget both lists. `204` |
 | `PUT /api/tools/{name}/off` | `{"off": bool}`: switch a tool off, or back on, for the caller (cedar's `PUT /v1/tools/{name}/off`) |
-| `GET /api/config` | `{auth_required, admin_enabled, models_access, memory, contributions, private_chats, egress}`; `egress` is `true` on a chat server with `/api/egress`, so the apps show External Requests only there; `private_chats` is `true` on a chat server with [private chats](#private-chats), so the apps offer them only there; `models_access` is `admins` or `users` (`CHAT_MODELS_ACCESS`), `contributions` is whether `CHAT_CONTRIBUTIONS_URL` is set, and `memory` is `true` on a chat server with the `/api/memory` routes, so the apps can hide Memory on an older one |
+| `GET /api/config` | `{auth_required, admin_enabled, models_access, memory, contributions, private_chats, egress, credentials}`; `credentials` is `true` on a chat server with [`/api/credentials`](#credentials), so the apps show Credentials only there; `egress` is `true` on a chat server with `/api/egress`, so the apps show External Requests only there; `private_chats` is `true` on a chat server with [private chats](#private-chats), so the apps offer them only there; `models_access` is `admins` or `users` (`CHAT_MODELS_ACCESS`), `contributions` is whether `CHAT_CONTRIBUTIONS_URL` is set, and `memory` is `true` on a chat server with the `/api/memory` routes, so the apps can hide Memory on an older one |
 | `GET /api/update` | The [update](#updates) banner's state: `{enabled, current, latest: {version, notes_url, published_at, tarball_url, checksums_url}, available, checked_at, error, can_install, install: {state, version, detail}, commands}`. `install.state` is `idle`, `requested`, `downloading`, `verifying`, `installing`, `restarting`, `done` or `failed` |
 | `POST /api/update/check` | Look the latest release up now (at most once a minute); answers like `GET` |
 | `POST /api/update` | Admin (`X-Admin-Token`): ask the `cedar-update` unit to install the latest release. 202, or 403 without `CHAT_UPDATE_DIR`, 409 when nothing newer is known or an update is running |

@@ -545,6 +545,7 @@ pub fn router(state: AppState) -> Router {
         .route("/credentials/sealing-key", get(credentials::sealing_key))
         .route("/credentials/import", post(credentials::import).layer(DefaultBodyLimit::max(credentials::MAX_IMPORT_BODY_BYTES)))
         .route("/credentials/{id}", axum::routing::patch(credentials::update).delete(credentials::delete))
+        .route("/credentials/{id}/reveal", post(credentials::reveal))
         .route("/credentials/{id}/grants", axum::routing::delete(credentials::forget_grants))
         .route("/skills", get(list_skills).post(create_skill))
         .route("/skills/{name}", get(get_skill).put(put_skill).delete(delete_skill))
@@ -918,6 +919,8 @@ pub(crate) fn config_json(cfg: &Config, locked: bool) -> serde_json::Value {
         "memory": true,
         // Likewise the /api/records routes (whether cedar has records is in their answer).
         "records": true,
+        // Likewise the /api/credentials routes (Settings -> Credentials).
+        "credentials": true,
         // This chat server has the /api/egress routes: Settings -> External requests, what was
         // sent to outside APIs and the switch that turns the sending tool off.
         "egress": true,

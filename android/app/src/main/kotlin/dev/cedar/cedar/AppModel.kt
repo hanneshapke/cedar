@@ -34,6 +34,12 @@ import dev.cedar.core.MemoryImported
 import dev.cedar.core.MemoryItem
 import dev.cedar.core.MemoryLimits
 import dev.cedar.core.MemoryProfile
+import dev.cedar.core.Credential
+import dev.cedar.core.CredentialDraft
+import dev.cedar.core.CredentialLog
+import dev.cedar.core.CredentialProof
+import dev.cedar.core.CredentialsList
+import dev.cedar.core.RevealedCredential
 import dev.cedar.core.RecordSet
 import dev.cedar.core.RecordSetDetail
 import dev.cedar.core.RecordsLimits
@@ -277,6 +283,20 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
         private set
     var showingRecords by mutableStateOf(false)
 
+    /** The server has `/api/credentials` (its `/api/config` says so); Settings shows Credentials only then. */
+    var serverHasCredentials by mutableStateOf(false)
+        private set
+
+    /** The keys and logins Cedar may use, without their values, once loaded (Settings → Credentials). */
+    var credentials by mutableStateOf<CredentialsList?>(null)
+        private set
+    var credentialsError by mutableStateOf<String?>(null)
+        private set
+    var showingCredentials by mutableStateOf(false)
+
+    /** The form open over Credentials, with what is typed in it: kept in memory only, never saved. */
+    var credentialForm by mutableStateOf<CredentialDraft?>(null)
+
     /** The server has `/api/egress` (its `/api/config` says so); Settings shows External Requests only then. */
     var serverHasEgress by mutableStateOf(false)
         private set
@@ -493,6 +513,11 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
             recordsLimits = null
             showingRecords = false
             showingRecordSet = null
+            serverHasCredentials = false
+            credentials = null
+            credentialsError = null
+            showingCredentials = false
+            credentialForm = null
             serverHasEgress = false
             egressCalls = emptyList()
             egressNextBefore = null
@@ -556,6 +581,7 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
         noticesJob?.cancel()
         noticesJob = null
         chats.values.forEach { it.stopStreaming() }
+        credentialForm = null
         // Copies of workspace files opened on this phone go with the lock.
         java.io.File(context.cacheDir, "shared/viewer").deleteRecursively()
         watchLock()
@@ -936,6 +962,90 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
         egressNextBefore = null
     }
 
+    // Credentials
+
+    suspend fun refreshCredentials() {
+        val client = client ?: return
+        try {
+            credentials = client.credentials()
+            credentialsError = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            credentialsError = describe(e)
+        }
+    }
+
+    /** Saves the form, its secrets sealed where this phone can. Throws what went wrong. */
+    suspend fun saveCredential(draft: CredentialDraft) {
+        val client = client ?: throw ChatException.NotConfigured
+        client.saveCredential(draft)
+        refreshCredentials()
+    }
+
+    suspend fun deleteCredential(credential: Credential) {
+        val client = client ?: throw ChatException.NotConfigured
+        try {
+            client.deleteCredential(credential.id)
+        } catch (e: ChatException.Api) {
+            // Already gone (another device).
+            if (e.status != 404) throw e
+        }
+        credentials = credentials?.let { list -> list.copy(credentials = list.credentials.filter { it.id != credential.id }) }
+    }
+
+    /** Takes back every "always allow" given for it. */
+    suspend fun askAgainForCredential(credential: Credential) {
+        val client = client ?: throw ChatException.NotConfigured
+        client.forgetCredentialGrants(credential.id)
+    }
+
+    suspend fun loadCredentialLog(server: Boolean, before: Long? = null): CredentialLog {
+        val client = client ?: throw ChatException.NotConfigured
+        return client.credentialLog(server, before)
+    }
+
+    /**
+     * Reads a credential's values back, for the password that unlocks Cedar or its recovery key:
+     * whichever `secret` is. The values go to the caller and nowhere else.
+     */
+    suspend fun revealCredential(credential: Credential, secret: String): RevealedCredential {
+        val client = client ?: throw ChatException.NotConfigured
+        return try {
+            client.revealCredential(credential.id, CredentialProof.Password(secret))
+        } catch (e: ChatException) {
+            // Only what could be a recovery key is tried as one: each try counts as a guess.
+            if (!e.isWrongCredential || !CredentialProof.looksLikeRecoveryKey(secret)) throw e
+            client.revealCredential(credential.id, CredentialProof.RecoveryKey(secret))
+        }
+    }
+
+    /**
+     * The same with this phone's fingerprint or face, if it is enrolled to unlock Cedar; `null`
+     * when it can't be used or the person chose the password.
+     */
+    suspend fun revealCredential(credential: Credential, activity: FragmentActivity): RevealedCredential? {
+        val client = client ?: throw ChatException.NotConfigured
+        val enrollment = deviceUnlock.enrollment(settings.serverURL.trim()) ?: return null
+        val cipher = deviceUnlock.openingCipher(enrollment) ?: return null
+        val words = text()
+        val check = activity.biometricCheck(
+            words.getString(R.string.cred_reveal_title, credential.title),
+            words.getString(R.string.cred_biometric_subtitle),
+            words.getString(R.string.lock_use_password),
+            cipher,
+        )
+        if (check !is BiometricResult.Passed) return null
+        return try {
+            client.revealCredential(credential.id, CredentialProof.Device(enrollment.deviceId, deviceUnlock.open(enrollment, check.cipher)))
+        } catch (e: ChatException) {
+            if (!e.isWrongCredential) throw e
+            // The server no longer knows this phone (removed in the browser).
+            deviceUnlock.forget()
+            null
+        }
+    }
+
     // Records
 
     suspend fun refreshRecords() {
@@ -1053,6 +1163,7 @@ class AppModel(private val context: Context, private val store: SettingsStore, v
                 val config = runCatching { client.config() }.getOrNull()
                 serverHasMemory = config?.memory ?: false
                 serverHasRecords = config?.records ?: false
+                serverHasCredentials = config?.credentials ?: false
                 serverHasEgress = config?.egress ?: false
                 serverHasContributions = config?.contributions ?: false
                 serverHasPrivateChats = config?.privateChats ?: false

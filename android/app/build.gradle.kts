@@ -86,6 +86,10 @@ android {
     }
 
     packaging {
+        // Conscrypt's native library (see the dependencies) is most of the APK: compressed in it,
+        // and left out for 32-bit x86, which only old emulators run (values aren't sealed there).
+        jniLibs.useLegacyPackaging = true
+        jniLibs.excludes += "lib/x86/libconscrypt_jni.so"
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/versions/9/OSGI-INF/MANIFEST.MF")
     }
 }
@@ -110,6 +114,8 @@ dependencies {
     implementation(libs.androidx.fragment)
     // Unlocking a locked Cedar with a fingerprint or a face (storage/DeviceUnlock.kt).
     implementation(libs.androidx.biometric)
+    // ML-KEM, to seal credentials to the server's key before they are sent (core's Sealing.kt).
+    implementation(libs.conscrypt.android)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

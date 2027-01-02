@@ -324,7 +324,7 @@ async function api(method, path, body) {
   if (res.status === 401) { await askToken(true); return api(method, path, body); }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.error?.message || tr('v3.requestFailed', { status: String(res.status) }));
+  if (!res.ok) throw Object.assign(new Error(data?.error?.message || tr('v3.requestFailed', { status: String(res.status) })), { code: data?.error?.code, status: res.status });
   return data;
 }
 
